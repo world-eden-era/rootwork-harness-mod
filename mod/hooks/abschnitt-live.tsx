@@ -6,7 +6,7 @@ import type { EngineInterface, RenderInput } from 'claude-code'
 
 import { KARTEN } from './beispieldaten'
 import { kaestchenFarbe, kaestchenText } from './kaestchen'
-import { ABSTAND, KAESTCHEN_ZEICHEN, SCHRIFT, ZEIGER } from './stil'
+import { ABSTAND, KAESTCHEN_ZEICHEN, KARTE_BOX, SCHRIFT, ZEIGER } from './stil'
 import { W, planZahlen } from './woerter'
 import { leseAufgeklappt, lesePuls, wechsleAufgeklappt } from './zustand'
 
@@ -23,7 +23,7 @@ export async function zeichneLive($: EngineInterface, e: RenderInput<'Pane'>) {
         const z = planZahlen(k.plan)
         const wer = k.agententyp === null ? W.live.sitzungArbeitet : W.live.arbeitet(W.agent[k.agententyp])
         return (
-          <Box key={`karte-${k.nummer}`} flexDirection="column">
+          <Box key={`karte-${k.nummer}`} {...KARTE_BOX} flexDirection="column">
             <Button key={`karte-${k.nummer}-kopf`} plain onPress={() => wechsleAufgeklappt($, kennung, false)}>
               <Text weight={SCHRIFT.name}>{`${auf ? ZEIGER.auf : ZEIGER.zu} #${k.nummer} ${k.titel}`}</Text>
             </Button>

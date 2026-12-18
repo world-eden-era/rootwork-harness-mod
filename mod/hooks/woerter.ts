@@ -22,6 +22,24 @@ export const W = {
     harness: 'Harness',
   },
 
+  /** Die Reiter des Fensters. */
+  reiter: { live: 'Live', einstellungen: 'Einstellungen', profile: 'Profile', harness: 'Harness' },
+
+  /** Der Kopfstreifen: drei Kacheln, immer sichtbar. */
+  kopf: {
+    arbeitsspeicher: 'Arbeitsspeicher',
+    frei: (gb: string): string => `${gb} frei`,
+    vonGesamt: (gesamt: string): string => `von ${gesamt}`,
+    genug: 'genug frei',
+    zuWenig: 'zu wenig frei',
+    version: 'Harness',
+    neu: (v: string): string => `Neu: ${v}`,
+    aktuell: 'aktuell',
+    hinweise: 'Hinweise',
+    keineHinweise: 'Alles in Ordnung',
+    anzahl: (n: number): string => (n === 1 ? '1 Hinweis' : `${n} Hinweise`),
+  },
+
   live: {
     keine: 'Gerade arbeitet niemand an einer Karte.',
     plan: 'Plan',
@@ -36,6 +54,7 @@ export const W = {
 
   rechner: {
     frei: 'Freier Arbeitsspeicher',
+    titel: 'Arbeitsspeicher',
     untergrenze: 'Untergrenze',
     genug: 'Genug frei: große Prozesse starten.',
     zuWenig: 'Zu wenig frei: große Prozesse warten.',
@@ -65,7 +84,7 @@ export const W = {
     erbtVon: (wert: string): string => `von oben: ${wert}`,
     giltHier: 'hier eingestellt',
     gilt: (wert: string, herkunft: string): string => `gilt: ${wert} · ${herkunft}`,
-    nurHarness: 'Die Sperren gelten für den ganzen Harness; darum stehen sie nur auf der Ebene Harness.',
+    nurHarness: 'Die Sperren und die Untergrenze des Arbeitsspeichers gelten für den ganzen Harness; darum stehen sie nur auf der Ebene Harness.',
     keinWert: 'kein Wert',
   },
 
@@ -129,9 +148,9 @@ export const W = {
     neuester: (v: string): string => `Neueste: ${v}`,
     aktuell: 'Du hast die neueste Version.',
     aktualisieren: 'Aktualisieren',
-    aktualisierung: 'Aktualisierung',
-    automatisch: 'Automatisch',
-    handarbeit: 'Nur auf Knopfdruck',
+    aktualisierung: 'Automatisch aktualisieren',
+    automatisch: 'An',
+    handarbeit: 'Aus',
     roadmap: 'Roadmap öffnen',
     importieren: 'Projekt importieren',
   },

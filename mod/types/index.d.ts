@@ -76,6 +76,9 @@ export type Werte = {
 /** Welche Ebene die Einstellungen im Fenster zeigen und für welches Projekt und welche Sitzung (Vorauswahl: die des offenen Fensters). */
 export type Wahl = { ebene: Ebene; projekt: string; sitzung: string }
 
+/** Die Reiter des Seitenfensters; immer ist genau einer sichtbar. */
+export type Reiter = 'live' | 'einstellungen' | 'profile' | 'harness'
+
 /** Was im Abschnitt „Zugangs-Profile“ gerade bearbeitet wird. */
 export type ProfilArbeit = { modus: 'keiner' | 'aendern' | 'umbenennen' | 'loeschen'; id: string | null }
 
@@ -85,7 +88,9 @@ declare module 'claude-code' {
       /** Alle einstellbaren Werte; im Prototyp die Beispielwerte, die die Person ändern kann. */
       werte: Shaped<Werte>
       wahl: Shaped<Wahl>
-      /** Offen (true) oder zu (false) je Abschnitt und je Karte; was fehlt, hat den Standard aus stil.ts. */
+      /** Der sichtbare Reiter des Fensters. */
+      reiter: Reiter
+      /** Offen (true) oder zu (false) je Karte der Live-Anzeige; was fehlt, ist zu. */
       aufgeklappt: Shaped<Record<string, boolean>>
       /** Wechsel des Blinkens: true = Farbe des Zustands, false = grau. Nur der Takt schreibt ihn. */
       puls: boolean

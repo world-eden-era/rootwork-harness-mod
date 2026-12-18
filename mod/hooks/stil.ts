@@ -53,8 +53,13 @@ export const SCHRIFT = {
 export const PULS = true
 export const PULS_MS = 1000
 
-/** Ob ein Abschnitt beim ersten Öffnen aufgeklappt ist; was die Person angefasst hat, steht in $.state. */
-export const ABSCHNITT_AUF_STANDARD = true
+/**
+ * Eine Karte: ein Rahmen mit abgerundeter Linie in der ruhigen Farbe der App und Rand innen. Kacheln im Kopfstreifen und Karten in den Reitern sehen so gleich aus
+ * (Owner 18.12.2026: „richtig modernes Design“). Nur Theme-Schlüssel, keine rohe Farbe.
+ */
+export const KARTE_BOX = { borderStyle: 'round', borderColor: 'subtle', paddingX: 1 } as const
+/** Eine Karte, die auf etwas hinweist (Warnung): derselbe Rahmen in der Farbe der Warnung. */
+export const WARN_KARTE_BOX = { borderStyle: 'round', borderColor: 'warning', paddingX: 1 } as const
 
 export const ABSTAND: {
   readonly zeile: Space

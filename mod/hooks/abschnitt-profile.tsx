@@ -7,7 +7,7 @@ import type { EngineInterface, RenderInput } from 'claude-code'
 import type { Dienst, Profil } from '../types'
 import { KONTEN } from './beispieldaten'
 import { profilGiltFuer } from './erbe'
-import { ABSTAND, DIENST_STIL, SCHRIFT } from './stil'
+import { ABSTAND, DIENST_STIL, KARTE_BOX, SCHRIFT } from './stil'
 import { W } from './woerter'
 import { aendereWerte, leseProfilArbeit, leseWerte, setzeMeldung, setzeProfilArbeit } from './zustand'
 
@@ -60,7 +60,7 @@ export async function zeichneProfile($: EngineInterface, e: RenderInput<'Pane'>)
         const aktiv = arbeit.id === p.id ? arbeit.modus : 'keiner'
         const orte = profilGiltFuer(werte, p.id)
         return (
-          <Box key={`profil-${p.id}`} flexDirection="column" gap={ABSTAND.zeile}>
+          <Box key={`profil-${p.id}`} {...KARTE_BOX} flexDirection="column" gap={ABSTAND.zeile}>
             <Text weight={SCHRIFT.name}>{p.name}</Text>
             {DIENSTE.map(d => {
               const z = p.dienste[d]

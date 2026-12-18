@@ -1,10 +1,10 @@
-// Der Abschnitt „Rechner“: der freie Arbeitsspeicher, die Untergrenze und der Zustand (Owner 16.12.2026: das alte Dashboard „prüft, wie viel RAM uns so frei ist“, damit große Prozesse „nicht
-// den kompletten Rechner zum Abschmieren bringen“; Owner 18.12.2026 im Auswahlfenster: „Abschnitt „Rechner“ im Seitenfenster“). Die Untergrenze ist einstellbar von 2 bis 4 GB (alte Einstellung
-// `overrides.freeRamFloorGb`, Vorgabe 4 GB). Zustand: genug frei (grün ✓), zu wenig frei (rot ✘). Die Zahlen sind im Prototyp Beispieldaten in der Form von `measure.mjs ram`.
+// Die Karte „Arbeitsspeicher“ in den Einstellungen: die Untergrenze (wählbar von 2 bis 4 GB, alte Einstellung `overrides.freeRamFloorGb`, Vorgabe 4 GB) und der Satz, was der Zustand heißt
+// (Owner 16.12.2026: das alte Dashboard „prüft, wie viel RAM uns so frei ist“, damit große Prozesse „nicht den kompletten Rechner zum Abschmieren bringen“). Der freie Arbeitsspeicher selbst
+// steht als Kachel im Kopfstreifen (kopfstreifen.tsx; Owner 18.12.2026: „Reiter und Kopfstreifen“). Die Zahlen sind im Prototyp Beispieldaten in der Form von `measure.mjs ram`.
 import type { EngineInterface, RenderInput } from 'claude-code'
 
 import { RECHNER } from './beispieldaten'
-import { ABSTAND, FEHLER_STIL, OK_STIL, SCHRIFT } from './stil'
+import { ABSTAND, FEHLER_STIL, KARTE_BOX, OK_STIL, SCHRIFT } from './stil'
 import { W } from './woerter'
 import { aendereWerte, leseWerte } from './zustand'
 
@@ -16,11 +16,8 @@ export async function zeichneRechner($: EngineInterface, e: RenderInput<'Pane'>)
   const genug = RECHNER.freeGb >= werte.untergrenzeGb
   const stil = genug ? OK_STIL : FEHLER_STIL
   return (
-    <Box key="rechner" flexDirection="column" gap={ABSTAND.zeile}>
-      <Box key="rechner-frei" flexDirection="column">
-        <Text weight={SCHRIFT.name}>{W.rechner.frei}</Text>
-        <Text>{W.rechner.von(W.rechner.gb(RECHNER.freeGb), W.rechner.gb(RECHNER.totalGb))}</Text>
-      </Box>
+    <Box key="rechner" {...KARTE_BOX} flexDirection="column" gap={ABSTAND.zeile}>
+      <Text weight={SCHRIFT.abschnitt}>{W.rechner.titel}</Text>
       <Box key="rechner-zustand" gap={ABSTAND.knoepfe}>
         <Text color={stil.farbe}>{stil.symbol}</Text>
         <Text wrap="wrap">{genug ? W.rechner.genug : W.rechner.zuWenig}</Text>

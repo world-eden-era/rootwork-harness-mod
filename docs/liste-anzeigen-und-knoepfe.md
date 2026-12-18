@@ -26,10 +26,14 @@
 | --- | --- | --- | --- | --- |
 | Satz oben | „Prototyp mit Beispieldaten. Nichts hier ändert den echten Harness.“ | nur im Prototyp | nichts; fällt im echten Mod weg | Prototyp |
 | Rückmeldung zu einem Knopf, mit Knopf ✕ | zum Beispiel „Im Prototyp ohne Wirkung: hier würde der Harness auf die neueste Version gebracht.“ | im echten Mod: das Ergebnis des Befehls (Erfolg oder Fehler in einem Satz, Ausgang 0, 1, 2 oder 3 der Harness-Befehle) | ✕ schließt die Rückmeldung | abgeleitet: Das Backend liefert je Befehl einen Satz |
-| Kopfzeile je Abschnitt: Knopf ▾ (auf) oder ▸ (zu) mit dem Namen | „Live“, „Rechner“, „Hinweise“, „Einstellungen“, „Zugangs-Profile“, „Harness“ | Mod-eigen; offen oder zu steht in `$.state` | klappt den Abschnitt auf oder zu | abgeleitet (alle auf beim Öffnen) |
+| Kopfstreifen: drei Kacheln nebeneinander, immer sichtbar | Arbeitsspeicher („3,6 GB frei · von 31,7 GB · ✘ zu wenig frei“, Zustand grün oder rot nach der Untergrenze), Harness (Version und „Neu: …“ oder „✓ aktuell“), Hinweise („2 Hinweise“ oder „Alles in Ordnung“, darunter Repo und Zweig) | Arbeitsspeicher: wie Abschnitt 5; Version: wie Abschnitt 9; Hinweise: wie Abschnitt 6 | nichts | geklärt (Owner 18.12.2026: „Reiter und Kopfstreifen“) |
+| Warnrahmen unter dem Kopfstreifen | die Warnungen im Wortlaut, nur solange es welche gibt | wie Abschnitt 6 | nichts | geklärt |
+| Reiter: vier Knöpfe nebeneinander, der gewählte hervorgehoben (Hauptknopf), die übrigen zurückhaltend | „Live“, „Einstellungen“, „Profile“, „Harness“; ohne Zahlen | Mod-eigen; der gewählte Reiter steht in `$.state` (Wert `reiter`) | zeigt den Reiter; immer ist genau einer sichtbar, der Kopfstreifen bleibt | geklärt (Owner 18.12.2026: „Reiter und Kopfstreifen“) |
 | Kleine Form | „4 Karten in Arbeit“ | Zahl der Karten in Arbeit | nichts | abgeleitet |
 
-## 4. Abschnitt „Live“
+Jede Einheit der Reiter (Karte der Live-Anzeige, Karte eines Agententyps, Profil, Sperren, Arbeitsspeicher, Version, Automatik) steht in einem Rahmen mit abgerundeter Linie. Die folgenden Abschnitte 4 bis 9 heißen weiter so, weil sie die Anzeigen nach Thema ordnen; ein Abschnitt ist nicht mehr zwingend ein aufklappbarer Teil, sondern: 4 = Reiter „Live“, 5 = Kachel im Kopfstreifen plus Rahmen „Arbeitsspeicher“ im Reiter „Einstellungen“ (nur Ebene Harness), 6 = Kachel und Warnrahmen, 7 = Reiter „Einstellungen“, 8 = Reiter „Profile“, 9 = Reiter „Harness“.
+
+## 4. Reiter „Live“
 
 | Anzeige oder Knopf | Text | Herkunft der Daten | Beim Klick | Stand |
 | --- | --- | --- | --- | --- |
@@ -43,15 +47,15 @@
 | Blinken | Wechsel Blau und Grau im Takt von 1000 ms, solange ein Schritt läuft | Takt im Mod (`$.clock.every`, hört auf, wenn nichts läuft) | nichts | geklärt (Darstellungsregel des Owners) |
 | Leer | „Gerade arbeitet niemand an einer Karte.“ | keine Karte in Arbeit | nichts | abgeleitet |
 
-## 5. Abschnitt „Rechner“
+## 5. Arbeitsspeicher (Kachel im Kopfstreifen, Rahmen im Reiter „Einstellungen“)
 
 | Anzeige oder Knopf | Text | Herkunft der Daten | Beim Klick | Stand |
 | --- | --- | --- | --- | --- |
-| Freier Arbeitsspeicher | „Freier Arbeitsspeicher“, darunter „3,6 GB von 31,7 GB“ | `node harness-core/tools/measure.mjs ram` (gemessen am 18.12.2026: `{"freeGb":10.89,"totalGb":31.66}`); Takt der Messung offen und einstellbar | nichts | geklärt (Owner 18.12.2026: Abschnitt „Rechner“) |
-| Zustand | grünes ✓ „Genug frei: große Prozesse starten.“ oder rotes ✘ „Zu wenig frei: große Prozesse warten.“ | frei gegen Untergrenze, wie `hasRoomFor` in `harness-core/system/ram-floor.mjs` | nichts | geklärt |
+| Freier Arbeitsspeicher (Kachel) | „Arbeitsspeicher“, „3,6 GB frei“, „von 31,7 GB“, „✘ zu wenig frei“ oder „✓ genug frei“ | `node harness-core/tools/measure.mjs ram` (gemessen am 18.12.2026: `{"freeGb":10.89,"totalGb":31.66}`); Takt der Messung offen und einstellbar | nichts | geklärt (Owner 18.12.2026: Abschnitt „Rechner“) |
+| Zustand (Rahmen „Arbeitsspeicher“ im Reiter „Einstellungen“, nur auf der Ebene Harness) | grünes ✓ „Genug frei: große Prozesse starten.“ oder rotes ✘ „Zu wenig frei: große Prozesse warten.“ | frei gegen Untergrenze, wie `hasRoomFor` in `harness-core/system/ram-floor.mjs` | nichts | geklärt |
 | Wahlfeld „Untergrenze“ | „2 GB“, „3 GB“, „4 GB“ | Einstellung `overrides.freeRamFloorGb` in `runtime/voice/system-profile.json` (Vorgabe 4 GB, einstellbar von 2 bis 4) | schreibt die Untergrenze in diese Einstellung | geklärt (alte Einstellung) |
 
-## 6. Abschnitt „Hinweise“
+## 6. Hinweise (Kachel im Kopfstreifen, Warnrahmen darunter)
 
 | Anzeige oder Knopf | Text | Herkunft der Daten | Beim Klick | Stand |
 | --- | --- | --- | --- | --- |
@@ -59,7 +63,7 @@
 | Ungesicherte Arbeit | „! Ungesicherte Arbeit: 3 Dateien dieser Arbeitskopie sind noch nicht gesichert.“ oder „✓ Alles gesichert.“ | `.claude/uncommitted-warn.js`, nur das Repo und die Arbeitskopie der eigenen Sitzung | nichts | abgeleitet |
 | Fremdmaterial | „! Im Benutzerordner liegt Fremdmaterial: 2 Funde, sie gehören nicht zum Harness.“ | `.claude/pollution-warn.js` (misst, ob der Benutzerordner `~/.claude` Fremdmaterial in die Sitzung lädt) | nichts | abgeleitet |
 
-## 7. Abschnitt „Einstellungen“
+## 7. Reiter „Einstellungen“
 
 Alle Werte gelten je Ebene. Leer auf einer Ebene heißt „von oben“; die Kette ist Sitzung, Projekt, Harness (`mod/hooks/erbe.ts`, getestet in `mod/tests/erbe.test.ts`). Der Speicher der Einstellungen ist **Lücke**: Der alte Harness hat `runtime/data/process-models.json` (Modelle je Prozess, `harness-core/process-models/registry.mjs`), die Arbeitsweg-Wahl je Sitzung (`node harness-core/arbeitsweg/cli.cjs standard --weg einfach|paket|superboard|keiner`) und `.rootwork-harness.local.json`. Der Neubau hat drei Ebenen und fünf Agententypen; das Backend entwirft den einen Speicher dafür und liest dort, wo es schon Vorbilder gibt.
 
@@ -76,7 +80,7 @@ Alle Werte gelten je Ebene. Leer auf einer Ebene heißt „von oben“; die Kett
 | Sperren (nur auf Ebene Harness), je Sperre Wahlfeld mit „Aus“, „Hinweis“, „Sperre“ und ein klein grauer Satz | „Löschschutz: Löschen und Überschreiben auf GitHub.“, „Zugangsdaten-Wächter: Lesen von Zugangsdateien und Schreiben echter Schlüssel.“, „Datenschutz-Wächter: Geschützte Quellen ohne Anmeldung der Firma.“, „Freigabe-Sperre: Push auf main und Release ohne dein Ja.“, „Arbeitsweg-Sperre: Abschließen und Ausliefern ohne Karte mit Plan.“ | die vier Sperren aus Entscheidung 14, die Arbeitsweg-Sperre aus Entscheidung 28 (Vorgabe Hinweis); Altbestand: `.claude/` Wächter und `harness-core/arbeitsweg/` | schreibt die Stufe | abgeleitet (siehe `docs/klaerung.md`, offene Frage 2) |
 | Auf Projekt und Sitzung statt der Sperren | „Die Sperren gelten für den ganzen Harness; darum stehen sie nur auf der Ebene Harness.“ | fest | nichts | abgeleitet |
 
-## 8. Abschnitt „Zugangs-Profile“
+## 8. Reiter „Profile“
 
 Ein Profil bündelt vier Dienste: GitHub, Supabase, Claude, APIs. Je Dienst steht ein Konto und ein Zustand: „angemeldet“ (✓ grün), „fehlt“ (✘ rot), „läuft bald ab“ (⧖ gelb). Es steht nie ein Schlüssel, ein Token oder ein anderer Wert im Mod. **Lücke:** Wie ein Profil zu den Konten des Harness (`.accounts/<Konto>/`) steht, entscheidet das Backend; heute ist ein Konto ein Ordner, ein Profil bündelt mehrere solcher Zugänge (Entscheidung 16).
 
@@ -89,13 +93,13 @@ Ein Profil bündelt vier Dienste: GitHub, Supabase, Claude, APIs. Je Dienst steh
 | Knopf „Löschen“ | „Löschen“ | – | fragt „Das Profil „Privat“ wirklich löschen?“ mit „Ja, löschen“ und „Abbrechen“; gilt das Profil noch auf einer Ebene, steht stattdessen „Das Profil „Privat“ gilt noch für den Harness. Wähle dort zuerst ein anderes.“ und nur „Abbrechen“ | geklärt, Sperre beim Löschen abgeleitet |
 | Knopf „Anmelden“ je Dienst, der nicht „angemeldet“ ist | „Anmelden“ | – | GitHub: `node harness-core/accounts/accounts.mjs login gh --konto <Konto>` (Gerätecode, nie `gh auth login`); Google: `accounts login google --konto <Konto> --google-adresse <Adresse>`; Claude: `accounts login claude --konto <Konto> --jahr` nur am eigenen Terminal des Menschen; die übrigen CLIs `accounts run --konto <Konto> --anmelden -- <cli>` (Vercel mit `--global-config`; Supabase nie mit dem Anmeldebefehl, sondern mit der Tokendatei des Kontos). Ein Agent oder der Mod legt nie ein Token an oder liest es (Regeln „Konten“); der Mod zeigt dem Menschen, was zu tun ist | geklärt (Owner 18.12.2026), Befehle aus `.claude/rules/rootwork-harness/konten.md` |
 
-## 9. Abschnitt „Harness“
+## 9. Reiter „Harness“
 
 | Anzeige oder Knopf | Text | Herkunft der Daten | Beim Klick | Stand |
 | --- | --- | --- | --- | --- |
 | Version | „Version 0.2.0-beispiel“, klein grau „Neueste: 0.2.1-beispiel“ oder „Du hast die neueste Version.“ | `node harness-core/self-update/update-cli.mjs status` (ohne Netz), `… pruefen` (fragt beim Setup-Repo nach, GitHub-Anmeldung nötig) | nichts | abgeleitet (Owner 15.12.2026: „den abgedatet hält“) |
 | Knopf „Aktualisieren“ (hervorgehoben, wenn es eine neuere Version gibt) | „Aktualisieren“ | – | `node harness-core/self-update/update-cli.mjs update --bestaetigt`; der Schalter `--bestaetigt` ist das Wort des Owners, hier sein Knopfdruck; danach `… status` zeigt „Letzte Aktualisierung“ (running, succeeded, current, failed) | abgeleitet |
-| Wahlfeld „Aktualisierung“ | „Automatisch“ oder „Nur auf Knopfdruck“ | Einstellung (Lücke: Speicher) | schreibt die Einstellung | geklärt (Owner 18.12.2026: „nein das bleibt auf jeden fall, wenn der user es auswählt <ls einstellung ist es nicht still, die regel ist quatsch“). Folge: Bei „Automatisch“ ist die Einstellung selbst das Wort des Owners; die Regel „kein stilles Selbst-Update“ in den Kommentaren von `harness-core/self-update/update-cli.mjs` und `update-core.mjs` (Entscheidung F vom 14.10.2026) und die Pflicht zum Schalter `--bestaetigt` müssen das zulassen. Vorgabe bleibt „Nur auf Knopfdruck“ (abgeleitet) |
+| Schalter „Automatisch aktualisieren“ (Wahlfeld mit „An“ und „Aus“) | „An“ oder „Aus“ (alter Name der Werte: „Automatisch“ und „Nur auf Knopfdruck“; Owner 18.12.2026: „Das soll man an- oder ausstellen können.“) | Einstellung (Lücke: Speicher) | schreibt die Einstellung | geklärt (Owner 18.12.2026: „nein das bleibt auf jeden fall, wenn der user es auswählt <ls einstellung ist es nicht still, die regel ist quatsch“). Folge: Bei „Automatisch“ ist die Einstellung selbst das Wort des Owners; die Regel „kein stilles Selbst-Update“ in den Kommentaren von `harness-core/self-update/update-cli.mjs` und `update-core.mjs` (Entscheidung F vom 14.10.2026) und die Pflicht zum Schalter `--bestaetigt` müssen das zulassen. Vorgabe bleibt „Aus“ (abgeleitet) |
 | Link „Roadmap öffnen“ | „Roadmap öffnen“ | Adresse der Roadmap: `https://claude.ai/artifact/XFYUAwoGwpv5QW2odLEiXw`, gebaut mit `node runtime/roadmap/sammeln.mjs` | öffnet die Adresse (im Prototyp wirklich) | abgeleitet (Owner 15.12.2026: „diese Roadmap-Seite anzeigt“) |
 | Knopf „Projekt importieren“ | „Projekt importieren“ | – | Importer: `node harness-core/importer/cli.mjs vorschau <Pfad>…` (legt nichts an), danach `importiere <Pfad>… --bestaetigt`; er legt Karten im Backlog an und nennt Nummer und Adresse je Quelle. **Lücke:** Der Prototyp hat keine Ordnerwahl für den Pfad | abgeleitet (Entscheidung 22) |
 

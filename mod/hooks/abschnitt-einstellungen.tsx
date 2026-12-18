@@ -9,7 +9,8 @@ import type { EngineInterface, RenderInput } from 'claude-code'
 import type { Agententyp, Aufwand, Dienst, Ebene, SperrenName, Stufe, Weg } from '../types'
 import { MODELLE, PROJEKTE, SITZUNGEN } from './beispieldaten'
 import { type Geltend, type Ziel, eigene, geltend, geltendAgent, projektDerSitzung, setze, setzeAgent, vonOben } from './erbe'
-import { ABSTAND, DIENST_STIL, SCHRIFT } from './stil'
+import { zeichneRechner } from './abschnitt-rechner'
+import { ABSTAND, DIENST_STIL, KARTE_BOX, SCHRIFT } from './stil'
 import { W } from './woerter'
 import { aendereWahl, aendereWerte, leseWahl, leseWerte, setzeMeldung } from './zustand'
 
@@ -47,6 +48,8 @@ export async function zeichneEinstellungen($: EngineInterface, e: RenderInput<'P
   const profilGilt = geltend<string>(werte, ziel, x => x.profil)
   const profilOben = vonOben<string>(werte, ziel, x => x.profil)
   const profil = werte.profile.find(p => p.id === profilGilt.wert)
+  // Sperren und Untergrenze des Arbeitsspeichers gelten für den ganzen Harness und stehen nur auf der Ebene Harness.
+  const rechnerKarte = hoch ? null : await zeichneRechner($, e)
 
   return (
     <Box key="einstellungen" flexDirection="column" gap={ABSTAND.block}>
@@ -77,7 +80,7 @@ export async function zeichneEinstellungen($: EngineInterface, e: RenderInput<'P
         )}
       </Box>
 
-      <Box key="einst-arbeitsweg" flexDirection="column">
+      <Box key="einst-arbeitsweg" {...KARTE_BOX} flexDirection="column">
         <Select
           key="einst-arbeitsweg-wahl"
           label={W.einstellungen.arbeitsweg}
@@ -93,7 +96,7 @@ export async function zeichneEinstellungen($: EngineInterface, e: RenderInput<'P
         )}
       </Box>
 
-      <Box key="einst-profil" flexDirection="column" gap={ABSTAND.zeile}>
+      <Box key="einst-profil" {...KARTE_BOX} flexDirection="column" gap={ABSTAND.zeile}>
         <Select
           key="einst-profil-wahl"
           label={W.einstellungen.profil}
@@ -134,7 +137,7 @@ export async function zeichneEinstellungen($: EngineInterface, e: RenderInput<'P
           const eigenesModell = hier.agenten[typ].modell
           const eigenerAufwand = hier.agenten[typ].aufwand
           return (
-            <Box key={`agent-${typ}`} flexDirection="column" gap={ABSTAND.zeile}>
+            <Box key={`agent-${typ}`} {...KARTE_BOX} flexDirection="column" gap={ABSTAND.zeile}>
               <Text weight={SCHRIFT.name}>{W.agent[typ]}</Text>
               <Select
                 key={`agent-${typ}-modell`}
@@ -172,22 +175,25 @@ export async function zeichneEinstellungen($: EngineInterface, e: RenderInput<'P
           {W.einstellungen.nurHarness}
         </Text>
       ) : (
-        <Box key="einst-sperren" flexDirection="column" gap={ABSTAND.block}>
-          <Text weight={SCHRIFT.abschnitt}>{W.einstellungen.sperren}</Text>
-          {SPERREN.map(s => (
-            <Box key={`sperre-${s}`} flexDirection="column">
-              <Select
-                key={`sperre-${s}-stufe`}
-                label={W.sperre[s].name}
-                options={STUFEN.map(st => ({ value: st, label: W.stufe[st] }))}
-                value={werte.sperren[s]}
-                onSelect={wert => aendereWerte($, alt => ({ ...alt, sperren: { ...alt.sperren, [s]: STUFEN.find(st => st === wert) ?? alt.sperren[s] } }))}
-              />
-              <Text {...klein} wrap="wrap">
-                {W.sperre[s].satz}
-              </Text>
-            </Box>
-          ))}
+        <Box key="einst-harnessweit" flexDirection="column" gap={ABSTAND.block}>
+          <Box key="einst-sperren" {...KARTE_BOX} flexDirection="column" gap={ABSTAND.block}>
+            <Text weight={SCHRIFT.abschnitt}>{W.einstellungen.sperren}</Text>
+            {SPERREN.map(s => (
+              <Box key={`sperre-${s}`} flexDirection="column">
+                <Select
+                  key={`sperre-${s}-stufe`}
+                  label={W.sperre[s].name}
+                  options={STUFEN.map(st => ({ value: st, label: W.stufe[st] }))}
+                  value={werte.sperren[s]}
+                  onSelect={wert => aendereWerte($, alt => ({ ...alt, sperren: { ...alt.sperren, [s]: STUFEN.find(st => st === wert) ?? alt.sperren[s] } }))}
+                />
+                <Text {...klein} wrap="wrap">
+                  {W.sperre[s].satz}
+                </Text>
+              </Box>
+            ))}
+          </Box>
+          {rechnerKarte}
         </Box>
       )}
     </Box>

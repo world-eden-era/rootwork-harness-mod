@@ -5,7 +5,7 @@
 import type { EngineInterface } from 'claude-code'
 import { atom, read, update } from 'claude-code'
 
-import type { ProfilArbeit, Wahl, Werte } from '../types'
+import type { ProfilArbeit, Reiter, Wahl, Werte } from '../types'
 import { AKTUELL, START_WERTE } from './beispieldaten'
 
 // Ändert sich die Form eines Wertes, wird die Kennung hochgezählt: eine frühere Fassung gespeicherter Werte gilt dann als nicht vorhanden.
@@ -14,7 +14,8 @@ const wahlAtom = atom({ plugin: 'rootwork-harness-mod', key: 'wahl' } as const, 
 const aufgeklapptAtom = atom({ plugin: 'rootwork-harness-mod', key: 'aufgeklappt' } as const, {} as Record<string, boolean>, { shape: 'aufgeklappt-1' })
 // Der Wechsel des Blinkens: true = die Farbe des Zustands, false = grau. Nur der Takt in puls.ts schreibt ihn.
 const pulsAtom = atom({ plugin: 'rootwork-harness-mod', key: 'puls' } as const, true)
-const meldungAtom = atom({ plugin: 'rootwork-harness-mod', key: 'meldung' } as const, null as string | null, { shape: 'meldung-1' })
+const reiterAtom = atom({ plugin: 'rootwork-harness-mod', key: 'reiter' } as const, 'live' as Reiter)
+const meldungAtom =atom({ plugin: 'rootwork-harness-mod', key: 'meldung' } as const, null as string | null, { shape: 'meldung-1' })
 const profilArbeitAtom = atom({ plugin: 'rootwork-harness-mod', key: 'profilArbeit' } as const, { modus: 'keiner', id: null } as ProfilArbeit, { shape: 'profilarbeit-1' })
 
 export function leseWerte($: EngineInterface): Promise<Werte> {
@@ -57,6 +58,14 @@ export function wechslePuls($: EngineInterface): Promise<unknown> {
 export async function setzePulsAn($: EngineInterface): Promise<unknown> {
   if (await read($, pulsAtom)) return undefined
   return update($, pulsAtom, () => true)
+}
+
+export function leseReiter($: EngineInterface): Promise<Reiter> {
+  return read($, reiterAtom)
+}
+
+export function waehleReiter($: EngineInterface, reiter: Reiter): Promise<unknown> {
+  return update($, reiterAtom, () => reiter)
 }
 
 export function leseMeldung($: EngineInterface): Promise<string | null> {

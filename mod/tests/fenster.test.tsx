@@ -1,17 +1,21 @@
 // Tests der Leiste und des Seitenfensters des Prototyps. Sie prüfen den gezeichneten Baum auf Desktop-App und Terminal (nicht das Bild), die Knöpfe und die Auswahlfelder, die Vererbung
 // der Einstellungen über Harness, Projekt und Sitzung, die Verwaltung der Zugangs-Profile und dass der Mod nichts tut, was er nie tun darf.
+// Aufbau des Fensters (Owner 18.12.2026: „Reiter und Kopfstreifen“): oben der Kopfstreifen mit drei Kacheln, darunter vier Reiter, von denen immer einer sichtbar ist; Live ist der erste.
 import { expect } from 'claude-code/testing'
 import { test } from './zeit'
 
-import { ABSCHNITTE } from '../hooks/abschnitte'
+import { REITER } from '../hooks/abschnitte'
 import { KARTEN, PROJEKTE, SITZUNGEN } from '../hooks/beispieldaten'
-import { KAESTCHEN_ZEICHEN, KNOPF_SYMBOL, ZEIGER } from '../hooks/stil'
+import { KAESTCHEN_ZEICHEN, KNOPF_SYMBOL } from '../hooks/stil'
 import { W } from '../hooks/woerter'
 import { alleKnoten, gibt, kinder, mitSchluessel, textVon, textZeilen } from './baum'
 import { OBERFLAECHEN, mountFenster, mountLeiste, starte } from './welt'
 
 /** Wörter, die nicht in der Oberfläche stehen dürfen: interne Begriffe der alten Wege und des Codes (Regel „Beschriftung in Nutzersprache“, O20 der Werkbank). */
 const VERBOTEN = /Unlazy|Arbeitspaket|Leaf|Gate|Issue|Token|Kaskade|Weiche|Scope|Stub|undefined|\[object|null|NaN/
+
+type Fenster = Awaited<ReturnType<typeof mountFenster>>
+const zuReiter = (ui: Fenster, kennung: string) => ui.press({ key: `reiter-${kennung}` })
 
 test('Leiste: genau der Name, darunter klein grau die Version, rechts ein Symbolknopf, sonst nichts', async ($, on) => {
   await starte($, on)
@@ -39,32 +43,55 @@ test('Leiste: der Knopf öffnet das Seitenfenster mit der Kennung des Mods; der 
   expect(w.log.verboten).toEqual([])
 })
 
-test('Fenster: sechs Abschnitte, alle aufgeklappt, in der Reihenfolge Live, Rechner, Hinweise, Einstellungen, Zugangs-Profile, Harness', async ($, on) => {
+test('Fenster: ein Kopfstreifen mit drei Kacheln und vier Reiter; der erste, Live, ist gewählt', async ($, on) => {
   await starte($, on)
-  expect(ABSCHNITTE.map(a => a.name)).toEqual(['Live', 'Rechner', 'Hinweise', 'Einstellungen', 'Zugangs-Profile', 'Harness'])
+  expect(REITER.map(r => r.name)).toEqual(['Live', 'Einstellungen', 'Profile', 'Harness'])
   for (const surface of OBERFLAECHEN) {
     const ui = await mountFenster($, surface)
     const baum = await ui.drawn()
-    for (const a of ABSCHNITTE) {
-      expect(mitSchluessel(baum, `abschnitt-${a.kennung}`).props?.label, `${surface} ${a.kennung}`).toBe(`${ZEIGER.auf} ${a.name}`)
+    for (const kachel of ['kachel-rechner', 'kachel-version', 'kachel-hinweise']) expect(gibt(baum, kachel), `${surface} ${kachel}`).toBe(true)
+    for (const r of REITER) {
+      const knopf = mitSchluessel(baum, `reiter-${r.kennung}`)
+      expect(knopf.props?.label, `${surface} ${r.kennung}`).toBe(r.name)
+      expect(knopf.props?.variant, `${surface} ${r.kennung}`).toBe(r.kennung === 'live' ? 'primary' : 'secondary')
     }
     expect(textVon(baum), surface).toContain(W.prototyp)
-    expect(textVon(baum), surface).not.toMatch(VERBOTEN)
     await ui.unmount()
   }
 })
 
-test('Fenster: ein Abschnitt klappt zu und wieder auf; zugeklappt zeigt er nur die Kopfzeile', async ($, on) => {
+test('Fenster: immer nur ein Reiter ist sichtbar, der Kopfstreifen bleibt, und der Text hat keine verbotenen Wörter', async ($, on) => {
   await starte($, on)
   const ui = await mountFenster($, 'desktop')
-  expect(textVon(await ui.drawn())).toContain('Import: Partner-Termine')
-  await ui.press({ key: 'abschnitt-live' })
-  const zu = await ui.drawn()
-  expect(mitSchluessel(zu, 'abschnitt-live').props?.label).toBe(`${ZEIGER.zu} Live`)
-  expect(textVon(zu)).not.toContain('Import: Partner-Termine')
-  await ui.press({ key: 'abschnitt-live' })
-  expect(textVon(await ui.drawn())).toContain('Import: Partner-Termine')
+  const kennzeichen: Record<string, string> = { live: 'karte-66', einstellungen: 'einst-arbeitsweg', profile: 'profil-neu', harness: 'harness-aktualisieren' }
+  for (const r of REITER) {
+    await zuReiter(ui, r.kennung)
+    const baum = await ui.drawn()
+    expect(mitSchluessel(baum, `reiter-${r.kennung}`).props?.variant, r.kennung).toBe('primary')
+    expect(gibt(baum, 'kopfstreifen'), r.kennung).toBe(true)
+    for (const [andere, schluessel] of Object.entries(kennzeichen)) expect(gibt(baum, schluessel), `${r.kennung} zeigt ${andere}`).toBe(andere === r.kennung)
+    expect(textVon(baum), r.kennung).not.toMatch(VERBOTEN)
+  }
   await ui.unmount()
+})
+
+test('Kopfstreifen: Arbeitsspeicher mit Zustand, Version mit Hinweis auf eine neuere, Hinweise mit Zahl und Repo; die Warnungen stehen darunter im Wortlaut', async ($, on) => {
+  await starte($, on)
+  for (const surface of OBERFLAECHEN) {
+    const ui = await mountFenster($, surface)
+    const baum = await ui.drawn()
+    const t = textZeilen(baum).join('\n')
+    expect(t, surface).toContain('3,6 GB frei')
+    expect(t, surface).toContain('von 31,7 GB')
+    expect(t, surface).toContain('✘ zu wenig frei')
+    expect(t, surface).toContain('0.2.0-beispiel')
+    expect(t, surface).toContain('Neu: 0.2.1-beispiel')
+    expect(t, surface).toContain('2 Hinweise')
+    expect(t, surface).toContain('rootwork-harness-mod · main')
+    expect(t, surface).toContain('Ungesicherte Arbeit: 3 Dateien dieser Arbeitskopie sind noch nicht gesichert.')
+    expect(t, surface).toContain('Im Benutzerordner liegt Fremdmaterial: 2 Funde, sie gehören nicht zum Harness.')
+    await ui.unmount()
+  }
 })
 
 test('Live: die Karten in Arbeit mit Weg, Agententyp, Kästchen und „3 von 6“; eine Karte klappt auf und zeigt Plan, Kommentare und den Link', async ($, on) => {
@@ -81,6 +108,8 @@ test('Live: die Karten in Arbeit mit Weg, Agententyp, Kästchen und „3 von 6�
     expect(text, surface).toContain(KAESTCHEN_ZEICHEN)
     // Zu: kein Plan mit Wortlaut, keine Kommentare.
     expect(text, surface).not.toContain('Import schreiben')
+    // Jede Karte ist ein Rahmen.
+    expect(mitSchluessel(baum, 'karte-66').props?.borderStyle, surface).toBe('round')
     await ui.press({ key: 'karte-66-kopf' })
     const auf = await ui.drawn()
     const aufText = textZeilen(auf).join('\n')
@@ -92,18 +121,12 @@ test('Live: die Karten in Arbeit mit Weg, Agententyp, Kästchen und „3 von 6�
     await ui.press({ key: 'karte-66-kopf' })
     await ui.unmount()
   }
-  // Ein laufender Schritt blinkt: der Takt wechselt die Farbe, ohne dass jemand etwas drückt.
-  const ui = await mountFenster($, 'desktop')
-  const farben = (b: unknown): string[] => alleKnoten(b, k => k.type === 'Text' && typeof k.props?.color === 'string' && textVon(k).includes(KAESTCHEN_ZEICHEN)).map(k => String(k.props?.color))
-  const vorher = farben(await ui.drawn())
-  expect(vorher).toContain('suggestion')
-  await ui.unmount()
 })
 
 test('Live: das Blinken wechselt zwischen Blau und Grau, solange ein Schritt läuft', async ($, on) => {
   const w = await starte($, on)
   const ui = await mountFenster($, 'desktop')
-  const blau = () => ui.drawn().then(b => textVon(b) && JSON.stringify(b).includes('"color":"suggestion"'))
+  const blau = () => ui.drawn().then(b => JSON.stringify(b).includes('"color":"suggestion"'))
   const grau = async () => JSON.stringify(await ui.drawn()).match(/"color":"inactive"/g)?.length ?? 0
   const grauVorher = await grau()
   expect(await blau()).toBe(true)
@@ -114,11 +137,11 @@ test('Live: das Blinken wechselt zwischen Blau und Grau, solange ein Schritt lä
   await ui.unmount()
 })
 
-test('Rechner: Untergrenze 4 GB bei 3,6 GB frei heißt zu wenig, 3 GB heißt genug; die Untergrenze wählt man von 2 bis 4', async ($, on) => {
+test('Einstellungen: die Untergrenze des Arbeitsspeichers (2 bis 4 GB) steht auf der Ebene Harness; bei 3,6 GB frei heißt 4 GB zu wenig, 3 GB genug, auch in der Kachel oben', async ($, on) => {
   await starte($, on)
   const ui = await mountFenster($, 'desktop')
+  await zuReiter(ui, 'einstellungen')
   let b = await ui.drawn()
-  expect(textVon(b)).toContain('3,6 GB von 31,7 GB')
   expect(textVon(b)).toContain(W.rechner.zuWenig)
   const wahl = mitSchluessel(b, 'rechner-untergrenze')
   expect((wahl.props?.options as { value: string }[]).map(o => o.value)).toEqual(['2', '3', '4'])
@@ -126,22 +149,17 @@ test('Rechner: Untergrenze 4 GB bei 3,6 GB frei heißt zu wenig, 3 GB heißt gen
   b = await ui.drawn()
   expect(textVon(b)).toContain(W.rechner.genug)
   expect(textVon(b)).not.toContain(W.rechner.zuWenig)
-  await ui.unmount()
-})
-
-test('Hinweise: Repo, Zweig und ungesicherte Arbeit; das Fremdmaterial im Benutzerordner', async ($, on) => {
-  await starte($, on)
-  const ui = await mountFenster($, 'desktop')
-  const t = textZeilen(await ui.drawn()).join('\n')
-  expect(t).toContain('rootwork-harness-mod · main')
-  expect(t).toContain('Ungesicherte Arbeit: 3 Dateien dieser Arbeitskopie sind noch nicht gesichert.')
-  expect(t).toContain('Im Benutzerordner liegt Fremdmaterial: 2 Funde')
+  expect(textZeilen(b).join('\n')).toContain('✓ genug frei')
+  // Auf Projekt und Sitzung steht sie nicht.
+  await ui.press({ key: 'ebene-projekt' })
+  expect(gibt(await ui.drawn(), 'rechner-untergrenze')).toBe(false)
   await ui.unmount()
 })
 
 test('Einstellungen: der Umschalter „Gilt für“ wechselt die Ebene; Projekt und Sitzung haben ein Wahlfeld, vorbelegt mit dem Projekt und der Sitzung des offenen Fensters', async ($, on) => {
   await starte($, on)
   const ui = await mountFenster($, 'desktop')
+  await zuReiter(ui, 'einstellungen')
   let b = await ui.drawn()
   // Harness: kein Wahlfeld; die Sperren stehen da.
   expect(gibt(b, 'wahl-projekt')).toBe(false)
@@ -168,6 +186,7 @@ test('Einstellungen: der Umschalter „Gilt für“ wechselt die Ebene; Projekt 
 test('Einstellungen: ein leeres Feld erbt von oben und zeigt, was gilt und woher; ein gesetztes Feld gilt hier', async ($, on) => {
   await starte($, on)
   const ui = await mountFenster($, 'desktop')
+  await zuReiter(ui, 'einstellungen')
   // Harness: Arbeitsweg Allgemeiner Weg, ohne „von oben“.
   let b = await ui.drawn()
   let weg = mitSchluessel(b, 'einst-arbeitsweg-wahl')
@@ -208,10 +227,12 @@ test('Einstellungen: ein leeres Feld erbt von oben und zeigt, was gilt und woher
 test('Einstellungen: fünf Agententypen mit Modell und Aufwand, je Feld geerbt; ein Modell ohne Aufwand (Ollama) hat kein Aufwandsfeld', async ($, on) => {
   await starte($, on)
   const ui = await mountFenster($, 'desktop')
+  await zuReiter(ui, 'einstellungen')
   let b = await ui.drawn()
   for (const typ of ['orchestrator', 'planer', 'bauer', 'pruefer', 'tester']) {
     expect(gibt(b, `agent-${typ}-modell`), typ).toBe(true)
     expect(gibt(b, `agent-${typ}-aufwand`), typ).toBe(true)
+    expect(mitSchluessel(b, `agent-${typ}`).props?.borderStyle, typ).toBe('round')
   }
   expect(mitSchluessel(b, 'agent-bauer-modell').props?.value).toBe('claude-sonnet')
   expect(mitSchluessel(b, 'agent-bauer-aufwand').props?.value).toBe('xhigh')
@@ -235,6 +256,7 @@ test('Einstellungen: fünf Agententypen mit Modell und Aufwand, je Feld geerbt; 
 test('Einstellungen: die Sperren stehen nur auf der Ebene Harness, mit den Stufen Aus, Hinweis und Sperre', async ($, on) => {
   await starte($, on)
   const ui = await mountFenster($, 'desktop')
+  await zuReiter(ui, 'einstellungen')
   let b = await ui.drawn()
   for (const s of ['loeschschutz', 'zugangsdaten', 'datenschutz', 'freigabe', 'arbeitsweg']) expect(gibt(b, `sperre-${s}-stufe`), s).toBe(true)
   const stufen = mitSchluessel(b, 'sperre-arbeitsweg-stufe')
@@ -250,13 +272,15 @@ test('Einstellungen: die Sperren stehen nur auf der Ebene Harness, mit den Stufe
 test('Zugangs-Profile: ansehen ohne Wert, anlegen, umbenennen, ändern, löschen; ein Profil, das noch gewählt ist, lässt sich nicht löschen', async ($, on) => {
   await starte($, on)
   const ui = await mountFenster($, 'desktop')
+  await zuReiter(ui, 'profile')
   let b = await ui.drawn()
-  // Ansehen: Konto und Zustand je Dienst, nie ein Schlüssel.
+  // Ansehen: Konto und Zustand je Dienst, nie ein Schlüssel; jedes Profil ist eine Karte mit Rahmen.
   const t = textZeilen(b).join('\n')
   expect(t).toContain('coastcoder439 · ')
   expect(t).toContain('✓ angemeldet')
   expect(t).toContain('✘ fehlt')
   expect(t).toContain('⧖ läuft bald ab')
+  expect(mitSchluessel(b, 'profil-privat').props?.borderStyle).toBe('round')
   // „Privat“ gilt für den Harness: löschen wird verweigert und nennt, wo es gilt.
   await ui.press({ key: 'profil-privat-loeschen' })
   b = await ui.drawn()
@@ -289,6 +313,7 @@ test('Zugangs-Profile: ansehen ohne Wert, anlegen, umbenennen, ändern, löschen
 test('Zugangs-Profile: das gewählte Profil einer Ebene steht in den Einstellungen mit seinen Diensten; Anmelden tut im Prototyp nichts außer einem Satz', async ($, on) => {
   const w = await starte($, on)
   const ui = await mountFenster($, 'desktop')
+  await zuReiter(ui, 'einstellungen')
   // Harness-Profil „Privat“: APIs fehlen, also gibt es einen Anmelden-Knopf in den Einstellungen.
   expect(gibt(await ui.drawn(), 'profil-anmelden-apis')).toBe(true)
   await ui.press({ key: 'profil-anmelden-apis' })
@@ -300,16 +325,24 @@ test('Zugangs-Profile: das gewählte Profil einer Ebene steht in den Einstellung
   expect(w.log.verboten).toEqual([])
 })
 
-test('Harness: Version, Aktualisieren, Wahl der Aktualisierung, Roadmap als Link, Projekt importieren', async ($, on) => {
+test('Harness: Version, Aktualisieren, der Schalter „Automatisch aktualisieren“ mit An und Aus, Roadmap als Link, Projekt importieren', async ($, on) => {
   const w = await starte($, on)
   const ui = await mountFenster($, 'desktop')
+  await zuReiter(ui, 'harness')
   let b = await ui.drawn()
   expect(textVon(b)).toContain('Version 0.2.0-beispiel')
   expect(textVon(b)).toContain('Neueste: 0.2.1-beispiel')
   expect(mitSchluessel(b, 'harness-aktualisieren').props?.variant).toBe('primary')
   expect(alleKnoten(b, k => k.type === 'Link' && String(k.props?.href) === 'https://claude.ai/artifact/XFYUAwoGwpv5QW2odLEiXw')).toHaveLength(1)
+  // Der Schalter: Vorgabe Aus, wählbar An und wieder Aus (Owner 18.12.2026: „Das soll man an- oder ausstellen können.“).
+  const schalter = mitSchluessel(b, 'harness-aktualisierung')
+  expect(schalter.props?.label).toBe('Automatisch aktualisieren')
+  expect((schalter.props?.options as { label: string }[]).map(o => o.label)).toEqual(['An', 'Aus'])
+  expect(schalter.props?.value).toBe('handarbeit')
   await ui.select({ key: 'harness-aktualisierung', value: 'automatisch' })
   expect(mitSchluessel(await ui.drawn(), 'harness-aktualisierung').props?.value).toBe('automatisch')
+  await ui.select({ key: 'harness-aktualisierung', value: 'handarbeit' })
+  expect(mitSchluessel(await ui.drawn(), 'harness-aktualisierung').props?.value).toBe('handarbeit')
   await ui.press({ key: 'harness-aktualisieren' })
   b = await ui.drawn()
   expect(textVon(b)).toContain('Im Prototyp ohne Wirkung: hier würde der Harness auf die neueste Version gebracht.')
