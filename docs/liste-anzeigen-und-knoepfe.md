@@ -94,8 +94,8 @@ Ein Profil bündelt vier Dienste: GitHub, Supabase, Claude, APIs. Je Dienst steh
 | Anzeige oder Knopf | Text | Herkunft der Daten | Beim Klick | Stand |
 | --- | --- | --- | --- | --- |
 | Version | „Version 0.2.0-beispiel“, klein grau „Neueste: 0.2.1-beispiel“ oder „Du hast die neueste Version.“ | `node harness-core/self-update/update-cli.mjs status` (ohne Netz), `… pruefen` (fragt beim Setup-Repo nach, GitHub-Anmeldung nötig) | nichts | abgeleitet (Owner 15.12.2026: „den abgedatet hält“) |
-| Knopf „Aktualisieren“ (hervorgehoben, wenn es eine neuere Version gibt) | „Aktualisieren“ | – | `node harness-core/self-update/update-cli.mjs update --bestaetigt`; der Schalter `--bestaetigt` ist das Wort des Owners, hier sein Knopfdruck; danach `… status` zeigt „Letzte Aktualisierung“ (running, succeeded, current, failed) | abgeleitet, Widerspruch zur Wahl „Automatisch“ siehe unten |
-| Wahlfeld „Aktualisierung“ | „Automatisch“ oder „Nur auf Knopfdruck“ | Einstellung (Lücke: Speicher) | schreibt die Einstellung | abgeleitet. **Widerspruch:** Der Harness kennt heute kein stilles Selbst-Update (Entscheidung F vom 14.10.2026); der Owner entscheidet, ob „Automatisch“ bleibt |
+| Knopf „Aktualisieren“ (hervorgehoben, wenn es eine neuere Version gibt) | „Aktualisieren“ | – | `node harness-core/self-update/update-cli.mjs update --bestaetigt`; der Schalter `--bestaetigt` ist das Wort des Owners, hier sein Knopfdruck; danach `… status` zeigt „Letzte Aktualisierung“ (running, succeeded, current, failed) | abgeleitet |
+| Wahlfeld „Aktualisierung“ | „Automatisch“ oder „Nur auf Knopfdruck“ | Einstellung (Lücke: Speicher) | schreibt die Einstellung | geklärt (Owner 18.12.2026: „nein das bleibt auf jeden fall, wenn der user es auswählt <ls einstellung ist es nicht still, die regel ist quatsch“). Folge: Bei „Automatisch“ ist die Einstellung selbst das Wort des Owners; die Regel „kein stilles Selbst-Update“ in den Kommentaren von `harness-core/self-update/update-cli.mjs` und `update-core.mjs` (Entscheidung F vom 14.10.2026) und die Pflicht zum Schalter `--bestaetigt` müssen das zulassen. Vorgabe bleibt „Nur auf Knopfdruck“ (abgeleitet) |
 | Link „Roadmap öffnen“ | „Roadmap öffnen“ | Adresse der Roadmap: `https://claude.ai/artifact/XFYUAwoGwpv5QW2odLEiXw`, gebaut mit `node runtime/roadmap/sammeln.mjs` | öffnet die Adresse (im Prototyp wirklich) | abgeleitet (Owner 15.12.2026: „diese Roadmap-Seite anzeigt“) |
 | Knopf „Projekt importieren“ | „Projekt importieren“ | – | Importer: `node harness-core/importer/cli.mjs vorschau <Pfad>…` (legt nichts an), danach `importiere <Pfad>… --bestaetigt`; er legt Karten im Backlog an und nennt Nummer und Adresse je Quelle. **Lücke:** Der Prototyp hat keine Ordnerwahl für den Pfad | abgeleitet (Entscheidung 22) |
 
@@ -106,6 +106,7 @@ Ein Profil bündelt vier Dienste: GitHub, Supabase, Claude, APIs. Je Dienst steh
 3. Wo liegt der eine Speicher der Einstellungen für drei Ebenen, fünf Agententypen, Profile und Sperren, und wie liest und schreibt ihn der Mod (der Prototyp hält die Werte nur in `$.state` der Sitzung; der alte Mod las Dateien mit `$.fs`, die Engine bietet daneben `$.store` über Sitzungen hinweg)?
 4. Wie startet der Mod einen Befehl des Harness (`$.process`, so tat es der alte Mod), und wie kommt dessen Ausgang als Satz in die Rückmeldung oben im Fenster?
 5. Wie steht ein Zugangs-Profil zu den Konten in `.accounts/<Konto>/`?
+6. Wie löst die Einstellung „Automatisch“ das Aktualisieren aus (Takt, Zeitpunkt, was bei einem Fehler geschieht), wenn `update-cli.mjs update` heute nur mit `--bestaetigt` läuft?
 
 ## 11. Was bewusst nicht im Prototyp steht
 
