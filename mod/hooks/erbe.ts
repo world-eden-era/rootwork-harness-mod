@@ -2,7 +2,7 @@
 // trotzdem alles variabel für mich.“). Reine Funktionen ohne `$`: ein Wert, der auf einer Ebene leer (null) ist, kommt von der Ebene darüber; auf der Ebene Harness steht
 // immer ein Wert. Eine Sitzung gehört zu genau einem Projekt; die Kette einer Sitzung ist Sitzung, Projekt, Harness.
 import type { AgentenWahl, Agententyp, Aufwand, Ebene, Ebenenwerte, Sitzung, Werte } from '../types'
-import { PROJEKTE, SITZUNGEN } from './beispieldaten'
+import { PROJEKTE, ROOTWORK_ZUGANG, SITZUNGEN } from './beispieldaten'
 
 /** Das Ziel einer Einstellung: die Ebene, dazu das Projekt und die Sitzung, falls die Ebene sie braucht. */
 export type Ziel = { ebene: Ebene; projekt: string; sitzung: string }
@@ -75,6 +75,20 @@ export function geltendAgent(werte: Werte, ziel: Ziel, typ: Agententyp): { model
 }
 
 export const setzeAgent = (e: Ebenenwerte, typ: Agententyp, teil: Partial<AgentenWahl>): Ebenenwerte => ({ ...e, agenten: { ...e.agenten, [typ]: { ...e.agenten[typ], ...teil } } })
+
+/** Ob Rootwork für ein Ziel verbunden ist, und mit welchem Konto. */
+export type Verbindung = { verbunden: boolean; konto: string | null }
+
+/**
+ * Rootwork ist für ein Ziel verbunden, wenn das Zugangs-Profil, das dort gilt (mit Vererbung), den Zugang Rootwork mit einem Konto hat, das nicht fehlt. Abgeleitet, noch nicht mit dem Owner geklärt
+ * (docs/klaerung.md): Der Register des Harness führt „rootwork (Lese- und Verbindungstoken)“ als Zugang, und jede Instanz von Rootwork heißt `<name>-rootwork`, so kann ein Projekt in einer
+ * anderen Instanz liegen als ein anderes.
+ */
+export function rootworkVerbindung(werte: Werte, ziel: Ziel): Verbindung {
+  const profil = geltend<string>(werte, ziel, e => e.profil).wert
+  const zugang = werte.profile.find(p => p.id === profil)?.dienste[ROOTWORK_ZUGANG]
+  return zugang !== undefined && zugang.konto !== null && zugang.zustand !== 'fehlt' ? { verbunden: true, konto: zugang.konto } : { verbunden: false, konto: null }
+}
 
 /** Wo ein Profil noch gilt (eingestellt ist): die Namen der Ebenen, für die es gewählt ist. Leer: es wird nirgends gebraucht. */
 export function profilGiltFuer(werte: Werte, profil: string): string[] {

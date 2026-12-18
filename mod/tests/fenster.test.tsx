@@ -5,10 +5,10 @@ import { expect } from 'claude-code/testing'
 import { test } from './zeit'
 
 import { REITER } from '../hooks/abschnitte'
-import { KARTEN, PROJEKTE, SITZUNGEN } from '../hooks/beispieldaten'
-import { KAESTCHEN_ZEICHEN, KNOPF_SYMBOL } from '../hooks/stil'
+import { IMPORT_QUELLEN, KARTEN, PROJEKTE, ROADMAP_ADRESSE, SITZUNGEN, ZUGAENGE } from '../hooks/beispieldaten'
+import { KAESTCHEN_ZEICHEN, KNOPF_SYMBOL, MIN_BREITE } from '../hooks/stil'
 import { W } from '../hooks/woerter'
-import { alleKnoten, gibt, kinder, mitSchluessel, textVon, textZeilen } from './baum'
+import { alleKnoten, einzigerLink, gibt, kinder, mitSchluessel, textVon, textZeilen } from './baum'
 import { OBERFLAECHEN, mountFenster, mountLeiste, starte } from './welt'
 
 /** Wörter, die nicht in der Oberfläche stehen dürfen: interne Begriffe der alten Wege und des Codes (Regel „Beschriftung in Nutzersprache“, O20 der Werkbank). */
@@ -49,7 +49,13 @@ test('Fenster: ein Kopfstreifen mit drei Kacheln und vier Reiter; der erste, Liv
   for (const surface of OBERFLAECHEN) {
     const ui = await mountFenster($, surface)
     const baum = await ui.drawn()
-    for (const kachel of ['kachel-rechner', 'kachel-version', 'kachel-hinweise']) expect(gibt(baum, kachel), `${surface} ${kachel}`).toBe(true)
+    for (const kachel of ['kachel-rechner', 'kachel-version', 'kachel-hinweise']) {
+      expect(gibt(baum, kachel), `${surface} ${kachel}`).toBe(true)
+      // Die Kacheln stehen nebeneinander, solange der Platz reicht (Reihe mit Umbruch, jede mit Mindestbreite), sonst untereinander.
+      expect(mitSchluessel(baum, kachel).props?.minWidth, `${surface} ${kachel}`).toBe(MIN_BREITE.kachel)
+      expect(mitSchluessel(baum, kachel).props?.flexGrow, `${surface} ${kachel}`).toBe(1)
+    }
+    expect(mitSchluessel(baum, 'kacheln').props?.flexWrap, surface).toBe('wrap')
     for (const r of REITER) {
       const knopf = mitSchluessel(baum, `reiter-${r.kennung}`)
       expect(knopf.props?.label, `${surface} ${r.kennung}`).toBe(r.name)
@@ -94,7 +100,7 @@ test('Kopfstreifen: Arbeitsspeicher mit Zustand, Version mit Hinweis auf eine ne
   }
 })
 
-test('Live: die Karten in Arbeit mit Weg, Agententyp, Kästchen und „3 von 6“; eine Karte klappt auf und zeigt Plan, Kommentare und den Link', async ($, on) => {
+test('Live: die Karten in Arbeit mit Weg, Agententyp, Kästchen und „3 von 6“; „Mehr anzeigen“ zeigt Plan, Kommentare und den Link; kein Zeiger vor dem Namen, nie ein Link auf GitHub', async ($, on) => {
   await starte($, on)
   for (const surface of OBERFLAECHEN) {
     const ui = await mountFenster($, surface)
@@ -108,19 +114,55 @@ test('Live: die Karten in Arbeit mit Weg, Agententyp, Kästchen und „3 von 6�
     expect(text, surface).toContain(KAESTCHEN_ZEICHEN)
     // Zu: kein Plan mit Wortlaut, keine Kommentare.
     expect(text, surface).not.toContain('Import schreiben')
-    // Jede Karte ist ein Rahmen.
+    // Jede Karte ist ein Rahmen; vor dem Namen steht kein Zeiger, dafür unten ein Knopf mit Wort (Owner 19.12.2026: „diese komischen kleinen Aufklapppfeile“).
     expect(mitSchluessel(baum, 'karte-66').props?.borderStyle, surface).toBe('round')
-    await ui.press({ key: 'karte-66-kopf' })
+    expect(text, surface).not.toMatch(/[▸▾▶▼►]/)
+    expect(mitSchluessel(baum, 'karte-66-mehr').props?.label, surface).toBe(W.live.mehr)
+    expect(alleKnoten(baum, k => k.type === 'Link'), surface).toHaveLength(0)
+    await ui.press({ key: 'karte-66-mehr' })
     const auf = await ui.drawn()
     const aufText = textZeilen(auf).join('\n')
     expect(aufText, surface).toContain('Import schreiben')
     expect(aufText, surface).toContain(W.live.kommentare)
     expect(aufText, surface).toContain('Die Quelle liefert Termine ohne Uhrzeit')
-    expect(alleKnoten(auf, k => k.type === 'Link' && String(k.props?.href).endsWith('/issues/66')), surface).toHaveLength(1)
+    expect(mitSchluessel(auf, 'karte-66-mehr').props?.label, surface).toBe(W.live.weniger)
+    // Karte 66 gehört zum Projekt rootwork, das das Profil „Firma“ mit dem Zugang Rootwork nimmt: der Link geht nach Rootwork.
+    const link = einzigerLink(auf)
+    expect(link.props?.href, surface).toBe('https://rootwork.example/karten/66')
+    expect(link.props?.label, surface).toBe('Karte in Rootwork öffnen')
+    expect(JSON.stringify(auf), surface).not.toContain('github.com')
     // Offen oder zu gehört zur Sitzung und bleibt bis zum nächsten Durchlauf: wieder zuklappen.
-    await ui.press({ key: 'karte-66-kopf' })
+    await ui.press({ key: 'karte-66-mehr' })
+    // Karte 12 gehört zum Projekt rootwork-harness-mod, das vom Harness das Profil „Privat“ erbt, und das hat Rootwork nicht: der Link geht in die Roadmap des Harness.
+    await ui.press({ key: 'karte-12-mehr' })
+    const roadmap = einzigerLink(await ui.drawn())
+    expect(roadmap.props?.href, surface).toBe(ROADMAP_ADRESSE)
+    expect(roadmap.props?.label, surface).toBe('Karte in der Roadmap öffnen')
+    await ui.press({ key: 'karte-12-mehr' })
     await ui.unmount()
   }
+})
+
+test('Live: der Link der Karte folgt der Verbindung: nimmt das Profil des Harness den Zugang Rootwork mit einem Konto, öffnen alle Karten in Rootwork; fehlt er, in der Roadmap', async ($, on) => {
+  await starte($, on)
+  const ui = await mountFenster($, 'desktop')
+  await ui.press({ key: 'karte-12-mehr' })
+  expect(einzigerLink(await ui.drawn()).props?.label).toBe('Karte in der Roadmap öffnen')
+  // Das Profil „Privat“ nimmt den Zugang Rootwork dazu; solange ihm das Konto fehlt, ist Rootwork nicht verbunden.
+  await zuReiter(ui, 'profile')
+  await ui.press({ key: 'profil-privat-aendern' })
+  await ui.select({ key: 'profil-privat-zugang-neu', value: 'rootwork' })
+  await zuReiter(ui, 'live')
+  expect(einzigerLink(await ui.drawn()).props?.label).toBe('Karte in der Roadmap öffnen')
+  // Mit einem Konto ist Rootwork verbunden: dieselbe Karte öffnet jetzt in Rootwork.
+  await zuReiter(ui, 'profile')
+  await ui.select({ key: 'profil-privat-rootwork-konto', value: 'privat-rootwork' })
+  await zuReiter(ui, 'live')
+  const link = einzigerLink(await ui.drawn())
+  expect(link.props?.label).toBe('Karte in Rootwork öffnen')
+  expect(link.props?.href).toBe('https://rootwork.example/karten/12')
+  await ui.press({ key: 'karte-12-mehr' })
+  await ui.unmount()
 })
 
 test('Live: das Blinken wechselt zwischen Blau und Grau, solange ein Schritt läuft', async ($, on) => {
@@ -233,7 +275,13 @@ test('Einstellungen: fünf Agententypen mit Modell und Aufwand, je Feld geerbt; 
     expect(gibt(b, `agent-${typ}-modell`), typ).toBe(true)
     expect(gibt(b, `agent-${typ}-aufwand`), typ).toBe(true)
     expect(mitSchluessel(b, `agent-${typ}`).props?.borderStyle, typ).toBe('round')
+    // Jede Karte nimmt Platz mit Mindestbreite und wächst; die Reihe bricht um (Owner 19.12.2026: „wenn genug Platz ist, könnten die nebeneinander stacken“).
+    expect(mitSchluessel(b, `agent-${typ}`).props?.minWidth, typ).toBe(MIN_BREITE.karte)
+    expect(mitSchluessel(b, `agent-${typ}`).props?.flexGrow, typ).toBe(1)
   }
+  expect(mitSchluessel(b, 'agenten-reihe').props?.flexWrap).toBe('wrap')
+  expect(mitSchluessel(b, 'agenten-reihe').props?.flexDirection).toBe('row')
+  expect(mitSchluessel(b, 'einst-oben').props?.flexWrap).toBe('wrap')
   expect(mitSchluessel(b, 'agent-bauer-modell').props?.value).toBe('claude-sonnet')
   expect(mitSchluessel(b, 'agent-bauer-aufwand').props?.value).toBe('xhigh')
   expect(mitSchluessel(b, 'agent-tester-modell').props?.value).toBe('claude-haiku')
@@ -293,7 +341,7 @@ test('Zugangs-Profile: ansehen ohne Wert, anlegen, umbenennen, ändern, löschen
   expect(textVon(b)).toContain('Das Profil „Agent (nur lesen)“ wirklich löschen?')
   await ui.press({ key: 'profil-agent-ja' })
   expect(gibt(await ui.drawn(), 'profil-agent-loeschen')).toBe(false)
-  // Neues Profil: erscheint mit allen Diensten „fehlt“, das Feld zum Benennen ist offen.
+  // Neues Profil: erscheint ohne Zugänge, das Feld zum Benennen ist offen.
   await ui.press({ key: 'profil-neu' })
   b = await ui.drawn()
   const neu = alleKnoten(b, k => /^profil-profil-.*-name-feld$/.test(String(k.props?.key)))
@@ -301,12 +349,46 @@ test('Zugangs-Profile: ansehen ohne Wert, anlegen, umbenennen, ändern, löschen
   const feldKey = String(neu[0]?.props?.key)
   await ui.input({ key: feldKey, text: 'Testkonto' })
   expect(textVon(await ui.drawn())).toContain('Testkonto')
-  // Ändern: je Dienst ein Wahlfeld für das Konto; eine Wahl macht aus „fehlt“ ein angemeldetes Konto.
+  expect(textVon(await ui.drawn())).toContain(W.profile.keinZugang)
+  // Ändern: ein Zugang aus dem Katalog dazunehmen, dann ein Wahlfeld für das Konto; eine Wahl macht aus „fehlt“ ein angemeldetes Konto.
   const id = feldKey.replace(/^profil-/, '').replace(/-name-feld$/, '')
   await ui.press({ key: `profil-${id}-aendern` })
+  await ui.select({ key: `profil-${id}-zugang-neu`, value: 'github' })
+  expect(textZeilen(await ui.drawn()).join('\n')).toContain('GitHub · kein Konto · ✘ fehlt')
   await ui.select({ key: `profil-${id}-github-konto`, value: 'coastcoder439' })
   b = await ui.drawn()
-  expect(textZeilen(b).join('\n')).toContain('coastcoder439 · ')
+  expect(textZeilen(b).join('\n')).toContain('GitHub · coastcoder439 · ✓ angemeldet')
+  await ui.unmount()
+})
+
+test('Zugangs-Profile: Zugänge sind ein offener Katalog; ein Profil nimmt Canva, Vercel oder Rootwork dazu und entfernt sie wieder', async ($, on) => {
+  await starte($, on)
+  const ui = await mountFenster($, 'desktop')
+  await zuReiter(ui, 'profile')
+  // Das Profil „Agent (nur lesen)“ hat GitHub, Supabase, Claude und APIs; die Auswahl bietet alle anderen aus dem Katalog an, GitHub nicht noch einmal.
+  await ui.press({ key: 'profil-agent-aendern' })
+  let b = await ui.drawn()
+  const angebot = (mitSchluessel(b, 'profil-agent-zugang-neu').props?.options as { value: string }[]).map(o => o.value)
+  expect(angebot[0]).toBe('__neuer-zugang__')
+  expect(angebot.slice(1)).toEqual(ZUGAENGE.map(z => z.id).filter(id => !['github', 'supabase', 'claude', 'apis'].includes(id)))
+  for (const id of ['canva', 'vercel', 'rootwork']) expect(angebot, id).toContain(id)
+  expect(angebot).not.toContain('github')
+  // Canva dazunehmen: die Zeile steht da, ohne Konto fehlt die Anmeldung, die Auswahl der Konten kennt nur Canva-Konten.
+  await ui.select({ key: 'profil-agent-zugang-neu', value: 'canva' })
+  b = await ui.drawn()
+  expect(textZeilen(b).join('\n')).toContain('Canva · kein Konto · ✘ fehlt')
+  const konten = (mitSchluessel(b, 'profil-agent-canva-konto').props?.options as { value: string }[]).map(o => o.value)
+  expect(konten).toEqual(['__kein-konto__', 'Konto privat'])
+  expect(((mitSchluessel(b, 'profil-agent-zugang-neu').props?.options as { value: string }[]).map(o => o.value))).not.toContain('canva')
+  await ui.select({ key: 'profil-agent-canva-konto', value: 'Konto privat' })
+  expect(textZeilen(await ui.drawn()).join('\n')).toContain('Canva · Konto privat · ✓ angemeldet')
+  // Entfernen nimmt den Zugang aus dem Profil; im Katalog bleibt er, die Auswahl bietet ihn wieder an.
+  await ui.press({ key: 'profil-agent-canva-entfernen' })
+  b = await ui.drawn()
+  expect(gibt(b, 'profil-agent-canva')).toBe(false)
+  expect((mitSchluessel(b, 'profil-agent-zugang-neu').props?.options as { value: string }[]).map(o => o.value)).toContain('canva')
+  // Der Text hat nie einen Wert und keine verbotenen Wörter.
+  expect(textVon(b)).not.toMatch(VERBOTEN)
   await ui.unmount()
 })
 
@@ -325,7 +407,7 @@ test('Zugangs-Profile: das gewählte Profil einer Ebene steht in den Einstellung
   expect(w.log.verboten).toEqual([])
 })
 
-test('Harness: Version, Aktualisieren, der Schalter „Automatisch aktualisieren“ mit An und Aus, Roadmap als Link, Projekt importieren', async ($, on) => {
+test('Harness: Version, Aktualisieren, der Schalter „Automatisch aktualisieren“ mit An und Aus', async ($, on) => {
   const w = await starte($, on)
   const ui = await mountFenster($, 'desktop')
   await zuReiter(ui, 'harness')
@@ -333,7 +415,6 @@ test('Harness: Version, Aktualisieren, der Schalter „Automatisch aktualisieren
   expect(textVon(b)).toContain('Version 0.2.0-beispiel')
   expect(textVon(b)).toContain('Neueste: 0.2.1-beispiel')
   expect(mitSchluessel(b, 'harness-aktualisieren').props?.variant).toBe('primary')
-  expect(alleKnoten(b, k => k.type === 'Link' && String(k.props?.href) === 'https://claude.ai/artifact/XFYUAwoGwpv5QW2odLEiXw')).toHaveLength(1)
   // Der Schalter: Vorgabe Aus, wählbar An und wieder Aus (Owner 18.12.2026: „Das soll man an- oder ausstellen können.“).
   const schalter = mitSchluessel(b, 'harness-aktualisierung')
   expect(schalter.props?.label).toBe('Automatisch aktualisieren')
@@ -346,8 +427,86 @@ test('Harness: Version, Aktualisieren, der Schalter „Automatisch aktualisieren
   await ui.press({ key: 'harness-aktualisieren' })
   b = await ui.drawn()
   expect(textVon(b)).toContain('Im Prototyp ohne Wirkung: hier würde der Harness auf die neueste Version gebracht.')
-  await ui.press({ key: 'harness-importieren' })
-  expect(textVon(await ui.drawn())).toContain('hier würde ein Projekt mit Roadmap, Karten und Plänen eingelesen und einsortiert.')
+  await ui.unmount()
+  expect(w.log.verboten).toEqual([])
+})
+
+test('Harness: die Roadmap steht in einer eigenen Karte, nicht neben dem Importieren, und öffnet entweder Rootwork oder die Roadmap des Harness', async ($, on) => {
+  await starte($, on)
+  const ui = await mountFenster($, 'desktop')
+  await zuReiter(ui, 'harness')
+  let b = await ui.drawn()
+  // Das Profil des Harness („Privat“) hat den Zugang Rootwork nicht: nicht verbunden, also die Roadmap des Harness.
+  const karte = mitSchluessel(b, 'harness-roadmap')
+  expect(karte.props?.borderStyle).toBe('round')
+  expect(textVon(karte)).toContain(W.harness.roadmapOhne)
+  const link = einzigerLink(karte)
+  expect(link.props?.href).toBe(ROADMAP_ADRESSE)
+  expect(link.props?.label).toBe('Roadmap öffnen')
+  // Neben dem Importieren steht kein Link mehr.
+  expect(alleKnoten(mitSchluessel(b, 'import'), k => k.type === 'Link')).toHaveLength(0)
+  expect(alleKnoten(b, k => k.type === 'Link')).toHaveLength(1)
+  // Mit dem Zugang Rootwork im Profil „Privat“ (mit Konto) wird derselbe Platz zu „In Rootwork öffnen“; nie beides.
+  await zuReiter(ui, 'profile')
+  await ui.press({ key: 'profil-privat-aendern' })
+  await ui.select({ key: 'profil-privat-zugang-neu', value: 'rootwork' })
+  await ui.select({ key: 'profil-privat-rootwork-konto', value: 'privat-rootwork' })
+  await zuReiter(ui, 'harness')
+  b = await ui.drawn()
+  expect(textVon(mitSchluessel(b, 'harness-roadmap'))).toContain('Karten und Phasen stehen in Rootwork (privat-rootwork).')
+  expect(einzigerLink(mitSchluessel(b, 'harness-roadmap')).props?.label).toBe('In Rootwork öffnen')
+  expect(einzigerLink(mitSchluessel(b, 'harness-roadmap')).props?.href).toBe('https://rootwork.example/')
+  expect(alleKnoten(b, k => k.type === 'Link')).toHaveLength(1)
+  expect(textVon(b)).not.toMatch(VERBOTEN)
+  await ui.unmount()
+})
+
+test('Harness: Projekt importieren in drei Schritten: Projekt wählen, Vorschau mit Zahlen und Fehlern ansehen, bestätigen und das Ergebnis lesen; im Prototyp wird nichts angelegt', async ($, on) => {
+  const w = await starte($, on)
+  const ui = await mountFenster($, 'desktop')
+  await zuReiter(ui, 'harness')
+  let b = await ui.drawn()
+  // Schritt 1: ein Wahlfeld mit den Projekten, die der Harness noch nicht kennt, und der Knopf für die Vorschau; noch keine Karte genannt.
+  expect((mitSchluessel(b, 'import-quelle').props?.options as { value: string }[]).map(o => o.value)).toEqual(IMPORT_QUELLEN.map(q => q.id))
+  expect(mitSchluessel(b, 'import-vorschau').props?.label).toBe(W.import.vorschau)
+  expect(textVon(b)).not.toContain('Spendenziele festlegen')
+  // Schritt 2: die Vorschau nennt das Ziel, die Phasen, je Karte Phase, Planpunkte und Zustand, am Ende die Zusammenfassung; der Fehler steht mit Grund.
+  await ui.press({ key: 'import-vorschau' })
+  b = await ui.drawn()
+  let t = textZeilen(b).join('\n')
+  expect(t).toContain('Ziel: Roadmap des Harness')
+  expect(t).toContain('Projektphasen: Grundlagen, Finanzplan, Veröffentlichung')
+  expect(t).toContain('Zielgruppen beschreiben')
+  expect(t).toContain('Grundlagen · 4 Planpunkte · neu')
+  expect(t).toContain('ohne Phase, kommt unter „Finanzplan“ · 3 Planpunkte · neu')
+  expect(t).toContain('Veröffentlichung · 2 Planpunkte · schon vorhanden')
+  expect(t).toContain('✘ Fehler: Kein Auftrag in der Quelle gefunden')
+  expect(t).toContain('5 Karten: 3 neu, 1 schon vorhanden, 1 mit Fehler.')
+  expect(mitSchluessel(b, 'import-ja').props?.variant).toBe('primary')
+  // Abbrechen führt zurück zur Wahl, ohne etwas zu tun.
+  await ui.press({ key: 'import-abbrechen' })
+  expect(gibt(await ui.drawn(), 'import-quelle')).toBe(true)
+  // Ein anderes Projekt hat andere Zahlen.
+  await ui.select({ key: 'import-quelle', value: 'bible-story-map' })
+  await ui.press({ key: 'import-vorschau' })
+  expect(textZeilen(await ui.drawn()).join('\n')).toContain('3 Karten: 2 neu, 1 schon vorhanden, 0 mit Fehler.')
+  await ui.press({ key: 'import-abbrechen' })
+  // Schritt 3: bestätigen zeigt das Ergebnis mit dem Ziel, den einsortierten und den übersprungenen Karten; es steht dabei, dass im Prototyp nichts angelegt ist.
+  await ui.select({ key: 'import-quelle', value: 'wee-business-plan' })
+  await ui.press({ key: 'import-vorschau' })
+  await ui.press({ key: 'import-ja' })
+  b = await ui.drawn()
+  t = textZeilen(b).join('\n')
+  expect(t).toContain('Ergebnis: wee-business-plan')
+  expect(t).toContain('3 Karten angelegt (Roadmap des Harness).')
+  expect(t).toContain('1 Karte ohne Phase einer Phase zugeordnet.')
+  expect(t).toContain('Nicht angelegt: 1 schon vorhanden, 1 mit Fehler.')
+  expect(t).toContain(W.import.nichtAngelegt)
+  expect(einzigerLink(mitSchluessel(b, 'import')).props?.href).toBe(ROADMAP_ADRESSE)
+  expect(textVon(b)).not.toMatch(VERBOTEN)
+  // Noch ein Projekt: zurück zur Wahl.
+  await ui.press({ key: 'import-nochmal' })
+  expect(gibt(await ui.drawn(), 'import-quelle')).toBe(true)
   await ui.unmount()
   expect(w.log.verboten).toEqual([])
 })

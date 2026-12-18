@@ -1,7 +1,7 @@
 // Die Beispieldaten des Prototyps, in der Form der echten Daten (types/index.d.ts). Nichts davon kommt aus dem echten Harness: die Namen der Projekte sind die
 // der Werkbank, die Karten, Kommentare, Konten und Zahlen sind ausgedacht und dienen nur dazu, dass jede Anzeige und jeder Knopf zu sehen und zu bedienen ist.
 // Wo die echten Daten später herkommen und welcher Befehl beim Klick läuft, steht je Anzeige in docs/liste-anzeigen-und-knoepfe.md.
-import type { Agententyp, AgentenWahl, Dienst, Ebenenwerte, Karte, Modell, Profil, Projekt, Sitzung, Werte } from '../types'
+import type { Agententyp, AgentenWahl, Ebenenwerte, ImportQuelle, Karte, Modell, Profil, Projekt, Sitzung, Werte, Zugang } from '../types'
 
 /** Projekt und Sitzung des offenen Fensters: die Vorauswahl der Einstellungen (Owner 18.12.2026: „mit B als Vorauswahl selbstverständlich“). */
 export const AKTUELL = { projekt: 'rootwork-harness-mod', sitzung: 'frontend-sitzung' } as const
@@ -19,6 +19,8 @@ export const FREMDMATERIAL: { funde: number } = { funde: 2 }
 
 /** Die Roadmap des ganzen Harness (Owner-Regel O31 der Werkbank). */
 export const ROADMAP_ADRESSE = 'https://claude.ai/artifact/XFYUAwoGwpv5QW2odLEiXw'
+/** Die Startseite von Rootwork im Beispiel: ausgedacht (`.example` führt nirgendwohin); die echte Adresse liefert später das Backend aus dem Zugang Rootwork. */
+export const ROOTWORK_ADRESSE = 'https://rootwork.example/'
 
 export const PROJEKTE: readonly Projekt[] = [
   { id: 'rootwork-harness-mod', name: 'rootwork-harness-mod' },
@@ -37,7 +39,11 @@ export const SITZUNGEN: readonly Sitzung[] = [
   { id: 'sc-orchestrator', name: 'Star-Citizen-Orchestrator', projekt: 'star-citizen-mod' },
 ]
 
-const adresse = (n: number): string => `https://github.com/world-eden-era/rootwork-harness-mod/issues/${n}`
+/**
+ * Wo eine Karte zu öffnen ist (Owner 19.12.2026: „Karte auf rootwork öffnen oder wenn rootwork nicht verbunden ist, Karte auf Roadmap öffnen, weil auf GitHub arbeiten wir normalerweise nie“).
+ * Die Roadmap-Adresse ist die echte Seite des Harness; die Rootwork-Adresse ist ausgedacht (`.example` führt nirgendwohin), die echte liefert später das Backend.
+ */
+const adresse = (n: number): Karte['adresse'] => ({ rootwork: `https://rootwork.example/karten/${n}`, roadmap: ROADMAP_ADRESSE })
 
 /** Karten in Arbeit: das Issue samt Plan. Je Karte ein Agententyp, der gerade daran arbeitet (null: die Sitzung selbst, Direkter Weg). */
 export const KARTEN: readonly Karte[] = [
@@ -116,13 +122,26 @@ export const MODELLE: readonly Modell[] = [
   { wert: 'ollama-lokal', name: 'Ollama · lokales Modell', mitAufwand: false },
 ]
 
-/** Konten, die ein Profil je Dienst nehmen kann (im Harness-Ordner abgelegt, hier nur Namen, nie ein Wert). */
-export const KONTEN: Readonly<Record<Dienst, readonly string[]>> = {
-  github: ['coastcoder439', 'lpoesken-agent-wee', 'wee-agent'],
-  supabase: ['Konto privat', 'Konto Firma'],
-  claude: ['Abo privat', 'Jahres-Zugang Firma'],
-  apis: ['Schlüssel privat', 'Schlüssel Firma'],
-}
+/**
+ * Der Katalog der Zugänge, aus denen ein Profil wählt (Owner 19.12.2026: „zum Beispiel Canva oder Versal, wenn ich Lust habe, oder da gibt es ja zig Sachen“, Sprachdiktat für Vercel; „Wären ja dann auch in so einem Dropdown“). Im Harness steht
+ * die Liste im Register `harness-core/accounts/register.json` (am 19.12.2026 gemessen: 21 Zugänge von Kommandozeilen, davon u. a. gh, claude, vercel, supabase, rootwork, stripe, netlify); dazu kommen
+ * Verbindungen ohne Kommandozeile wie Canva. Hier ein Ausschnitt mit Namen von Konten, nie ein Wert. Ein neuer Zugang ist ein neuer Eintrag im Register, kein neuer Code im Mod.
+ */
+export const ZUGAENGE: readonly Zugang[] = [
+  { id: 'github', name: 'GitHub', konten: ['coastcoder439', 'lpoesken-agent-wee', 'wee-agent'] },
+  { id: 'supabase', name: 'Supabase', konten: ['Konto privat', 'Konto Firma'] },
+  { id: 'claude', name: 'Claude', konten: ['Abo privat', 'Jahres-Zugang Firma'] },
+  { id: 'apis', name: 'APIs', konten: ['Schlüssel privat', 'Schlüssel Firma'] },
+  { id: 'vercel', name: 'Vercel', konten: ['Team privat', 'Team Firma'] },
+  { id: 'rootwork', name: 'Rootwork', konten: ['privat-rootwork', 'wee-rootwork'] },
+  { id: 'google', name: 'Google Workspace', konten: ['Konto privat', 'Konto Firma'] },
+  { id: 'canva', name: 'Canva', konten: ['Konto privat'] },
+  { id: 'stripe', name: 'Stripe', konten: ['Konto Firma'] },
+  { id: 'netlify', name: 'Netlify', konten: ['Konto privat'] },
+]
+
+/** Der Zugang, der den Harness mit Rootwork verbindet (Register: „rootwork (Lese- und Verbindungstoken)“). Hat das geltende Profil ihn mit einem Konto, ist Rootwork verbunden. */
+export const ROOTWORK_ZUGANG = 'rootwork'
 
 const profile: Profil[] = [
   {
@@ -133,6 +152,8 @@ const profile: Profil[] = [
       supabase: { konto: 'Konto privat', zustand: 'angemeldet' },
       claude: { konto: 'Abo privat', zustand: 'angemeldet' },
       apis: { konto: 'Schlüssel privat', zustand: 'fehlt' },
+      vercel: { konto: 'Team privat', zustand: 'angemeldet' },
+      canva: { konto: 'Konto privat', zustand: 'angemeldet' },
     },
   },
   {
@@ -143,6 +164,8 @@ const profile: Profil[] = [
       supabase: { konto: 'Konto Firma', zustand: 'angemeldet' },
       claude: { konto: 'Jahres-Zugang Firma', zustand: 'laeuftAb' },
       apis: { konto: 'Schlüssel Firma', zustand: 'angemeldet' },
+      vercel: { konto: 'Team Firma', zustand: 'angemeldet' },
+      rootwork: { konto: 'wee-rootwork', zustand: 'angemeldet' },
     },
   },
   {
@@ -154,6 +177,36 @@ const profile: Profil[] = [
       claude: { konto: 'Abo privat', zustand: 'angemeldet' },
       apis: { konto: null, zustand: 'fehlt' },
     },
+  },
+]
+
+/**
+ * Projekte, die der Harness noch nicht eingelesen hat, mit dem, was ein Import anlegen würde (Entscheidung 22: „ein Import-Skill für Projekte, der Roadmap, Karten und die Arbeitspakete
+ * der Karten anlegt und sauber einsortiert“; Owner 19.12.2026: „Projekte importieren würde ich mal gerne dann sehen, was passiert“). Ausgedacht, in der Form der Vorschau des alten
+ * Importers (`node harness-core/importer/cli.mjs vorschau <pfad>`: je Quelle Titel, Plan, Hinweise, am Ende die Zusammenfassung).
+ */
+export const IMPORT_QUELLEN: readonly ImportQuelle[] = [
+  {
+    id: 'wee-business-plan',
+    name: 'wee-business-plan',
+    phasen: ['Grundlagen', 'Finanzplan', 'Veröffentlichung'],
+    karten: [
+      { titel: 'Zielgruppen beschreiben', phase: 'Grundlagen', vorschlag: null, planpunkte: 4, status: 'neu', hinweis: null },
+      { titel: 'Kostenplan aufstellen', phase: 'Finanzplan', vorschlag: null, planpunkte: 6, status: 'neu', hinweis: null },
+      { titel: 'Spendenziele festlegen', phase: null, vorschlag: 'Finanzplan', planpunkte: 3, status: 'neu', hinweis: null },
+      { titel: 'Kurzfassung für die Webseite', phase: 'Veröffentlichung', vorschlag: null, planpunkte: 2, status: 'schonDa', hinweis: null },
+      { titel: 'Anhang mit Zahlen', phase: null, vorschlag: null, planpunkte: 0, status: 'fehler', hinweis: 'Kein Auftrag in der Quelle gefunden' },
+    ],
+  },
+  {
+    id: 'bible-story-map',
+    name: 'bible-story-map',
+    phasen: ['Karte', 'Geschichten'],
+    karten: [
+      { titel: 'Ansicht Geschichte', phase: 'Karte', vorschlag: null, planpunkte: 5, status: 'neu', hinweis: null },
+      { titel: 'Ansicht Ursprung', phase: null, vorschlag: 'Karte', planpunkte: 4, status: 'neu', hinweis: null },
+      { titel: 'Geschichten einlesen', phase: 'Geschichten', vorschlag: null, planpunkte: 3, status: 'schonDa', hinweis: null },
+    ],
   },
 ]
 
@@ -184,7 +237,8 @@ export const START_WERTE: Werte = {
   },
   projekte: {
     'rootwork-harness-mod': { ...leerEbene(), arbeitsweg: 'direkt', agenten: { ...leer(), bauer: { modell: null, aufwand: 'high' } } },
-    rootwork: { ...leerEbene(), arbeitsweg: 'software' },
+    // Das Projekt rootwork nimmt das Profil „Firma“, das den Zugang Rootwork hat: seine Karten öffnen in Rootwork; die der anderen Projekte in der Roadmap des Harness.
+    rootwork: { ...leerEbene(), arbeitsweg: 'software', profil: 'firma' },
     'wl-bikerental': leerEbene(),
     'star-citizen-mod': leerEbene(),
     'bible-story-map': leerEbene(),

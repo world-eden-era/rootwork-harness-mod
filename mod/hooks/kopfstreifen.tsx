@@ -5,7 +5,7 @@ import type { EngineInterface, RenderInput } from 'claude-code'
 
 import { zaehleHinweise, zeichneHinweise } from './abschnitt-hinweise'
 import { RECHNER, REPO, VERSION } from './beispieldaten'
-import { ABSTAND, FEHLER_STIL, HINWEIS_STIL, KARTE_BOX, OK_STIL, SCHRIFT } from './stil'
+import { ABSTAND, FEHLER_STIL, HINWEIS_STIL, KARTE_BOX, MIN_BREITE, OK_STIL, SCHRIFT } from './stil'
 import { W } from './woerter'
 import { leseWerte } from './zustand'
 
@@ -19,14 +19,15 @@ export async function zeichneKopfstreifen($: EngineInterface, e: RenderInput<'Pa
   const klein = { size: SCHRIFT.klein, dimColor: true } as const
   return (
     <Box key="kopfstreifen" flexDirection="column" gap={ABSTAND.zeile}>
-      <Box key="kacheln" gap={ABSTAND.knoepfe}>
-        <Box key="kachel-rechner" {...KARTE_BOX} flexDirection="column" flexGrow={1}>
+      {/* Die drei Kacheln stehen nebeneinander, solange der Platz reicht, sonst untereinander. */}
+      <Box key="kacheln" flexDirection="row" flexWrap="wrap" gap={ABSTAND.knoepfe}>
+        <Box key="kachel-rechner" {...KARTE_BOX} flexDirection="column" flexGrow={1} minWidth={MIN_BREITE.kachel}>
           <Text {...klein}>{W.kopf.arbeitsspeicher}</Text>
           <Text weight={SCHRIFT.abschnitt}>{W.kopf.frei(W.rechner.gb(RECHNER.freeGb))}</Text>
           <Text {...klein}>{W.kopf.vonGesamt(W.rechner.gb(RECHNER.totalGb))}</Text>
           <Text color={speicher.farbe} size={SCHRIFT.klein}>{`${speicher.symbol} ${genug ? W.kopf.genug : W.kopf.zuWenig}`}</Text>
         </Box>
-        <Box key="kachel-version" {...KARTE_BOX} flexDirection="column" flexGrow={1}>
+        <Box key="kachel-version" {...KARTE_BOX} flexDirection="column" flexGrow={1} minWidth={MIN_BREITE.kachel}>
           <Text {...klein}>{W.kopf.version}</Text>
           <Text weight={SCHRIFT.abschnitt}>{VERSION.installiert}</Text>
           {neu ? (
@@ -37,7 +38,7 @@ export async function zeichneKopfstreifen($: EngineInterface, e: RenderInput<'Pa
             <Text color={OK_STIL.farbe} size={SCHRIFT.klein}>{`${OK_STIL.symbol} ${W.kopf.aktuell}`}</Text>
           )}
         </Box>
-        <Box key="kachel-hinweise" {...KARTE_BOX} flexDirection="column" flexGrow={1}>
+        <Box key="kachel-hinweise" {...KARTE_BOX} flexDirection="column" flexGrow={1} minWidth={MIN_BREITE.kachel}>
           <Text {...klein}>{W.kopf.hinweise}</Text>
           <Text weight={SCHRIFT.abschnitt} color={hinweise > 0 ? HINWEIS_STIL.farbe : undefined}>
             {hinweise > 0 ? W.kopf.anzahl(hinweise) : W.kopf.keineHinweise}

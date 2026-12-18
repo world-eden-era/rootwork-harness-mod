@@ -14,9 +14,6 @@ type Stil = { readonly symbol: string; readonly farbe: ThemeKey }
 /** Der Knopf der Leiste, der das Seitenfenster öffnet (Owner 08.12.2026: „dieses Fenster öffnen Icon“), und der Knopf, der einen Satz schließt. */
 export const KNOPF_SYMBOL = { fensterOeffnen: '⬈', schliessen: '✕' } as const
 
-/** Zeiger vor dem Namen einer aufklappbaren Zeile: zu und auf. */
-export const ZEIGER = { zu: '▸', auf: '▾' } as const
-
 /** Die Kästchen im Plan einer Karte: ein Zeichen, eine Größe; die Farbe ist der Zustand des Schritts. */
 export const KAESTCHEN_ZEICHEN = '■'
 export const KAESTCHEN_FARBE: Readonly<Record<SchrittStand, ThemeKey>> = {
@@ -60,6 +57,12 @@ export const PULS_MS = 1000
 export const KARTE_BOX = { borderStyle: 'round', borderColor: 'subtle', paddingX: 1 } as const
 /** Eine Karte, die auf etwas hinweist (Warnung): derselbe Rahmen in der Farbe der Warnung. */
 export const WARN_KARTE_BOX = { borderStyle: 'round', borderColor: 'warning', paddingX: 1 } as const
+
+/**
+ * Mindestbreiten in Zellen für Kacheln und Karten, die nebeneinander stehen, solange der Platz reicht, und sonst untereinander (Owner 19.12.2026: „wenn genug Platz ist, könnten die
+ * nebeneinander stacken. Die ziehen sich aktuell irgendwie alle nur lang“). Dazu trägt die Reihe `flexWrap="wrap"` und jede Karte `flexGrow={1}`: das Fenster rechnet, wie viele in eine Zeile passen.
+ */
+export const MIN_BREITE = { kachel: 20, karte: 34 } as const
 
 export const ABSTAND: {
   readonly zeile: Space

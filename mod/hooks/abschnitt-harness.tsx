@@ -1,12 +1,16 @@
 // Der Abschnitt „Harness“: Version, Aktualisieren, die Wahl der Aktualisierung, die Roadmap und das Importieren eines Projekts.
 // Quellen: Owner 15.12.2026 („den abgedatet hält“, „diese Roadmap-Seite anzeigt“), Entscheidung 22 („Jedes Projekt bekommt die Aktualisierung des Harness. Es braucht einen Import-Skill für
-// Projekte, der Roadmap, Karten und die Arbeitspakete der Karten anlegt und sauber einsortiert.“). Wie diese Knöpfe aussehen, ist abgeleitet und noch nicht mit dem Owner geklärt (docs/klaerung.md). Der Schalter
-// „Automatisch aktualisieren: An | Aus“ bleibt (Owner 18.12.2026: „nein das bleibt auf jeden fall, wenn der user es auswählt <ls einstellung ist es nicht still, die regel ist quatsch“ und „Das soll man an- oder
-// ausstellen können.“); die Vorgabe „Aus“ ist abgeleitet. Die Karten (Rahmen) gehören zum neuen Aufbau vom 18.12.2026 („Reiter und Kopfstreifen“). Im Prototyp tun die zwei Knöpfe nichts außer einem Satz; die Roadmap öffnet der Link wirklich.
+// Projekte, der Roadmap, Karten und die Arbeitspakete der Karten anlegt und sauber einsortiert.“). Der Schalter „Automatisch aktualisieren: An | Aus“ bleibt (Owner 18.12.2026: „nein das bleibt
+// auf jeden fall, wenn der user es auswählt <ls einstellung ist es nicht still, die regel ist quatsch“ und „Das soll man an- oder ausstellen können.“); die Vorgabe „Aus“ ist abgeleitet.
+// Die Roadmap steht in einer eigenen Karte, nicht mehr neben dem Importieren (Owner 19.12.2026: „warum Roadmap öffnen neben Projekte importieren ist, verstehe ich gar nicht“): Sie sagt, wo
+// Karten und Phasen stehen, in Rootwork oder in der Roadmap des Harness, nie in beiden (Entscheidung 8; Owner 19.12.2026: „Deshalb ist das entweder oder“), und öffnet genau diese. Das Importieren
+// hat seinen Ablauf in abschnitt-import.tsx. Im Prototyp tut das Aktualisieren nichts außer einem Satz; die Links öffnen wirklich.
 import type { EngineInterface, RenderInput } from 'claude-code'
 
 import type { Aktualisierung } from '../types'
-import { ROADMAP_ADRESSE, VERSION } from './beispieldaten'
+import { ROADMAP_ADRESSE, ROOTWORK_ADRESSE, VERSION } from './beispieldaten'
+import { rootworkVerbindung } from './erbe'
+import { zeichneImport } from './abschnitt-import'
 import { ABSTAND, KARTE_BOX, SCHRIFT } from './stil'
 import { W } from './woerter'
 import { aendereWerte, leseWerte, setzeMeldung } from './zustand'
@@ -17,6 +21,8 @@ export async function zeichneHarness($: EngineInterface, e: RenderInput<'Pane'>)
   const { Box, Text, Button, Select, Link } = $.ui.resolve(e)
   const werte = await leseWerte($)
   const neuer = VERSION.neuester !== VERSION.installiert
+  const verbindung = rootworkVerbindung(werte, { ebene: 'harness', projekt: '', sitzung: '' })
+  const importKarte = await zeichneImport($, e)
   return (
     <Box key="harness" flexDirection="column" gap={ABSTAND.block}>
       <Box key="harness-version" {...KARTE_BOX} flexDirection="column" gap={ABSTAND.zeile}>
@@ -42,10 +48,19 @@ export async function zeichneHarness($: EngineInterface, e: RenderInput<'Pane'>)
           onSelect={wert => aendereWerte($, alt => ({ ...alt, aktualisierung: wert === 'automatisch' ? 'automatisch' : 'handarbeit' }))}
         />
       </Box>
-      <Box key="harness-weitere" {...KARTE_BOX} gap={ABSTAND.knoepfe} alignItems="center">
-        <Link href={ROADMAP_ADRESSE} label={W.harness.roadmap} />
-        <Button key="harness-importieren" label={W.harness.importieren} onPress={() => setzeMeldung($, W.ohneWirkung(W.aktion.importieren))} />
+      <Box key="harness-roadmap" {...KARTE_BOX} flexDirection="column" gap={ABSTAND.zeile}>
+        <Text weight={SCHRIFT.name}>{W.harness.roadmapTitel}</Text>
+        <Text wrap="wrap">{verbindung.verbunden ? W.harness.roadmapRootwork(verbindung.konto ?? '') : W.harness.roadmapOhne}</Text>
+        <Text size={SCHRIFT.klein} dimColor wrap="wrap">
+          {W.harness.roadmapWie}
+        </Text>
+        <Link
+          key="harness-roadmap-link"
+          href={verbindung.verbunden ? ROOTWORK_ADRESSE : ROADMAP_ADRESSE}
+          label={verbindung.verbunden ? W.harness.roadmapOeffnenRootwork : W.harness.roadmapOeffnen}
+        />
       </Box>
+      {importKarte}
     </Box>
   )
 }

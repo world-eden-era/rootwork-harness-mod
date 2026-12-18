@@ -3,7 +3,7 @@ import { expect } from 'claude-code/testing'
 import { test } from './zeit'
 
 import { START_WERTE } from '../hooks/beispieldaten'
-import { eigene, geltend, geltendAgent, kette, profilGiltFuer, setze, setzeAgent, vonOben } from '../hooks/erbe'
+import { eigene, geltend, geltendAgent, kette, profilGiltFuer, rootworkVerbindung, setze, setzeAgent, vonOben } from '../hooks/erbe'
 
 const harnessZiel = { ebene: 'harness', projekt: 'rootwork', sitzung: 'bankabgleich' } as const
 const projektZiel = { ebene: 'projekt', projekt: 'rootwork', sitzung: 'bankabgleich' } as const
@@ -51,6 +51,23 @@ test('Erbe: Setzen ändert genau die Ebene des Ziels, nichts anderes', () => {
 
 test('Erbe: wo ein Profil gilt, nennt es jede Ebene, für die es gewählt ist', () => {
   expect(profilGiltFuer(START_WERTE, 'privat')).toEqual(['den Harness'])
-  expect(profilGiltFuer(START_WERTE, 'firma')).toEqual(['die Sitzung Bankabgleich', 'die Sitzung WL-Orchestrator'])
+  expect(profilGiltFuer(START_WERTE, 'firma')).toEqual(['das Projekt rootwork', 'die Sitzung Bankabgleich', 'die Sitzung WL-Orchestrator'])
   expect(profilGiltFuer(START_WERTE, 'agent')).toEqual([])
+})
+
+test('Erbe: Rootwork ist verbunden, wenn das geltende Profil den Zugang Rootwork mit einem Konto hat; die Vererbung gilt auch dafür', () => {
+  // Harness-Profil „Privat“ hat den Zugang nicht: nicht verbunden.
+  expect(rootworkVerbindung(START_WERTE, harnessZiel)).toEqual({ verbunden: false, konto: null })
+  // Das Projekt rootwork nimmt das Profil „Firma“ mit dem Konto wee-rootwork.
+  expect(rootworkVerbindung(START_WERTE, projektZiel)).toEqual({ verbunden: true, konto: 'wee-rootwork' })
+  // Eine Sitzung dieses Projekts erbt vom Projekt: verbunden; die Sitzung Bankabgleich hat selbst „Firma“.
+  expect(rootworkVerbindung(START_WERTE, sitzungZiel)).toEqual({ verbunden: true, konto: 'wee-rootwork' })
+  // Ein Projekt ohne eigenes Profil erbt vom Harness: nicht verbunden.
+  expect(rootworkVerbindung(START_WERTE, { ebene: 'projekt', projekt: 'wl-bikerental', sitzung: '' })).toEqual({ verbunden: false, konto: null })
+  // Fehlt dem Zugang das Konto, ist Rootwork nicht verbunden.
+  const ohneKonto = {
+    ...START_WERTE,
+    profile: START_WERTE.profile.map(p => (p.id === 'firma' ? { ...p, dienste: { ...p.dienste, rootwork: { konto: null, zustand: 'fehlt' as const } } } : p)),
+  }
+  expect(rootworkVerbindung(ohneKonto, projektZiel)).toEqual({ verbunden: false, konto: null })
 })

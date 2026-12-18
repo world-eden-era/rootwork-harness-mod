@@ -6,12 +6,12 @@
 // Abgeleitet, noch nicht mit dem Owner geklärt (docs/klaerung.md): dass die Sperren nur auf der Ebene Harness stehen, weil kein Beschluss sie über die Ebenen staffelt; die Stufen der Sperren.
 import type { EngineInterface, RenderInput } from 'claude-code'
 
-import type { Agententyp, Aufwand, Dienst, Ebene, SperrenName, Stufe, Weg } from '../types'
+import type { Agententyp, Aufwand, Ebene, SperrenName, Stufe, Weg } from '../types'
 import { MODELLE, PROJEKTE, SITZUNGEN } from './beispieldaten'
 import { type Geltend, type Ziel, eigene, geltend, geltendAgent, projektDerSitzung, setze, setzeAgent, vonOben } from './erbe'
 import { zeichneRechner } from './abschnitt-rechner'
-import { ABSTAND, DIENST_STIL, KARTE_BOX, SCHRIFT } from './stil'
-import { W } from './woerter'
+import { ABSTAND, DIENST_STIL, KARTE_BOX, MIN_BREITE, SCHRIFT } from './stil'
+import { W, zugangName } from './woerter'
 import { aendereWahl, aendereWerte, leseWahl, leseWerte, setzeMeldung } from './zustand'
 
 /** Der Wert eines Auswahlfeldes, der „von oben“ heißt: das Feld ist auf dieser Ebene leer. */
@@ -22,7 +22,6 @@ const AGENTEN: readonly Agententyp[] = ['orchestrator', 'planer', 'bauer', 'prue
 const AUFWAENDE: readonly Aufwand[] = ['low', 'medium', 'high', 'xhigh', 'max']
 const STUFEN: readonly Stufe[] = ['aus', 'hinweis', 'sperre']
 const SPERREN: readonly SperrenName[] = ['loeschschutz', 'zugangsdaten', 'datenschutz', 'freigabe', 'arbeitsweg']
-const DIENSTE: readonly Dienst[] = ['github', 'supabase', 'claude', 'apis']
 
 const modellName = (wert: string | null): string => (wert === null ? W.einstellungen.keinWert : (MODELLE.find(m => m.wert === wert)?.name ?? wert))
 
@@ -80,55 +79,59 @@ export async function zeichneEinstellungen($: EngineInterface, e: RenderInput<'P
         )}
       </Box>
 
-      <Box key="einst-arbeitsweg" {...KARTE_BOX} flexDirection="column">
-        <Select
-          key="einst-arbeitsweg-wahl"
-          label={W.einstellungen.arbeitsweg}
-          options={[
-            ...(hoch ? [{ value: ERBT, label: W.einstellungen.erbtVon(wegOben.wert === null ? W.einstellungen.keinWert : W.weg[wegOben.wert]) }] : []),
-            ...WEGE.map(w => ({ value: w, label: W.weg[w] })),
-          ]}
-          value={hier.arbeitsweg ?? (hoch ? ERBT : 'allgemein')}
-          onSelect={wert => aendereWerte($, alt => setze(alt, ziel, x => ({ ...x, arbeitsweg: wert === ERBT ? null : (WEGE.find(w => w === wert) ?? null) })))}
-        />
-        {hoch && (
-          <Text {...klein}>{W.einstellungen.gilt(wegGilt.wert === null ? W.einstellungen.keinWert : W.weg[wegGilt.wert], herkunftText(wegGilt, ziel))}</Text>
-        )}
-      </Box>
+      {/* Arbeitsweg und Profil stehen nebeneinander, solange der Platz reicht, sonst untereinander; jede Karte behält ihre Höhe. */}
+      <Box key="einst-oben" flexDirection="row" flexWrap="wrap" gap={ABSTAND.block} alignItems="flex-start">
+        <Box key="einst-arbeitsweg" {...KARTE_BOX} flexDirection="column" flexGrow={1} minWidth={MIN_BREITE.karte}>
+          <Select
+            key="einst-arbeitsweg-wahl"
+            label={W.einstellungen.arbeitsweg}
+            options={[
+              ...(hoch ? [{ value: ERBT, label: W.einstellungen.erbtVon(wegOben.wert === null ? W.einstellungen.keinWert : W.weg[wegOben.wert]) }] : []),
+              ...WEGE.map(w => ({ value: w, label: W.weg[w] })),
+            ]}
+            value={hier.arbeitsweg ?? (hoch ? ERBT : 'allgemein')}
+            onSelect={wert => aendereWerte($, alt => setze(alt, ziel, x => ({ ...x, arbeitsweg: wert === ERBT ? null : (WEGE.find(w => w === wert) ?? null) })))}
+          />
+          {hoch && (
+            <Text {...klein}>{W.einstellungen.gilt(wegGilt.wert === null ? W.einstellungen.keinWert : W.weg[wegGilt.wert], herkunftText(wegGilt, ziel))}</Text>
+          )}
+        </Box>
 
-      <Box key="einst-profil" {...KARTE_BOX} flexDirection="column" gap={ABSTAND.zeile}>
-        <Select
-          key="einst-profil-wahl"
-          label={W.einstellungen.profil}
-          options={[
-            ...(hoch ? [{ value: ERBT, label: W.einstellungen.erbtVon(werte.profile.find(p => p.id === profilOben.wert)?.name ?? W.einstellungen.keinWert) }] : []),
-            ...werte.profile.map(p => ({ value: p.id, label: p.name })),
-          ]}
-          value={hier.profil ?? (hoch ? ERBT : (werte.profile[0]?.id ?? ERBT))}
-          onSelect={wert => aendereWerte($, alt => setze(alt, ziel, x => ({ ...x, profil: wert === ERBT ? null : wert })))}
-        />
-        {hoch && <Text {...klein}>{W.einstellungen.gilt(profil?.name ?? W.einstellungen.keinWert, herkunftText(profilGilt, ziel))}</Text>}
-        {profil !== undefined &&
-          DIENSTE.map(d => {
-            const z = profil.dienste[d]
-            const s = DIENST_STIL[z.zustand]
-            return (
-              <Box key={`profil-dienst-${d}`} gap={ABSTAND.knoepfe} alignItems="center">
-                <Text>
-                  <Text dimColor>{`${W.dienst[d]} · `}</Text>
-                  <Text>{`${z.konto ?? W.keinKonto} · `}</Text>
-                  <Text color={s.farbe}>{`${s.symbol} ${W.dienstZustand[z.zustand]}`}</Text>
-                </Text>
-                {z.zustand !== 'angemeldet' && (
-                  <Button key={`profil-anmelden-${d}`} label={W.profile.anmelden} onPress={() => setzeMeldung($, W.ohneWirkung(W.aktion.anmelden(W.dienst[d])))} />
-                )}
-              </Box>
-            )
-          })}
+        <Box key="einst-profil" {...KARTE_BOX} flexDirection="column" gap={ABSTAND.zeile} flexGrow={1} minWidth={MIN_BREITE.karte}>
+          <Select
+            key="einst-profil-wahl"
+            label={W.einstellungen.profil}
+            options={[
+              ...(hoch ? [{ value: ERBT, label: W.einstellungen.erbtVon(werte.profile.find(p => p.id === profilOben.wert)?.name ?? W.einstellungen.keinWert) }] : []),
+              ...werte.profile.map(p => ({ value: p.id, label: p.name })),
+            ]}
+            value={hier.profil ?? (hoch ? ERBT : (werte.profile[0]?.id ?? ERBT))}
+            onSelect={wert => aendereWerte($, alt => setze(alt, ziel, x => ({ ...x, profil: wert === ERBT ? null : wert })))}
+          />
+          {hoch && <Text {...klein}>{W.einstellungen.gilt(profil?.name ?? W.einstellungen.keinWert, herkunftText(profilGilt, ziel))}</Text>}
+          {profil !== undefined &&
+            Object.entries(profil.dienste).map(([d, z]) => {
+              const s = DIENST_STIL[z.zustand]
+              return (
+                <Box key={`profil-dienst-${d}`} gap={ABSTAND.knoepfe} alignItems="center">
+                  <Text>
+                    <Text dimColor>{`${zugangName(d)} · `}</Text>
+                    <Text>{`${z.konto ?? W.keinKonto} · `}</Text>
+                    <Text color={s.farbe}>{`${s.symbol} ${W.dienstZustand[z.zustand]}`}</Text>
+                  </Text>
+                  {z.zustand !== 'angemeldet' && (
+                    <Button key={`profil-anmelden-${d}`} label={W.profile.anmelden} onPress={() => setzeMeldung($, W.ohneWirkung(W.aktion.anmelden(zugangName(d))))} />
+                  )}
+                </Box>
+              )
+            })}
+        </Box>
       </Box>
 
       <Box key="einst-agenten" flexDirection="column" gap={ABSTAND.block}>
         <Text weight={SCHRIFT.abschnitt}>{W.einstellungen.agenten}</Text>
+        {/* Die fünf Agententypen stehen nebeneinander, solange der Platz reicht (Owner 19.12.2026: „wenn genug Platz ist, könnten die nebeneinander stacken“), sonst untereinander. */}
+        <Box key="agenten-reihe" flexDirection="row" flexWrap="wrap" gap={ABSTAND.block} alignItems="flex-start">
         {AGENTEN.map(typ => {
           const g = geltendAgent(werte, ziel, typ)
           const obenModell = vonOben<string>(werte, ziel, x => x.agenten[typ].modell)
@@ -137,7 +140,7 @@ export async function zeichneEinstellungen($: EngineInterface, e: RenderInput<'P
           const eigenesModell = hier.agenten[typ].modell
           const eigenerAufwand = hier.agenten[typ].aufwand
           return (
-            <Box key={`agent-${typ}`} {...KARTE_BOX} flexDirection="column" gap={ABSTAND.zeile}>
+            <Box key={`agent-${typ}`} {...KARTE_BOX} flexDirection="column" gap={ABSTAND.zeile} flexGrow={1} minWidth={MIN_BREITE.karte}>
               <Text weight={SCHRIFT.name}>{W.agent[typ]}</Text>
               <Select
                 key={`agent-${typ}-modell`}
@@ -168,6 +171,7 @@ export async function zeichneEinstellungen($: EngineInterface, e: RenderInput<'P
             </Box>
           )
         })}
+        </Box>
       </Box>
 
       {hoch ? (

@@ -61,5 +61,12 @@ export const mitSchluessel = (baum: unknown, key: string): Knoten => {
   return treffer[0] as Knoten
 }
 
+/** Der eine Link unter einem Knoten (ein Link trägt seinen `key` nicht im gezeichneten Baum, darum wird er nach dem Typ gesucht); sonst fällt der Test. */
+export const einzigerLink = (baum: unknown): Knoten => {
+  const treffer = alleKnoten(baum, k => k.type === 'Link')
+  if (treffer.length !== 1) throw new Error(`Links: ${treffer.length} statt 1 gefunden`)
+  return treffer[0] as Knoten
+}
+
 /** Gibt es einen Knoten mit diesem `key`. */
 export const gibt = (baum: unknown, key: string): boolean => alleKnoten(baum, k => schluessel(k) === key).length > 0

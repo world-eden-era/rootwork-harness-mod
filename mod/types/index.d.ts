@@ -19,9 +19,16 @@ export type Stufe = 'aus' | 'hinweis' | 'sperre'
 /** Die Sperren des Neubaus: die vier aus Entscheidung 14 und die Arbeitsweg-Sperre aus Entscheidung 28. */
 export type SperrenName = 'loeschschutz' | 'zugangsdaten' | 'datenschutz' | 'freigabe' | 'arbeitsweg'
 
-/** Die Dienste eines Zugangs-Profils (Owner 16.12.2026: GitHub, Supabase, Claude und APIs). */
-export type Dienst = 'github' | 'supabase' | 'claude' | 'apis'
+/**
+ * Ein Zugang eines Zugangs-Profils, genannt nach seiner Kennung im Katalog (hooks/beispieldaten.ts, `ZUGAENGE`). Der Katalog ist offen: Owner 16.12.2026 nannte GitHub, Supabase,
+ * Claude und APIs als Beispiel („und allem davon“), Owner 19.12.2026: „was weiß ich jetzt zum Beispiel Canva oder Versal, wenn ich Lust habe, oder da gibt es ja zig Sachen, oder nicht?“
+ * (Sprachdiktat; „Versal“ ist Vercel).
+ */
+export type Dienst = string
 export type DienstZustand = 'angemeldet' | 'fehlt' | 'laeuftAb'
+
+/** Ein Zugang im Katalog: was ein Profil enthalten kann, samt den Konten, aus denen ein Profil wählt (nur Namen, nie ein Wert). */
+export type Zugang = { id: Dienst; name: string; konten: readonly string[] }
 
 /** Zustand eines Schritts im Plan einer Karte: grün erledigt, blau blinkend läuft, rot fehlgeschlagen, grau offen. */
 export type SchrittStand = 'erledigt' | 'laeuft' | 'fehlgeschlagen' | 'offen'
@@ -41,7 +48,8 @@ export type Karte = {
   agententyp: Agententyp | null
   plan: Schritt[]
   kommentare: Kommentar[]
-  adresse: string
+  /** Wo die Karte zu öffnen ist: in Rootwork, wenn Rootwork verbunden ist, sonst in der Roadmap des Harness (Owner 19.12.2026: „Deshalb ist das entweder oder“). */
+  adresse: { rootwork: string; roadmap: string }
 }
 
 export type Projekt = { id: string; name: string }
@@ -82,6 +90,23 @@ export type Reiter = 'live' | 'einstellungen' | 'profile' | 'harness'
 /** Was im Abschnitt „Zugangs-Profile“ gerade bearbeitet wird. */
 export type ProfilArbeit = { modus: 'keiner' | 'aendern' | 'umbenennen' | 'loeschen'; id: string | null }
 
+/** Eine Karte, die ein Import aus einem Projekt anlegen würde (Vorschau nach dem Muster der Vorschau des alten Importers `harness-core/importer`). */
+export type ImportStatus = 'neu' | 'schonDa' | 'fehler'
+export type ImportKarte = {
+  titel: string
+  /** Die Projektphase der Karte; null: sie hat keine und wird einsortiert (Vorschlag). */
+  phase: string | null
+  vorschlag: string | null
+  planpunkte: number
+  status: ImportStatus
+  /** Bei einem Fehler der Grund. */
+  hinweis: string | null
+}
+/** Ein Projekt, das im Harness noch nicht eingelesen ist. */
+export type ImportQuelle = { id: string; name: string; phasen: readonly string[]; karten: readonly ImportKarte[] }
+/** Wo das Importieren steht: ein Projekt wählen, die Vorschau ansehen, das Ergebnis lesen. */
+export type ImportArbeit = { schritt: 'wahl' | 'vorschau' | 'fertig'; quelle: string }
+
 declare module 'claude-code' {
   interface PluginState {
     'rootwork-harness-mod': {
@@ -97,6 +122,8 @@ declare module 'claude-code' {
       /** Der Satz zur letzten Aktion ohne Wirkung im Prototyp; null: keiner. */
       meldung: Shaped<string | null>
       profilArbeit: Shaped<ProfilArbeit>
+      /** Wo das Importieren eines Projekts steht. */
+      importArbeit: Shaped<ImportArbeit>
     }
   }
 }
