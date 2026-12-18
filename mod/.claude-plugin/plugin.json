@@ -1,0 +1,14 @@
+{
+  "name": "rootwork-harness-mod",
+  "version": "0.1.0",
+  "description": "Prototyp des Rootwork Harness als Plugin: eine Leiste über dem Eingabefeld und ein Seitenfenster mit Live-Anzeige der Karten, Rechner, Einstellungen über Harness, Projekt und Sitzung, Zugangs-Profilen und Harness-Aktualisierung. Läuft mit Beispieldaten und ändert nichts am echten Harness.",
+  "types": "./types/index.d.ts",
+  "userConfig": {
+    "aktiv": {
+      "type": "boolean",
+      "title": "Rootwork Harness anzeigen",
+      "description": "Schaltet den Mod ein oder aus. Aus: keine Leiste, kein Fenster.",
+      "default": true
+    }
+  }
+}

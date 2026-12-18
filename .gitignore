@@ -1,0 +1,3 @@
+# Die Engine schreibt die Typen der Engine bei jedem Laden neu in den Mod; sie sind nicht Teil des Repos.
+mod/.claude-plugin/types/
+node_modules/

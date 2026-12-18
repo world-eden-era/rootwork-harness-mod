@@ -16,4 +16,18 @@ Der alte Harness wird neu gebaut. Dieses Repo ist der erste Schritt: Der Mod zei
 
 ## Stand
 
-Im Aufbau. Die Karte der Arbeit liegt unter `docs/packages/`.
+Der Prototyp (Ordner `mod/`) steht, mit Beispieldaten; geprüft mit `claude plugin validate mod` und `claude plugin test mod` (21 Tests). Was der Mod nicht kann: Er tut am echten Harness nichts, jeder Knopf mit Wirkung zeigt „Im Prototyp ohne Wirkung: …“.
+
+- `docs/klaerung.md`: was der Owner entschieden hat (mit Wortlaut und Datum) und was noch offen ist.
+- `docs/liste-anzeigen-und-knoepfe.md`: der Bauauftrag für das Backend.
+- `docs/packages/frontend-prototyp/KARTE.md`: die Karte der Arbeit.
+
+## Ansehen
+
+Der Mod lädt aus dem Ordner `mod/`:
+
+- In der Sitzung, in der er gebaut wurde: Er liegt als Verweis unter `~/.claude/dev-mods/<Sitzungskennung>/rootwork-harness-mod` und lädt, wenn der Zug endet; die App fragt einmal „Turn on the mods Claude writes in this session?“.
+- In jeder anderen Sitzung: `claude --plugin-dir <Pfad zu mod>` (oder die Umgebungsvariable `CLAUDE_CODE_PLUGIN_DIRS`).
+- Dann in der Leiste über dem Eingabefeld auf ⬈ drücken oder `/rootwork-harness` eingeben.
+
+Beim Bauen stand der alte Mod (`world-eden-era/rootwork-mod`) nicht daneben; ist er installiert, erscheinen zwei Leisten „Rootwork Harness“.
