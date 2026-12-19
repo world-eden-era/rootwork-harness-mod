@@ -147,6 +147,25 @@ Gilt damit, nach seinen Worten:
 
 Abgeleitet, nicht sein Wort (und darum unten als offene Fragen 19 bis 22): welches Symbol zu welcher Angabe gehört; die festen Strichfarben der Symbole; dass die Beschriftungen der Leiste ganz entfallen; dass die Reiter und die Aktionsknöpfe nur das Wort tragen.
 
+Danach, auf die Frage, ob er die neue Fassung in der App angesehen hat: „Ja, gesehen“, und gleich darauf seine Rückmeldung dazu (Antwort 12). Die abgeleiteten Punkte unten sind weiter nicht entschieden.
+
+### 12. Der Knopf zum Fenster tut nichts, und im Fenster fehlen die Symbole (19.12.2026)
+
+Rückmeldung des Owners nach dem Ansehen (Wortlaut, Sprachdiktat): „Allerdings, was ich gesehen habe, diese coole Symbolik, so wie du die in diesem Fenster jetzt über dem Chat eingebaut hast, also erstmal funktioniert der Fenster-Öffnen-Knopf da jetzt nicht mehr, aber diese coole Symbolik fehlt rechts in der Mod, diese Zeichensprache.“
+
+Was ich im Code und in den Typen der App gelesen habe (in der App selbst habe ich es nicht gesehen, die Ursache ist darum nicht gemessen, sondern gelesen):
+- Das Fenster hat eine kleine Form, die die Desktop-App zeigt, wenn es verkleinert ist (`placement: "widget"`). Dort zeichnete der Mod nur einen Satz, „4 Karten in Arbeit“, ohne ein Symbol. Das passt zu „fehlt rechts in der Mod“.
+- Ein zweites `$.ui.open` auf eine schon offene Kennung ändert nur den Titel („an open id retitles“, Typen der App). Ein Knopf „Fenster öffnen“, der ein schon offenes oder verkleinertes Fenster öffnen soll, tut dann sichtbar nichts. Das passt zu „funktioniert nicht mehr“.
+- Der Knopf trug das Symbol in sich (eine Karte aus Box und Symbol im Knopf). Ob die App das Drücken auf so einen Knopf versagt, konnte ich nicht prüfen; vorsorglich habe ich es geändert.
+
+Geändert:
+1. Der Knopf schließt ein schon offenes Fenster und öffnet es frisch; er sitzt dann wie beim ersten Mal und zeichnet sich neu. Lässt es sich nicht öffnen, steht eine kurze Meldung mit dem Grund da, nie ein stummer Knopf.
+2. Das Symbol steht neben dem Knopf, nicht in ihm: der Knopf trägt nur sein Wort. Gilt für „Fenster öffnen“, das Warnzeichen der Leiste und „Schließen“ der Rückmeldung.
+3. Die kleine Form des Fensters trägt dieselben Symbole wie das große: Karten in Arbeit, freier Arbeitsspeicher (rot, wenn zu wenig frei) und die Zahl der Hinweise. Auf dem Terminal bleibt es die eine Zeile.
+4. Unter dem Satz „Prototyp mit Beispieldaten“ steht eine kleine graue Messzeile: auf welcher Fläche und in welchem Sitz die App das Fenster zeichnet und wie breit es ist. Sie fällt weg, sobald klar ist, was die App tut.
+
+Abgeleitet, nicht sein Wort (unten als offene Fragen 23 bis 26): dass ein offenes Fenster geschlossen und neu geöffnet wird; dass das Symbol neben dem Knopf steht; der Inhalt der kleinen Form; die Messzeile.
+
 ## Offene Fragen
 
 Was der Mod über die Antworten oben hinaus zeigt, ist abgeleitet und noch nicht mit dem Owner geklärt. Jede Frage steht mit der Empfehlung der Sitzung und dem Grund; im Prototyp ist die Empfehlung eingebaut, damit der Owner etwas sieht, an dem er sie ändern kann.
@@ -174,3 +193,7 @@ Was der Mod über die Antworten oben hinaus zeigt, ist abgeleitet und noch nicht
 20. **Strichfarben der Symbole.** Ein Symbol ist ein Bild und kann die Schriftfarbe der App nicht erben; der Mod kann nicht lesen, ob die App hell oder dunkel ist. Darum stehen die Farben fest (`SYMBOL` in `mod/hooks/stil.ts`): Grau #9e9e9e (das Grau der Nebentexte, gemessen), Gelb #fbb315 (gemessen), Grün #4caf6e und Rot #e5534b (gewählt, nicht gemessen). Auf einem hellen Thema ist das Grau blass. Empfehlung: so lassen und nach dem Ansehen ändern.
 21. **Beschriftungen der Leiste.** Auf der Desktop-App entfallen die kleinen grauen Zeilen („Sitzungstyp“, „Arbeitsweg“, „Modell und Aufwand“, „Karte“); der Name der Art steht nur noch als Text für Hilfsprogramme am Symbol. Gefahr: „Bauer“ mit einem Roboter davor sagt nicht von selbst, dass es der Sitzungstyp ist. Empfehlung: so lassen und prüfen, ob es sich ohne Zeile versteht; sonst kommt die Zeile zurück oder ein Hinweis beim Daraufzeigen.
 22. **Knöpfe ohne Symbol.** Die Reiter und die Aktionsknöpfe („Aktualisieren“, „Jetzt sichern“, „Anmelden“, „Entfernen“) tragen nur das Wort. Grund: Ein Knopf mit Symbol und Wort ist für die Desktop-App eine Karte mit Inhalt, und ob sie dann die Fläche eines Knopfes behält, ist ungemessen. Der Knopf zum Fenster und der Knopf „Schließen“ tragen ein Symbol, weil der Owner sie so verlangt hat. Empfehlung: so lassen, bis der Owner die Fassung gesehen hat.
+23. **Ein offenes Fenster wird beim Knopf geschlossen und neu geöffnet.** Alternative: der Knopf schaltet um (offen: „Fenster schließen“, zu: „Fenster öffnen“). Grund fürs Schließen und Öffnen: Der Knopf tut immer genau das, was sein Wort sagt, und ein zweites Öffnen ändert in der App nur den Titel. Preis: Das Fenster flackert kurz, wenn es schon offen ist. Empfehlung: so lassen.
+24. **Das Symbol steht neben dem Knopf, nicht in ihm.** Grund: Ein Knopf, der nur sein Wort trägt, ist die Art, die sicher gedrückt werden kann; bei einem Knopf mit Symbol im Inneren konnte ich in der App nichts prüfen. Preis: Das Symbol allein ist nicht anklickbar, nur das Wort. Empfehlung: so lassen, bis jemand in der App gedrückt hat; trägt auch der Knopf mit Symbol, geht es zurück (eine Stelle: `leiste.tsx`, `fenster.tsx`).
+25. **Inhalt der kleinen Form.** Karten in Arbeit, freier Arbeitsspeicher, Zahl der Hinweise; ohne Knopf, weil Klicks sie dort nicht unbedingt erreichen (Typen der App). Alternative: nur die Karten. Empfehlung: so lassen.
+26. **Die Messzeile im Fenster.** Vorläufig: sie zeigt Fläche, Sitz und Breite, bis feststeht, warum die Symbole im Fenster fehlten. Sie fällt weg, sobald der Owner es bestätigt hat (`W.messzeile` in `woerter.ts`, ein Aufruf in `fenster.tsx`).
