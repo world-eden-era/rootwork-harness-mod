@@ -6,6 +6,7 @@ import type { EngineInterface, RenderInput } from 'claude-code'
 
 import { RECHNER } from './beispieldaten'
 import { ABSTAND, FEHLER_STIL, FELD_BOX, OK_STIL, SCHRIFT } from './stil'
+import { titel, zustandsZeichen } from './symbole'
 import { W } from './woerter'
 import { aendereWerte, leseWerte } from './zustand'
 
@@ -19,7 +20,7 @@ export async function zeichneRechner($: EngineInterface, e: RenderInput<'Pane'>)
   const stil = genug ? OK_STIL : FEHLER_STIL
   return (
     <Box key="rechner" {...FELD_BOX} flexDirection="column" flexGrow={1} gap={ABSTAND.zeile}>
-      <Text weight={SCHRIFT.name}>{W.rechner.titel}</Text>
+      {titel($, e, 'memory-stick', W.rechner.titel, { schluessel: 'rechner-titel', weight: SCHRIFT.name })}
       <Select
         key="rechner-untergrenze"
         label={W.rechner.untergrenze}
@@ -28,7 +29,7 @@ export async function zeichneRechner($: EngineInterface, e: RenderInput<'Pane'>)
         onSelect={wert => aendereWerte($, alt => ({ ...alt, untergrenzeGb: Number(wert) }))}
       />
       <Box key="rechner-zustand" gap={ABSTAND.knoepfe}>
-        <Text color={stil.farbe}>{stil.symbol}</Text>
+        {zustandsZeichen($, e, stil, genug ? W.rechner.genug : W.rechner.zuWenig)}
         <Text size={SCHRIFT.klein} dimColor wrap="wrap">
           {genug ? W.rechner.genug : W.rechner.zuWenig}
         </Text>

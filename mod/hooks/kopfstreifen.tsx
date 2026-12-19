@@ -10,6 +10,7 @@ import { GRENZEN_GB } from './abschnitt-rechner'
 import { FREMDMATERIAL, RECHNER, REPO, VERSION } from './beispieldaten'
 import { type RasterEintrag, fensterBreite, zeichneRaster } from './raster'
 import { ABSTAND, FEHLER_STIL, HINWEIS_STIL, KARTE_BOX, MIN_BREITE, OK_STIL, SCHRIFT } from './stil'
+import { titel, zustandsZeile } from './symbole'
 import { W } from './woerter'
 import { aendereWerte, leseWerte, setzeMeldung } from './zustand'
 
@@ -29,10 +30,10 @@ export async function zeichneKopfstreifen($: EngineInterface, e: RenderInput<'Pa
       baue: () => (
         <Box key="kachel-rechner" {...KARTE_BOX} flexDirection="column" flexGrow={1} gap={ABSTAND.zeile}>
           <Box key="kachel-rechner-text" flexDirection="column">
-            <Text {...klein}>{W.kopf.arbeitsspeicher}</Text>
+            {titel($, e, 'memory-stick', W.kopf.arbeitsspeicher, { schluessel: 'kachel-rechner-titel', klein: true })}
             <Text weight={SCHRIFT.abschnitt}>{W.kopf.frei(W.rechner.gb(RECHNER.freeGb))}</Text>
             <Text {...klein}>{W.kopf.vonGesamt(W.rechner.gb(RECHNER.totalGb))}</Text>
-            <Text color={speicher.farbe} size={SCHRIFT.klein}>{`${speicher.symbol} ${genug ? W.kopf.genug : W.kopf.zuWenig}`}</Text>
+            {zustandsZeile($, e, speicher, genug ? W.kopf.genug : W.kopf.zuWenig, { schluessel: 'kachel-rechner-zustand', klein: true })}
           </Box>
           {platz('kachel-rechner')}
           <Select
@@ -50,14 +51,14 @@ export async function zeichneKopfstreifen($: EngineInterface, e: RenderInput<'Pa
       baue: () => (
         <Box key="kachel-version" {...KARTE_BOX} flexDirection="column" flexGrow={1} gap={ABSTAND.zeile}>
           <Box key="kachel-version-text" flexDirection="column">
-            <Text {...klein}>{W.kopf.version}</Text>
+            {titel($, e, 'package', W.kopf.version, { schluessel: 'kachel-version-titel', klein: true })}
             <Text weight={SCHRIFT.abschnitt}>{VERSION.installiert}</Text>
             {neu ? (
               <Text color="suggestion" size={SCHRIFT.klein}>
                 {W.kopf.neu(VERSION.neuester)}
               </Text>
             ) : (
-              <Text color={OK_STIL.farbe} size={SCHRIFT.klein}>{`${OK_STIL.symbol} ${W.kopf.aktuell}`}</Text>
+              zustandsZeile($, e, OK_STIL, W.kopf.aktuell, { schluessel: 'kachel-version-zustand', klein: true })
             )}
           </Box>
           {platz('kachel-version')}
@@ -74,7 +75,7 @@ export async function zeichneKopfstreifen($: EngineInterface, e: RenderInput<'Pa
       baue: () => (
         <Box key="kachel-hinweise" {...KARTE_BOX} flexDirection="column" flexGrow={1} gap={ABSTAND.zeile}>
           <Box key="kachel-hinweise-text" flexDirection="column">
-            <Text {...klein}>{W.kopf.hinweise}</Text>
+            {titel($, e, 'triangle-alert', W.kopf.hinweise, { schluessel: 'kachel-hinweise-titel', klein: true })}
             <Text weight={SCHRIFT.abschnitt} color={hinweise > 0 ? HINWEIS_STIL.farbe : undefined}>
               {hinweise > 0 ? W.kopf.anzahl(hinweise) : W.kopf.keineHinweise}
             </Text>

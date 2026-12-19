@@ -7,6 +7,7 @@ import { KARTEN } from './beispieldaten'
 import { REITER, zeichneReiter } from './abschnitte'
 import { zeichneKopfstreifen } from './kopfstreifen'
 import { ABSTAND, KNOPF_SYMBOL, SCHRIFT } from './stil'
+import { symbol } from './symbole'
 import { W } from './woerter'
 import { leseMeldung, leseReiter, setzeMeldung, waehleReiter } from './zustand'
 
@@ -23,6 +24,8 @@ export async function baueFenster($: EngineInterface, e: RenderInput<'Pane'>) {
 
   const reiter = await leseReiter($)
   const meldung = await leseMeldung($)
+  /** Der Knopf, der die Rückmeldung schließt: das Symbol „x“ mit dem Namen „Schließen“; auf dem Terminal das Zeichen. */
+  const schliessen = symbol($, e, 'x', W.schliessen, { schluessel: 'meldung-zu-symbol' })
   const kopf = await zeichneKopfstreifen($, e)
   const inhalt = await zeichneReiter($, reiter, e)
   return (
@@ -33,9 +36,15 @@ export async function baueFenster($: EngineInterface, e: RenderInput<'Pane'>) {
       {meldung !== null && (
         <Box key="meldung" gap={ABSTAND.knoepfe} alignItems="center">
           <Text wrap="wrap">{meldung}</Text>
-          <Button key="meldung-zu" onPress={() => setzeMeldung($, null)}>
-            <Text>{KNOPF_SYMBOL.schliessen}</Text>
-          </Button>
+          {schliessen === null ? (
+            <Button key="meldung-zu" onPress={() => setzeMeldung($, null)}>
+              <Text>{KNOPF_SYMBOL.schliessen}</Text>
+            </Button>
+          ) : (
+            <Button key="meldung-zu" label={W.schliessen} onPress={() => setzeMeldung($, null)}>
+              {schliessen}
+            </Button>
+          )}
         </Box>
       )}
       {kopf}

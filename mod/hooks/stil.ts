@@ -2,17 +2,27 @@
 // Übernommen aus dem alten Mod (world-eden-era/rootwork-mod, hooks/stil.ts) und auf das gekürzt, was der Neubau braucht. Die Regeln des Owners dazu:
 // - Ein Zeichen hat genau eine Bedeutung, die Farbe trägt den Zustand (grün erledigt, blau blinkend läuft, rot fehlgeschlagen, grau offen), nie einen Füllgrad
 //   (Owner 28.11.2026: „eine einheitliche Farbskala … so wie das halt auch in Claude Code angezeigt wird“).
-// - Farben sind nur Theme-Schlüssel, nie eine rohe Farbe: sie folgen so hell und dunkel der App.
-// - Symbolknöpfe haben kein `label` (die Desktop-App zeigt bei `label` und Kind das Wort statt des Zeichens, gemessen im alten Mod).
+// - Schriftfarben sind Theme-Schlüssel: sie folgen so hell und dunkel der App. Rohe Farben gibt es nur dort, wo das Thema keinen Schlüssel hat: der graue Grund der Karten und Felder und die Strichfarbe
+//   der Symbole (ein Symbol ist ein Bild und kann die Schriftfarbe nicht erben). Beide stehen unten, gemessen an den Bildschirmfotos der App (Owner 19.12.2026).
+// - Symbole sind die Linien-Symbole aus Lucide (symbole.tsx), nie Zeichen aus dem Zeichensatz und nie selbst gemalt; auf dem Terminal, das keine Bilder zeichnet, steht das Zeichen als Text.
 // - Keine eigenen Maße ohne Grund: Abstände nehmen die Schritte der App (`xs` bis `lg`), Schriften die Stufen der App.
 import type { Space, ThemeKey } from 'claude-code'
 
 import type { DienstZustand, SchrittStand } from '../types'
+import type { SymbolName } from './symbole-daten'
 
-type Stil = { readonly symbol: string; readonly farbe: ThemeKey }
+/** Ein Zustandszeichen: das Symbol der Desktop-App mit seiner Strichfarbe, das Zeichen fürs Terminal und die Schriftfarbe des Zustands. */
+type Stil = { readonly symbol: string; readonly farbe: ThemeKey; readonly icon: SymbolName; readonly iconFarbe: string }
 
-/** Der Knopf der Leiste, der das Seitenfenster öffnet (Owner 08.12.2026: „dieses Fenster öffnen Icon“), und der Knopf, der einen Satz schließt. */
-export const KNOPF_SYMBOL = { fensterOeffnen: '⬈', schliessen: '✕' } as const
+/** Das Zeichen des Knopfes, der einen Satz schließt, auf dem Terminal; die Desktop-App zeichnet dafür das Symbol „x“. */
+export const KNOPF_SYMBOL = { schliessen: '✕' } as const
+
+/**
+ * Die Symbole: Größe in CSS-Pixeln, Strichstärke und die Strichfarben. Ein Symbol ist ein Bild, es kann die Schriftfarbe der App nicht erben, und der Mod kann nicht lesen, ob die App hell oder dunkel
+ * ist; darum stehen die Farben fest. Das Grau ist das Grau der Nebentexte der App (gemessen am Bildschirmfoto des Owners vom 19.12.2026: #9e9e9e) und liest sich auf hell und dunkel; Gelb ist das Gelb
+ * der Anzeige „Dein Verbrauch“ der App (gemessen: #fbb315). Grün und Rot sind gewählt, nicht gemessen. Ist ein Symbol zu blass oder zu grell, ändert man es nur hier.
+ */
+export const SYMBOL = { groesse: 16, strich: 1.75, grau: '#9e9e9e', gruen: '#4caf6e', rot: '#e5534b', gelb: '#fbb315' } as const
 
 /** Die Kästchen im Plan einer Karte: ein Zeichen, eine Größe; die Farbe ist der Zustand des Schritts. */
 export const KAESTCHEN_ZEICHEN = '■'
@@ -25,11 +35,11 @@ export const KAESTCHEN_FARBE: Readonly<Record<SchrittStand, ThemeKey>> = {
 /** Der andere Wert des Blinkens von „läuft“: grau. */
 export const PULS_AUS: ThemeKey = 'inactive'
 
-/** ✓ heißt in Ordnung (angemeldet, genug frei), ✘ heißt Fehler (fehlt, zu wenig frei), ⧖ heißt läuft bald ab, ! heißt Hinweis. */
-export const OK_STIL: Stil = { symbol: '✓', farbe: 'success' }
-export const FEHLER_STIL: Stil = { symbol: '✘', farbe: 'error' }
-export const ABLAUF_STIL: Stil = { symbol: '⧖', farbe: 'warning' }
-export const HINWEIS_STIL: Stil = { symbol: '!', farbe: 'warning' }
+/** Ein Haken im Kreis heißt in Ordnung (angemeldet, genug frei), ein Kreuz im Kreis Fehler (fehlt, zu wenig frei), eine Uhr mit Ausrufezeichen läuft bald ab, ein Warndreieck ist ein Hinweis. */
+export const OK_STIL: Stil = { symbol: '✓', farbe: 'success', icon: 'circle-check', iconFarbe: SYMBOL.gruen }
+export const FEHLER_STIL: Stil = { symbol: '✘', farbe: 'error', icon: 'circle-x', iconFarbe: SYMBOL.rot }
+export const ABLAUF_STIL: Stil = { symbol: '⧖', farbe: 'warning', icon: 'clock-alert', iconFarbe: SYMBOL.gelb }
+export const HINWEIS_STIL: Stil = { symbol: '!', farbe: 'warning', icon: 'triangle-alert', iconFarbe: SYMBOL.gelb }
 
 export const DIENST_STIL: Readonly<Record<DienstZustand, Stil>> = {
   angemeldet: OK_STIL,
@@ -51,22 +61,29 @@ export const PULS = true
 export const PULS_MS = 1000
 
 /**
- * Eine Karte: ein Rahmen mit abgerundeter Linie in der ruhigen Farbe der App und Rand innen. Kacheln im Kopfstreifen und Karten in den Reitern sehen so gleich aus
- * (Owner 18.12.2026: „richtig modernes Design“). Nur Theme-Schlüssel, keine rohe Farbe.
+ * Das Grau der Karten und Felder. Es soll das Grau der App sein (Owner 19.12.2026: „richtig schön mit diesem gleichen Claude-Grau … dass das halt auch wirklich zu dem originalen Claude-Design
+ * passt“). Gemessen am Bildschirmfoto der App (dunkles Thema): die Fläche ist #1f1f1f, die Leiste #242424, ein Knopf #444444, die gewählte Zeile der Einstellungen #3b3b3b. Der Mod kennt das Thema nicht
+ * (alle Schlüssel sind Schriftfarben) und nimmt darum ein durchscheinendes Grau statt eines festen Wertes: #808080 mit 12 Prozent ergibt auf #242424 etwa #2f2f2f (die Karte), mit 32 Prozent auf der
+ * Karte etwa #494949 (das Feld in der Karte), nahe am Grau eines Knopfes der App; auf hellem Grund ergibt dasselbe ein helles Grau. Ob die App den Wert mit Durchsicht zeichnet, sieht nur der Owner dort.
  */
-export const KARTE_BOX = { borderStyle: 'round', borderColor: 'subtle', paddingX: 1 } as const
-/** Eine Karte, die auf etwas hinweist (Warnung): derselbe Rahmen in der Farbe der Warnung. */
-export const WARN_KARTE_BOX = { borderStyle: 'round', borderColor: 'warning', paddingX: 1 } as const
+export const KARTE_GRUND = '#8080801f'
+export const FELD_GRUND = '#80808052'
+/** Das Gelb einer Karte, die auf etwas hinweist: das Gelb der App (#fbb315) mit 16 Prozent. */
+export const WARN_GRUND = '#fbb31529'
 
 /**
- * Ein Feld in einer Karte: grau hinterlegt, ohne Rahmen (Owner 19.12.2026: „in so einem riesen Fenster wie Sperren, so eine lange Liste, vielleicht nochmal da drinne, das in eigene grau
- * hinterlegte Felder nochmal zu legen“). Die Karte trägt den Titel und den Rahmen, die Felder tragen je eine Einstellung oder einen Eintrag der Liste.
- * Der Grund ist ein durchscheinendes Grau und kein Schlüssel des Themas, weil das Thema keinen Hintergrund für ein Feld kennt (alle Schlüssel sind Schriftfarben): es liegt über dem hellen wie
- * über dem dunklen Grund der App. Er steht nur hier. Ob die Fläche der App den Wert mit Durchsicht zeichnet, sieht nur der Owner dort; zeichnet sie ihn nicht, fehlt das Grau, und das Feld
- * steht trotzdem richtig.
+ * Eine Karte: eine graue Fläche ohne Umriss, mit Rand innen (zwei Zellen seitlich, eine oben und unten). Kacheln im Kopfstreifen und Karten in den Reitern sehen so gleich aus (Owner 19.12.2026 auf
+ * die Frage, ob die Kacheln mit Umriss auch graue Karten werden: „Ja, genau, mit den offiziellen, auch mit richtig schön mit diesem gleichen Claude-Grau“; vorher: „nicht von diesen komischen anderen
+ * Kacheln mit den Umrissen“). Die Felder in einer Karte liegen heller darauf (`FELD_BOX`). Abgerundete Ecken gibt es für eine gefüllte Fläche nicht: die Box kennt nur einen Umriss mit runden Ecken.
  */
-export const FELD_GRUND = '#80808026'
+export const KARTE_BOX = { backgroundColor: KARTE_GRUND, paddingX: 2, paddingY: 1 } as const
+/** Eine Karte, die auf etwas hinweist (Warnung): dieselbe Fläche in Gelb. */
+export const WARN_KARTE_BOX = { backgroundColor: WARN_GRUND, paddingX: 2, paddingY: 1 } as const
+
 /**
+ * Ein Feld in einer Karte: heller grau hinterlegt als die Karte, ohne Umriss (Owner 19.12.2026: „in so einem riesen Fenster wie Sperren, so eine lange Liste, vielleicht nochmal da drinne, das in eigene
+ * grau hinterlegte Felder nochmal zu legen“). Die Karte trägt den Titel, die Felder tragen je eine Einstellung oder einen Eintrag der Liste. Der Grund steht oben (`FELD_GRUND`); zeichnet die App den
+ * Wert nicht mit Durchsicht, fehlt das Grau, und das Feld steht trotzdem richtig.
  * Abstand im grauen Feld: zwei Zellen links und rechts, eine oben und unten. Vorher stand nur der seitliche Rand, und die Schrift klebte oben und unten am Rand des Grau
  * (Owner 19.12.2026: „Schrift ist sehr an den Rand geklatscht von den Karten. Also oben und unten auf jeden Fall. Das muss ein bisschen breiter.“; gemeint sind die grauen Felder,
  * nicht die Kacheln mit Umriss). Das Feld rechnet seine Breite selbst (das Raster gibt sie vor); der Abstand liegt darin und ändert keine Breite eines Blocks.
@@ -99,7 +116,7 @@ export const RASTER = {
   rand: 2,
   /** Die kleinste Breite, mit der das Fenster rechnet, wenn es sehr schmal wird. */
   kleinste: 24,
-  /** Was ein Rahmen mit Rand innen von der Breite der Karte nimmt: zwei Zellen Linie und zwei Zellen Rand. */
+  /** Was eine Karte innen von ihrer Breite nimmt: je zwei Zellen Rand links und rechts (`KARTE_BOX`), keine Linie mehr. */
   karteInnen: 4,
   /** Was ein Feld innen von seiner Breite nimmt: je zwei Zellen Rand links und rechts (`FELD_BOX`). */
   feldInnen: 4,

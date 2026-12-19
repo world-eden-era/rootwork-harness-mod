@@ -14,6 +14,7 @@ import { ZUGAENGE } from './beispieldaten'
 import { profilGiltFuer } from './erbe'
 import { type RasterEintrag, fensterBreite, zeichneRaster } from './raster'
 import { ABSTAND, DIENST_STIL, FELD_BOX, KARTE_BOX, MIN_BREITE, RASTER, SCHRIFT } from './stil'
+import { titel, zustandsZeile } from './symbole'
 import { W, zugangName } from './woerter'
 import { aendereWerte, leseProfilArbeit, leseWerte, setzeMeldung, setzeProfilArbeit } from './zustand'
 
@@ -90,7 +91,7 @@ export async function zeichneProfile($: EngineInterface, e: RenderInput<'Pane'>)
               <Box key={`profil-${p.id}-${d}`} {...FELD_BOX} flexDirection="column" flexGrow={1} gap={ABSTAND.zeile}>
                 <Text weight={SCHRIFT.name}>{zugangName(d)}</Text>
                 <Text wrap="wrap">{z.konto ?? W.keinKonto}</Text>
-                <Text color={s.farbe} size={SCHRIFT.klein}>{`${s.symbol} ${W.dienstZustand[z.zustand]}`}</Text>
+                {zustandsZeile($, e, s, W.dienstZustand[z.zustand], { schluessel: `profil-${p.id}-${d}-zustand`, klein: true })}
                 {aktiv === 'aendern' && (
                   <Select
                     key={`profil-${p.id}-${d}-konto`}
@@ -114,7 +115,7 @@ export async function zeichneProfile($: EngineInterface, e: RenderInput<'Pane'>)
         })
         return (
           <Box key={`profil-${p.id}`} {...KARTE_BOX} flexDirection="column" gap={ABSTAND.zeile}>
-            <Text weight={SCHRIFT.abschnitt}>{p.name}</Text>
+            {titel($, e, 'key-round', p.name, { schluessel: `profil-${p.id}-titel`, weight: SCHRIFT.abschnitt })}
             {eintraege.length === 0 ? <Text dimColor>{W.profile.keinZugang}</Text> : zeichneRaster($, e, `profil-${p.id}-raster`, innen, MIN_BREITE.feld, felder)}
             {aktiv === 'aendern' &&
               (frei.length > 0 ? (

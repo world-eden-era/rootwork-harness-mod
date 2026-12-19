@@ -15,6 +15,7 @@ import { rootworkVerbindung } from './erbe'
 import { zeichneImport } from './abschnitt-import'
 import { type RasterEintrag, fensterBreite, zeichneRaster } from './raster'
 import { ABSTAND, FELD_BOX, KARTE_BOX, MIN_BREITE, RASTER, SCHRIFT } from './stil'
+import { titel } from './symbole'
 import { W } from './woerter'
 import { aendereWerte, leseWerte, setzeMeldung } from './zustand'
 
@@ -67,11 +68,11 @@ export async function zeichneHarness($: EngineInterface, e: RenderInput<'Pane'>)
   return (
     <Box key="harness" flexDirection="column" gap={ABSTAND.block}>
       <Box key="harness-aktualisierung-karte" {...KARTE_BOX} flexDirection="column" gap={ABSTAND.zeile}>
-        <Text weight={SCHRIFT.abschnitt}>{W.harness.aktualisierungTitel}</Text>
+        {titel($, e, 'download', W.harness.aktualisierungTitel, { schluessel: 'harness-aktualisierung-titel', weight: SCHRIFT.abschnitt })}
         {zeichneRaster($, e, 'aktualisierung-raster', innen, MIN_BREITE.feld, aktualisierung)}
       </Box>
       <Box key="harness-roadmap" {...KARTE_BOX} flexDirection="column" gap={ABSTAND.zeile}>
-        <Text weight={SCHRIFT.abschnitt}>{W.harness.roadmapTitel}</Text>
+        {titel($, e, 'square-kanban', W.harness.roadmapTitel, { schluessel: 'harness-roadmap-titel', weight: SCHRIFT.abschnitt })}
         <Text wrap="wrap">{verbindung.verbunden ? W.harness.roadmapRootwork(verbindung.konto ?? '') : W.harness.roadmapOhne}</Text>
         <Text size={SCHRIFT.klein} dimColor wrap="wrap">
           {W.harness.roadmapWie}

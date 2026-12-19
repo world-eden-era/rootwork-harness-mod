@@ -55,7 +55,13 @@ export const W = {
     karte: 'Karte',
     keineKarte: 'keine Karte',
     speicherKnapp: 'Arbeitsspeicher knapp',
+    /** Der Knopf der Leiste: Symbol der Seitenleiste mit dem Wort (Owner 08.12.2026: „dieses Fenster öffnen Icon“; 19.12.2026: das Zeichen allein „erklärt überhaupt nichts“). */
+    fensterOeffnen: 'Fenster öffnen',
+    /** Was das Symbol des Knopfes darstellt, für alles, was das Bild nicht sieht. */
+    seitenleiste: 'Seitenleiste',
   },
+  /** Der Knopf, der eine Rückmeldung schließt. */
+  schliessen: 'Schließen',
 
   live: {
     keine: 'Gerade arbeitet niemand an einer Karte.',

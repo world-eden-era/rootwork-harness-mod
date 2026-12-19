@@ -5,6 +5,7 @@ import type { EngineInterface, RenderInput } from 'claude-code'
 
 import { FREMDMATERIAL, REPO } from './beispieldaten'
 import { ABSTAND, HINWEIS_STIL, WARN_KARTE_BOX } from './stil'
+import { zustandsZeichen } from './symbole'
 import { W } from './woerter'
 
 /** Wie viele Hinweise es gibt. */
@@ -18,13 +19,13 @@ export function zeichneHinweise($: EngineInterface, e: RenderInput<'Pane'>) {
     <Box key="hinweise" {...WARN_KARTE_BOX} flexDirection="column" gap={ABSTAND.zeile}>
       {REPO.ungesichert > 0 && (
         <Box key="hinweis-ungesichert" gap={ABSTAND.knoepfe}>
-          <Text color={HINWEIS_STIL.farbe}>{HINWEIS_STIL.symbol}</Text>
+          {zustandsZeichen($, e, HINWEIS_STIL, W.kopf.hinweise)}
           <Text wrap="wrap">{W.hinweise.ungesichert(REPO.ungesichert)}</Text>
         </Box>
       )}
       {FREMDMATERIAL.funde > 0 && (
         <Box key="hinweis-fremd" gap={ABSTAND.knoepfe}>
-          <Text color={HINWEIS_STIL.farbe}>{HINWEIS_STIL.symbol}</Text>
+          {zustandsZeichen($, e, HINWEIS_STIL, W.kopf.hinweise)}
           <Text wrap="wrap">{W.hinweise.fremd(FREMDMATERIAL.funde)}</Text>
         </Box>
       )}

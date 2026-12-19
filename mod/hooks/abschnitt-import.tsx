@@ -11,6 +11,7 @@ import { IMPORT_QUELLEN, ROADMAP_ADRESSE, ROOTWORK_ADRESSE } from './beispieldat
 import { rootworkVerbindung } from './erbe'
 import { type RasterEintrag, fensterBreite, zeichneRaster } from './raster'
 import { ABSTAND, FEHLER_STIL, FELD_BOX, KARTE_BOX, MIN_BREITE, RASTER, SCHRIFT } from './stil'
+import { titel, zustandsZeile } from './symbole'
 import { W } from './woerter'
 import { leseImportArbeit, leseWerte, setzeImportArbeit } from './zustand'
 
@@ -24,7 +25,7 @@ export async function zeichneImport($: EngineInterface, e: RenderInput<'Pane'>) 
   if (quelle === undefined) {
     return (
       <Box key="import" {...KARTE_BOX} flexDirection="column" gap={ABSTAND.zeile}>
-        <Text weight={SCHRIFT.abschnitt}>{W.import.titel}</Text>
+        {titel($, e, 'download', W.import.titel, { schluessel: 'import-titel', weight: SCHRIFT.abschnitt })}
         <Text dimColor>{W.import.keine}</Text>
       </Box>
     )
@@ -46,7 +47,7 @@ export async function zeichneImport($: EngineInterface, e: RenderInput<'Pane'>) 
           {`${k.phase ?? W.import.ohnePhase(k.vorschlag)} · ${W.import.planpunkte(k.planpunkte)}`}
         </Text>
         {k.status === 'fehler' ? (
-          <Text color={FEHLER_STIL.farbe} size={SCHRIFT.klein} wrap="wrap">{`${FEHLER_STIL.symbol} ${W.import.status.fehler}: ${k.hinweis ?? ''}`}</Text>
+          zustandsZeile($, e, FEHLER_STIL, `${W.import.status.fehler}: ${k.hinweis ?? ''}`, { schluessel: `import-karte-${i}-fehler`, klein: true, umbrechen: true })
         ) : (
           <Text {...klein}>{W.import.status[k.status]}</Text>
         )}
@@ -55,7 +56,7 @@ export async function zeichneImport($: EngineInterface, e: RenderInput<'Pane'>) 
   }))
   return (
     <Box key="import" {...KARTE_BOX} flexDirection="column" gap={ABSTAND.zeile}>
-      <Text weight={SCHRIFT.abschnitt}>{W.import.titel}</Text>
+      {titel($, e, 'download', W.import.titel, { schluessel: 'import-titel', weight: SCHRIFT.abschnitt })}
       {arbeit.schritt === 'wahl' && (
         <Box key="import-wahl" gap={ABSTAND.block} alignItems="flex-end">
           <Select

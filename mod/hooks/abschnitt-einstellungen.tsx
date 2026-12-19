@@ -17,6 +17,7 @@ import { type Geltend, type Ziel, eigene, geltend, geltendAgent, projektDerSitzu
 import { zeichneRechner } from './abschnitt-rechner'
 import { type RasterEintrag, fensterBreite, zeichneRaster } from './raster'
 import { ABSTAND, DIENST_STIL, FELD_BOX, KARTE_BOX, MIN_BREITE, RASTER, SCHRIFT } from './stil'
+import { titel, zustandsZeile } from './symbole'
 import { W, zugangName } from './woerter'
 import { aendereWahl, aendereWerte, leseWahl, leseWerte, setzeMeldung } from './zustand'
 
@@ -160,7 +161,7 @@ export async function zeichneEinstellungen($: EngineInterface, e: RenderInput<'P
         <Box key={`profil-dienst-${d}`} {...FELD_BOX} flexDirection="column" flexGrow={1} gap={ABSTAND.zeile}>
           <Text weight={SCHRIFT.name}>{zugangName(d)}</Text>
           <Text wrap="wrap">{z.konto ?? W.keinKonto}</Text>
-          <Text color={s.farbe} size={SCHRIFT.klein}>{`${s.symbol} ${W.dienstZustand[z.zustand]}`}</Text>
+          {zustandsZeile($, e, s, W.dienstZustand[z.zustand], { schluessel: `profil-dienst-${d}-zustand`, klein: true })}
           {z.zustand !== 'angemeldet' && (
             <Button key={`profil-anmelden-${d}`} label={W.profile.anmelden} onPress={() => setzeMeldung($, W.ohneWirkung(W.aktion.anmelden(zugangName(d))))} />
           )}
@@ -245,17 +246,17 @@ export async function zeichneEinstellungen($: EngineInterface, e: RenderInput<'P
       {zeichneRaster($, e, 'einst-ebene', breite, MIN_BREITE.leiste, ebenenLeiste)}
 
       <Box key="einst-allgemein" {...KARTE_BOX} flexDirection="column" gap={ABSTAND.zeile}>
-        <Text weight={SCHRIFT.abschnitt}>{W.einstellungen.allgemein}</Text>
+        {titel($, e, 'settings', W.einstellungen.allgemein, { schluessel: 'einstellungen-allgemein-titel', weight: SCHRIFT.abschnitt })}
         {zeichneRaster($, e, 'allgemein-raster', innen, MIN_BREITE.feld, allgemein)}
       </Box>
 
       <Box key="einst-zugaenge" {...KARTE_BOX} flexDirection="column" gap={ABSTAND.zeile}>
-        <Text weight={SCHRIFT.abschnitt}>{W.einstellungen.zugaenge(profil?.name ?? W.einstellungen.keinWert)}</Text>
+        {titel($, e, 'key-round', W.einstellungen.zugaenge(profil?.name ?? W.einstellungen.keinWert), { schluessel: 'einstellungen-zugaenge-titel', weight: SCHRIFT.abschnitt })}
         {zugaenge.length === 0 ? <Text dimColor>{W.profile.keinZugang}</Text> : zeichneRaster($, e, 'zugaenge-raster', innen, MIN_BREITE.feld, zugaenge)}
       </Box>
 
       <Box key="einst-agenten" {...KARTE_BOX} flexDirection="column" gap={ABSTAND.zeile}>
-        <Text weight={SCHRIFT.abschnitt}>{W.einstellungen.agenten}</Text>
+        {titel($, e, 'bot', W.einstellungen.agenten, { schluessel: 'einstellungen-agenten-titel', weight: SCHRIFT.abschnitt })}
         {zeichneRaster($, e, 'agenten-raster', innen, MIN_BREITE.feld, agenten)}
       </Box>
 
@@ -265,7 +266,7 @@ export async function zeichneEinstellungen($: EngineInterface, e: RenderInput<'P
         </Text>
       ) : (
         <Box key="einst-sperren" {...KARTE_BOX} flexDirection="column" gap={ABSTAND.zeile}>
-          <Text weight={SCHRIFT.abschnitt}>{W.einstellungen.sperren}</Text>
+          {titel($, e, 'shield', W.einstellungen.sperren, { schluessel: 'einstellungen-sperren-titel', weight: SCHRIFT.abschnitt })}
           {zeichneRaster($, e, 'sperren-raster', innen, MIN_BREITE.feld, sperren)}
         </Box>
       )}

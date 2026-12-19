@@ -6,7 +6,7 @@ import { test } from './zeit'
 
 import { REITER } from '../hooks/abschnitte'
 import { IMPORT_QUELLEN, KARTEN, PROJEKTE, ROADMAP_ADRESSE, SITZUNGEN, ZUGAENGE } from '../hooks/beispieldaten'
-import { FELD_GRUND, KAESTCHEN_ZEICHEN, KNOPF_SYMBOL, MIN_BREITE, RASTER } from '../hooks/stil'
+import { FELD_GRUND, KAESTCHEN_ZEICHEN, KARTE_GRUND, MIN_BREITE, RASTER, SYMBOL } from '../hooks/stil'
 import { W } from '../hooks/woerter'
 import { alleKnoten, einzigerLink, gibt, kinder, mitSchluessel, rasterBloecke, rasterNamen, rasterZeilen, textVon, textZeilen } from './baum'
 import { FENSTER, OBERFLAECHEN, mountFenster, mountLeiste, starte } from './welt'
@@ -31,21 +31,28 @@ test('Leiste: Name mit Version, Sitzungstyp, Arbeitsweg, Modell mit Aufwand, Kar
       'leiste-warnung',
       'leiste-fenster',
     ])
-    expect(textZeilen(baum), surface).toEqual([
-      W.leisteName,
-      '0.2.0-beispiel',
-      // Der Sitzungstyp steht immer da (Owner 19.12.2026: „Meiner Meinung nach sollte da immer der Sitzungstyp stehen.“).
-      'Bauer',
-      'Sitzungstyp',
-      'Direkter Weg',
-      'Arbeitsweg',
-      'Sonnet · Hoch',
-      'Modell und Aufwand',
-      '#12 Frontend-Prototyp des Plugins',
-      'Karte',
-      '! 2 Hinweise · Arbeitsspeicher knapp',
-      KNOPF_SYMBOL.fensterOeffnen,
-    ])
+    // Der Sitzungstyp steht immer da (Owner 19.12.2026: „Meiner Meinung nach sollte da immer der Sitzungstyp stehen.“). Die Desktop-App zeichnet vor jeden Wert das Symbol seiner Art und lässt die kleine
+    // graue Zeile weg („Viel Schrift, keine Symboliken.“); das Terminal zeichnet keine Bilder und behält den Wert mit der Zeile darunter und das Zeichen vor dem Hinweis.
+    expect(textZeilen(baum), surface).toEqual(
+      surface === 'desktop'
+        ? [W.leisteName, '0.2.0-beispiel', 'Bauer', 'Direkter Weg', 'Sonnet · Hoch', '#12 Frontend-Prototyp des Plugins', '2 Hinweise · Arbeitsspeicher knapp', 'Fenster öffnen']
+        : [
+            W.leisteName,
+            '0.2.0-beispiel',
+            'Bauer',
+            'Sitzungstyp',
+            'Direkter Weg',
+            'Arbeitsweg',
+            'Sonnet · Hoch',
+            'Modell und Aufwand',
+            '#12 Frontend-Prototyp des Plugins',
+            'Karte',
+            '! 2 Hinweise · Arbeitsspeicher knapp',
+            'Fenster öffnen',
+          ],
+    )
+    // Der Knopf zum Fenster trägt das Wort; das Zeichen ⬈ „erklärt überhaupt nichts“ (Owner 19.12.2026) und steht nirgends mehr.
+    expect(textVon(baum), surface).not.toContain('⬈')
     // Die Karte wird nach der Breite abgeschnitten, nicht umgebrochen; zwei Knöpfe: das Warnzeichen und der Knopf zum Fenster.
     expect(mitSchluessel(baum, 'leiste-karte').props?.width, surface).toBe(30)
     expect(mitSchluessel(baum, 'leiste-fenster').type, surface).toBe('Button')
@@ -86,10 +93,10 @@ test('Kopfstreifen: jede Kachel hat unten ihren Knopf: die Untergrenze wählen, 
   const grenze = mitSchluessel(b, 'kachel-untergrenze')
   expect((grenze.props?.options as { label: string }[]).map(o => o.label)).toEqual(['2 GB', '3 GB', '4 GB'])
   expect(grenze.props?.value).toBe('4')
-  expect(textZeilen(mitSchluessel(b, 'kachel-rechner'))).toContain('✘ zu wenig frei')
+  expect(textZeilen(mitSchluessel(b, 'kachel-rechner'))).toContain('zu wenig frei')
   await ui.select({ key: 'kachel-untergrenze', value: '3' })
   b = await ui.drawn()
-  expect(textZeilen(mitSchluessel(b, 'kachel-rechner'))).toContain('✓ genug frei')
+  expect(textZeilen(mitSchluessel(b, 'kachel-rechner'))).toContain('genug frei')
   expect(mitSchluessel(b, 'kachel-untergrenze').props?.value).toBe('3')
   // Dasselbe Wert steht auch im Feld der Einstellungen: ein Wert, zwei Stellen.
   await zuReiter(ui, 'einstellungen')
@@ -122,7 +129,7 @@ test('Fenster: ein Kopfstreifen mit drei Kacheln und vier Reiter; der erste, Liv
     const baum = await ui.drawn()
     for (const kachel of ['kachel-rechner', 'kachel-version', 'kachel-hinweise']) {
       expect(gibt(baum, kachel), `${surface} ${kachel}`).toBe(true)
-      expect(mitSchluessel(baum, kachel).props?.borderStyle, `${surface} ${kachel}`).toBe('round')
+      expect(mitSchluessel(baum, kachel).props?.backgroundColor, `${surface} ${kachel}`).toBe(KARTE_GRUND)
     }
     // Die drei Kacheln stehen bei 100 Zellen Breite in einer Zeile, jede 32 Zellen breit (98 ohne Rand, zwei Lücken); das Fenster rechnet es aus seiner Breite, nicht die Fläche.
     expect(rasterBloecke(baum, 'kacheln'), surface).toEqual([['kachel-rechner', 'kachel-version', 'kachel-hinweise']])
@@ -160,7 +167,7 @@ test('Kopfstreifen: Arbeitsspeicher mit Zustand, Version mit Hinweis auf eine ne
     const t = textZeilen(baum).join('\n')
     expect(t, surface).toContain('3,6 GB frei')
     expect(t, surface).toContain('von 31,7 GB')
-    expect(t, surface).toContain('✘ zu wenig frei')
+    expect(t, surface).toContain(surface === 'desktop' ? 'zu wenig frei' : '✘ zu wenig frei')
     expect(t, surface).toContain('0.2.0-beispiel')
     expect(t, surface).toContain('Neu: 0.2.1-beispiel')
     expect(t, surface).toContain('2 Hinweise')
@@ -186,7 +193,7 @@ test('Live: die Karten in Arbeit mit Weg, Agententyp, Kästchen und „3 von 6�
     // Zu: kein Plan mit Wortlaut, keine Kommentare.
     expect(text, surface).not.toContain('Import schreiben')
     // Jede Karte ist ein Rahmen; vor dem Namen steht kein Zeiger, dafür unten ein Knopf mit Wort (Owner 19.12.2026: „diese komischen kleinen Aufklapppfeile“).
-    expect(mitSchluessel(baum, 'karte-66').props?.borderStyle, surface).toBe('round')
+    expect(mitSchluessel(baum, 'karte-66').props?.backgroundColor, surface).toBe(KARTE_GRUND)
     expect(text, surface).not.toMatch(/[▸▾▶▼►]/)
     expect(mitSchluessel(baum, 'karte-66-mehr').props?.label, surface).toBe(W.live.mehr)
     expect(alleKnoten(baum, k => k.type === 'Link'), surface).toHaveLength(0)
@@ -262,7 +269,7 @@ test('Einstellungen: die Untergrenze des Arbeitsspeichers (2 bis 4 GB) steht auf
   b = await ui.drawn()
   expect(textVon(b)).toContain(W.rechner.genug)
   expect(textVon(b)).not.toContain(W.rechner.zuWenig)
-  expect(textZeilen(b).join('\n')).toContain('✓ genug frei')
+  expect(textZeilen(b).join('\n')).toContain('genug frei')
   // Auf Projekt und Sitzung steht sie nicht.
   await ui.press({ key: 'ebene-projekt' })
   expect(gibt(await ui.drawn(), 'rechner-untergrenze')).toBe(false)
@@ -352,7 +359,7 @@ test('Einstellungen: fünf Agententypen mit Modell und Aufwand, je Feld geerbt; 
     expect(mitSchluessel(b, `agent-${typ}`).props?.paddingX, typ).toBe(2)
     expect(mitSchluessel(b, `agent-${typ}`).props?.paddingY, typ).toBe(1)
   }
-  expect(mitSchluessel(b, 'einst-agenten').props?.borderStyle).toBe('round')
+  expect(mitSchluessel(b, 'einst-agenten').props?.backgroundColor).toBe(KARTE_GRUND)
   // Bei 100 Zellen stehen die fünf Typen als drei und zwei nebeneinander (Owner 19.12.2026: „wenn genug Platz ist, könnten die nebeneinander stacken“), die zweite Zeile füllt ihre Breite.
   expect(rasterBloecke(b, 'agenten-raster')).toEqual([['agent-orchestrator', 'agent-planer', 'agent-bauer'], ['agent-pruefer', 'agent-tester']])
   expect(rasterZeilen(b, 'agenten-raster')).toEqual([[30, 30, 30], [46, 46]])
@@ -386,7 +393,7 @@ test('Einstellungen: die Sperren stehen nur auf der Ebene Harness, mit den Stufe
   // Vorgabe der Arbeitsweg-Sperre: Hinweis (Entscheidung 28).
   expect(stufen.props?.value).toBe('hinweis')
   // Die lange Liste liegt in einer Karte, und jede Sperre ist darin ein graues Feld; bei 100 Zellen drei und zwei nebeneinander (Owner 19.12.2026: „eigene grau hinterlegte Felder“).
-  expect(mitSchluessel(b, 'einst-sperren').props?.borderStyle).toBe('round')
+  expect(mitSchluessel(b, 'einst-sperren').props?.backgroundColor).toBe(KARTE_GRUND)
   for (const s of ['loeschschutz', 'zugangsdaten', 'datenschutz', 'freigabe', 'arbeitsweg']) expect(mitSchluessel(b, `sperre-${s}`).props?.backgroundColor, s).toBe(FELD_GRUND)
   expect(rasterBloecke(b, 'sperren-raster')).toEqual([['sperre-loeschschutz', 'sperre-zugangsdaten', 'sperre-datenschutz'], ['sperre-freigabe', 'sperre-arbeitsweg']])
   expect(rasterZeilen(b, 'sperren-raster')).toEqual([[30, 30, 30], [46, 46]])
@@ -402,11 +409,11 @@ test('Zugangs-Profile: ansehen ohne Wert, anlegen, umbenennen, ändern, löschen
   await zuReiter(ui, 'profile')
   let b = await ui.drawn()
   // Ansehen: je Zugang ein graues Feld mit Name, Konto und Zustand, nie ein Schlüssel; jedes Profil ist eine Karte mit Rahmen über die ganze Breite.
-  expect(textZeilen(mitSchluessel(b, 'profil-privat-github'))).toEqual(['GitHub', 'coastcoder439', '✓ angemeldet'])
-  expect(textZeilen(mitSchluessel(b, 'profil-privat-apis'))).toEqual(['APIs', 'Schlüssel privat', '✘ fehlt'])
-  expect(textZeilen(mitSchluessel(b, 'profil-firma-claude'))).toEqual(['Claude', 'Jahres-Zugang Firma', '⧖ läuft bald ab'])
+  expect(textZeilen(mitSchluessel(b, 'profil-privat-github'))).toEqual(['GitHub', 'coastcoder439', 'angemeldet'])
+  expect(textZeilen(mitSchluessel(b, 'profil-privat-apis'))).toEqual(['APIs', 'Schlüssel privat', 'fehlt'])
+  expect(textZeilen(mitSchluessel(b, 'profil-firma-claude'))).toEqual(['Claude', 'Jahres-Zugang Firma', 'läuft bald ab'])
   expect(mitSchluessel(b, 'profil-privat-github').props?.backgroundColor).toBe(FELD_GRUND)
-  expect(mitSchluessel(b, 'profil-privat').props?.borderStyle).toBe('round')
+  expect(mitSchluessel(b, 'profil-privat').props?.backgroundColor).toBe(KARTE_GRUND)
   // Das Profil „Privat“ hat sechs Zugänge: bei 100 Zellen in zwei Zeilen zu je drei, nicht als lange Liste untereinander.
   expect(rasterZeilen(b, 'profil-privat-raster')).toEqual([[30, 30, 30], [30, 30, 30]])
   // „Privat“ gilt für den Harness: löschen wird verweigert und nennt, wo es gilt.
@@ -434,10 +441,10 @@ test('Zugangs-Profile: ansehen ohne Wert, anlegen, umbenennen, ändern, löschen
   const id = feldKey.replace(/^profil-/, '').replace(/-name-feld$/, '')
   await ui.press({ key: `profil-${id}-aendern` })
   await ui.select({ key: `profil-${id}-zugang-neu`, value: 'github' })
-  expect(textZeilen(mitSchluessel(await ui.drawn(), `profil-${id}-github`))).toEqual(['GitHub', 'kein Konto', '✘ fehlt'])
+  expect(textZeilen(mitSchluessel(await ui.drawn(), `profil-${id}-github`))).toEqual(['GitHub', 'kein Konto', 'fehlt'])
   await ui.select({ key: `profil-${id}-github-konto`, value: 'coastcoder439' })
   b = await ui.drawn()
-  expect(textZeilen(mitSchluessel(b, `profil-${id}-github`))).toEqual(['GitHub', 'coastcoder439', '✓ angemeldet'])
+  expect(textZeilen(mitSchluessel(b, `profil-${id}-github`))).toEqual(['GitHub', 'coastcoder439', 'angemeldet'])
   await ui.unmount()
 })
 
@@ -456,12 +463,12 @@ test('Zugangs-Profile: Zugänge sind ein offener Katalog; ein Profil nimmt Canva
   // Canva dazunehmen: die Zeile steht da, ohne Konto fehlt die Anmeldung, die Auswahl der Konten kennt nur Canva-Konten.
   await ui.select({ key: 'profil-agent-zugang-neu', value: 'canva' })
   b = await ui.drawn()
-  expect(textZeilen(mitSchluessel(b, 'profil-agent-canva'))).toEqual(['Canva', 'kein Konto', '✘ fehlt'])
+  expect(textZeilen(mitSchluessel(b, 'profil-agent-canva'))).toEqual(['Canva', 'kein Konto', 'fehlt'])
   const konten = (mitSchluessel(b, 'profil-agent-canva-konto').props?.options as { value: string }[]).map(o => o.value)
   expect(konten).toEqual(['__kein-konto__', 'Konto privat'])
   expect(((mitSchluessel(b, 'profil-agent-zugang-neu').props?.options as { value: string }[]).map(o => o.value))).not.toContain('canva')
   await ui.select({ key: 'profil-agent-canva-konto', value: 'Konto privat' })
-  expect(textZeilen(mitSchluessel(await ui.drawn(), 'profil-agent-canva'))).toEqual(['Canva', 'Konto privat', '✓ angemeldet'])
+  expect(textZeilen(mitSchluessel(await ui.drawn(), 'profil-agent-canva'))).toEqual(['Canva', 'Konto privat', 'angemeldet'])
   // Entfernen nimmt den Zugang aus dem Profil; im Katalog bleibt er, die Auswahl bietet ihn wieder an.
   await ui.press({ key: 'profil-agent-canva-entfernen' })
   b = await ui.drawn()
@@ -518,7 +525,7 @@ test('Harness: die Roadmap steht in einer eigenen Karte, nicht neben dem Importi
   let b = await ui.drawn()
   // Das Profil des Harness („Privat“) hat den Zugang Rootwork nicht: nicht verbunden, also die Roadmap des Harness.
   const karte = mitSchluessel(b, 'harness-roadmap')
-  expect(karte.props?.borderStyle).toBe('round')
+  expect(karte.props?.backgroundColor).toBe(KARTE_GRUND)
   expect(textVon(karte)).toContain(W.harness.roadmapOhne)
   const link = einzigerLink(karte)
   expect(link.props?.href).toBe(ROADMAP_ADRESSE)
@@ -562,7 +569,7 @@ test('Harness: Projekt importieren in drei Schritten: Projekt wählen, Vorschau 
   expect(t).toContain('ohne Phase, kommt unter „Finanzplan“ · 3 Planpunkte')
   expect(t).toContain('Veröffentlichung · 2 Planpunkte')
   expect(t).toContain('schon vorhanden')
-  expect(t).toContain('✘ Fehler: Kein Auftrag in der Quelle gefunden')
+  expect(t).toContain('Fehler: Kein Auftrag in der Quelle gefunden')
   expect(rasterZeilen(b, 'import-raster')).toEqual([[30, 30, 30], [46, 46]])
   expect(t).toContain('5 Karten: 3 neu, 1 schon vorhanden, 1 mit Fehler.')
   expect(mitSchluessel(b, 'import-ja').props?.variant).toBe('primary')
@@ -709,4 +716,52 @@ test('Fenster: die kleine Form nennt die Zahl der Karten in Arbeit; auf einer an
   })
   expect(textVon(await handy.drawn())).toBe(W.prototyp)
   await handy.unmount()
+})
+
+test('Symbole: die Desktop-App zeichnet Linien-Symbole aus Lucide als Bild, jedes mit Namen; das Terminal zeichnet keine; kein Zeichen aus dem Zeichensatz steht mehr in der Desktop-Oberfläche', async ($, on) => {
+  await starte($, on)
+  // Leiste: sechs Symbole, je eines vor Sitzungstyp, Arbeitsweg, Modell, Karte, Hinweisen und dem Knopf zum Fenster (Owner 19.12.2026: „Viel Schrift, keine Symboliken.“).
+  for (const surface of OBERFLAECHEN) {
+    const leiste = await mountLeiste($, surface)
+    const svgs = alleKnoten(await leiste.drawn(), k => k.type === 'Svg')
+    if (surface === 'desktop') {
+      expect(svgs.map(k => k.props?.alt)).toEqual(['Sitzungstyp', 'Arbeitsweg', 'Modell und Aufwand', 'Karte', '2 Hinweise · Arbeitsspeicher knapp', 'Seitenleiste'])
+    } else {
+      expect(svgs, surface).toHaveLength(0)
+    }
+    await leiste.unmount()
+  }
+  // Fenster: auf der Desktop-App Symbole mit fester Größe und Strichfarbe, auf dem Terminal keine, dort bleibt das Zeichen als Text.
+  const terminal = await mountFenster($, 'terminal')
+  expect(alleKnoten(await terminal.drawn(), k => k.type === 'Svg')).toHaveLength(0)
+  expect(textZeilen(await terminal.drawn()).join('\n')).toContain('✘ zu wenig frei')
+  await terminal.unmount()
+  const ui = await mountFenster($, 'desktop')
+  const alteZeichen = ['✓', '✘', '⧖', '⬈', '✕', '▸', '▾', '▶', '▼']
+  for (const r of REITER) {
+    await zuReiter(ui, r.kennung)
+    const b = await ui.drawn()
+    const svgs = alleKnoten(b, k => k.type === 'Svg')
+    expect(svgs.length, r.kennung).toBeGreaterThanOrEqual(4)
+    for (const s of svgs) {
+      const quelle = String(s.props?.source)
+      expect(quelle.startsWith('<svg'), `${r.kennung} ${String(s.props?.alt)}`).toBe(true)
+      expect(quelle, r.kennung).toContain(`stroke-width="${SYMBOL.strich}"`)
+      expect(String(s.props?.alt), r.kennung).not.toBe('')
+      expect([s.props?.width, s.props?.height], r.kennung).toEqual([SYMBOL.groesse, SYMBOL.groesse])
+    }
+    for (const z of alteZeichen) expect(textVon(b), `${r.kennung} ${z}`).not.toContain(z)
+  }
+  // Der Zustand „zu wenig frei“ trägt das rote Kreuz im Kreis, „genug“ nach der Wahl von 3 GB den grünen Haken.
+  await zuReiter(ui, 'live')
+  const rot = alleKnoten(await ui.drawn(), k => k.type === 'Svg' && k.props?.alt === 'zu wenig frei')
+  expect(rot).toHaveLength(1)
+  expect(String(rot[0]?.props?.source)).toContain(`stroke="${SYMBOL.rot}"`)
+  // Die Rückmeldung hat einen Knopf „Schließen“ mit dem Symbol „x“, kein ✕.
+  await ui.press({ key: 'kachel-sichern' })
+  const zu = mitSchluessel(await ui.drawn(), 'meldung-zu')
+  expect(zu.type).toBe('Button')
+  expect(alleKnoten(zu, k => k.type === 'Svg').map(k => k.props?.alt)).toEqual(['Schließen'])
+  await ui.press({ key: 'meldung-zu' })
+  await ui.unmount()
 })
