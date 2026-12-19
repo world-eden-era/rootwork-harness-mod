@@ -35,9 +35,6 @@ export async function baueFenster($: EngineInterface, e: RenderInput<'Pane'>) {
       <Text size={SCHRIFT.klein} dimColor wrap="wrap">
         {W.prototyp}
       </Text>
-      <Text key="messzeile" size={SCHRIFT.klein} dimColor>
-        {W.messzeile(e.surface, e.props.placement, e.props.bodyColumns)}
-      </Text>
       {meldung !== null && (
         <Box key="meldung" gap={ABSTAND.knoepfe} alignItems="center">
           <Text wrap="wrap">{meldung}</Text>

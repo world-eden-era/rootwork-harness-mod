@@ -12,8 +12,6 @@ export const W = {
   leisteName: 'Rootwork Harness',
   /** Oben im Fenster, solange es nur Beispieldaten sind. */
   prototyp: 'Prototyp mit Beispieldaten. Nichts hier ändert den echten Harness.',
-  /** Eine Messzeile unter dem Satz, solange der Prototyp geprüft wird: auf welcher Fläche und in welchem Sitz die App das Fenster zeichnet. Sie fällt weg, sobald das geklärt ist. */
-  messzeile: (flaeche: string, sitz: string, zellen: number): string => `Anzeige: ${flaeche} · Sitz: ${sitz} · ${zellen} Zellen breit`,
   ohneWirkung: (was: string): string => `Im Prototyp ohne Wirkung: ${was}`,
 
   abschnitte: {
