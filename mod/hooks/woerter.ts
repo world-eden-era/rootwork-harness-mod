@@ -3,7 +3,7 @@
 // Die Wörter kommen aus den Worten des Owners, dem Konzept und den Entscheidungen des Neubaus; wo ein Wort abgeleitet ist, steht es unten mit „abgeleitet“
 // und in docs/klaerung.md als offene Frage.
 import type { Agententyp, Aufwand, DienstZustand, Ebene, ImportStatus, Schritt, SperrenName, Stufe, Weg } from '../types'
-import { ZUGAENGE } from './beispieldaten'
+import { MODELLE, ZUGAENGE } from './beispieldaten'
 
 export const W = {
   fensterTitel: 'Rootwork Harness',
@@ -39,6 +39,22 @@ export const W = {
     hinweise: 'Hinweise',
     keineHinweise: 'Alles in Ordnung',
     anzahl: (n: number): string => (n === 1 ? '1 Hinweis' : `${n} Hinweise`),
+    /** Die Gründe der Hinweise in einer kurzen Zeile in der Kachel (die Sätze stehen darunter im Warnrahmen). */
+    ungesichertKurz: (n: number): string => (n === 1 ? '1 Datei nicht gesichert' : `${n} Dateien nicht gesichert`),
+    fremdKurz: (n: number): string => (n === 1 ? '1 Fund im Benutzerordner' : `${n} Funde im Benutzerordner`),
+    /** Der Knopf in der Kachel „Hinweise“ und der Knopf der Untergrenze in der Kachel „Arbeitsspeicher“ (Owner 19.12.2026: „bei Hinweise, Harness und Arbeitsspeicher“ je ein Knopf). */
+    sichern: 'Jetzt sichern',
+    untergrenze: 'Untergrenze',
+  },
+
+  /** Die Leiste über dem Eingabefeld: je Angabe der Wert und darunter klein grau, was es ist. Der Name steht zuerst (Owner 08.12.2026); Sitzungstyp: Owner 19.12.2026, alles Weitere ist Empfehlung. */
+  leiste: {
+    typ: 'Sitzungstyp',
+    weg: 'Arbeitsweg',
+    modell: 'Modell und Aufwand',
+    karte: 'Karte',
+    keineKarte: 'keine Karte',
+    speicherKnapp: 'Arbeitsspeicher knapp',
   },
 
   live: {
@@ -206,11 +222,19 @@ export const W = {
   aktion: {
     anmelden: (dienst: string): string => `hier öffnet sich der Browser zur Anmeldung bei ${dienst}; zustimmen tust du dort.`,
     aktualisieren: 'hier würde der Harness auf die neueste Version gebracht.',
+    sichern: 'hier würde der Stand dieser Arbeitskopie gesichert (ein Commit, nie ein Push).',
   },
 }
 
 /** Der Anzeigename eines Zugangs aus dem Katalog; ein unbekannter zeigt seine Kennung. */
 export const zugangName = (id: string): string => ZUGAENGE.find(z => z.id === id)?.name ?? id
+
+/** Der kurze Name eines Modells („Sonnet“, „lokales Modell“): der Teil nach dem Anbieter, ohne den Zusatz „(Neueste)“. */
+export const modellKurz = (wert: string | null): string => {
+  const m = MODELLE.find(x => x.wert === wert)
+  if (m === undefined) return W.einstellungen.keinWert
+  return (m.name.split("·").pop() ?? m.name).replace(/\(.*\)/, "").trim()
+}
 
 /** Der Anzeigename eines Weges oder „kein Wert“. */
 export const wegName = (w: Weg | null): string => (w === null ? W.einstellungen.keinWert : W.weg[w])

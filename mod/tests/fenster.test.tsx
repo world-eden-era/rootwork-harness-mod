@@ -17,16 +17,40 @@ const VERBOTEN = /Unlazy|Arbeitspaket|Leaf|Gate|Issue|Token|Kaskade|Weiche|Scope
 type Fenster = Awaited<ReturnType<typeof mountFenster>>
 const zuReiter = (ui: Fenster, kennung: string) => ui.press({ key: `reiter-${kennung}` })
 
-test('Leiste: genau der Name, darunter klein grau die Version, rechts ein Symbolknopf, sonst nichts', async ($, on) => {
+test('Leiste: Name mit Version, Sitzungstyp, Arbeitsweg, Modell mit Aufwand, Karte, Warnzeichen und der Knopf zum Fenster; jede Angabe zeigt ihren Wert und darunter klein, was es ist', async ($, on) => {
   await starte($, on)
   for (const surface of OBERFLAECHEN) {
     const ui = await mountLeiste($, surface)
     const baum = await ui.drawn()
-    expect(kinder(mitSchluessel(baum, 'leiste')).map(k => String(k.props?.key)), surface).toEqual(['leiste-name', 'leiste-fenster'])
-    expect(textZeilen(baum), surface).toEqual([W.leisteName, '0.2.0-beispiel', KNOPF_SYMBOL.fensterOeffnen])
-    const knopf = mitSchluessel(baum, 'leiste-fenster')
-    expect(knopf.type, surface).toBe('Button')
-    expect(alleKnoten(baum, k => k.type === 'Button'), surface).toHaveLength(1)
+    expect(kinder(mitSchluessel(baum, 'leiste')).map(k => String(k.props?.key)), surface).toEqual([
+      'leiste-name',
+      'leiste-typ',
+      'leiste-weg',
+      'leiste-modell',
+      'leiste-karte',
+      'leiste-warnung',
+      'leiste-fenster',
+    ])
+    expect(textZeilen(baum), surface).toEqual([
+      W.leisteName,
+      '0.2.0-beispiel',
+      // Der Sitzungstyp steht immer da (Owner 19.12.2026: „Meiner Meinung nach sollte da immer der Sitzungstyp stehen.“).
+      'Bauer',
+      'Sitzungstyp',
+      'Direkter Weg',
+      'Arbeitsweg',
+      'Sonnet · Hoch',
+      'Modell und Aufwand',
+      '#12 Frontend-Prototyp des Plugins',
+      'Karte',
+      '! 2 Hinweise · Arbeitsspeicher knapp',
+      KNOPF_SYMBOL.fensterOeffnen,
+    ])
+    // Die Karte wird nach der Breite abgeschnitten, nicht umgebrochen; zwei Knöpfe: das Warnzeichen und der Knopf zum Fenster.
+    expect(mitSchluessel(baum, 'leiste-karte').props?.width, surface).toBe(30)
+    expect(mitSchluessel(baum, 'leiste-fenster').type, surface).toBe('Button')
+    expect(mitSchluessel(baum, 'leiste-warnung').type, surface).toBe('Button')
+    expect(alleKnoten(baum, k => k.type === 'Button'), surface).toHaveLength(2)
     await ui.unmount()
   }
 })
@@ -39,6 +63,53 @@ test('Leiste: der Knopf öffnet das Seitenfenster mit der Kennung des Mods; der 
   const ui = await mountLeiste($, 'desktop')
   await ui.press({ key: 'leiste-fenster' })
   expect(w.log.geoeffnet).toEqual([{ id: 'rootwork-harness-mod', title: W.fensterTitel }])
+  // Das Warnzeichen öffnet dasselbe Fenster, dort stehen die Hinweise im Kopfstreifen.
+  await ui.press({ key: 'leiste-warnung' })
+  expect(w.log.geoeffnet).toEqual([
+    { id: 'rootwork-harness-mod', title: W.fensterTitel },
+    { id: 'rootwork-harness-mod', title: W.fensterTitel },
+  ])
+  await ui.unmount()
+  expect(w.log.verboten).toEqual([])
+})
+
+test('Kopfstreifen: jede Kachel hat unten ihren Knopf: die Untergrenze wählen, den Harness aktualisieren, die ungesicherte Arbeit sichern; die Hinweise nennen ihre Gründe', async ($, on) => {
+  const w = await starte($, on)
+  const ui = await mountFenster($, 'desktop')
+  let b = await ui.drawn()
+  // Hinweise: nicht nur die Zahl, sondern je Grund eine Zeile (Owner 19.12.2026: „Da steht zwar Hinweise, aber ja, super, was soll ich damit anfangen?“).
+  expect(textZeilen(mitSchluessel(b, 'kachel-hinweise'))).toEqual(['Hinweise', '2 Hinweise', '3 Dateien nicht gesichert', '2 Funde im Benutzerordner', 'rootwork-harness-mod · main'])
+  expect(textZeilen(mitSchluessel(b, 'kachel-version'))).toEqual(['Harness', '0.2.0-beispiel', 'Neu: 0.2.1-beispiel'])
+  expect(mitSchluessel(b, 'kachel-sichern').props?.label).toBe('Jetzt sichern')
+  expect(mitSchluessel(b, 'kachel-aktualisieren').props?.label).toBe('Aktualisieren')
+  // Die Untergrenze direkt in der Kachel (Owner 19.12.2026: „beim Arbeitsspeicher oben sollte man direkt die Grenze belegen können“): bei 4 GB zu wenig frei (3,6 GB), bei 3 GB genug.
+  const grenze = mitSchluessel(b, 'kachel-untergrenze')
+  expect((grenze.props?.options as { label: string }[]).map(o => o.label)).toEqual(['2 GB', '3 GB', '4 GB'])
+  expect(grenze.props?.value).toBe('4')
+  expect(textZeilen(mitSchluessel(b, 'kachel-rechner'))).toContain('✘ zu wenig frei')
+  await ui.select({ key: 'kachel-untergrenze', value: '3' })
+  b = await ui.drawn()
+  expect(textZeilen(mitSchluessel(b, 'kachel-rechner'))).toContain('✓ genug frei')
+  expect(mitSchluessel(b, 'kachel-untergrenze').props?.value).toBe('3')
+  // Dasselbe Wert steht auch im Feld der Einstellungen: ein Wert, zwei Stellen.
+  await zuReiter(ui, 'einstellungen')
+  expect(mitSchluessel(await ui.drawn(), 'rechner-untergrenze').props?.value).toBe('3')
+  await ui.select({ key: 'rechner-untergrenze', value: '4' })
+  await zuReiter(ui, 'live')
+  expect(mitSchluessel(await ui.drawn(), 'kachel-untergrenze').props?.value).toBe('4')
+  // Aktualisieren und Sichern: im Prototyp eine Rückmeldung, die sagt, was später geschieht.
+  await ui.press({ key: 'kachel-aktualisieren' })
+  expect(textVon(await ui.drawn())).toContain('Im Prototyp ohne Wirkung: hier würde der Harness auf die neueste Version gebracht.')
+  await ui.press({ key: 'meldung-zu' })
+  await ui.press({ key: 'kachel-sichern' })
+  expect(textVon(await ui.drawn())).toContain('Im Prototyp ohne Wirkung: hier würde der Stand dieser Arbeitskopie gesichert (ein Commit, nie ein Push).')
+  await ui.press({ key: 'meldung-zu' })
+  // Der Kopfstreifen steht in jedem Reiter, also auch seine Knöpfe.
+  for (const r of REITER) {
+    await zuReiter(ui, r.kennung)
+    for (const knopf of ['kachel-untergrenze', 'kachel-aktualisieren', 'kachel-sichern']) expect(gibt(await ui.drawn(), knopf), `${r.kennung} ${knopf}`).toBe(true)
+  }
+  await zuReiter(ui, 'live')
   await ui.unmount()
   expect(w.log.verboten).toEqual([])
 })
@@ -277,6 +348,9 @@ test('Einstellungen: fünf Agententypen mit Modell und Aufwand, je Feld geerbt; 
     // Jeder Agententyp ist ein graues Feld in der Karte „Agententypen“, kein eigener Rahmen (Owner 19.12.2026: „eigene grau hinterlegte Felder“).
     expect(mitSchluessel(b, `agent-${typ}`).props?.backgroundColor, typ).toBe(FELD_GRUND)
     expect(mitSchluessel(b, `agent-${typ}`).props?.borderStyle, typ).toBeUndefined()
+    // Die Schrift klebt nicht am Rand des Grau: zwei Zellen seitlich, eine oben und unten (Owner 19.12.2026: „oben und unten auf jeden Fall“).
+    expect(mitSchluessel(b, `agent-${typ}`).props?.paddingX, typ).toBe(2)
+    expect(mitSchluessel(b, `agent-${typ}`).props?.paddingY, typ).toBe(1)
   }
   expect(mitSchluessel(b, 'einst-agenten').props?.borderStyle).toBe('round')
   // Bei 100 Zellen stehen die fünf Typen als drei und zwei nebeneinander (Owner 19.12.2026: „wenn genug Platz ist, könnten die nebeneinander stacken“), die zweite Zeile füllt ihre Breite.

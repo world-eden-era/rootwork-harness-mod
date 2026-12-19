@@ -31,12 +31,12 @@ export const PROJEKTE: readonly Projekt[] = [
 ]
 
 export const SITZUNGEN: readonly Sitzung[] = [
-  { id: 'frontend-sitzung', name: 'Frontend-Sitzung', projekt: 'rootwork-harness-mod' },
-  { id: 'harness-orchestrator', name: 'Harness-Orchestrator', projekt: 'rootwork-harness-mod' },
-  { id: 'bankabgleich', name: 'Bankabgleich', projekt: 'rootwork' },
-  { id: 'fundraising-board', name: 'Fundraising Board', projekt: 'rootwork' },
-  { id: 'wl-orchestrator', name: 'WL-Orchestrator', projekt: 'wl-bikerental' },
-  { id: 'sc-orchestrator', name: 'Star-Citizen-Orchestrator', projekt: 'star-citizen-mod' },
+  { id: 'frontend-sitzung', name: 'Frontend-Sitzung', projekt: 'rootwork-harness-mod', agententyp: 'bauer' },
+  { id: 'harness-orchestrator', name: 'Harness-Orchestrator', projekt: 'rootwork-harness-mod', agententyp: 'orchestrator' },
+  { id: 'bankabgleich', name: 'Bankabgleich', projekt: 'rootwork', agententyp: 'orchestrator' },
+  { id: 'fundraising-board', name: 'Fundraising Board', projekt: 'rootwork', agententyp: 'orchestrator' },
+  { id: 'wl-orchestrator', name: 'WL-Orchestrator', projekt: 'wl-bikerental', agententyp: 'orchestrator' },
+  { id: 'sc-orchestrator', name: 'Star-Citizen-Orchestrator', projekt: 'star-citizen-mod', agententyp: 'orchestrator' },
 ]
 
 /**

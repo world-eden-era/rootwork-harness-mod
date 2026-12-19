@@ -66,7 +66,12 @@ export const WARN_KARTE_BOX = { borderStyle: 'round', borderColor: 'warning', pa
  * steht trotzdem richtig.
  */
 export const FELD_GRUND = '#80808026'
-export const FELD_BOX = { backgroundColor: FELD_GRUND, paddingX: 1 } as const
+/**
+ * Abstand im grauen Feld: zwei Zellen links und rechts, eine oben und unten. Vorher stand nur der seitliche Rand, und die Schrift klebte oben und unten am Rand des Grau
+ * (Owner 19.12.2026: „Schrift ist sehr an den Rand geklatscht von den Karten. Also oben und unten auf jeden Fall. Das muss ein bisschen breiter.“; gemeint sind die grauen Felder,
+ * nicht die Kacheln mit Umriss). Das Feld rechnet seine Breite selbst (das Raster gibt sie vor); der Abstand liegt darin und ändert keine Breite eines Blocks.
+ */
+export const FELD_BOX = { backgroundColor: FELD_GRUND, paddingX: 2, paddingY: 1 } as const
 
 /**
  * Das Raster des Fensters (raster.tsx): wie viele Zellen breit ein Block mindestens sein muss, damit er neben einem anderen stehen darf. Die Breite des Fensters kennt das Fenster selbst
@@ -96,9 +101,12 @@ export const RASTER = {
   kleinste: 24,
   /** Was ein Rahmen mit Rand innen von der Breite der Karte nimmt: zwei Zellen Linie und zwei Zellen Rand. */
   karteInnen: 4,
-  /** Was ein Feld innen von seiner Breite nimmt: je eine Zelle Rand links und rechts. */
-  feldInnen: 2,
+  /** Was ein Feld innen von seiner Breite nimmt: je zwei Zellen Rand links und rechts (`FELD_BOX`). */
+  feldInnen: 4,
 } as const
+
+/** Die Leiste über dem Eingabefeld: der Abstand zwischen ihren Angaben (Zellen) und die Breite der Angabe „Karte“, deren Titel danach abgeschnitten wird. */
+export const LEISTE = { abstand: 2, karteBreite: 30 } as const
 
 export const ABSTAND: {
   readonly zeile: Space

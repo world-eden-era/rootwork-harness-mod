@@ -53,7 +53,8 @@ export type Karte = {
 }
 
 export type Projekt = { id: string; name: string }
-export type Sitzung = { id: string; name: string; projekt: string }
+/** Eine Sitzung des Harness mit dem Agententyp, als der sie arbeitet (Sitzungstyp: Orchestrator, Planer, Bauer, Prüfer oder Tester, Entscheidungen 17 und 20). */
+export type Sitzung = { id: string; name: string; projekt: string; agententyp: Agententyp }
 
 export type ProfilDienst = { konto: string | null; zustand: DienstZustand }
 export type Profil = { id: string; name: string; dienste: Record<Dienst, ProfilDienst> }

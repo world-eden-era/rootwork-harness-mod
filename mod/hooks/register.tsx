@@ -50,7 +50,7 @@ export const register: Register = (on, options) => {
 
   on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
     try {
-      return zeichneLeiste($, e)
+      return await zeichneLeiste($, e)
     } catch {
       // Der Mod stört die Sitzung nie: dann zeichnet die Leiste nichts.
     }

@@ -9,7 +9,8 @@ import { ABSTAND, FEHLER_STIL, FELD_BOX, OK_STIL, SCHRIFT } from './stil'
 import { W } from './woerter'
 import { aendereWerte, leseWerte } from './zustand'
 
-const GRENZEN_GB = [2, 3, 4] as const
+/** Die wählbaren Untergrenzen (alte Einstellung `overrides.freeRamFloorGb`: 2 bis 4 GB); die Kachel „Arbeitsspeicher“ im Kopfstreifen wählt aus derselben Liste. */
+export const GRENZEN_GB = [2, 3, 4] as const
 
 export async function zeichneRechner($: EngineInterface, e: RenderInput<'Pane'>) {
   const { Box, Text, Select } = $.ui.resolve(e)
