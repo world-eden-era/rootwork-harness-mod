@@ -99,9 +99,17 @@ export async function zeichneLeiste($: EngineInterface, e: RenderInput<'AbovePro
         </Box>
       )}
       <Box key="leiste-platz" flexGrow={1} />
-      <Box key="leiste-fenster" gap={ABSTAND.knoepfe} alignItems="center">
-        <Button key="leiste-fenster-knopf" label={W.leiste.fensterOeffnen} onPress={() => oeffneFenster($)} />
-        {fensterZeichen}
+      <Box key="leiste-fenster" alignItems="center">
+        {fensterZeichen === null ? (
+          <Button key="leiste-fenster-knopf" label={W.leiste.fensterOeffnen} onPress={() => oeffneFenster($)} />
+        ) : (
+          <Button key="leiste-fenster-knopf" onPress={() => oeffneFenster($)}>
+            <Box key="leiste-fenster-zeile" gap={ABSTAND.knoepfe} alignItems="center">
+              <Text>{W.leiste.fensterOeffnen}</Text>
+              {fensterZeichen}
+            </Box>
+          </Button>
+        )}
       </Box>
     </Box>
   )

@@ -36,7 +36,7 @@ test('Leiste: Name mit Version, Sitzungstyp, Arbeitsweg, Modell mit Aufwand, Kar
     // graue Zeile weg („Viel Schrift, keine Symboliken.“); das Terminal zeichnet keine Bilder und behält den Wert mit der Zeile darunter und das Zeichen vor dem Hinweis.
     expect(textZeilen(baum), surface).toEqual(
       surface === 'desktop'
-        ? [W.leisteName, '0.2.0-beispiel', 'Bauer', 'Direkter Weg', 'Sonnet · Hoch', '#12 Frontend-Prototyp des Plugins']
+        ? [W.leisteName, '0.2.0-beispiel', 'Bauer', 'Direkter Weg', 'Sonnet · Hoch', '#12 Frontend-Prototyp des Plugins', 'Mod']
         : [
             W.leisteName,
             '0.2.0-beispiel',
@@ -60,11 +60,15 @@ test('Leiste: Name mit Version, Sitzungstyp, Arbeitsweg, Modell mit Aufwand, Kar
     expect(mitSchluessel(baum, 'leiste-warnung').type, surface).toBe('Box')
     const fensterKnopf = mitSchluessel(baum, 'leiste-fenster-knopf')
     expect(fensterKnopf.type, surface).toBe('Button')
-    expect(fensterKnopf.props?.label, surface).toBe('Mod')
+    // Der Knopf „Mod“ trägt das Wort und auf der Desktop-App das Symbol in sich (Owner 19.12.2026: „Kann das Symbol bitte in den Mod-Button mit rein?“); auf dem Terminal nur das Wort.
+    if (surface === 'desktop') {
+      expect(textVon(fensterKnopf)).toBe('Mod')
+      expect(alleKnoten(fensterKnopf, k => k.type === 'Svg').map(k => k.props?.alt)).toEqual(['Seitenleiste'])
+    } else expect(fensterKnopf.props?.label, surface).toBe('Mod')
     expect(mitSchluessel(baum, 'leiste-warnung-knopf').type, surface).toBe('Button')
     expect(alleKnoten(baum, k => k.type === 'Button'), surface).toHaveLength(2)
     // Kein Knopf der Leiste trägt ein Symbol in sich: ein Symbol im Knopf war die Art, die in der App nicht drückte.
-    for (const knopf of alleKnoten(baum, k => k.type === 'Button')) {
+    for (const knopf of alleKnoten(baum, k => k.type === 'Button' && k.props?.key !== 'leiste-fenster-knopf')) {
       expect(alleKnoten(knopf, k => k.type === 'Svg' || k.type === 'Box'), `${surface} ${String(knopf.props?.key)}`).toHaveLength(0)
     }
     await ui.unmount()
