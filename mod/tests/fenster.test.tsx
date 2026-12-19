@@ -29,6 +29,7 @@ test('Leiste: Name mit Version, Sitzungstyp, Arbeitsweg, Modell mit Aufwand, Kar
       'leiste-modell',
       'leiste-karte',
       'leiste-warnung',
+      'leiste-platz',
       'leiste-fenster',
     ])
     // Der Sitzungstyp steht immer da (Owner 19.12.2026: „Meiner Meinung nach sollte da immer der Sitzungstyp stehen.“). Die Desktop-App zeichnet vor jeden Wert das Symbol seiner Art und lässt die kleine
@@ -59,7 +60,7 @@ test('Leiste: Name mit Version, Sitzungstyp, Arbeitsweg, Modell mit Aufwand, Kar
     expect(mitSchluessel(baum, 'leiste-warnung').type, surface).toBe('Box')
     const fensterKnopf = mitSchluessel(baum, 'leiste-fenster-knopf')
     expect(fensterKnopf.type, surface).toBe('Button')
-    expect(fensterKnopf.props?.label, surface).toBe('Fenster öffnen')
+    expect(fensterKnopf.props?.label, surface).toBe('Mod')
     expect(mitSchluessel(baum, 'leiste-warnung-knopf').type, surface).toBe('Button')
     expect(alleKnoten(baum, k => k.type === 'Button'), surface).toHaveLength(2)
     // Kein Knopf der Leiste trägt ein Symbol in sich: ein Symbol im Knopf war die Art, die in der App nicht drückte.

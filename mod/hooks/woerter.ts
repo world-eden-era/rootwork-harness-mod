@@ -58,7 +58,7 @@ export const W = {
     keineKarte: 'keine Karte',
     speicherKnapp: 'Arbeitsspeicher knapp',
     /** Der Knopf der Leiste: Symbol der Seitenleiste mit dem Wort (Owner 08.12.2026: „dieses Fenster öffnen Icon“; 19.12.2026: das Zeichen allein „erklärt überhaupt nichts“). */
-    fensterOeffnen: 'Fenster öffnen',
+    fensterOeffnen: 'Mod',
     /** Was das Symbol des Knopfes darstellt, für alles, was das Bild nicht sieht. */
     seitenleiste: 'Seitenleiste',
     /** Die Meldung, wenn das Fenster sich nicht öffnen ließ; der Grund ist das Wort der App. */

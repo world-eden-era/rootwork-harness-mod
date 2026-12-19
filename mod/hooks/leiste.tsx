@@ -63,7 +63,7 @@ export async function zeichneLeiste($: EngineInterface, e: RenderInput<'AbovePro
       </Box>
     )
   }
-  const fensterZeichen = symbol($, e, 'panel-right-open', W.leiste.seitenleiste, { schluessel: 'leiste-fenster-symbol' })
+  const fensterZeichen = symbol($, e, 'panel-right-close', W.leiste.seitenleiste, { schluessel: 'leiste-fenster-symbol' })
   const warnText = warnungen.join(' · ')
   const warnZeichen = symbol($, e, HINWEIS_STIL.icon, warnText, { farbe: HINWEIS_STIL.iconFarbe, schluessel: 'leiste-warnung-symbol' })
   return (
@@ -98,9 +98,10 @@ export async function zeichneLeiste($: EngineInterface, e: RenderInput<'AbovePro
           )}
         </Box>
       )}
+      <Box key="leiste-platz" flexGrow={1} />
       <Box key="leiste-fenster" gap={ABSTAND.knoepfe} alignItems="center">
-        {fensterZeichen}
         <Button key="leiste-fenster-knopf" label={W.leiste.fensterOeffnen} onPress={() => oeffneFenster($)} />
+        {fensterZeichen}
       </Box>
     </Box>
   )
