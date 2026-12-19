@@ -6,10 +6,10 @@ import { test } from './zeit'
 
 import { REITER } from '../hooks/abschnitte'
 import { IMPORT_QUELLEN, KARTEN, PROJEKTE, ROADMAP_ADRESSE, SITZUNGEN, ZUGAENGE } from '../hooks/beispieldaten'
-import { KAESTCHEN_ZEICHEN, KNOPF_SYMBOL, MIN_BREITE } from '../hooks/stil'
+import { FELD_GRUND, KAESTCHEN_ZEICHEN, KNOPF_SYMBOL, MIN_BREITE, RASTER } from '../hooks/stil'
 import { W } from '../hooks/woerter'
-import { alleKnoten, einzigerLink, gibt, kinder, mitSchluessel, textVon, textZeilen } from './baum'
-import { OBERFLAECHEN, mountFenster, mountLeiste, starte } from './welt'
+import { alleKnoten, einzigerLink, gibt, kinder, mitSchluessel, rasterBloecke, rasterNamen, rasterZeilen, textVon, textZeilen } from './baum'
+import { FENSTER, OBERFLAECHEN, mountFenster, mountLeiste, starte } from './welt'
 
 /** Wörter, die nicht in der Oberfläche stehen dürfen: interne Begriffe der alten Wege und des Codes (Regel „Beschriftung in Nutzersprache“, O20 der Werkbank). */
 const VERBOTEN = /Unlazy|Arbeitspaket|Leaf|Gate|Issue|Token|Kaskade|Weiche|Scope|Stub|undefined|\[object|null|NaN/
@@ -51,11 +51,11 @@ test('Fenster: ein Kopfstreifen mit drei Kacheln und vier Reiter; der erste, Liv
     const baum = await ui.drawn()
     for (const kachel of ['kachel-rechner', 'kachel-version', 'kachel-hinweise']) {
       expect(gibt(baum, kachel), `${surface} ${kachel}`).toBe(true)
-      // Die Kacheln stehen nebeneinander, solange der Platz reicht (Reihe mit Umbruch, jede mit Mindestbreite), sonst untereinander.
-      expect(mitSchluessel(baum, kachel).props?.minWidth, `${surface} ${kachel}`).toBe(MIN_BREITE.kachel)
-      expect(mitSchluessel(baum, kachel).props?.flexGrow, `${surface} ${kachel}`).toBe(1)
+      expect(mitSchluessel(baum, kachel).props?.borderStyle, `${surface} ${kachel}`).toBe('round')
     }
-    expect(mitSchluessel(baum, 'kacheln').props?.flexWrap, surface).toBe('wrap')
+    // Die drei Kacheln stehen bei 100 Zellen Breite in einer Zeile, jede 32 Zellen breit (98 ohne Rand, zwei Lücken); das Fenster rechnet es aus seiner Breite, nicht die Fläche.
+    expect(rasterBloecke(baum, 'kacheln'), surface).toEqual([['kachel-rechner', 'kachel-version', 'kachel-hinweise']])
+    expect(rasterZeilen(baum, 'kacheln'), surface).toEqual([[32, 32, 32]])
     for (const r of REITER) {
       const knopf = mitSchluessel(baum, `reiter-${r.kennung}`)
       expect(knopf.props?.label, `${surface} ${r.kennung}`).toBe(r.name)
@@ -274,14 +274,14 @@ test('Einstellungen: fünf Agententypen mit Modell und Aufwand, je Feld geerbt; 
   for (const typ of ['orchestrator', 'planer', 'bauer', 'pruefer', 'tester']) {
     expect(gibt(b, `agent-${typ}-modell`), typ).toBe(true)
     expect(gibt(b, `agent-${typ}-aufwand`), typ).toBe(true)
-    expect(mitSchluessel(b, `agent-${typ}`).props?.borderStyle, typ).toBe('round')
-    // Jede Karte nimmt Platz mit Mindestbreite und wächst; die Reihe bricht um (Owner 19.12.2026: „wenn genug Platz ist, könnten die nebeneinander stacken“).
-    expect(mitSchluessel(b, `agent-${typ}`).props?.minWidth, typ).toBe(MIN_BREITE.karte)
-    expect(mitSchluessel(b, `agent-${typ}`).props?.flexGrow, typ).toBe(1)
+    // Jeder Agententyp ist ein graues Feld in der Karte „Agententypen“, kein eigener Rahmen (Owner 19.12.2026: „eigene grau hinterlegte Felder“).
+    expect(mitSchluessel(b, `agent-${typ}`).props?.backgroundColor, typ).toBe(FELD_GRUND)
+    expect(mitSchluessel(b, `agent-${typ}`).props?.borderStyle, typ).toBeUndefined()
   }
-  expect(mitSchluessel(b, 'agenten-reihe').props?.flexWrap).toBe('wrap')
-  expect(mitSchluessel(b, 'agenten-reihe').props?.flexDirection).toBe('row')
-  expect(mitSchluessel(b, 'einst-oben').props?.flexWrap).toBe('wrap')
+  expect(mitSchluessel(b, 'einst-agenten').props?.borderStyle).toBe('round')
+  // Bei 100 Zellen stehen die fünf Typen als drei und zwei nebeneinander (Owner 19.12.2026: „wenn genug Platz ist, könnten die nebeneinander stacken“), die zweite Zeile füllt ihre Breite.
+  expect(rasterBloecke(b, 'agenten-raster')).toEqual([['agent-orchestrator', 'agent-planer', 'agent-bauer'], ['agent-pruefer', 'agent-tester']])
+  expect(rasterZeilen(b, 'agenten-raster')).toEqual([[30, 30, 30], [46, 46]])
   expect(mitSchluessel(b, 'agent-bauer-modell').props?.value).toBe('claude-sonnet')
   expect(mitSchluessel(b, 'agent-bauer-aufwand').props?.value).toBe('xhigh')
   expect(mitSchluessel(b, 'agent-tester-modell').props?.value).toBe('claude-haiku')
@@ -311,6 +311,11 @@ test('Einstellungen: die Sperren stehen nur auf der Ebene Harness, mit den Stufe
   expect((stufen.props?.options as { label: string }[]).map(o => o.label)).toEqual(['Aus', 'Hinweis', 'Sperre'])
   // Vorgabe der Arbeitsweg-Sperre: Hinweis (Entscheidung 28).
   expect(stufen.props?.value).toBe('hinweis')
+  // Die lange Liste liegt in einer Karte, und jede Sperre ist darin ein graues Feld; bei 100 Zellen drei und zwei nebeneinander (Owner 19.12.2026: „eigene grau hinterlegte Felder“).
+  expect(mitSchluessel(b, 'einst-sperren').props?.borderStyle).toBe('round')
+  for (const s of ['loeschschutz', 'zugangsdaten', 'datenschutz', 'freigabe', 'arbeitsweg']) expect(mitSchluessel(b, `sperre-${s}`).props?.backgroundColor, s).toBe(FELD_GRUND)
+  expect(rasterBloecke(b, 'sperren-raster')).toEqual([['sperre-loeschschutz', 'sperre-zugangsdaten', 'sperre-datenschutz'], ['sperre-freigabe', 'sperre-arbeitsweg']])
+  expect(rasterZeilen(b, 'sperren-raster')).toEqual([[30, 30, 30], [46, 46]])
   await ui.select({ key: 'sperre-arbeitsweg-stufe', value: 'sperre' })
   b = await ui.drawn()
   expect(mitSchluessel(b, 'sperre-arbeitsweg-stufe').props?.value).toBe('sperre')
@@ -322,13 +327,14 @@ test('Zugangs-Profile: ansehen ohne Wert, anlegen, umbenennen, ändern, löschen
   const ui = await mountFenster($, 'desktop')
   await zuReiter(ui, 'profile')
   let b = await ui.drawn()
-  // Ansehen: Konto und Zustand je Dienst, nie ein Schlüssel; jedes Profil ist eine Karte mit Rahmen.
-  const t = textZeilen(b).join('\n')
-  expect(t).toContain('coastcoder439 · ')
-  expect(t).toContain('✓ angemeldet')
-  expect(t).toContain('✘ fehlt')
-  expect(t).toContain('⧖ läuft bald ab')
+  // Ansehen: je Zugang ein graues Feld mit Name, Konto und Zustand, nie ein Schlüssel; jedes Profil ist eine Karte mit Rahmen über die ganze Breite.
+  expect(textZeilen(mitSchluessel(b, 'profil-privat-github'))).toEqual(['GitHub', 'coastcoder439', '✓ angemeldet'])
+  expect(textZeilen(mitSchluessel(b, 'profil-privat-apis'))).toEqual(['APIs', 'Schlüssel privat', '✘ fehlt'])
+  expect(textZeilen(mitSchluessel(b, 'profil-firma-claude'))).toEqual(['Claude', 'Jahres-Zugang Firma', '⧖ läuft bald ab'])
+  expect(mitSchluessel(b, 'profil-privat-github').props?.backgroundColor).toBe(FELD_GRUND)
   expect(mitSchluessel(b, 'profil-privat').props?.borderStyle).toBe('round')
+  // Das Profil „Privat“ hat sechs Zugänge: bei 100 Zellen in zwei Zeilen zu je drei, nicht als lange Liste untereinander.
+  expect(rasterZeilen(b, 'profil-privat-raster')).toEqual([[30, 30, 30], [30, 30, 30]])
   // „Privat“ gilt für den Harness: löschen wird verweigert und nennt, wo es gilt.
   await ui.press({ key: 'profil-privat-loeschen' })
   b = await ui.drawn()
@@ -354,10 +360,10 @@ test('Zugangs-Profile: ansehen ohne Wert, anlegen, umbenennen, ändern, löschen
   const id = feldKey.replace(/^profil-/, '').replace(/-name-feld$/, '')
   await ui.press({ key: `profil-${id}-aendern` })
   await ui.select({ key: `profil-${id}-zugang-neu`, value: 'github' })
-  expect(textZeilen(await ui.drawn()).join('\n')).toContain('GitHub · kein Konto · ✘ fehlt')
+  expect(textZeilen(mitSchluessel(await ui.drawn(), `profil-${id}-github`))).toEqual(['GitHub', 'kein Konto', '✘ fehlt'])
   await ui.select({ key: `profil-${id}-github-konto`, value: 'coastcoder439' })
   b = await ui.drawn()
-  expect(textZeilen(b).join('\n')).toContain('GitHub · coastcoder439 · ✓ angemeldet')
+  expect(textZeilen(mitSchluessel(b, `profil-${id}-github`))).toEqual(['GitHub', 'coastcoder439', '✓ angemeldet'])
   await ui.unmount()
 })
 
@@ -376,12 +382,12 @@ test('Zugangs-Profile: Zugänge sind ein offener Katalog; ein Profil nimmt Canva
   // Canva dazunehmen: die Zeile steht da, ohne Konto fehlt die Anmeldung, die Auswahl der Konten kennt nur Canva-Konten.
   await ui.select({ key: 'profil-agent-zugang-neu', value: 'canva' })
   b = await ui.drawn()
-  expect(textZeilen(b).join('\n')).toContain('Canva · kein Konto · ✘ fehlt')
+  expect(textZeilen(mitSchluessel(b, 'profil-agent-canva'))).toEqual(['Canva', 'kein Konto', '✘ fehlt'])
   const konten = (mitSchluessel(b, 'profil-agent-canva-konto').props?.options as { value: string }[]).map(o => o.value)
   expect(konten).toEqual(['__kein-konto__', 'Konto privat'])
   expect(((mitSchluessel(b, 'profil-agent-zugang-neu').props?.options as { value: string }[]).map(o => o.value))).not.toContain('canva')
   await ui.select({ key: 'profil-agent-canva-konto', value: 'Konto privat' })
-  expect(textZeilen(await ui.drawn()).join('\n')).toContain('Canva · Konto privat · ✓ angemeldet')
+  expect(textZeilen(mitSchluessel(await ui.drawn(), 'profil-agent-canva'))).toEqual(['Canva', 'Konto privat', '✓ angemeldet'])
   // Entfernen nimmt den Zugang aus dem Profil; im Katalog bleibt er, die Auswahl bietet ihn wieder an.
   await ui.press({ key: 'profil-agent-canva-entfernen' })
   b = await ui.drawn()
@@ -477,10 +483,13 @@ test('Harness: Projekt importieren in drei Schritten: Projekt wählen, Vorschau 
   expect(t).toContain('Ziel: Roadmap des Harness')
   expect(t).toContain('Projektphasen: Grundlagen, Finanzplan, Veröffentlichung')
   expect(t).toContain('Zielgruppen beschreiben')
-  expect(t).toContain('Grundlagen · 4 Planpunkte · neu')
-  expect(t).toContain('ohne Phase, kommt unter „Finanzplan“ · 3 Planpunkte · neu')
-  expect(t).toContain('Veröffentlichung · 2 Planpunkte · schon vorhanden')
+  // Jede Karte der Vorschau ist ein graues Feld mit Titel, Phase und Planpunkten und dem Zustand; bei 100 Zellen stehen sie zu dritt und zu zweit nebeneinander.
+  expect(textZeilen(mitSchluessel(b, 'import-karte-0'))).toEqual(['Zielgruppen beschreiben', 'Grundlagen · 4 Planpunkte', 'neu'])
+  expect(t).toContain('ohne Phase, kommt unter „Finanzplan“ · 3 Planpunkte')
+  expect(t).toContain('Veröffentlichung · 2 Planpunkte')
+  expect(t).toContain('schon vorhanden')
   expect(t).toContain('✘ Fehler: Kein Auftrag in der Quelle gefunden')
+  expect(rasterZeilen(b, 'import-raster')).toEqual([[30, 30, 30], [46, 46]])
   expect(t).toContain('5 Karten: 3 neu, 1 schon vorhanden, 1 mit Fehler.')
   expect(mitSchluessel(b, 'import-ja').props?.variant).toBe('primary')
   // Abbrechen führt zurück zur Wahl, ohne etwas zu tun.
@@ -509,6 +518,107 @@ test('Harness: Projekt importieren in drei Schritten: Projekt wählen, Vorschau 
   expect(gibt(await ui.drawn(), 'import-quelle')).toBe(true)
   await ui.unmount()
   expect(w.log.verboten).toEqual([])
+})
+
+/** Wie breit das Fenster ist, in Zellen: schmal, so wie es in der Desktop-App angedockt steht, und breit. */
+const BREITEN = [60, 100, 140] as const
+
+/** Die Mindestbreite eines Rasters und ob es in einer Karte steht (dann hat es Linie und Rand abgezogen). */
+function rasterArt(name: string): { min: number; innen: boolean } {
+  if (name === 'kacheln') return { min: MIN_BREITE.kachel, innen: false }
+  if (name === 'live-raster') return { min: MIN_BREITE.karte, innen: false }
+  if (name === 'einst-ebene') return { min: MIN_BREITE.leiste, innen: false }
+  return { min: MIN_BREITE.feld, innen: true }
+}
+
+/** Prüft jedes Raster im Baum: nichts läuft über den Rand, jede Zeile füllt ihre Breite, kein Block ist schmaler als seine Mindestbreite, wenn die Breite dafür reicht, und es stehen nie mehr Blöcke in einer Zeile, als hineinpassen. */
+function pruefeRaster(baum: unknown, bodyColumns: number, wo: string): number {
+  const namen = rasterNamen(baum)
+  for (const name of namen) {
+    const art = rasterArt(name)
+    const breite = bodyColumns - RASTER.rand - (art.innen ? RASTER.karteInnen : 0)
+    const maximal = Math.max(1, Math.floor((breite + RASTER.luecke) / (art.min + RASTER.luecke)))
+    for (const [i, zeile] of rasterZeilen(baum, name).entries()) {
+      const belegt = zeile.reduce((summe, b) => summe + b, 0) + (zeile.length - 1) * RASTER.luecke
+      const was = `${wo} · ${name} · Zeile ${i} bei ${bodyColumns} Zellen: ${zeile.join(' + ')}`
+      expect(belegt, `${was} läuft über den Rand`).toBeLessThanOrEqual(breite)
+      expect(breite - belegt, `${was} füllt die Zeile nicht`).toBeLessThan(zeile.length)
+      expect(zeile.length, `${was} hat mehr Blöcke, als hineinpassen`).toBeLessThanOrEqual(maximal)
+      if (breite >= art.min) for (const b of zeile) expect(b, `${was} ist schmaler als die Mindestbreite ${art.min}`).toBeGreaterThanOrEqual(art.min)
+    }
+  }
+  return namen.length
+}
+
+test('Raster: bei schmalem, mittlerem und breitem Fenster läuft nichts über den Rand, jede Zeile füllt ihre Breite, und kein Block steht schmaler als seine Mindestbreite', async ($, on) => {
+  await starte($, on)
+  const ui = await mountFenster($, 'desktop')
+  let geprueft = 0
+  for (const breite of BREITEN) {
+    await ui.redraw({ ...FENSTER, bodyColumns: breite })
+    for (const r of REITER) {
+      await zuReiter(ui, r.kennung)
+      if (r.kennung === 'einstellungen') {
+        // Alle drei Ebenen: auf Projekt und Sitzung gibt es das Wahlfeld daneben und keine Sperren.
+        for (const ebene of ['harness', 'projekt', 'sitzung']) {
+          await ui.press({ key: `ebene-${ebene}` })
+          geprueft += pruefeRaster(await ui.drawn(), breite, `Einstellungen ${ebene}`)
+        }
+        await ui.press({ key: 'ebene-harness' })
+      } else if (r.kennung === 'profile') {
+        geprueft += pruefeRaster(await ui.drawn(), breite, 'Profile')
+        await ui.press({ key: 'profil-privat-aendern' })
+        geprueft += pruefeRaster(await ui.drawn(), breite, 'Profile beim Ändern')
+        await ui.press({ key: 'profil-privat-fertig' })
+      } else if (r.kennung === 'harness') {
+        geprueft += pruefeRaster(await ui.drawn(), breite, 'Harness')
+        await ui.press({ key: 'import-vorschau' })
+        geprueft += pruefeRaster(await ui.drawn(), breite, 'Harness, Vorschau des Imports')
+        await ui.press({ key: 'import-abbrechen' })
+      } else {
+        geprueft += pruefeRaster(await ui.drawn(), breite, 'Live')
+        await ui.press({ key: 'karte-66-mehr' })
+        geprueft += pruefeRaster(await ui.drawn(), breite, 'Live mit einer aufgeklappten Karte')
+        await ui.press({ key: 'karte-66-mehr' })
+      }
+    }
+  }
+  // Es wurden wirklich Raster geprüft (nicht nur leere Bäume).
+  expect(geprueft).toBeGreaterThan(40)
+  await ui.unmount()
+})
+
+test('Raster: dieselben Blöcke stehen bei schmalem Fenster untereinander, bei mittlerem zu dritt und zu zweit und bei breitem zu vier und zu zweit (Owner 19.12.2026: „wenn genug Platz ist, könnten die nebeneinander stacken“)', async ($, on) => {
+  await starte($, on)
+  const ui = await mountFenster($, 'desktop')
+  await zuReiter(ui, 'einstellungen')
+  // Schmal (60 Zellen): jede Sperre allein in ihrer Zeile, 54 Zellen breit; kein Block steht schmal links.
+  await ui.redraw({ ...FENSTER, bodyColumns: 60 })
+  expect(rasterZeilen(await ui.drawn(), 'sperren-raster')).toEqual([[54], [54], [54], [54], [54]])
+  expect(rasterZeilen(await ui.drawn(), 'allgemein-raster')).toEqual([[54], [54], [54]])
+  // Die drei Kacheln des Kopfstreifens passen bei 58 Zellen zu zweit, die dritte füllt ihre Zeile allein.
+  expect(rasterZeilen(await ui.drawn(), 'kacheln')).toEqual([[28, 28], [58]])
+  // Mittel (100): drei und zwei; Arbeitsweg, Zugangs-Profil und Untergrenze stehen zu dritt in einer Zeile.
+  await ui.redraw({ ...FENSTER, bodyColumns: 100 })
+  expect(rasterZeilen(await ui.drawn(), 'sperren-raster')).toEqual([[30, 30, 30], [46, 46]])
+  expect(rasterZeilen(await ui.drawn(), 'allgemein-raster')).toEqual([[30, 30, 30]])
+  expect(rasterBloecke(await ui.drawn(), 'allgemein-raster')).toEqual([['einst-arbeitsweg', 'einst-profil', 'rechner']])
+  // Breit (140): die Zeilen füllen 134 Zellen; fünf Typen als drei und zwei, nie als vier und einer.
+  await ui.redraw({ ...FENSTER, bodyColumns: 140 })
+  expect(rasterZeilen(await ui.drawn(), 'agenten-raster')).toEqual([[44, 44, 44], [66, 66]])
+  expect(rasterZeilen(await ui.drawn(), 'allgemein-raster')).toEqual([[44, 44, 44]])
+  // Auf der Ebene Projekt hat „Allgemein“ nur zwei Felder; sie stehen zu zweit und füllen die Zeile, statt links allein zu stehen.
+  await ui.press({ key: 'ebene-projekt' })
+  expect(rasterZeilen(await ui.drawn(), 'allgemein-raster')).toEqual([[66, 66]])
+  // Live: vier Karten zu zweit; eine aufgeklappte Karte nimmt eine ganze Zeile, die übrigen füllen den Rest.
+  await zuReiter(ui, 'live')
+  await ui.redraw({ ...FENSTER, bodyColumns: 100 })
+  expect(rasterBloecke(await ui.drawn(), 'live-raster')).toEqual([['karte-12', 'karte-66'], ['karte-71', 'karte-58']])
+  await ui.press({ key: 'karte-66-mehr' })
+  expect(rasterBloecke(await ui.drawn(), 'live-raster')).toEqual([['karte-12'], ['karte-66'], ['karte-71', 'karte-58']])
+  expect(rasterZeilen(await ui.drawn(), 'live-raster')).toEqual([[98], [98], [48, 48]])
+  await ui.press({ key: 'karte-66-mehr' })
+  await ui.unmount()
 })
 
 test('Fenster: die kleine Form nennt die Zahl der Karten in Arbeit; auf einer anderen Fläche steht ein Satz, nie eine leere Fläche', async ($, on) => {

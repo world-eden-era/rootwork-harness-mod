@@ -82,6 +82,10 @@ export const W = {
     sitzung: 'Sitzung',
     arbeitsweg: 'Arbeitsweg',
     profil: 'Zugangs-Profil',
+    /** Der Titel der Karte mit Arbeitsweg, Zugangs-Profil und Untergrenze des Arbeitsspeichers (abgeleitet, übliches Wort einer Einstellungsseite). */
+    allgemein: 'Allgemein',
+    /** Der Titel der Karte mit den Zugängen des geltenden Profils (abgeleitet). */
+    zugaenge: (profil: string): string => `Zugänge im Profil „${profil}“`,
     agenten: 'Agententypen',
     sperren: 'Sperren',
     modell: 'Modell',
@@ -159,6 +163,8 @@ export const W = {
     neuester: (v: string): string => `Neueste: ${v}`,
     aktuell: 'Du hast die neueste Version.',
     aktualisieren: 'Aktualisieren',
+    /** Der Titel der Karte mit Version und Schalter (abgeleitet; das Wort steht im Namen des Knopfes „Aktualisieren“ und im Wort des Owners „abgedatet hält“). */
+    aktualisierungTitel: 'Aktualisierung',
     aktualisierung: 'Automatisch aktualisieren',
     automatisch: 'An',
     handarbeit: 'Aus',

@@ -59,10 +59,46 @@ export const KARTE_BOX = { borderStyle: 'round', borderColor: 'subtle', paddingX
 export const WARN_KARTE_BOX = { borderStyle: 'round', borderColor: 'warning', paddingX: 1 } as const
 
 /**
- * Mindestbreiten in Zellen für Kacheln und Karten, die nebeneinander stehen, solange der Platz reicht, und sonst untereinander (Owner 19.12.2026: „wenn genug Platz ist, könnten die
- * nebeneinander stacken. Die ziehen sich aktuell irgendwie alle nur lang“). Dazu trägt die Reihe `flexWrap="wrap"` und jede Karte `flexGrow={1}`: das Fenster rechnet, wie viele in eine Zeile passen.
+ * Ein Feld in einer Karte: grau hinterlegt, ohne Rahmen (Owner 19.12.2026: „in so einem riesen Fenster wie Sperren, so eine lange Liste, vielleicht nochmal da drinne, das in eigene grau
+ * hinterlegte Felder nochmal zu legen“). Die Karte trägt den Titel und den Rahmen, die Felder tragen je eine Einstellung oder einen Eintrag der Liste.
+ * Der Grund ist ein durchscheinendes Grau und kein Schlüssel des Themas, weil das Thema keinen Hintergrund für ein Feld kennt (alle Schlüssel sind Schriftfarben): es liegt über dem hellen wie
+ * über dem dunklen Grund der App. Er steht nur hier. Ob die Fläche der App den Wert mit Durchsicht zeichnet, sieht nur der Owner dort; zeichnet sie ihn nicht, fehlt das Grau, und das Feld
+ * steht trotzdem richtig.
  */
-export const MIN_BREITE = { kachel: 20, karte: 34 } as const
+export const FELD_GRUND = '#80808026'
+export const FELD_BOX = { backgroundColor: FELD_GRUND, paddingX: 1 } as const
+
+/**
+ * Das Raster des Fensters (raster.tsx): wie viele Zellen breit ein Block mindestens sein muss, damit er neben einem anderen stehen darf. Die Breite des Fensters kennt das Fenster selbst
+ * (`bodyColumns`), die Spalten rechnet der Mod daraus und verlässt sich nicht darauf, dass die Fläche Reihen von selbst umbricht (Owner 19.12.2026: „bei so schmalen Sachen, das alleine zu
+ * stellen nach links, das ist totaler Schwachsinn“). Schmale Dinge (ein Wahlfeld) haben eine kleine Mindestbreite und stehen zu dritt oder zu viert nebeneinander, breite (eine Karte mit Plan)
+ * eine große; ein langer Inhalt steht in einer Karte über die ganze Breite und trägt seine Felder darin wieder im Raster.
+ */
+export const MIN_BREITE = {
+  /** Eine Kachel im Kopfstreifen: drei Zeilen Text. */
+  kachel: 22,
+  /** Ein Feld mit einem Wahlfeld, einem Zugang, einer Sperre oder einem Eintrag der Vorschau beim Importieren. */
+  feld: 30,
+  /** Eine Karte der Live-Anzeige mit Titel, Zeile und Kästchen. */
+  karte: 44,
+  /** Der Umschalter der Ebene und das Wahlfeld daneben. */
+  leiste: 36,
+} as const
+
+export const RASTER = {
+  /** Zellen zwischen zwei Blöcken einer Zeile; die Breite jedes Blocks rechnet damit. */
+  luecke: 1,
+  /** Zwischen den Zeilen eines Rasters. */
+  zeilenabstand: 'sm',
+  /** Zellen, die das Fenster von seiner Breite für Rand und Rollbalken abzieht, damit keine Zeile über den Rand läuft. */
+  rand: 2,
+  /** Die kleinste Breite, mit der das Fenster rechnet, wenn es sehr schmal wird. */
+  kleinste: 24,
+  /** Was ein Rahmen mit Rand innen von der Breite der Karte nimmt: zwei Zellen Linie und zwei Zellen Rand. */
+  karteInnen: 4,
+  /** Was ein Feld innen von seiner Breite nimmt: je eine Zelle Rand links und rechts. */
+  feldInnen: 2,
+} as const
 
 export const ABSTAND: {
   readonly zeile: Space

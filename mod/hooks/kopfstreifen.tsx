@@ -1,10 +1,12 @@
-// Der Kopfstreifen oben im Fenster (Owner 18.12.2026: „Reiter und Kopfstreifen (Empfehlung)“): drei Kacheln nebeneinander, immer sichtbar, was der Owner auf einen Blick wissen will:
-// der freie Arbeitsspeicher mit Zustand, die Version des Harness (und ob es eine neuere gibt) und die Hinweise (Zahl, Repo und Zweig). Die Warnungen im Wortlaut stehen darunter als Karte,
-// solange es welche gibt (abschnitt-hinweise.tsx). Im Prototyp Beispieldaten; Herkunft je Kachel: docs/liste-anzeigen-und-knoepfe.md.
+// Der Kopfstreifen oben im Fenster (Owner 18.12.2026: „Reiter und Kopfstreifen (Empfehlung)“): drei Kacheln, immer sichtbar, was der Owner auf einen Blick wissen will:
+// der freie Arbeitsspeicher mit Zustand, die Version des Harness (und ob es eine neuere gibt) und die Hinweise (Zahl, Repo und Zweig). Die Kacheln stehen im Raster (raster.tsx): nebeneinander,
+// solange ihre Mindestbreite je in die Breite des Fensters passt, sonst untereinander. Die Warnungen im Wortlaut stehen darunter als Karte, solange es welche gibt (abschnitt-hinweise.tsx).
+// Im Prototyp Beispieldaten; Herkunft je Kachel: docs/liste-anzeigen-und-knoepfe.md.
 import type { EngineInterface, RenderInput } from 'claude-code'
 
 import { zaehleHinweise, zeichneHinweise } from './abschnitt-hinweise'
 import { RECHNER, REPO, VERSION } from './beispieldaten'
+import { type RasterEintrag, fensterBreite, zeichneRaster } from './raster'
 import { ABSTAND, FEHLER_STIL, HINWEIS_STIL, KARTE_BOX, MIN_BREITE, OK_STIL, SCHRIFT } from './stil'
 import { W } from './woerter'
 import { leseWerte } from './zustand'
@@ -17,17 +19,22 @@ export async function zeichneKopfstreifen($: EngineInterface, e: RenderInput<'Pa
   const neu = VERSION.neuester !== VERSION.installiert
   const hinweise = zaehleHinweise()
   const klein = { size: SCHRIFT.klein, dimColor: true } as const
-  return (
-    <Box key="kopfstreifen" flexDirection="column" gap={ABSTAND.zeile}>
-      {/* Die drei Kacheln stehen nebeneinander, solange der Platz reicht, sonst untereinander. */}
-      <Box key="kacheln" flexDirection="row" flexWrap="wrap" gap={ABSTAND.knoepfe}>
-        <Box key="kachel-rechner" {...KARTE_BOX} flexDirection="column" flexGrow={1} minWidth={MIN_BREITE.kachel}>
+  const kacheln: RasterEintrag[] = [
+    {
+      key: 'kachel-rechner',
+      baue: () => (
+        <Box key="kachel-rechner" {...KARTE_BOX} flexDirection="column" flexGrow={1}>
           <Text {...klein}>{W.kopf.arbeitsspeicher}</Text>
           <Text weight={SCHRIFT.abschnitt}>{W.kopf.frei(W.rechner.gb(RECHNER.freeGb))}</Text>
           <Text {...klein}>{W.kopf.vonGesamt(W.rechner.gb(RECHNER.totalGb))}</Text>
           <Text color={speicher.farbe} size={SCHRIFT.klein}>{`${speicher.symbol} ${genug ? W.kopf.genug : W.kopf.zuWenig}`}</Text>
         </Box>
-        <Box key="kachel-version" {...KARTE_BOX} flexDirection="column" flexGrow={1} minWidth={MIN_BREITE.kachel}>
+      ),
+    },
+    {
+      key: 'kachel-version',
+      baue: () => (
+        <Box key="kachel-version" {...KARTE_BOX} flexDirection="column" flexGrow={1}>
           <Text {...klein}>{W.kopf.version}</Text>
           <Text weight={SCHRIFT.abschnitt}>{VERSION.installiert}</Text>
           {neu ? (
@@ -38,14 +45,24 @@ export async function zeichneKopfstreifen($: EngineInterface, e: RenderInput<'Pa
             <Text color={OK_STIL.farbe} size={SCHRIFT.klein}>{`${OK_STIL.symbol} ${W.kopf.aktuell}`}</Text>
           )}
         </Box>
-        <Box key="kachel-hinweise" {...KARTE_BOX} flexDirection="column" flexGrow={1} minWidth={MIN_BREITE.kachel}>
+      ),
+    },
+    {
+      key: 'kachel-hinweise',
+      baue: () => (
+        <Box key="kachel-hinweise" {...KARTE_BOX} flexDirection="column" flexGrow={1}>
           <Text {...klein}>{W.kopf.hinweise}</Text>
           <Text weight={SCHRIFT.abschnitt} color={hinweise > 0 ? HINWEIS_STIL.farbe : undefined}>
             {hinweise > 0 ? W.kopf.anzahl(hinweise) : W.kopf.keineHinweise}
           </Text>
           <Text {...klein}>{W.hinweise.repo(REPO.name, REPO.zweig)}</Text>
         </Box>
-      </Box>
+      ),
+    },
+  ]
+  return (
+    <Box key="kopfstreifen" flexDirection="column" gap={ABSTAND.zeile}>
+      {zeichneRaster($, e, 'kacheln', fensterBreite(e), MIN_BREITE.kachel, kacheln)}
       {zeichneHinweise($, e)}
     </Box>
   )

@@ -3,12 +3,14 @@
 // das Ja“); Owner 19.12.2026: „Projekte importieren würde ich mal gerne dann sehen, was passiert.“ Die Vorschau folgt der des alten Importers (`node harness-core/importer/cli.mjs vorschau <pfad>`,
 // ohne `--bestaetigt` legt er nichts an): je Karte Titel, Plan und Hinweis, am Ende die Zusammenfassung. Karten ohne Projektphase bekommen eine Phase vorgeschlagen und werden einsortiert.
 // Das Ziel ist Rootwork, wenn es für den Harness verbunden ist, sonst die Roadmap des Harness. Im Prototyp ist alles ausgedacht und es wird nichts angelegt.
+// Die Karten der Vorschau stehen als graue Felder im Raster (raster.tsx): je nach Breite zu zweit nebeneinander, statt als lange Liste untereinander.
 import type { EngineInterface, RenderInput } from 'claude-code'
 
 import type { ImportKarte } from '../types'
 import { IMPORT_QUELLEN, ROADMAP_ADRESSE, ROOTWORK_ADRESSE } from './beispieldaten'
 import { rootworkVerbindung } from './erbe'
-import { ABSTAND, FEHLER_STIL, KARTE_BOX, SCHRIFT } from './stil'
+import { type RasterEintrag, fensterBreite, zeichneRaster } from './raster'
+import { ABSTAND, FEHLER_STIL, FELD_BOX, KARTE_BOX, MIN_BREITE, RASTER, SCHRIFT } from './stil'
 import { W } from './woerter'
 import { leseImportArbeit, leseWerte, setzeImportArbeit } from './zustand'
 
@@ -22,7 +24,7 @@ export async function zeichneImport($: EngineInterface, e: RenderInput<'Pane'>) 
   if (quelle === undefined) {
     return (
       <Box key="import" {...KARTE_BOX} flexDirection="column" gap={ABSTAND.zeile}>
-        <Text weight={SCHRIFT.name}>{W.import.titel}</Text>
+        <Text weight={SCHRIFT.abschnitt}>{W.import.titel}</Text>
         <Text dimColor>{W.import.keine}</Text>
       </Box>
     )
@@ -34,11 +36,28 @@ export async function zeichneImport($: EngineInterface, e: RenderInput<'Pane'>) 
   const fehler = zaehle(quelle.karten, 'fehler')
   const einsortiert = quelle.karten.filter(k => k.status === 'neu' && k.phase === null && k.vorschlag !== null).length
   const klein = { size: SCHRIFT.klein, dimColor: true } as const
+  const innen = fensterBreite(e) - RASTER.karteInnen
+  const karten: RasterEintrag[] = quelle.karten.map((k, i) => ({
+    key: `import-karte-${i}`,
+    baue: () => (
+      <Box key={`import-karte-${i}`} {...FELD_BOX} flexDirection="column" flexGrow={1} gap={ABSTAND.zeile}>
+        <Text wrap="wrap">{k.titel}</Text>
+        <Text {...klein} wrap="wrap">
+          {`${k.phase ?? W.import.ohnePhase(k.vorschlag)} · ${W.import.planpunkte(k.planpunkte)}`}
+        </Text>
+        {k.status === 'fehler' ? (
+          <Text color={FEHLER_STIL.farbe} size={SCHRIFT.klein} wrap="wrap">{`${FEHLER_STIL.symbol} ${W.import.status.fehler}: ${k.hinweis ?? ''}`}</Text>
+        ) : (
+          <Text {...klein}>{W.import.status[k.status]}</Text>
+        )}
+      </Box>
+    ),
+  }))
   return (
     <Box key="import" {...KARTE_BOX} flexDirection="column" gap={ABSTAND.zeile}>
-      <Text weight={SCHRIFT.name}>{W.import.titel}</Text>
+      <Text weight={SCHRIFT.abschnitt}>{W.import.titel}</Text>
       {arbeit.schritt === 'wahl' && (
-        <Box key="import-wahl" flexDirection="column" gap={ABSTAND.zeile}>
+        <Box key="import-wahl" gap={ABSTAND.block} alignItems="flex-end">
           <Select
             key="import-quelle"
             label={W.import.projekt}
@@ -56,21 +75,7 @@ export async function zeichneImport($: EngineInterface, e: RenderInput<'Pane'>) 
           <Text {...klein} wrap="wrap">
             {W.import.phasen(quelle.phasen.join(', '))}
           </Text>
-          {quelle.karten.map((k, i) => (
-            <Box key={`import-karte-${i}`} flexDirection="column">
-              <Text wrap="wrap">{k.titel}</Text>
-              <Text {...klein} wrap="wrap">
-                {`${k.phase ?? W.import.ohnePhase(k.vorschlag)} · ${W.import.planpunkte(k.planpunkte)} · `}
-                {k.status === 'fehler' ? (
-                  <Text color={FEHLER_STIL.farbe} size={SCHRIFT.klein}>{`${FEHLER_STIL.symbol} ${W.import.status.fehler}: ${k.hinweis ?? ''}`}</Text>
-                ) : (
-                  <Text size={SCHRIFT.klein} dimColor>
-                    {W.import.status[k.status]}
-                  </Text>
-                )}
-              </Text>
-            </Box>
-          ))}
+          {zeichneRaster($, e, 'import-raster', innen, MIN_BREITE.feld, karten)}
           <Text weight={SCHRIFT.name}>{W.import.zusammenfassung(quelle.karten.length, neu, schonDa, fehler)}</Text>
           <Box key="import-knoepfe" gap={ABSTAND.knoepfe}>
             <Button key="import-ja" label={W.import.importieren} variant="primary" onPress={() => setzeImportArbeit($, { schritt: 'fertig', quelle: quelle.id })} />

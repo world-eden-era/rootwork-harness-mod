@@ -68,5 +68,38 @@ export const einzigerLink = (baum: unknown): Knoten => {
   return treffer[0] as Knoten
 }
 
+/** Die Zeilen eines Rasters (raster.tsx): je Zeile die Breiten der Plätze in Zellen, in der Reihenfolge, in der sie gezeichnet sind. */
+export const rasterZeilen = (baum: unknown, raster: string): number[][] => {
+  const zeilen: number[][] = []
+  for (let i = 0; ; i += 1) {
+    const treffer = alleKnoten(baum, k => schluessel(k) === `${raster}-zeile-${i}`)
+    const zeile = treffer[0]
+    if (zeile === undefined) break
+    zeilen.push(kinder(zeile).map(k => Number(k.props?.width)))
+  }
+  return zeilen
+}
+
+/** Die Schlüssel der Blöcke in den Zeilen eines Rasters (ohne das Anhängsel `-platz` des Platzes). */
+export const rasterBloecke = (baum: unknown, raster: string): string[][] => {
+  const zeilen: string[][] = []
+  for (let i = 0; ; i += 1) {
+    const zeile = alleKnoten(baum, k => schluessel(k) === `${raster}-zeile-${i}`)[0]
+    if (zeile === undefined) break
+    zeilen.push(kinder(zeile).map(k => schluessel(k).replace(/-platz$/, '')))
+  }
+  return zeilen
+}
+
+/** Die Namen aller Raster im Baum: jede Zeile heißt `<Name>-zeile-<Nummer>`. */
+export const rasterNamen = (baum: unknown): string[] => {
+  const namen = new Set<string>()
+  durchlaufe(baum, k => {
+    const treffer = /^(.+)-zeile-\d+$/.exec(schluessel(k))
+    if (treffer?.[1] !== undefined) namen.add(treffer[1])
+  })
+  return [...namen]
+}
+
 /** Gibt es einen Knoten mit diesem `key`. */
 export const gibt = (baum: unknown, key: string): boolean => alleKnoten(baum, k => schluessel(k) === key).length > 0

@@ -3,6 +3,8 @@
 // Zugänge dazunehmen und entfernen), umbenennen und löschen. Die Zugänge eines Profils sind ein offener Katalog (beispieldaten.ts, `ZUGAENGE`), nicht vier feste: Owner 16.12.2026 nannte GitHub,
 // Supabase, Claude und APIs als Beispiel; Owner 19.12.2026: „Zudem kann ich bei den Profilen auch keine Zugänge noch hinzufügen. Ist das gewollt? Also, was weiß ich jetzt zum Beispiel Canva
 // oder Versal, wenn ich Lust habe, oder da gibt es ja zig Sachen, oder nicht?“ (Sprachdiktat; „Versal“ ist Vercel) und „Wären ja dann auch in so einem Dropdown“.
+// Aufbau nach dem Raster (raster.tsx; Owner 19.12.2026: „in so einem riesen Fenster wie Sperren, so eine lange Liste, vielleicht nochmal da drinne, das in eigene grau hinterlegte Felder nochmal
+// zu legen“): jedes Profil ist eine Karte über die ganze Breite (die Liste der Zugänge ist lang), und darin steht jeder Zugang als graues Feld, je nach Breite zu zweit bis viert nebeneinander.
 // Gelöscht wird nur ein Profil, das auf keiner Ebene mehr gewählt ist; sonst nennt der Abschnitt, wo es noch gilt. Im Prototyp ändern Anlegen, Ändern, Umbenennen und Löschen die Beispielwerte im
 // Speicher der Sitzung; das Anmelden tut nichts außer einem Satz.
 import type { EngineInterface, RenderInput } from 'claude-code'
@@ -10,7 +12,8 @@ import type { EngineInterface, RenderInput } from 'claude-code'
 import type { Dienst } from '../types'
 import { ZUGAENGE } from './beispieldaten'
 import { profilGiltFuer } from './erbe'
-import { ABSTAND, DIENST_STIL, KARTE_BOX, MIN_BREITE, SCHRIFT } from './stil'
+import { type RasterEintrag, fensterBreite, zeichneRaster } from './raster'
+import { ABSTAND, DIENST_STIL, FELD_BOX, KARTE_BOX, MIN_BREITE, RASTER, SCHRIFT } from './stil'
 import { W, zugangName } from './woerter'
 import { aendereWerte, leseProfilArbeit, leseWerte, setzeMeldung, setzeProfilArbeit } from './zustand'
 
@@ -65,90 +68,100 @@ export async function zeichneProfile($: EngineInterface, e: RenderInput<'Pane'>)
   const { Box, Text, Button, Select, Input } = $.ui.resolve(e)
   const werte = await leseWerte($)
   const arbeit = await leseProfilArbeit($)
+  const innen = fensterBreite(e) - RASTER.karteInnen
   return (
     <Box key="profile" flexDirection="column" gap={ABSTAND.block}>
-      <Button key="profil-neu" label={W.profile.neu} onPress={() => neuesProfil($)} />
+      <Box key="profil-leiste" gap={ABSTAND.knoepfe}>
+        <Button key="profil-neu" label={W.profile.neu} onPress={() => neuesProfil($)} />
+      </Box>
       {werte.profile.length === 0 && <Text dimColor>{W.profile.keine}</Text>}
-      {/* Die Profile stehen nebeneinander, solange der Platz reicht, sonst untereinander. */}
-      <Box key="profile-reihe" flexDirection="row" flexWrap="wrap" gap={ABSTAND.block} alignItems="flex-start">
-        {werte.profile.map(p => {
-          const aktiv = arbeit.id === p.id ? arbeit.modus : 'keiner'
-          const orte = profilGiltFuer(werte, p.id)
-          const eintraege = Object.entries(p.dienste)
-          const frei = ZUGAENGE.filter(z => p.dienste[z.id] === undefined)
-          return (
-            <Box key={`profil-${p.id}`} {...KARTE_BOX} flexDirection="column" gap={ABSTAND.zeile} flexGrow={1} minWidth={MIN_BREITE.karte}>
-              <Text weight={SCHRIFT.name}>{p.name}</Text>
-              {eintraege.length === 0 && <Text dimColor>{W.profile.keinZugang}</Text>}
-              {eintraege.map(([d, z]) => {
-                const s = DIENST_STIL[z.zustand]
-                const konten = ZUGAENGE.find(x => x.id === d)?.konten ?? []
-                return (
-                  <Box key={`profil-${p.id}-${d}`} gap={ABSTAND.knoepfe} alignItems="center" flexWrap="wrap">
-                    <Text>
-                      <Text dimColor>{`${zugangName(d)} · `}</Text>
-                      <Text>{`${z.konto ?? W.keinKonto} · `}</Text>
-                      <Text color={s.farbe}>{`${s.symbol} ${W.dienstZustand[z.zustand]}`}</Text>
-                    </Text>
-                    {aktiv === 'aendern' && (
-                      <Select
-                        key={`profil-${p.id}-${d}-konto`}
-                        label={W.profile.konto}
-                        options={[{ value: KEIN_KONTO, label: W.keinKonto }, ...konten.map(k => ({ value: k, label: k }))]}
-                        value={z.konto ?? KEIN_KONTO}
-                        onSelect={wert => waehleKonto($, p.id, d, wert === KEIN_KONTO ? null : wert)}
-                      />
-                    )}
+      {werte.profile.map(p => {
+        const aktiv = arbeit.id === p.id ? arbeit.modus : 'keiner'
+        const orte = profilGiltFuer(werte, p.id)
+        const eintraege = Object.entries(p.dienste)
+        const frei = ZUGAENGE.filter(z => p.dienste[z.id] === undefined)
+        // Jeder Zugang des Profils ist ein graues Feld: Name, Konto, Zustand; beim Ändern dazu das Wahlfeld für das Konto und der Knopf „Entfernen“, sonst bei Bedarf „Anmelden“.
+        const felder: RasterEintrag[] = eintraege.map(([d, z]) => {
+          const s = DIENST_STIL[z.zustand]
+          const konten = ZUGAENGE.find(x => x.id === d)?.konten ?? []
+          return {
+            key: `profil-${p.id}-${d}`,
+            baue: () => (
+              <Box key={`profil-${p.id}-${d}`} {...FELD_BOX} flexDirection="column" flexGrow={1} gap={ABSTAND.zeile}>
+                <Text weight={SCHRIFT.name}>{zugangName(d)}</Text>
+                <Text wrap="wrap">{z.konto ?? W.keinKonto}</Text>
+                <Text color={s.farbe} size={SCHRIFT.klein}>{`${s.symbol} ${W.dienstZustand[z.zustand]}`}</Text>
+                {aktiv === 'aendern' && (
+                  <Select
+                    key={`profil-${p.id}-${d}-konto`}
+                    label={W.profile.konto}
+                    options={[{ value: KEIN_KONTO, label: W.keinKonto }, ...konten.map(k => ({ value: k, label: k }))]}
+                    value={z.konto ?? KEIN_KONTO}
+                    onSelect={wert => waehleKonto($, p.id, d, wert === KEIN_KONTO ? null : wert)}
+                  />
+                )}
+                {(aktiv === 'aendern' || z.zustand !== 'angemeldet') && (
+                  <Box key={`profil-${p.id}-${d}-knoepfe`} gap={ABSTAND.knoepfe}>
                     {aktiv === 'aendern' && <Button key={`profil-${p.id}-${d}-entfernen`} label={W.profile.entfernen} onPress={() => entferneZugang($, p.id, d)} />}
                     {z.zustand !== 'angemeldet' && (
                       <Button key={`profil-${p.id}-${d}-anmelden`} label={W.profile.anmelden} onPress={() => setzeMeldung($, W.ohneWirkung(W.aktion.anmelden(zugangName(d))))} />
                     )}
                   </Box>
-                )
-              })}
-              {aktiv === 'aendern' &&
-                (frei.length > 0 ? (
-                  <Select
-                    key={`profil-${p.id}-zugang-neu`}
-                    label={W.profile.zugangHinzufuegen}
-                    options={[{ value: NEUER_ZUGANG, label: W.profile.zugangWaehlen }, ...frei.map(z => ({ value: z.id, label: z.name }))]}
-                    value={NEUER_ZUGANG}
-                    onSelect={wert => (wert === NEUER_ZUGANG ? undefined : nimmZugangDazu($, p.id, wert))}
-                  />
-                ) : (
-                  <Text size={SCHRIFT.klein} dimColor>
-                    {W.profile.alleDrin}
-                  </Text>
-                ))}
-              {aktiv === 'keiner' && (
-                <Box key={`profil-${p.id}-knoepfe`} gap={ABSTAND.knoepfe} flexWrap="wrap">
-                  <Button key={`profil-${p.id}-aendern`} label={W.profile.aendern} onPress={() => setzeProfilArbeit($, { modus: 'aendern', id: p.id })} />
-                  <Button key={`profil-${p.id}-umbenennen`} label={W.profile.umbenennen} onPress={() => setzeProfilArbeit($, { modus: 'umbenennen', id: p.id })} />
-                  <Button key={`profil-${p.id}-loeschen`} label={W.profile.loeschen} onPress={() => setzeProfilArbeit($, { modus: 'loeschen', id: p.id })} />
-                </Box>
-              )}
-              {aktiv === 'aendern' && (
+                )}
+              </Box>
+            ),
+          }
+        })
+        return (
+          <Box key={`profil-${p.id}`} {...KARTE_BOX} flexDirection="column" gap={ABSTAND.zeile}>
+            <Text weight={SCHRIFT.abschnitt}>{p.name}</Text>
+            {eintraege.length === 0 ? <Text dimColor>{W.profile.keinZugang}</Text> : zeichneRaster($, e, `profil-${p.id}-raster`, innen, MIN_BREITE.feld, felder)}
+            {aktiv === 'aendern' &&
+              (frei.length > 0 ? (
+                <Select
+                  key={`profil-${p.id}-zugang-neu`}
+                  label={W.profile.zugangHinzufuegen}
+                  options={[{ value: NEUER_ZUGANG, label: W.profile.zugangWaehlen }, ...frei.map(z => ({ value: z.id, label: z.name }))]}
+                  value={NEUER_ZUGANG}
+                  onSelect={wert => (wert === NEUER_ZUGANG ? undefined : nimmZugangDazu($, p.id, wert))}
+                />
+              ) : (
+                <Text size={SCHRIFT.klein} dimColor>
+                  {W.profile.alleDrin}
+                </Text>
+              ))}
+            {aktiv === 'keiner' && (
+              <Box key={`profil-${p.id}-knoepfe`} gap={ABSTAND.knoepfe}>
+                <Button key={`profil-${p.id}-aendern`} label={W.profile.aendern} onPress={() => setzeProfilArbeit($, { modus: 'aendern', id: p.id })} />
+                <Button key={`profil-${p.id}-umbenennen`} label={W.profile.umbenennen} onPress={() => setzeProfilArbeit($, { modus: 'umbenennen', id: p.id })} />
+                <Button key={`profil-${p.id}-loeschen`} label={W.profile.loeschen} onPress={() => setzeProfilArbeit($, { modus: 'loeschen', id: p.id })} />
+              </Box>
+            )}
+            {aktiv === 'aendern' && (
+              <Box key={`profil-${p.id}-fertig-zeile`} gap={ABSTAND.knoepfe}>
                 <Button key={`profil-${p.id}-fertig`} label={W.profile.fertig} variant="primary" onPress={() => setzeProfilArbeit($, { modus: 'keiner', id: null })} />
-              )}
-              {aktiv === 'umbenennen' && (
-                <Box key={`profil-${p.id}-name`} flexDirection="column" gap={ABSTAND.zeile}>
-                  <Input key={`profil-${p.id}-name-feld`} label={W.profile.name} placeholder={W.profile.namensfeld} value={p.name} onSubmit={wert => benenneUm($, p.id, wert)} />
+              </Box>
+            )}
+            {aktiv === 'umbenennen' && (
+              <Box key={`profil-${p.id}-name`} flexDirection="column" gap={ABSTAND.zeile}>
+                <Input key={`profil-${p.id}-name-feld`} label={W.profile.name} placeholder={W.profile.namensfeld} value={p.name} onSubmit={wert => benenneUm($, p.id, wert)} />
+                <Box key={`profil-${p.id}-name-knoepfe`} gap={ABSTAND.knoepfe}>
                   <Button key={`profil-${p.id}-name-abbrechen`} label={W.profile.abbrechen} onPress={() => setzeProfilArbeit($, { modus: 'keiner', id: null })} />
                 </Box>
-              )}
-              {aktiv === 'loeschen' && (
-                <Box key={`profil-${p.id}-frage`} flexDirection="column" gap={ABSTAND.zeile}>
-                  <Text wrap="wrap">{orte.length > 0 ? W.profile.inBenutzung(p.name, orte.join(', ')) : W.profile.loeschenFrage(p.name)}</Text>
-                  <Box gap={ABSTAND.knoepfe}>
-                    {orte.length === 0 && <Button key={`profil-${p.id}-ja`} label={W.profile.jaLoeschen} variant="primary" onPress={() => loescheProfil($, p.id)} />}
-                    <Button key={`profil-${p.id}-nein`} label={W.profile.abbrechen} onPress={() => setzeProfilArbeit($, { modus: 'keiner', id: null })} />
-                  </Box>
+              </Box>
+            )}
+            {aktiv === 'loeschen' && (
+              <Box key={`profil-${p.id}-frage`} flexDirection="column" gap={ABSTAND.zeile}>
+                <Text wrap="wrap">{orte.length > 0 ? W.profile.inBenutzung(p.name, orte.join(', ')) : W.profile.loeschenFrage(p.name)}</Text>
+                <Box gap={ABSTAND.knoepfe}>
+                  {orte.length === 0 && <Button key={`profil-${p.id}-ja`} label={W.profile.jaLoeschen} variant="primary" onPress={() => loescheProfil($, p.id)} />}
+                  <Button key={`profil-${p.id}-nein`} label={W.profile.abbrechen} onPress={() => setzeProfilArbeit($, { modus: 'keiner', id: null })} />
                 </Box>
-              )}
-            </Box>
-          )
-        })}
-      </Box>
+              </Box>
+            )}
+          </Box>
+        )
+      })}
     </Box>
   )
 }

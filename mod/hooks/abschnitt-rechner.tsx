@@ -1,10 +1,11 @@
-// Die Karte „Arbeitsspeicher“ in den Einstellungen: die Untergrenze (wählbar von 2 bis 4 GB, alte Einstellung `overrides.freeRamFloorGb`, Vorgabe 4 GB) und der Satz, was der Zustand heißt
-// (Owner 16.12.2026: das alte Dashboard „prüft, wie viel RAM uns so frei ist“, damit große Prozesse „nicht den kompletten Rechner zum Abschmieren bringen“). Der freie Arbeitsspeicher selbst
-// steht als Kachel im Kopfstreifen (kopfstreifen.tsx; Owner 18.12.2026: „Reiter und Kopfstreifen“). Die Zahlen sind im Prototyp Beispieldaten in der Form von `measure.mjs ram`.
+// Das Feld „Arbeitsspeicher“ in den Einstellungen (Karte „Allgemein“): die Untergrenze (wählbar von 2 bis 4 GB, alte Einstellung `overrides.freeRamFloorGb`, Vorgabe 4 GB) und der Satz, was der
+// Zustand heißt (Owner 16.12.2026: das alte Dashboard „prüft, wie viel RAM uns so frei ist“, damit große Prozesse „nicht den kompletten Rechner zum Abschmieren bringen“). Der freie Arbeitsspeicher
+// selbst steht als Kachel im Kopfstreifen (kopfstreifen.tsx; Owner 18.12.2026: „Reiter und Kopfstreifen“). Die Zahlen sind im Prototyp Beispieldaten in der Form von `measure.mjs ram`.
+// Das Feld steht im Raster neben Arbeitsweg und Zugangs-Profil (raster.tsx) und wächst auf die Höhe seiner Zeile.
 import type { EngineInterface, RenderInput } from 'claude-code'
 
 import { RECHNER } from './beispieldaten'
-import { ABSTAND, FEHLER_STIL, KARTE_BOX, OK_STIL, SCHRIFT } from './stil'
+import { ABSTAND, FEHLER_STIL, FELD_BOX, OK_STIL, SCHRIFT } from './stil'
 import { W } from './woerter'
 import { aendereWerte, leseWerte } from './zustand'
 
@@ -16,12 +17,8 @@ export async function zeichneRechner($: EngineInterface, e: RenderInput<'Pane'>)
   const genug = RECHNER.freeGb >= werte.untergrenzeGb
   const stil = genug ? OK_STIL : FEHLER_STIL
   return (
-    <Box key="rechner" {...KARTE_BOX} flexDirection="column" gap={ABSTAND.zeile}>
-      <Text weight={SCHRIFT.abschnitt}>{W.rechner.titel}</Text>
-      <Box key="rechner-zustand" gap={ABSTAND.knoepfe}>
-        <Text color={stil.farbe}>{stil.symbol}</Text>
-        <Text wrap="wrap">{genug ? W.rechner.genug : W.rechner.zuWenig}</Text>
-      </Box>
+    <Box key="rechner" {...FELD_BOX} flexDirection="column" flexGrow={1} gap={ABSTAND.zeile}>
+      <Text weight={SCHRIFT.name}>{W.rechner.titel}</Text>
       <Select
         key="rechner-untergrenze"
         label={W.rechner.untergrenze}
@@ -29,6 +26,12 @@ export async function zeichneRechner($: EngineInterface, e: RenderInput<'Pane'>)
         value={String(werte.untergrenzeGb)}
         onSelect={wert => aendereWerte($, alt => ({ ...alt, untergrenzeGb: Number(wert) }))}
       />
+      <Box key="rechner-zustand" gap={ABSTAND.knoepfe}>
+        <Text color={stil.farbe}>{stil.symbol}</Text>
+        <Text size={SCHRIFT.klein} dimColor wrap="wrap">
+          {genug ? W.rechner.genug : W.rechner.zuWenig}
+        </Text>
+      </Box>
     </Box>
   )
 }
