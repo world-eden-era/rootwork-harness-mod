@@ -6,7 +6,8 @@
 // (Roboter für den Sitzungstyp, Weg für den Arbeitsweg, Prozessor für das Modell, Kanban für die Karte, Warndreieck für Hinweise); die kleine graue Zeile darunter entfällt, das Symbol sagt, was es ist.
 // Auf dem Terminal, das keine Bilder zeichnet, bleibt der Wert mit der kleinen grauen Zeile darunter. Der Knopf zum Fenster trägt das Symbol der Seitenleiste und das Wort „Fenster öffnen“ (Owner
 // 19.12.2026 zum Zeichen ⬈: „komplett deplatziert und erklärt überhaupt nichts, weil das nämlich auch nicht der im neuen Fenster öffnen Knopf ist“; es öffnet die Seitenleiste, nicht ein neues Fenster).
-// Die Knöpfe haben kein `label`: ein `label` würde bei Kindern das Wort statt des Symbols zeigen; ihr Name ist der Text und das `alt` des Symbols. Die Werte gelten für die Sitzung des offenen Fensters
+// Das Symbol der beiden Knöpfe steht neben dem Knopf, nicht in ihm: ein Knopf, der nur sein Wort trägt, ist die Art, die in der App sicher gedrückt werden kann (Owner 19.12.2026: der Knopf mit dem Symbol
+// im Inneren „funktioniert … jetzt nicht mehr“). Der Knopf trägt `-knopf` im Schlüssel, der Block darum den Schlüssel der Angabe. Die Werte gelten für die Sitzung des offenen Fensters
 // (AKTUELL) und kommen mit der Vererbung der Einstellungen (erbe.ts). Im Prototyp Beispieldaten; Herkunft je Angabe: docs/liste-anzeigen-und-knoepfe.md.
 import type { EngineInterface, RenderInput } from 'claude-code'
 
@@ -16,7 +17,7 @@ import { geltend, geltendAgent } from './erbe'
 import { oeffneFenster } from './fensteroeffnen'
 import { ABSTAND, HINWEIS_STIL, LEISTE, SCHRIFT } from './stil'
 import { type SymbolName } from './symbole-daten'
-import { symbol, zustandsZeile } from './symbole'
+import { symbol } from './symbole'
 import { W, modellKurz, wegName } from './woerter'
 import { leseWerte } from './zustand'
 
@@ -63,6 +64,8 @@ export async function zeichneLeiste($: EngineInterface, e: RenderInput<'AbovePro
     )
   }
   const fensterZeichen = symbol($, e, 'panel-right-open', W.leiste.seitenleiste, { schluessel: 'leiste-fenster-symbol' })
+  const warnText = warnungen.join(' · ')
+  const warnZeichen = symbol($, e, HINWEIS_STIL.icon, warnText, { farbe: HINWEIS_STIL.iconFarbe, schluessel: 'leiste-warnung-symbol' })
   return (
     <Box key="leiste" gap={LEISTE.abstand} alignItems="center" flexWrap="wrap">
       <Box key="leiste-name" flexDirection="column">
@@ -84,20 +87,21 @@ export async function zeichneLeiste($: EngineInterface, e: RenderInput<'AbovePro
         )}
       {angabe('leiste-karte', 'square-kanban', karte === null ? W.leiste.keineKarte : `#${karte.nummer} ${karte.titel}`, W.leiste.karte, LEISTE.karteBreite)}
       {warnungen.length > 0 && (
-        <Button key="leiste-warnung" onPress={() => oeffneFenster($)}>
-          {zustandsZeile($, e, HINWEIS_STIL, warnungen.join(' · '), { schluessel: 'leiste-warnung-zeile' })}
-        </Button>
+        <Box key="leiste-warnung" gap={ABSTAND.knoepfe} alignItems="center">
+          {warnZeichen}
+          {warnZeichen === null ? (
+            <Button key="leiste-warnung-knopf" onPress={() => oeffneFenster($)}>
+              <Text color={HINWEIS_STIL.farbe}>{`${HINWEIS_STIL.symbol} ${warnText}`}</Text>
+            </Button>
+          ) : (
+            <Button key="leiste-warnung-knopf" label={warnText} onPress={() => oeffneFenster($)} />
+          )}
+        </Box>
       )}
-      <Button key="leiste-fenster" onPress={() => oeffneFenster($)}>
-        {fensterZeichen === null ? (
-          <Text>{W.leiste.fensterOeffnen}</Text>
-        ) : (
-          <Box key="leiste-fenster-zeile" gap={ABSTAND.knoepfe} alignItems="center">
-            {fensterZeichen}
-            <Text>{W.leiste.fensterOeffnen}</Text>
-          </Box>
-        )}
-      </Button>
+      <Box key="leiste-fenster" gap={ABSTAND.knoepfe} alignItems="center">
+        {fensterZeichen}
+        <Button key="leiste-fenster-knopf" label={W.leiste.fensterOeffnen} onPress={() => oeffneFenster($)} />
+      </Box>
     </Box>
   )
 }

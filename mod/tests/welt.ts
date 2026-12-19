@@ -26,11 +26,16 @@ export const FENSTER = {
 
 export const OBERFLAECHEN = ['desktop', 'terminal'] as const
 
-export type Protokoll = { geoeffnet: { id: string; title?: string }[]; befehle: string[]; status: string[]; verboten: string[] }
+export type Protokoll = { geoeffnet: { id: string; title?: string }[]; geschlossen: string[]; meldungen: string[]; befehle: string[]; status: string[]; verboten: string[] }
 
-export async function starte($: Engine, on: On) {
+/** Wie die App beantwortet die Welt auf Wunsch, ob das Fenster sich öffnen lässt: `ablehnen` setzt die Antwort `{ isPlaced: false, reason }`. */
+export type Welt = { ablehnen: string | null }
+
+export async function starte($: Engine, on: On, welt: Welt = { ablehnen: null }) {
   const uhr = mock.clock(on, { now: ZEIT })
-  const log: Protokoll = { geoeffnet: [], befehle: [], status: [], verboten: [] }
+  const log: Protokoll = { geoeffnet: [], geschlossen: [], meldungen: [], befehle: [], status: [], verboten: [] }
+  /** Die offenen Fenster, wie `$.ui.panes()` sie in der App listet. */
+  const offen = new Set<string>()
   on('session.start', (_, e) => ({ cwd: e.cwd }))
   on('turn.complete', () => ({ text: '' }))
   on('session.end', (_, e) => ({ sessionId: e.sessionId }))
@@ -40,9 +45,16 @@ export async function starte($: Engine, on: On) {
   })
   on('ui.open', (_, e) => {
     log.geoeffnet.push({ id: e.id, title: e.title })
+    if (welt.ablehnen !== null) return { value: { isPlaced: false as const, reason: welt.ablehnen } }
+    offen.add(e.id)
     return { value: { isPlaced: true as const } }
   })
-  on('ui.close', () => ({ value: undefined }))
+  on('ui.close', (_, e) => {
+    log.geschlossen.push(e.id)
+    offen.delete(e.id)
+    return { value: undefined }
+  })
+  on('ui.panes', () => ({ value: [...offen].map(id => ({ id, title: id, isShown: true, isFocused: false, isPlaced: true })) }))
   on('ui.status', (_, e) => {
     log.status.push(JSON.stringify(e))
     return { value: undefined }
@@ -60,8 +72,9 @@ export async function starte($: Engine, on: On) {
     log.verboten.push('prompt.fill')
     return { isFilled: false, refusal: 'no_composer' as const }
   })
-  on('ui.toast', () => {
-    log.verboten.push('ui.toast')
+  // Eine Meldung kommt nur, wenn das Fenster sich nicht öffnen ließ (fensteroeffnen.ts); jede andere wäre ein Fehltritt.
+  on('ui.toast', (_, e) => {
+    log.meldungen.push(e.text)
     return { value: undefined }
   })
   on('process.spawn', async function* (_, e) {

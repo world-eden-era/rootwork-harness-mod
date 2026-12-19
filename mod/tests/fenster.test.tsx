@@ -5,7 +5,7 @@ import { expect } from 'claude-code/testing'
 import { test } from './zeit'
 
 import { REITER } from '../hooks/abschnitte'
-import { IMPORT_QUELLEN, KARTEN, PROJEKTE, ROADMAP_ADRESSE, SITZUNGEN, ZUGAENGE } from '../hooks/beispieldaten'
+import { IMPORT_QUELLEN, KARTEN, PROJEKTE, RECHNER, ROADMAP_ADRESSE, SITZUNGEN, ZUGAENGE } from '../hooks/beispieldaten'
 import { FELD_GRUND, KAESTCHEN_ZEICHEN, KARTE_GRUND, MIN_BREITE, RASTER, SYMBOL } from '../hooks/stil'
 import { W } from '../hooks/woerter'
 import { alleKnoten, einzigerLink, gibt, kinder, mitSchluessel, rasterBloecke, rasterNamen, rasterZeilen, textVon, textZeilen } from './baum'
@@ -35,7 +35,7 @@ test('Leiste: Name mit Version, Sitzungstyp, Arbeitsweg, Modell mit Aufwand, Kar
     // graue Zeile weg („Viel Schrift, keine Symboliken.“); das Terminal zeichnet keine Bilder und behält den Wert mit der Zeile darunter und das Zeichen vor dem Hinweis.
     expect(textZeilen(baum), surface).toEqual(
       surface === 'desktop'
-        ? [W.leisteName, '0.2.0-beispiel', 'Bauer', 'Direkter Weg', 'Sonnet · Hoch', '#12 Frontend-Prototyp des Plugins', '2 Hinweise · Arbeitsspeicher knapp', 'Fenster öffnen']
+        ? [W.leisteName, '0.2.0-beispiel', 'Bauer', 'Direkter Weg', 'Sonnet · Hoch', '#12 Frontend-Prototyp des Plugins']
         : [
             W.leisteName,
             '0.2.0-beispiel',
@@ -48,34 +48,56 @@ test('Leiste: Name mit Version, Sitzungstyp, Arbeitsweg, Modell mit Aufwand, Kar
             '#12 Frontend-Prototyp des Plugins',
             'Karte',
             '! 2 Hinweise · Arbeitsspeicher knapp',
-            'Fenster öffnen',
           ],
     )
     // Der Knopf zum Fenster trägt das Wort; das Zeichen ⬈ „erklärt überhaupt nichts“ (Owner 19.12.2026) und steht nirgends mehr.
     expect(textVon(baum), surface).not.toContain('⬈')
-    // Die Karte wird nach der Breite abgeschnitten, nicht umgebrochen; zwei Knöpfe: das Warnzeichen und der Knopf zum Fenster.
+    // Die Karte wird nach der Breite abgeschnitten, nicht umgebrochen; zwei Knöpfe: das Warnzeichen und der Knopf zum Fenster. Jeder Knopf ist ein Knopf, der nur sein Wort trägt (kein Symbol in ihm):
+    // das Symbol steht neben ihm, im Block mit dem Schlüssel der Angabe.
     expect(mitSchluessel(baum, 'leiste-karte').props?.width, surface).toBe(30)
-    expect(mitSchluessel(baum, 'leiste-fenster').type, surface).toBe('Button')
-    expect(mitSchluessel(baum, 'leiste-warnung').type, surface).toBe('Button')
+    expect(mitSchluessel(baum, 'leiste-fenster').type, surface).toBe('Box')
+    expect(mitSchluessel(baum, 'leiste-warnung').type, surface).toBe('Box')
+    const fensterKnopf = mitSchluessel(baum, 'leiste-fenster-knopf')
+    expect(fensterKnopf.type, surface).toBe('Button')
+    expect(fensterKnopf.props?.label, surface).toBe('Fenster öffnen')
+    expect(mitSchluessel(baum, 'leiste-warnung-knopf').type, surface).toBe('Button')
     expect(alleKnoten(baum, k => k.type === 'Button'), surface).toHaveLength(2)
+    // Kein Knopf der Leiste trägt ein Symbol in sich: ein Symbol im Knopf war die Art, die in der App nicht drückte.
+    for (const knopf of alleKnoten(baum, k => k.type === 'Button')) {
+      expect(alleKnoten(knopf, k => k.type === 'Svg' || k.type === 'Box'), `${surface} ${String(knopf.props?.key)}`).toHaveLength(0)
+    }
     await ui.unmount()
   }
 })
 
-test('Leiste: der Knopf öffnet das Seitenfenster mit der Kennung des Mods; der Befehl meldet sich an; die Statuszeile steht', async ($, on) => {
+test('Leiste: der Knopf öffnet das Seitenfenster mit der Kennung des Mods, ein schon offenes Fenster wird erst geschlossen und frisch geöffnet; der Befehl meldet sich an; die Statuszeile steht', async ($, on) => {
   const w = await starte($, on)
   expect(w.log.befehle).toEqual(['rootwork-harness'])
   expect(w.log.status).toHaveLength(1)
   expect(w.log.status[0]).toContain('rootwork-harness-mod · main · 3 ungesichert')
   const ui = await mountLeiste($, 'desktop')
-  await ui.press({ key: 'leiste-fenster' })
+  await ui.press({ key: 'leiste-fenster-knopf' })
   expect(w.log.geoeffnet).toEqual([{ id: 'rootwork-harness-mod', title: W.fensterTitel }])
-  // Das Warnzeichen öffnet dasselbe Fenster, dort stehen die Hinweise im Kopfstreifen.
-  await ui.press({ key: 'leiste-warnung' })
+  // Das erste Öffnen hat nichts zu schließen.
+  expect(w.log.geschlossen).toEqual([])
+  // Das Warnzeichen öffnet dasselbe Fenster, dort stehen die Hinweise im Kopfstreifen. Es ist schon offen: ein zweites Öffnen einer offenen Kennung ändert in der App nur den Titel, der Knopf
+  // schien tot (Owner 19.12.2026: „funktioniert der Fenster-Öffnen-Knopf da jetzt nicht mehr“). Darum schließt der Mod es erst und öffnet es neu: es sitzt wie beim ersten Mal und zeichnet sich neu.
+  await ui.press({ key: 'leiste-warnung-knopf' })
+  expect(w.log.geschlossen).toEqual(['rootwork-harness-mod'])
   expect(w.log.geoeffnet).toEqual([
     { id: 'rootwork-harness-mod', title: W.fensterTitel },
     { id: 'rootwork-harness-mod', title: W.fensterTitel },
   ])
+  expect(w.log.meldungen).toEqual([])
+  await ui.unmount()
+  expect(w.log.verboten).toEqual([])
+})
+
+test('Leiste: lässt das Fenster sich nicht öffnen, steht eine kurze Meldung mit dem Grund da; der Knopf ist nie stumm', async ($, on) => {
+  const w = await starte($, on, { ablehnen: 'no-surface' })
+  const ui = await mountLeiste($, 'desktop')
+  await ui.press({ key: 'leiste-fenster-knopf' })
+  expect(w.log.meldungen).toEqual(['Das Fenster ließ sich nicht öffnen (no-surface).'])
   await ui.unmount()
   expect(w.log.verboten).toEqual([])
 })
@@ -107,10 +129,10 @@ test('Kopfstreifen: jede Kachel hat unten ihren Knopf: die Untergrenze wählen, 
   // Aktualisieren und Sichern: im Prototyp eine Rückmeldung, die sagt, was später geschieht.
   await ui.press({ key: 'kachel-aktualisieren' })
   expect(textVon(await ui.drawn())).toContain('Im Prototyp ohne Wirkung: hier würde der Harness auf die neueste Version gebracht.')
-  await ui.press({ key: 'meldung-zu' })
+  await ui.press({ key: 'meldung-zu-knopf' })
   await ui.press({ key: 'kachel-sichern' })
   expect(textVon(await ui.drawn())).toContain('Im Prototyp ohne Wirkung: hier würde der Stand dieser Arbeitskopie gesichert (ein Commit, nie ein Push).')
-  await ui.press({ key: 'meldung-zu' })
+  await ui.press({ key: 'meldung-zu-knopf' })
   // Der Kopfstreifen steht in jedem Reiter, also auch seine Knöpfe.
   for (const r of REITER) {
     await zuReiter(ui, r.kennung)
@@ -488,7 +510,7 @@ test('Zugangs-Profile: das gewählte Profil einer Ebene steht in den Einstellung
   await ui.press({ key: 'profil-anmelden-apis' })
   const b = await ui.drawn()
   expect(textVon(b)).toContain('Im Prototyp ohne Wirkung: hier öffnet sich der Browser zur Anmeldung bei APIs; zustimmen tust du dort.')
-  await ui.press({ key: 'meldung-zu' })
+  await ui.press({ key: 'meldung-zu-knopf' })
   expect(gibt(await ui.drawn(), 'meldung')).toBe(false)
   await ui.unmount()
   expect(w.log.verboten).toEqual([])
@@ -702,11 +724,19 @@ test('Raster: dieselben Blöcke stehen bei schmalem Fenster untereinander, bei m
   await ui.unmount()
 })
 
-test('Fenster: die kleine Form nennt die Zahl der Karten in Arbeit; auf einer anderen Fläche steht ein Satz, nie eine leere Fläche', async ($, on) => {
+test('Fenster: die kleine Form trägt dieselben Symbole wie das große (Karten in Arbeit, freier Arbeitsspeicher, Hinweise); auf dem Terminal bleibt es die eine Zeile; auf einer anderen Fläche steht ein Satz, nie eine leere Fläche', async ($, on) => {
   await starte($, on)
+  // Die Desktop-App kann das Fenster als kleine Form seitlich zeigen (Typen der App: `placement: 'widget'`); dort stand vorher nur ein Satz ohne Symbol (Owner 19.12.2026: „diese coole Symbolik fehlt rechts in der Mod“).
   const klein = await mountFenster($, 'desktop', 'widget')
-  expect(textVon(await klein.drawn())).toBe('4 Karten in Arbeit')
+  const kleinBaum = await klein.drawn()
+  expect(textZeilen(kleinBaum)).toEqual(['4 Karten in Arbeit', W.kopf.frei(W.rechner.gb(RECHNER.freeGb)), '2 Hinweise'])
+  expect(alleKnoten(kleinBaum, k => k.type === 'Svg').map(k => k.props?.alt)).toEqual(['4 Karten in Arbeit', 'Arbeitsspeicher', '2 Hinweise'])
+  expect(alleKnoten(kleinBaum, k => k.type === 'Button')).toHaveLength(0)
   await klein.unmount()
+  const kleinTerminal = await mountFenster($, 'terminal', 'widget')
+  expect(textVon(await kleinTerminal.drawn())).toBe('4 Karten in Arbeit')
+  expect(alleKnoten(await kleinTerminal.drawn(), k => k.type === 'Svg')).toHaveLength(0)
+  await kleinTerminal.unmount()
   const handy = await $.ui.mount({
     plugin: 'rootwork-harness-mod',
     surface: 'mobile',
@@ -757,11 +787,14 @@ test('Symbole: die Desktop-App zeichnet Linien-Symbole aus Lucide als Bild, jede
   const rot = alleKnoten(await ui.drawn(), k => k.type === 'Svg' && k.props?.alt === 'zu wenig frei')
   expect(rot).toHaveLength(1)
   expect(String(rot[0]?.props?.source)).toContain(`stroke="${SYMBOL.rot}"`)
-  // Die Rückmeldung hat einen Knopf „Schließen“ mit dem Symbol „x“, kein ✕.
+  // Die Rückmeldung hat einen Knopf „Schließen“ mit dem Symbol „x“ neben sich, kein ✕; der Knopf trägt nur sein Wort.
   await ui.press({ key: 'kachel-sichern' })
-  const zu = mitSchluessel(await ui.drawn(), 'meldung-zu')
+  const meldung = mitSchluessel(await ui.drawn(), 'meldung')
+  const zu = mitSchluessel(meldung, 'meldung-zu-knopf')
   expect(zu.type).toBe('Button')
-  expect(alleKnoten(zu, k => k.type === 'Svg').map(k => k.props?.alt)).toEqual(['Schließen'])
-  await ui.press({ key: 'meldung-zu' })
+  expect(zu.props?.label).toBe('Schließen')
+  expect(alleKnoten(zu, k => k.type === 'Svg')).toHaveLength(0)
+  expect(alleKnoten(meldung, k => k.type === 'Svg').map(k => k.props?.alt)).toEqual(['Schließen'])
+  await ui.press({ key: 'meldung-zu-knopf' })
   await ui.unmount()
 })

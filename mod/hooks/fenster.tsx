@@ -3,13 +3,14 @@
 // steht in $.state. Die kleine Form (Desktop-App, Fenster verkleinert) zeigt eine Zeile: wie viele Karten in Arbeit sind.
 import type { EngineInterface, RenderInput } from 'claude-code'
 
-import { KARTEN } from './beispieldaten'
+import { KARTEN, RECHNER } from './beispieldaten'
 import { REITER, zeichneReiter } from './abschnitte'
+import { zaehleHinweise } from './abschnitt-hinweise'
 import { zeichneKopfstreifen } from './kopfstreifen'
-import { ABSTAND, KNOPF_SYMBOL, SCHRIFT } from './stil'
-import { symbol } from './symbole'
+import { ABSTAND, FEHLER_STIL, HINWEIS_STIL, KNOPF_SYMBOL, OK_STIL, SCHRIFT } from './stil'
+import { symbol, titel } from './symbole'
 import { W } from './woerter'
-import { leseMeldung, leseReiter, setzeMeldung, waehleReiter } from './zustand'
+import { leseMeldung, leseReiter, leseWerte, setzeMeldung, waehleReiter } from './zustand'
 
 export async function baueFenster($: EngineInterface, e: RenderInput<'Pane'>) {
   // Gebaut und geprüft sind nur Desktop-App und Terminal (wie im alten Mod).
@@ -19,12 +20,13 @@ export async function baueFenster($: EngineInterface, e: RenderInput<'Pane'>) {
   }
   const { Box, Text, Button } = $.ui.resolve(e)
 
-  // Kleine Form: eine Zeile genügt.
-  if (e.props.placement === 'widget') return <Text>{W.live.anzahl(KARTEN.length)}</Text>
+  // Kleine Form (das Fenster verkleinert, ein schmaler Streifen): was auf einen Blick zu lesen ist, mit denselben Symbolen wie das große Fenster: Karten in Arbeit, freier Arbeitsspeicher,
+  // Hinweise. Klicks erreichen sie nicht unbedingt (Typen der App), darum steht hier kein Knopf. Auf dem Terminal bleibt es die eine Zeile.
+  if (e.props.placement === 'widget') return zeichneKleineForm($, e)
 
   const reiter = await leseReiter($)
   const meldung = await leseMeldung($)
-  /** Der Knopf, der die Rückmeldung schließt: das Symbol „x“ mit dem Namen „Schließen“; auf dem Terminal das Zeichen. */
+  /** Der Knopf, der die Rückmeldung schließt: das Wort „Schließen“ mit dem Symbol „x“ davor; auf dem Terminal das Zeichen. Das Symbol steht neben dem Knopf, nicht in ihm (leiste.tsx). */
   const schliessen = symbol($, e, 'x', W.schliessen, { schluessel: 'meldung-zu-symbol' })
   const kopf = await zeichneKopfstreifen($, e)
   const inhalt = await zeichneReiter($, reiter, e)
@@ -33,17 +35,19 @@ export async function baueFenster($: EngineInterface, e: RenderInput<'Pane'>) {
       <Text size={SCHRIFT.klein} dimColor wrap="wrap">
         {W.prototyp}
       </Text>
+      <Text key="messzeile" size={SCHRIFT.klein} dimColor>
+        {W.messzeile(e.surface, e.props.placement, e.props.bodyColumns)}
+      </Text>
       {meldung !== null && (
         <Box key="meldung" gap={ABSTAND.knoepfe} alignItems="center">
           <Text wrap="wrap">{meldung}</Text>
+          {schliessen}
           {schliessen === null ? (
-            <Button key="meldung-zu" onPress={() => setzeMeldung($, null)}>
+            <Button key="meldung-zu-knopf" onPress={() => setzeMeldung($, null)}>
               <Text>{KNOPF_SYMBOL.schliessen}</Text>
             </Button>
           ) : (
-            <Button key="meldung-zu" label={W.schliessen} onPress={() => setzeMeldung($, null)}>
-              {schliessen}
-            </Button>
+            <Button key="meldung-zu-knopf" label={W.schliessen} onPress={() => setzeMeldung($, null)} />
           )}
         </Box>
       )}
@@ -54,6 +58,33 @@ export async function baueFenster($: EngineInterface, e: RenderInput<'Pane'>) {
         ))}
       </Box>
       {inhalt}
+    </Box>
+  )
+}
+
+/**
+ * Die kleine Form des Fensters: was auf einen Blick zu lesen ist, je mit dem Symbol der großen Kachel: Karten in Arbeit, freier Arbeitsspeicher (rot, wenn zu wenig frei) und die Zahl der Hinweise,
+ * solange es welche gibt. Auf dem Terminal, das keine Bilder zeichnet, bleibt es die eine Zeile.
+ */
+async function zeichneKleineForm($: EngineInterface, e: RenderInput<'Pane'>) {
+  const { Box, Text } = $.ui.resolve(e)
+  if (e.surface !== 'desktop') return <Text>{W.live.anzahl(KARTEN.length)}</Text>
+  const werte = await leseWerte($)
+  const speicher = RECHNER.freeGb >= werte.untergrenzeGb ? OK_STIL : FEHLER_STIL
+  const hinweise = zaehleHinweise()
+  return (
+    <Box key="klein" flexDirection="column" gap={ABSTAND.zeile}>
+      {titel($, e, 'square-kanban', W.live.anzahl(KARTEN.length), { schluessel: 'klein-karten' })}
+      <Box key="klein-speicher" gap={ABSTAND.knoepfe} alignItems="center">
+        {symbol($, e, 'memory-stick', W.kopf.arbeitsspeicher, { farbe: speicher.iconFarbe, schluessel: 'klein-speicher-symbol' })}
+        <Text color={speicher.farbe}>{W.kopf.frei(W.rechner.gb(RECHNER.freeGb))}</Text>
+      </Box>
+      {hinweise > 0 && (
+        <Box key="klein-hinweise" gap={ABSTAND.knoepfe} alignItems="center">
+          {symbol($, e, HINWEIS_STIL.icon, W.kopf.anzahl(hinweise), { farbe: HINWEIS_STIL.iconFarbe, schluessel: 'klein-hinweise-symbol' })}
+          <Text color={HINWEIS_STIL.farbe}>{W.kopf.anzahl(hinweise)}</Text>
+        </Box>
+      )}
     </Box>
   )
 }
