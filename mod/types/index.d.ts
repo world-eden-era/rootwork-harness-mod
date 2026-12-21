@@ -116,8 +116,6 @@ declare module 'claude-code' {
       wahl: Shaped<Wahl>
       /** Der sichtbare Reiter des Fensters. */
       reiter: Reiter
-      /** Offen (true) oder zu (false) je Karte der Live-Anzeige; was fehlt, ist zu. */
-      aufgeklappt: Shaped<Record<string, boolean>>
       /** Wechsel des Blinkens: true = Farbe des Zustands, false = grau. Nur der Takt schreibt ihn. */
       puls: boolean
       /** Der Satz zur letzten Aktion ohne Wirkung im Prototyp; null: keiner. */

@@ -12,7 +12,6 @@ import { AKTUELL, IMPORT_QUELLEN, START_WERTE } from './beispieldaten'
 // werte-2: Die Zugänge eines Profils sind ein offener Katalog (vorher genau vier), und das Projekt rootwork nimmt das Profil „Firma“.
 const werteAtom = atom({ plugin: 'rootwork-harness-mod', key: 'werte' } as const, START_WERTE, { shape: 'werte-2' })
 const wahlAtom = atom({ plugin: 'rootwork-harness-mod', key: 'wahl' } as const, { ebene: 'harness', projekt: AKTUELL.projekt, sitzung: AKTUELL.sitzung } as Wahl, { shape: 'wahl-1' })
-const aufgeklapptAtom = atom({ plugin: 'rootwork-harness-mod', key: 'aufgeklappt' } as const, {} as Record<string, boolean>, { shape: 'aufgeklappt-1' })
 // Der Wechsel des Blinkens: true = die Farbe des Zustands, false = grau. Nur der Takt in puls.ts schreibt ihn.
 const pulsAtom = atom({ plugin: 'rootwork-harness-mod', key: 'puls' } as const, true)
 const reiterAtom = atom({ plugin: 'rootwork-harness-mod', key: 'reiter' } as const, 'live' as Reiter)
@@ -35,16 +34,6 @@ export function leseWahl($: EngineInterface): Promise<Wahl> {
 
 export function aendereWahl($: EngineInterface, teil: Partial<Wahl>): Promise<unknown> {
   return update($, wahlAtom, alt => ({ ...alt, ...teil }))
-}
-
-/** Offen oder zu je Abschnitt und je Karte (nur, was die Person geändert hat). Lesen beim Zeichnen meldet die Zeichnung an. */
-export function leseAufgeklappt($: EngineInterface): Promise<Record<string, boolean>> {
-  return read($, aufgeklapptAtom)
-}
-
-/** Klappt auf oder zu; `standard` gilt, solange die Person es noch nicht angefasst hat. */
-export function wechsleAufgeklappt($: EngineInterface, kennung: string, standard: boolean): Promise<unknown> {
-  return update($, aufgeklapptAtom, offen => ({ ...offen, [kennung]: !(offen[kennung] ?? standard) }))
 }
 
 /** Lesen beim Zeichnen meldet die Zeichnung an: der nächste Wechsel zeichnet sie neu. Nur lesen, wer etwas Laufendes zeichnet. */

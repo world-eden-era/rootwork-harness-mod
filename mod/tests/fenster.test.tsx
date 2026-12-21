@@ -205,7 +205,7 @@ test('Kopfstreifen: Arbeitsspeicher mit Zustand, Version mit Hinweis auf eine ne
   }
 })
 
-test('Live: die Karten in Arbeit mit Weg, Agententyp, Kästchen und „3 von 6“; „Mehr anzeigen“ zeigt Plan, Kommentare und den Link; kein Zeiger vor dem Namen, nie ein Link auf GitHub', async ($, on) => {
+test('Live: die Karten in Arbeit kurz plus Link: Titel, Weg, Agententyp, Kästchen, „3 von 6“, Link und Zahl der Kommentare; nichts zum Aufklappen, nie ein Link auf GitHub', async ($, on) => {
   await starte($, on)
   for (const surface of OBERFLAECHEN) {
     const ui = await mountFenster($, surface)
@@ -217,33 +217,26 @@ test('Live: die Karten in Arbeit mit Weg, Agententyp, Kästchen und „3 von 6�
     expect(text, surface).toContain('Die Sitzung arbeitet selbst · Direkter Weg · rootwork-harness-mod')
     expect(text, surface).toContain('3 von 6')
     expect(text, surface).toContain(KAESTCHEN_ZEICHEN)
-    // Zu: kein Plan mit Wortlaut, keine Kommentare.
+    expect(text, surface).toContain('2 Kommentare')
+    expect(text, surface).toContain('1 Kommentar')
+    expect(text, surface).toContain('Keine Kommentare')
+    // Kurz: kein Planschritt im Wortlaut, kein Kommentartext, kein Knopf an der Karte (Owner 21.12.2026: „Ja, umbauen“).
     expect(text, surface).not.toContain('Import schreiben')
-    // Jede Karte ist ein Rahmen; vor dem Namen steht kein Zeiger, dafür unten ein Knopf mit Wort (Owner 19.12.2026: „diese komischen kleinen Aufklapppfeile“).
+    expect(text, surface).not.toContain('Die Quelle liefert Termine ohne Uhrzeit')
+    for (const k of KARTEN) expect(gibt(baum, `karte-${k.nummer}-mehr`), `${surface} ${k.nummer}`).toBe(false)
     expect(mitSchluessel(baum, 'karte-66').props?.backgroundColor, surface).toBe(KARTE_GRUND)
     expect(text, surface).not.toMatch(/[▸▾▶▼►]/)
-    expect(mitSchluessel(baum, 'karte-66-mehr').props?.label, surface).toBe(W.live.mehr)
-    expect(alleKnoten(baum, k => k.type === 'Link'), surface).toHaveLength(0)
-    await ui.press({ key: 'karte-66-mehr' })
-    const auf = await ui.drawn()
-    const aufText = textZeilen(auf).join('\n')
-    expect(aufText, surface).toContain('Import schreiben')
-    expect(aufText, surface).toContain(W.live.kommentare)
-    expect(aufText, surface).toContain('Die Quelle liefert Termine ohne Uhrzeit')
-    expect(mitSchluessel(auf, 'karte-66-mehr').props?.label, surface).toBe(W.live.weniger)
+    // Je Karte genau ein Link, sofort sichtbar.
+    expect(alleKnoten(baum, k => k.type === 'Link'), surface).toHaveLength(KARTEN.length)
     // Karte 66 gehört zum Projekt rootwork, das das Profil „Firma“ mit dem Zugang Rootwork nimmt: der Link geht nach Rootwork.
-    const link = einzigerLink(auf)
-    expect(link.props?.href, surface).toBe('https://rootwork.example/karten/66')
-    expect(link.props?.label, surface).toBe('Karte in Rootwork öffnen')
-    expect(JSON.stringify(auf), surface).not.toContain('github.com')
-    // Offen oder zu gehört zur Sitzung und bleibt bis zum nächsten Durchlauf: wieder zuklappen.
-    await ui.press({ key: 'karte-66-mehr' })
+    const rootwork = einzigerLink(mitSchluessel(baum, 'karte-66'))
+    expect(rootwork.props?.href, surface).toBe('https://rootwork.example/karten/66')
+    expect(rootwork.props?.label, surface).toBe('Karte in Rootwork öffnen')
     // Karte 12 gehört zum Projekt rootwork-harness-mod, das vom Harness das Profil „Privat“ erbt, und das hat Rootwork nicht: der Link geht in die Roadmap des Harness.
-    await ui.press({ key: 'karte-12-mehr' })
-    const roadmap = einzigerLink(await ui.drawn())
+    const roadmap = einzigerLink(mitSchluessel(baum, 'karte-12'))
     expect(roadmap.props?.href, surface).toBe(ROADMAP_ADRESSE)
     expect(roadmap.props?.label, surface).toBe('Karte in der Roadmap öffnen')
-    await ui.press({ key: 'karte-12-mehr' })
+    expect(JSON.stringify(baum), surface).not.toContain('github.com')
     await ui.unmount()
   }
 })
@@ -251,22 +244,21 @@ test('Live: die Karten in Arbeit mit Weg, Agententyp, Kästchen und „3 von 6�
 test('Live: der Link der Karte folgt der Verbindung: nimmt das Profil des Harness den Zugang Rootwork mit einem Konto, öffnen alle Karten in Rootwork; fehlt er, in der Roadmap', async ($, on) => {
   await starte($, on)
   const ui = await mountFenster($, 'desktop')
-  await ui.press({ key: 'karte-12-mehr' })
-  expect(einzigerLink(await ui.drawn()).props?.label).toBe('Karte in der Roadmap öffnen')
+  const link12 = async () => einzigerLink(mitSchluessel(await ui.drawn(), 'karte-12'))
+  expect((await link12()).props?.label).toBe('Karte in der Roadmap öffnen')
   // Das Profil „Privat“ nimmt den Zugang Rootwork dazu; solange ihm das Konto fehlt, ist Rootwork nicht verbunden.
   await zuReiter(ui, 'profile')
   await ui.press({ key: 'profil-privat-aendern' })
   await ui.select({ key: 'profil-privat-zugang-neu', value: 'rootwork' })
   await zuReiter(ui, 'live')
-  expect(einzigerLink(await ui.drawn()).props?.label).toBe('Karte in der Roadmap öffnen')
+  expect((await link12()).props?.label).toBe('Karte in der Roadmap öffnen')
   // Mit einem Konto ist Rootwork verbunden: dieselbe Karte öffnet jetzt in Rootwork.
   await zuReiter(ui, 'profile')
   await ui.select({ key: 'profil-privat-rootwork-konto', value: 'privat-rootwork' })
   await zuReiter(ui, 'live')
-  const link = einzigerLink(await ui.drawn())
+  const link = await link12()
   expect(link.props?.label).toBe('Karte in Rootwork öffnen')
   expect(link.props?.href).toBe('https://rootwork.example/karten/12')
-  await ui.press({ key: 'karte-12-mehr' })
   await ui.unmount()
 })
 
@@ -685,9 +677,6 @@ test('Raster: bei schmalem, mittlerem und breitem Fenster läuft nichts über de
         await ui.press({ key: 'import-abbrechen' })
       } else {
         geprueft += pruefeRaster(await ui.drawn(), breite, 'Live')
-        await ui.press({ key: 'karte-66-mehr' })
-        geprueft += pruefeRaster(await ui.drawn(), breite, 'Live mit einer aufgeklappten Karte')
-        await ui.press({ key: 'karte-66-mehr' })
       }
     }
   }
@@ -718,14 +707,11 @@ test('Raster: dieselben Blöcke stehen bei schmalem Fenster untereinander, bei m
   // Auf der Ebene Projekt hat „Allgemein“ nur zwei Felder; sie stehen zu zweit und füllen die Zeile, statt links allein zu stehen.
   await ui.press({ key: 'ebene-projekt' })
   expect(rasterZeilen(await ui.drawn(), 'allgemein-raster')).toEqual([[66, 66]])
-  // Live: vier Karten zu zweit; eine aufgeklappte Karte nimmt eine ganze Zeile, die übrigen füllen den Rest.
+  // Live: vier Karten zu zweit.
   await zuReiter(ui, 'live')
   await ui.redraw({ ...FENSTER, bodyColumns: 100 })
   expect(rasterBloecke(await ui.drawn(), 'live-raster')).toEqual([['karte-12', 'karte-66'], ['karte-71', 'karte-58']])
-  await ui.press({ key: 'karte-66-mehr' })
-  expect(rasterBloecke(await ui.drawn(), 'live-raster')).toEqual([['karte-12'], ['karte-66'], ['karte-71', 'karte-58']])
-  expect(rasterZeilen(await ui.drawn(), 'live-raster')).toEqual([[98], [98], [48, 48]])
-  await ui.press({ key: 'karte-66-mehr' })
+  expect(rasterZeilen(await ui.drawn(), 'live-raster')).toEqual([[48, 48], [48, 48]])
   await ui.unmount()
 })
 

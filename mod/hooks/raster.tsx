@@ -7,7 +7,7 @@
 // 1. Jeder Block nennt eine Mindestbreite; die Zahl der Spalten ist, wie viele davon mit Lücke in die Breite passen, mindestens eine.
 // 2. Die Blöcke werden gleichmäßig auf die nötigen Zeilen verteilt (fünf Blöcke bei drei Spalten stehen als drei und zwei, nie als drei, eins und eins); jede Zeile füllt ihre Breite ganz aus,
 //    darum steht auch ein einzelner Block der letzten Zeile nicht schmal links, sondern über die ganze Zeile.
-// 3. Ein Block darf eine ganze Zeile für sich verlangen (`breit`): eine aufgeklappte Karte, ein Eintrag mit langem Text. Er schließt die Zeile davor ab und steht allein.
+// 3. Ein Block darf eine ganze Zeile für sich verlangen (`breit`): ein Eintrag mit langem Text (zurzeit verlangt das kein Block). Er schließt die Zeile davor ab und steht allein.
 // 4. Ein Block bekommt seine Breite in Zellen genannt und rechnet damit für das, was in ihm steht (ein Feld in einer Karte hat die Breite der Karte abzüglich Rahmen und Rand).
 import type { EngineInterface, RenderInput } from 'claude-code'
 

@@ -67,12 +67,8 @@ export const W = {
 
   live: {
     keine: 'Gerade arbeitet niemand an einer Karte.',
-    plan: 'Plan',
-    kommentare: 'Kommentare der Sitzungen',
-    keineKommentare: 'Noch kein Kommentar.',
-    /** Statt eines kleinen Zeigers vor dem Namen: ein Knopf mit Wort (Owner 19.12.2026: „diese komischen kleinen Aufklapppfeile“ gefallen nicht). */
-    mehr: 'Mehr anzeigen',
-    weniger: 'Weniger anzeigen',
+    /** Kurz plus Link (Owner 21.12.2026: „Ja, umbauen“): an der Karte nur die Zahl der Kommentare. */
+    kommentare: (n: number): string => (n === 0 ? 'Keine Kommentare' : n === 1 ? '1 Kommentar' : `${n} Kommentare`),
     /** Entweder in Rootwork, wenn es verbunden ist, oder in der Roadmap des Harness; nie auf GitHub (Owner 19.12.2026: „auf GitHub arbeiten wir normalerweise nie“). */
     oeffnenRootwork: 'Karte in Rootwork öffnen',
     oeffnenRoadmap: 'Karte in der Roadmap öffnen',
