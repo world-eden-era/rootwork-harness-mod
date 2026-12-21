@@ -1,7 +1,7 @@
 # Karte: Harness als Plugin: offene Fragen entscheiden und fertig bauen
 
 **Weg:** einfach
-**Status:** offen
+**Status:** abgeschlossen
 
 **Problem:** Der Prototyp des Harness-Plugins zeigt Beispieldaten, hinter keinem Knopf läuft ein Befehl; 25 abgeleitete Punkte der Oberfläche, 13 Fragen an das Backend und die offenen Punkte der 35 Entscheidungen sind nicht entschieden, und es gibt keinen Bauplan für den ganzen Harness.
 **Intent:** Der Harness wird ohne weitere Fragen an den Owner fertig, und trotzdem ist jede Entscheidung so getroffen, wie er und wir bisher entschieden haben, einzeln geprüft, in einfachen Worten nachzulesen und zurücknehmbar.
@@ -30,3 +30,21 @@
 - Scope: Schritt 7 wartet auf den Umbau der Frontend-Sitzung, Schritt 8 arbeitet auf einem eigenen Zweig, Schritt 10 sichert nur lokal; kein Schritt pusht auf main, liefert aus oder ändert den alten Harness.
 
 ## Prüfung am Ende
+
+Geprüft am 2026-12-21
+
+- 1: erfüllt — `docs/packages/harness-plugin-bau/messungen.md`, Abschnitte 1 bis 8
+- 2: erfüllt — `docs/entscheidungen-orchestrator.md`: 50 Entscheidungen, je Zeile „Prüfung“ mit dem Ergebnis eines eigenen Agenten (Haiku, Aufwand xhigh); Frage 36 nach dem Bau geändert und zweimal neu geprüft
+- 3: erfüllt — `docs/packages/harness-plugin-bau/bauplan.md` und die Aufträge je Teil, zum Beispiel `docs/packages/harness-plugin-bau/auftraege/teil-7-einrichtung.md`
+- 4: erfüllt — `mod/core/cli.mjs` mit 16 Bereichen; `npm test` am 21.12.2026: 197 von 197 grün
+- 5: erfüllt — `mod/core/hook.mjs` (ruft Sperren, Regeln, Hinweise und Rollentabelle auf), `mod/core/guards/approval.mjs`; sechs echte Sitzungen am frisch installierten Endstand: Regeln da, Löschen auf GitHub und Hochladen auf main angehalten, kein Hook-Fehler
+- 6: erfüllt — `mod/agents/bauer.md` und vier weitere Typen, `mod/skills/arbeitsweg/SKILL.md` und acht weitere Anleitungen; der Bauer lief in der Probe mit dem eingestellten Modell
+- 7: erfüllt — das Fenster ruft 17 Befehle auf (`mod/hooks/harness.ts`), alle im Kern vorhanden (`mod/core/cli.mjs`); Beispieldaten nur noch in `mod/tests/beispiel.ts`; `claude plugin test mod`: 38 von 38 grün
+- 8: erfüllt — Auftrag `docs/packages/harness-plugin-bau/auftraege/teil-7-einrichtung.md`; gebaut auf dem Zweig claude/harness-plugin-installer im Repo rootwork (Ablauf.cs und das Mac-Skript), lokal gesichert; Windows 318 grün, Mac-Skript 149 grün; am echten Rechner erst messbar, wenn der Stand auf main liegt
+- 9: erfüllt — Gesamtlauf wie 4 und 7; Endstand in einem Wegwerf-Ordner zweimal nebeneinander installiert, geprüft, benutzt und entfernt; Messung in der Claude-App in `docs/packages/harness-plugin-bau/messungen.md`, Abschnitt 5
+- 10: erfüllt — diese Prüfung; gesichert mit `100d100`; alles lokal gesichert, nichts hochgeladen; Bericht an den Owner am 21.12.2026
+- Problem: Kein Knopf zeigt mehr Beispieldaten, jede offene Frage ist entschieden, ein Bauplan liegt vor (`docs/packages/harness-plugin-bau/bauplan.md`)
+- Intent: Der Owner wurde zu keiner Entscheidung gefragt; jede steht in einfachen Worten mit Grund, Rückweg und Prüfergebnis in `docs/entscheidungen-orchestrator.md`
+- Goal: Das Plugin läuft mit echten Daten und Befehlen, Sperren, Regeln, Agententypen, Arbeitswegen und Import und ließ sich frisch installieren (`docs/packages/harness-plugin-bau/messungen.md`, Abschnitt 5; `docs/liste-anzeigen-und-knoepfe.md`)
+- Scope: Nichts auf main, kein Release, keine neue Anmeldung, der alte Harness ist unverändert, diese Werkbank ist nicht umgestellt (`docs/entscheidungen-orchestrator.md`, Fragen 36 und 37)
+Offen: keine
