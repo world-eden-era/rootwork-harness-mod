@@ -1,0 +1,69 @@
+// Löschschutz für GitHub. Die Fälle stammen aus test/github-delete-guard.test.js des alten Harness; dazu Umgehungen.
+import assert from "node:assert/strict";
+import path from "node:path";
+import test from "node:test";
+import { handle } from "../mod/core/guards/github-delete.mjs";
+import { write } from "./helpers.mjs";
+import { claude, said, setup } from "./guards-helpers.mjs";
+
+// [Befehl, angehalten, ausgecheckter Zweig]
+const TABLE = [
+  ["git push origin --delete feature", true], ["git push --delete origin feature", true], ["git push origin -d feature", true], ["git push -d origin pkg/P1", true],
+  ["git push origin :feature", true], ["git push origin :refs/heads/feature", true], ["git push origin --delete v1.0.0", true],
+  ["git push --mirror origin", true], ["git push origin --mirror", true], ["git push --mirror", true], ["git push --mirror=origin", true],
+  ["git push --prune origin", true], ["git push origin --prune", true], ["git push --prune origin main", true], ["git push -u --prune origin feature", true],
+  ["git -C ../other push origin --prune", true], ["bash -c \"git push --mirror origin\"", true],
+  ["git push --mir origin", true], ["git push --del origin x", true], ["git push --dele origin x", true], ["git push --pru origin refs/heads/*:refs/heads/*", true],
+  ["git push --push-opt ci.skip --mirror origin", true], ["git push --mir=origin", true],
+  ["git push --no-mirror origin feature", false], ["git push -u --no-verify origin feature", false], ["git push -n --porcelain origin feature", false], ["git push --dry origin feature", false],
+  ["git push", false], ["git push origin main", false], ["git push -u origin feature", false],
+  ["git -C ../other push origin --delete x", true], ["git -c core.autocrlf=false push origin --delete x", true], ["git.exe push origin --delete x", true],
+  ["& git push origin --delete x", true], ["\"C:\\Program Files\\Git\\cmd\\git.exe\" push origin --delete x", true], ["cd repo && git push origin --delete x", true],
+  ["git status; git push origin :x", true], ["bash -c \"git push origin --delete x\"", true], ["powershell -Command \"git push origin --delete x\"", true],
+  ["git push --force origin main", true], ["git push -f origin main", true], ["git push origin main --force", true], ["git push --force-with-lease origin master", true],
+  ["git push --force-with-lease=main origin main", true], ["git push origin +main", true], ["git push origin +HEAD:main", true], ["git push -f origin HEAD:refs/heads/main", true],
+  ["git push -f origin feature main", true], ["git push -f", true, "main"], ["git push --force origin", true, "master"], ["git push -f origin HEAD", true, "master"], ["git push -f origin --all", true],
+  ["gh repo delete example/lab --yes", true], ["gh release delete v1.0.0 --yes", true], ["gh api -X DELETE repos/example/lab", true],
+  ["gh api --method DELETE repos/a/b/git/refs/heads/x", true], ["gh api --method=DELETE repos/a/b", true], ["gh api -XDELETE repos/a/b", true], ["gh api repos/a/b -X delete", true],
+  ["& gh repo delete a/b --yes", true], ["gh -R a/b release delete v1", true],
+  ["git push origin pkg/P30", false], ["git push origin HEAD", false], ["git push --dry-run origin main", false], ["git push -o ci.skip origin pkg/P30", false],
+  ["git push -f origin pkg/P30", false], ["git push --force origin wip/try", false], ["git push origin +pkg/P30", false], ["git push -f", false, "pkg/P30"],
+  ["git push -f origin HEAD", false, "wip/experiment"], ["git push --tags origin", false],
+  ["git branch -D old", false], ["git tag -d v1", false], ["git reset --hard HEAD~1", false], ["git clean -fdx", false], ["git remote remove origin", false], ["git stash drop", false],
+  ["gh pr create --fill", false], ["gh pr merge 3 --squash", false], ["gh api repos/a/b", false], ["gh api -X POST repos/a/b/issues", false], ["gh release create v1 --notes x", false],
+  ["rm -rf node_modules", false], ["Remove-Item -Recurse -Force .\\build", false], ["echo \"git push origin --delete x\"", false], ["echo gh repo delete", false],
+  ["git commit -m \"Fix: git push --delete origin x\"", false],
+  // Umgehungen: Hüllen, PowerShell-Schreibweisen, Verschachtelung
+  ["if true; then git push origin --delete x; fi", true], ["(cd a && git push origin :x)", true], ["GIT_TRACE=1 git push origin --delete x", true],
+  ["env -u HOME git push origin --delete x", true], ["timeout 30 git push origin --delete x", true], ["Start-Process git -ArgumentList 'push','origin','--delete','x'", true],
+  ["iex \"git push origin --delete x\"", true], ["cmd /c git push origin --delete x", true], ["pwsh -c \"& { git push origin --delete x }\"", true],
+  ["$out = git push origin --delete x", true], ["echo ok\ngit push origin --delete x", true], ["git push origin `\n --delete x", true],
+  ["bash <<'EOF'\ngit push origin --delete x\nEOF", true], ["cat > a.txt <<'EOF'\ngit push origin --delete x\nEOF", false],
+];
+
+test("angehaltene und freie Befehle", async (t) => {
+  const s = setup(t);
+  for (const [command, blocked, branch = "pkg/P30"] of TABLE) {
+    write(path.join(s.harness, ".git", "HEAD"), `ref: refs/heads/${branch}\n`);
+    const answer = await handle(s.call(command), s.ctx);
+    assert.equal(Boolean(answer?.block), blocked, `${blocked ? "muss halten" : "muss durchlassen"}: ${command}`);
+    if (blocked) assert.match(answer.block, /^Angehalten: Auf GitHub wird nur gelöscht.*\.$/u);
+  }
+});
+
+test("verlangt die Person das Löschen im Chat, geht genau dieser Befehl durch", async (t) => {
+  const s = setup(t);
+  s.say(said("Lösch den Zweig feature auf GitHub."));
+  assert.equal(await handle(s.call("git push origin --delete feature"), s.ctx), null);
+  assert.equal(await handle(s.call("git push origin --delete feature"), s.ctx), null);
+  assert.match((await handle(s.call("git push origin --delete anderer"), s.ctx)).block, /verbraucht/u);
+  s.say(claude("Soll ich das Repo auf GitHub löschen?"), said("Nein, auf keinen Fall."));
+  assert.ok((await handle(s.call("gh repo delete a/b --yes"), s.ctx)).block);
+});
+
+test("die Stufe entscheidet: hinweis sagt es nur, aus schweigt", async (t) => {
+  const hint = setup(t, { settings: { sperren: { loeschschutz: "hinweis" } } });
+  assert.ok((await handle(hint.call("gh repo delete a/b"), hint.ctx)).hint);
+  const off = setup(t, { settings: { sperren: { loeschschutz: "aus" } } });
+  assert.equal(await handle(off.call("gh repo delete a/b"), off.ctx), null);
+});

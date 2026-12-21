@@ -1,0 +1,114 @@
+// Freigabe-Sperre: Auf main hochladen und ein Release veröffentlichen geht nur mit dem Ja der Person (approval.mjs). Dieselbe Prüfung nutzt der Git-Hook pre-push.
+// Befehlserkennung kopiert aus harness-core/freigabe/sperre.mjs des alten Harness. Das Zusammenführen eines Pull Requests zählt nicht: super-board führt selbst zusammen.
+// Ein Ziel, das nur ein Ordner auf diesem Rechner ist, geht nicht nach außen.
+import { run } from "../lib/exec.mjs";
+import { permit, refusal } from "./approval.mjs";
+import { answer, commands, currentBranch, readPush } from "./shell.mjs";
+
+const DYNAMIC = /[$`%*?[\]]/u;
+const LOCAL_PATH = /^(?:\.|\/|~|[a-z]:[\\/]|file:)/iu;
+const CHANGES_HEAD = new Set(["commit", "merge", "rebase", "pull", "cherry-pick", "revert", "reset", "checkout", "switch", "am"]);
+const GH_VALUE_FLAGS = new Set(["-R", "--repo", "--hostname", "-X", "--method", "-f", "-F", "--field", "--raw-field", "-H", "--header", "-q", "--jq", "-t", "--title", "-n", "--notes", "--input", "--target"]);
+
+export const isOutward = (url) => !/^file:/iu.test(url) && (/^(?:https?|ssh|git):\/\//iu.test(url) || /^(?:[^\s/\\:@]+@)?[^\s/\\:@]{2,}:(?!\\)/u.test(url));
+/** Dieselbe Adresse in einer Schreibweise, egal ob https, ssh oder git@. */
+export const normalizeRemote = (url) => String(url).trim().toLowerCase().replace(/^[a-z+]+:\/\//u, "").replace(/^[^@/]*@/u, "").replace(/^([^/:]{2,}):/u, "$1/").replace(/\/+$/u, "").replace(/\.git$/u, "");
+
+function gitOf(env) {
+  const lines = async (dir, args) => {
+    const result = await run("git", ["-C", dir, ...args], { env, timeoutMs: 10000 });
+    return result.code === 0 ? result.stdout.split(/\r?\n/u).map((line) => line.trim()).filter(Boolean) : [];
+  };
+  const config = async (dir, key) => (await lines(dir, ["config", "--get", key]))[0] ?? null;
+  return {
+    config,
+    commit: async (dir, ref) => (await lines(dir, ["rev-parse", "--verify", "--quiet", `${ref}^{commit}`]))[0] ?? null,
+    urls: async (dir, remote) => {
+      if (remote && (remote.includes("://") || /^[^/\\]+@[^/\\]+:/u.test(remote) || LOCAL_PATH.test(remote))) return [remote];
+      const branch = currentBranch(dir);
+      const name = remote ?? (branch && await config(dir, `branch.${branch}.pushRemote`)) ?? await config(dir, "remote.pushDefault") ?? (branch && await config(dir, `branch.${branch}.remote`)) ?? "origin";
+      return lines(dir, ["remote", "get-url", "--push", "--all", name || "origin"]);
+    },
+  };
+}
+
+// Der Ref, der auf main landen würde ({ source }), oder null.
+async function mainSource(push, git) {
+  if (push.all) return { source: "main" };
+  const branch = currentBranch(push.dir);
+  if (!push.refspecs.length) {
+    if (push.tagsOnly || push.deletesAll) return null;
+    const mode = await git.config(push.dir, "push.default");
+    const target = mode === "upstream" || mode === "tracking" ? (branch && await git.config(push.dir, `branch.${branch}.merge`))?.replace(/^refs\/heads\//u, "") : mode === "matching" ? "*" : branch;
+    return !target || target === "main" || target === "*" ? { source: "HEAD" } : null;
+  }
+  if (push.deletesAll) return null;
+  for (const raw of push.refspecs) {
+    const spec = raw.replace(/^\+/u, "");
+    if (DYNAMIC.test(spec)) return { source: null };
+    const at = spec.indexOf(":");
+    const source = at < 0 ? spec : spec.slice(0, at);
+    if (!source) continue; // Löschen gehört dem Löschschutz
+    let target = at < 0 ? spec : spec.slice(at + 1);
+    if (target === "HEAD" || target === "") target = branch;
+    if (target === null || target.replace(/^(?:refs\/)?heads\//u, "") === "main") return { source };
+  }
+  return null;
+}
+
+async function ghAction({ words, cwd }, git) {
+  const rest = words.slice(1);
+  const verbs = rest.filter((word, i) => !word.startsWith("-") && !GH_VALUE_FLAGS.has(rest[i - 1]));
+  const flag = (...names) => { const at = rest.findIndex((word) => names.includes(word.split("=")[0])); return at < 0 ? null : rest[at].includes("=") && rest[at].startsWith("--") ? rest[at].slice(rest[at].indexOf("=") + 1) : rest[at + 1] ?? ""; };
+  const repoOf = async () => normalizeRemote(flag("-R", "--repo") ?? (await git.urls(cwd, "origin"))[0] ?? "?");
+  if (verbs[0] === "release" && ["create", "upload", "edit"].includes(verbs[1])) return { kind: "release", target: `release ${await repoOf()} ${verbs[2] ?? ""}`, commit: null };
+  // Ein neues Repo mit --push lädt den ausgecheckten Zweig hoch.
+  if (verbs[0] === "repo" && verbs[1] === "create" && rest.includes("--push")) {
+    const branch = currentBranch(cwd);
+    return branch && branch !== "main" ? null : { kind: "push", target: `push repo ${verbs[2] ?? cwd}`, commit: null };
+  }
+  if (verbs[0] !== "api" || !verbs[1]) return null;
+  const sends = rest.some((word) => /^(?:-f|-F|--field|--raw-field|--input)/u.test(word));
+  const method = (flag("-X", "--method") ?? rest.map((word) => /^-X(.+)$/u.exec(word)?.[1]).find(Boolean) ?? (sends ? "POST" : "GET")).toUpperCase();
+  if (method === "GET" || method === "DELETE") return null;
+  const found = /^\/?repos\/([^/]+\/[^/]+)\/(releases|git\/refs\/heads\/main$|contents\/|merges$)/u.exec(verbs[1]);
+  if (!found) return null;
+  if (found[2] === "releases") return { kind: "release", target: `release ${found[1]} ${verbs[1]}`, commit: null };
+  const branch = rest.map((word) => /^(?:branch|base)=(.+)$/u.exec(word)?.[1]).find(Boolean);
+  return branch && branch !== "main" ? null : { kind: "push", target: `push ${found[1]} ${verbs[1]}`, commit: null };
+}
+
+/** Was eine Befehlszeile nach main oder als Release hinausträgt: [{ kind, target, commit }]. */
+export async function releaseActions(line, cwd, env = process.env, git = gitOf(env)) {
+  const list = commands(line, cwd);
+  // Ändert dieselbe Zeile erst den Stand, steht der Commit, der hochgeht, noch nicht fest.
+  const moving = list.some((command) => command.program === "git" && command.words.some((word) => CHANGES_HEAD.has(word)));
+  const actions = [];
+  for (const command of list) {
+    if (command.program === "gh") {
+      const action = await ghAction(command, git);
+      if (action) actions.push(action);
+      continue;
+    }
+    const push = readPush(command);
+    if (!push || push.dryRun) continue;
+    const main = await mainSource(push, git);
+    if (!main) continue;
+    const urls = await git.urls(push.dir, push.remote && DYNAMIC.test(push.remote) ? null : push.remote);
+    if (urls.length && !urls.some(isOutward)) continue;
+    const url = urls.find(isOutward) ?? push.remote ?? "?";
+    actions.push({ kind: "push", target: `push ${normalizeRemote(url)}`, commit: !moving && main.source ? await git.commit(push.dir, main.source) : null });
+  }
+  return actions;
+}
+
+export async function handle(input, ctx) {
+  const level = ctx.settings.sperren.freigabe;
+  const line = input.tool_input?.command;
+  if (level === "aus" || typeof line !== "string") return null;
+  const actions = await releaseActions(line, ctx.cwd, ctx.env);
+  if (!actions.length) return null;
+  if (level === "hinweis") return answer(level, "Dieser Befehl lädt auf main hoch oder veröffentlicht ein Release.");
+  const result = await permit(ctx, actions, { transcript: input.transcript_path });
+  return result.ok ? null : answer(level, refusal(result));
+}

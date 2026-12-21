@@ -1,0 +1,90 @@
+// Git-Hooks in Wegwerf-Repos. Der Push läuft wirklich über git, mit der Übertragung „ext::“ in ein zweites Wegwerf-Repo: für die Prüfung sieht das
+// wie eine Adresse draußen aus, ohne Netz. Die Hooks und Einstellungen eines echten Projekts werden nie berührt.
+import assert from "node:assert/strict";
+import { execFileSync, spawnSync } from "node:child_process";
+import fs from "node:fs";
+import path from "node:path";
+import test from "node:test";
+import { pathToFileURL } from "node:url";
+import { git, makeRepo, write } from "./helpers.mjs";
+import { protocol, said, setup } from "./guards-helpers.mjs";
+
+async function installed(t) {
+  const s = setup(t);
+  const load = (file) => import(pathToFileURL(path.join(s.plugin, "core", ...file)).href);
+  const hooks = await load(["guards", "git-hooks.mjs"]);
+  const enable = await load(["lib", "enable.mjs"]);
+  const dir = makeRepo(path.join(s.harness, "user-projects", "projekt"));
+  const bare = path.join(s.base, "ziel.git");
+  execFileSync("git", ["init", "-q", "--bare", "-b", "main", bare], { env: s.env });
+  git(dir, "remote", "add", "origin", `ext::git %s ${bare.replaceAll("\\", "/")}`);
+  const ctx = { ...s.ctx, pluginRoot: s.plugin };
+  const push = (extra = {}, args = ["origin", "main"]) => spawnSync("git", ["-C", dir, "-c", "protocol.ext.allow=always", "push", ...args], { env: { ...s.env, ...extra }, encoding: "utf8" });
+  return { ...s, ctx, dir, bare, push, hooks, enable };
+}
+const session = { CLAUDECODE: "1", CLAUDE_CODE_SESSION_ID: "abc-123" };
+
+test("pre-push: aus einer Sitzung nur mit Ja, aus dem Terminal eines Menschen nie angehalten", async (t) => {
+  const s = await installed(t);
+  assert.deepEqual(await s.hooks.installGitHooks(s.ctx, s.dir), { installed: ["post-checkout", "pre-push"], foreign: [], problem: null });
+  const transcript = path.join(s.env.CLAUDE_CONFIG_DIR, "projects", "ordner", "abc-123.jsonl");
+  protocol(transcript, said("Schau dir das an."));
+  const refused = s.push(session);
+  assert.notEqual(refused.status, 0);
+  assert.match(refused.stderr, /Angehalten: Auf main wird nur mit einem Ja im Chat hochgeladen/u);
+  assert.equal(s.push(session, ["origin", "main:zweig"]).status, 0, "ein anderer Zweig ist frei");
+  protocol(transcript, said("Push das auf main."));
+  const allowed = s.push(session);
+  assert.equal(allowed.status, 0, allowed.stderr);
+  git(s.dir, "commit", "-q", "--allow-empty", "-m", "Mensch");
+  assert.equal(s.push().status, 0, "Terminal ohne Claude");
+  git(s.dir, "commit", "-q", "--allow-empty", "-m", "Sitzung");
+  assert.notEqual(s.push(session).status, 0, "das Ja ist verbraucht");
+});
+
+test("pre-push: Ordner auf diesem Rechner sind frei; neben dem alten Harness schweigt der Hook", async (t) => {
+  const s = await installed(t);
+  await s.hooks.installGitHooks(s.ctx, s.dir);
+  git(s.dir, "remote", "add", "lokal", s.bare);
+  const toFolder = s.push(session, ["lokal", "main"]);
+  assert.equal(toFolder.status, 0, toFolder.stderr);
+  write(path.join(s.harness, ".claude", "settings.json"), { hooks: { PreToolUse: [{ hooks: [{ type: "command", command: "node \"$CLAUDE_PROJECT_DIR/.claude/freigabe-sperre.js\"" }] }] } });
+  git(s.dir, "commit", "-q", "--allow-empty", "-m", "Neu");
+  assert.equal(s.push(session).status, 0);
+});
+
+test("post-checkout schaltet das Plugin in einer neuen Arbeitskopie ein, sonst nicht", async (t) => {
+  const s = await installed(t);
+  await s.hooks.installGitHooks(s.ctx, s.dir);
+  const copy = path.join(s.base, "kopie");
+  git(s.dir, "worktree", "add", "-q", "--detach", copy);
+  assert.equal(s.enable.isEnabled(s.harness, copy), true);
+  git(s.dir, "checkout", "-q", "-b", "anderer");
+  assert.equal(s.enable.isEnabled(s.harness, s.dir), false);
+});
+
+test("fremde Hooks bleiben, eigene werden entfernt, zweimal einrichten ändert nichts", async (t) => {
+  const s = await installed(t);
+  const own = path.join(s.dir, ".git", "hooks", "pre-push");
+  write(own, "#!/bin/sh\nexit 0\n");
+  const first = await s.hooks.installGitHooks(s.ctx, s.dir);
+  assert.deepEqual([first.installed, first.foreign], [["post-checkout"], ["pre-push"]]);
+  const before = fs.readFileSync(path.join(s.dir, ".git", "hooks", "post-checkout"), "utf8");
+  await s.hooks.installGitHooks(s.ctx, s.dir);
+  assert.equal(fs.readFileSync(path.join(s.dir, ".git", "hooks", "post-checkout"), "utf8"), before);
+  assert.deepEqual(await s.hooks.removeGitHooks(s.ctx, s.dir), { removed: ["post-checkout"] });
+  assert.equal(fs.readFileSync(own, "utf8"), "#!/bin/sh\nexit 0\n");
+});
+
+test("core.hooksPath: im Repo wird eingerichtet und ausgenommen, außerhalb gar nicht", async (t) => {
+  const s = await installed(t);
+  git(s.dir, "config", "core.hooksPath", ".githooks");
+  const inside = await s.hooks.installGitHooks(s.ctx, s.dir);
+  assert.equal(inside.installed.length, 2);
+  assert.equal(git(s.dir, "status", "--porcelain"), "");
+  git(s.dir, "config", "core.hooksPath", path.join(s.base, "gemeinsam"));
+  const outside = await s.hooks.installGitHooks(s.ctx, s.dir);
+  assert.match(outside.problem, /außerhalb/u);
+  assert.equal(fs.existsSync(path.join(s.base, "gemeinsam")), false);
+  assert.match((await s.hooks.installGitHooks(s.ctx, s.base)).problem, /kein Git-Repo/u);
+});
