@@ -1,34 +1,40 @@
 // Vertrag des Mods „rootwork-harness“: die Typen der Daten und die Werte in $.state.
-// Der Mod hält keine zweite Wahrheit. Im Prototyp sind die Daten Beispieldaten (hooks/beispieldaten.ts) in der Form der echten Daten;
-// später liest das Backend sie aus den Quellen, die docs/liste-anzeigen-und-knoepfe.md je Anzeige nennt.
+// Der Mod hält keine zweite Wahrheit: Alles, was er zeigt, kommt aus den Befehlen des Harness (core/cli.mjs, Bereich `fenster`), alles, was er ändert, geht über sie.
 
-/** Die drei Ebenen der Einstellungen: leer auf einer Ebene heißt „von der Ebene darüber“ (Entscheidung 16, 19 und 29). */
+/** Die drei Ebenen der Einstellungen: leer auf einer Ebene heißt „von der Ebene darüber“. */
 export type Ebene = 'harness' | 'projekt' | 'sitzung'
 
-/** Die drei Arbeitswege (Entscheidung 25): Direkter Weg, allgemeiner super-board-Weg, spezialisierte Wege (zuerst der Software-Weg). */
+/** Die drei Arbeitswege: Direkter Weg, allgemeiner Weg (Agenten arbeiten ein Board ab), Software-Weg (super-board). */
 export type Weg = 'direkt' | 'allgemein' | 'software'
 
-/** Die fünf Agententypen (Entscheidung 17 und 20). */
+/** Die fünf Agententypen. */
 export type Agententyp = 'orchestrator' | 'planer' | 'bauer' | 'pruefer' | 'tester'
 
 export type Aufwand = 'low' | 'medium' | 'high' | 'xhigh' | 'max'
 
-/** Stufen einer Sperre (Entscheidung 28): aus, Hinweis, Sperre. */
+/** Stufen einer Sperre: aus, Hinweis, Sperre. */
 export type Stufe = 'aus' | 'hinweis' | 'sperre'
 
-/** Die Sperren des Neubaus: die vier aus Entscheidung 14 und die Arbeitsweg-Sperre aus Entscheidung 28. */
 export type SperrenName = 'loeschschutz' | 'zugangsdaten' | 'datenschutz' | 'freigabe' | 'arbeitsweg'
 
-/**
- * Ein Zugang eines Zugangs-Profils, genannt nach seiner Kennung im Katalog (hooks/beispieldaten.ts, `ZUGAENGE`). Der Katalog ist offen: Owner 16.12.2026 nannte GitHub, Supabase,
- * Claude und APIs als Beispiel („und allem davon“), Owner 19.12.2026: „was weiß ich jetzt zum Beispiel Canva oder Versal, wenn ich Lust habe, oder da gibt es ja zig Sachen, oder nicht?“
- * (Sprachdiktat; „Versal“ ist Vercel).
- */
+/** Wer Karten nach Ready zieht. */
+export type Ready = 'herkunft' | 'jeder' | 'person'
+
+/** Eine Spalte des Boards. */
+export type Spalte = 'Backlog' | 'Ready' | 'Building' | 'QA' | 'Review' | 'Blocked' | 'Done'
+
+export type ModellEinsetzen = 'gestartete' | 'alle' | 'aus'
+
+/** Ein Zugang eines Zugangs-Profils, genannt nach seiner Kennung im Register des Harness. */
 export type Dienst = string
 export type DienstZustand = 'angemeldet' | 'fehlt' | 'laeuftAb'
+/** Wie man sich anmeldet: der Harness startet es, eine Anleitung fürs Terminal, Claude verwaltet es, oder es zählt nur eine Adresse. */
+export type Anmeldeweg = 'harness' | 'anleitung' | 'claude' | 'adresse'
 
-/** Ein Zugang im Katalog: was ein Profil enthalten kann, samt den Konten, aus denen ein Profil wählt (nur Namen, nie ein Wert). */
-export type Zugang = { id: Dienst; name: string; konten: readonly string[] }
+/** Ein Zugang, den ein Profil bekommen kann, mit den Konten zur Wahl (nur Namen, nie ein Wert). */
+export type Zugang = { id: Dienst; name: string; anmelden: Anmeldeweg; konten: readonly string[]; namen: Record<string, string> }
+/** Ein Dienst, den es nicht zur Wahl gibt, mit dem Grund. */
+export type NichtWaehlbar = { id: Dienst; name: string; grund: string }
 
 /** Zustand eines Schritts im Plan einer Karte: grün erledigt, blau blinkend läuft, rot fehlgeschlagen, grau offen. */
 export type SchrittStand = 'erledigt' | 'laeuft' | 'fehlgeschlagen' | 'offen'
@@ -38,7 +44,7 @@ export type Aktualisierung = 'automatisch' | 'handarbeit'
 export type Schritt = { text: string; stand: SchrittStand }
 export type Kommentar = { sitzung: string; zeit: string; text: string }
 
-/** Eine Karte in Arbeit: das Issue auf GitHub samt Plan (Beschluss zum Kartenmodell). */
+/** Eine Karte in Arbeit: das Issue auf GitHub samt Plan. */
 export type Karte = {
   nummer: number
   titel: string
@@ -48,82 +54,137 @@ export type Karte = {
   agententyp: Agententyp | null
   plan: Schritt[]
   kommentare: Kommentar[]
-  /** Wo die Karte zu öffnen ist: in Rootwork, wenn Rootwork verbunden ist, sonst in der Roadmap des Harness (Owner 19.12.2026: „Deshalb ist das entweder oder“). */
+  /** Wann der Statuskommentar der Sitzung zuletzt geschrieben wurde (Millisekunden seit 1970); fehlt: es gibt keinen. */
+  zuletzt?: number
+  /** Wo die Karte zu öffnen ist: in Rootwork, wenn Rootwork verbunden ist, sonst in der Roadmap des Harness. */
   adresse: { rootwork: string; roadmap: string }
 }
 
-/** `roadmap`: Kennung in der Roadmap, wenn das Projekt dort anders heißt als sein Ordner. */
-export type Projekt = { id: string; name: string; roadmap?: string }
-/** Eine Sitzung des Harness mit dem Agententyp, als der sie arbeitet (Sitzungstyp: Orchestrator, Planer, Bauer, Prüfer oder Tester, Entscheidungen 17 und 20). */
-export type Sitzung = { id: string; name: string; projekt: string; agententyp: Agententyp }
+export type Projekt = { id: string; name: string }
+/** Eine Sitzung des Harness mit dem Agententyp, als der sie arbeitet. */
+export type Sitzung = { id: string; name: string; projekt: string | null; agententyp: Agententyp }
 
-export type ProfilDienst = { konto: string | null; zustand: DienstZustand }
+export type ProfilDienst = { konto: string | null; zustand: DienstZustand; anmelden?: Anmeldeweg | null }
 export type Profil = { id: string; name: string; dienste: Record<Dienst, ProfilDienst> }
 
-export type Modell = { wert: string; name: string; mitAufwand: boolean }
+/** `typen`: für welche Agententypen ein Modell wählbar ist; `grund`: warum es noch gar nicht wählbar ist. */
+export type Modell = { wert: string; name: string; mitAufwand: boolean; typen: readonly Agententyp[]; grund?: string }
 
 /** Modell und Aufwand eines Agententyps auf einer Ebene; null: von der Ebene darüber. */
 export type AgentenWahl = { modell: string | null; aufwand: Aufwand | null }
 
-/** Was auf einer Ebene eingestellt ist; null: von der Ebene darüber. Auf der Ebene Harness steht immer ein Wert. */
+/** Was auf einer Ebene eingestellt ist; null: von der Ebene darüber. Auf der Ebene Harness steht außer beim Profil immer ein Wert. */
 export type Ebenenwerte = {
   arbeitsweg: Weg | null
   profil: string | null
+  ready: Ready | null
+  readyAus: Spalte[] | null
+  zweigeHochladen: boolean | null
   agenten: Record<Agententyp, AgentenWahl>
 }
 
+export type Aussehen = {
+  farben: { grau: string; gelb: string; gruen: string; rot: string }
+  symbole: Record<string, string>
+  durchsicht: { flaeche: number; feld: number; hinweis: number }
+  mindestbreiten: { kachel: number; feld: number; karte: number; umschalter: number }
+  beschriftungApp: boolean
+  beschriftungTerminal: boolean
+}
+
+/** Die Einstellungen mit allen Vorgaben, wie `fenster lokal` sie liefert (core/lib/defaults.mjs); hier nur, was das Fenster liest. */
 export type Werte = {
   harness: Ebenenwerte
   projekte: Record<string, Ebenenwerte>
-  sitzungen: Record<string, Ebenenwerte>
-  profile: Profil[]
-  /** Untergrenze des freien Arbeitsspeichers in GB (Vorgabe 4, wählbar von 2 bis 4). */
+  sitzungen: Record<string, Ebenenwerte & { projekt?: string }>
   untergrenzeGb: number
   sperren: Record<SperrenName, Stufe>
   aktualisierung: Aktualisierung
+  hinweise: { dateien: number; minuten: number; namen: number }
+  anmeldungWarnTage: number
+  board: { zustaendige: string[]; gleichzeitig: number; runden: number }
+  live: { taktSekunden: number; stillMinuten: number }
+  modellEinsetzen: ModellEinsetzen
+  fristen: { befehlSek: number; langSek: number }
+  aussehen: Aussehen
 }
 
-/** Welche Ebene die Einstellungen im Fenster zeigen und für welches Projekt und welche Sitzung (Vorauswahl: die des offenen Fensters). */
+export type Hinweis = { art: 'ungesichert' | 'fremdmaterial'; grund: string; satz: string; funde?: { satz: string; ordner: string }[] }
+
+/** Eine Karte, die ein Import aus einem Projekt anlegen würde. */
+export type ImportStatus = 'neu' | 'schonDa' | 'fehler'
+export type ImportKarte = { titel: string; phase: string | null; vorschlag: string | null; planpunkte: number; status: ImportStatus; hinweis: string | null }
+/** Ein Projekt, das sich importieren lässt, mit der Vorschau seiner Karten. */
+export type ImportQuelle = { id: string; name: string; phasen: readonly string[]; karten: readonly ImportKarte[] }
+
+/** Alles, was `fenster lokal` liefert. Ein Teil, der sich nicht lesen ließ, ist leer und steht mit einem Satz in `meldungen`. */
+export type Lokal = {
+  projekt: string | null
+  sitzung: string | null
+  werte: Werte
+  profile: Profil[]
+  zugaenge: Zugang[]
+  nichtWaehlbar: NichtWaehlbar[]
+  projekte: Projekt[]
+  sitzungen: Sitzung[]
+  karte: number | { nummer: number; titel?: string } | null
+  fassung: { installiert: string | null; neuester: string | null; neuer: boolean; fehler: string | null } | null
+  speicher: { freeGb: number; totalGb: number } | null
+  repo: { name: string; zweig: string; ungesichert: number } | null
+  hinweise: Hinweis[]
+  modelle: Modell[]
+  gesperrt: Partial<Record<Agententyp, string>>
+  /** null: noch nicht gelesen (dauert Sekunden; nur der Reiter „Harness“ liest sie). */
+  quellen: ImportQuelle[] | null
+  roadmap: string
+  alterHarness: boolean
+  meldungen: string[]
+}
+
+/** Die Karten in Arbeit, wie `fenster karten` sie liefert; `fehler`: der Satz, warum es nicht ging. */
+export type KartenStand = { liste: Karte[]; meldungen: string[]; fehler: string | null }
+
+/** Welche Ebene die Einstellungen im Fenster zeigen und für welches Projekt und welche Sitzung; leer: das Projekt und die Sitzung des Fensters. */
 export type Wahl = { ebene: Ebene; projekt: string; sitzung: string }
 
 /** Die Reiter des Seitenfensters; immer ist genau einer sichtbar. */
 export type Reiter = 'live' | 'einstellungen' | 'profile' | 'harness'
 
-/** Was im Abschnitt „Zugangs-Profile“ gerade bearbeitet wird. */
+/** Was im Reiter „Profile“ gerade bearbeitet wird. */
 export type ProfilArbeit = { modus: 'keiner' | 'aendern' | 'umbenennen' | 'loeschen'; id: string | null }
 
-/** Eine Karte, die ein Import aus einem Projekt anlegen würde (Vorschau nach dem Muster der Vorschau des alten Importers `harness-core/importer`). */
-export type ImportStatus = 'neu' | 'schonDa' | 'fehler'
-export type ImportKarte = {
-  titel: string
-  /** Die Projektphase der Karte; null: sie hat keine und wird einsortiert (Vorschlag). */
-  phase: string | null
-  vorschlag: string | null
-  planpunkte: number
-  status: ImportStatus
-  /** Bei einem Fehler der Grund. */
-  hinweis: string | null
+/** Wo das Importieren steht: Quelle wählen oder Pfad nennen, die Vorschau ansehen, das Ergebnis lesen. */
+export type ImportArbeit = {
+  schritt: 'wahl' | 'vorschau' | 'fertig'
+  quelle: string
+  pfad: string
+  vorschau: ImportQuelle | null
+  /** `zeilen`: je Eintrag, der sich nicht anlegen ließ, Titel und Grund. */
+  ergebnis: { projekt: string; satz: string; zeilen: string[] } | null
 }
-/** Ein Projekt, das im Harness noch nicht eingelesen ist. */
-export type ImportQuelle = { id: string; name: string; phasen: readonly string[]; karten: readonly ImportKarte[] }
-/** Wo das Importieren steht: ein Projekt wählen, die Vorschau ansehen, das Ergebnis lesen. */
-export type ImportArbeit = { schritt: 'wahl' | 'vorschau' | 'fertig'; quelle: string }
+
+/** Eine Sperre, deren Abschwächen auf den zweiten Druck wartet. */
+export type SperreWartet = { sperre: SperrenName; stufe: Stufe } | null
+
+/** Modell und Aufwand, mit denen die Sitzung zuletzt wirklich lief. */
+export type Lauf = { modell: string; aufwand: string | null } | null
 
 declare module 'claude-code' {
   interface PluginState {
     'rootwork-harness': {
-      /** Alle einstellbaren Werte; im Prototyp die Beispielwerte, die die Person ändern kann. */
-      werte: Shaped<Werte>
+      lokal: Shaped<Lokal | null>
+      karten: Shaped<KartenStand | null>
       wahl: Shaped<Wahl>
       /** Der sichtbare Reiter des Fensters. */
       reiter: Reiter
       /** Wechsel des Blinkens: true = Farbe des Zustands, false = grau. Nur der Takt schreibt ihn. */
       puls: boolean
-      /** Der Satz zur letzten Aktion ohne Wirkung im Prototyp; null: keiner. */
+      /** Der Satz zur letzten Aktion; null: keiner. */
       meldung: Shaped<string | null>
       profilArbeit: Shaped<ProfilArbeit>
-      /** Wo das Importieren eines Projekts steht. */
       importArbeit: Shaped<ImportArbeit>
+      sperreWartet: Shaped<SperreWartet>
+      lauf: Shaped<Lauf>
     }
   }
 }

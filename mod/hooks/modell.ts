@@ -1,0 +1,32 @@
+// Modell und Aufwand der eigenen Sitzung. Der Harness setzt sie ein, wenn für genau diese Sitzung etwas eingestellt ist (Ebene „Sitzung“) oder `modellEinsetzen` auf „alle“ steht; auf „aus“ nie.
+// Was für Harness und Projekt steht, gilt sonst nur für das, was der Harness startet (core/models/pre-tool.mjs). Ein lokales Modell kann die eigene Sitzung nicht benutzen.
+import type { EngineInterface } from 'claude-code'
+
+import type { Aufwand } from '../types'
+import { eigene, geltendAgent } from './erbe'
+import { leseLauf, leseLokal, setzeLauf } from './zustand'
+
+export type Einsatz = { model?: string; effort?: Aufwand }
+
+/** Der Kurzname, den die App annimmt („claude-haiku“ → „haiku“), sonst null. */
+const kurzname = (wert: string | null): string | null => /^claude-(opus|sonnet|haiku)$/.exec(wert ?? '')?.[1] ?? null
+
+/** Was in die nächste Anfrage der Sitzung eingesetzt wird; leer: nichts. */
+export async function sitzungsEinsatz($: EngineInterface): Promise<Einsatz> {
+  const lokal = await leseLokal($)
+  if (lokal === null || lokal.sitzung === null || lokal.werte.modellEinsetzen === 'aus') return {}
+  const typ = lokal.sitzungen.find(s => s.id === lokal.sitzung)?.agententyp ?? 'orchestrator'
+  const ziel = { ebene: 'sitzung', projekt: lokal.projekt ?? '', sitzung: lokal.sitzung } as const
+  const alle = lokal.werte.modellEinsetzen === 'alle'
+  const geltend = geltendAgent(lokal, ziel, typ)
+  const eigen = eigene(lokal, ziel).agenten[typ]
+  const model = kurzname(alle ? geltend.modell.wert : eigen.modell)
+  const effort = alle ? geltend.aufwand.wert : eigen.aufwand
+  return { ...(model === null ? {} : { model }), ...(effort === null ? {} : { effort }) }
+}
+
+/** Merkt, womit die Sitzung wirklich lief; die Leiste zeigt es. Geschrieben wird nur bei einem Wechsel. */
+export async function merkeLauf($: EngineInterface, modell: string, aufwand: string | null): Promise<void> {
+  const alt = await leseLauf($)
+  if (alt?.modell !== modell || alt.aufwand !== aufwand) await setzeLauf($, { modell, aufwand })
+}

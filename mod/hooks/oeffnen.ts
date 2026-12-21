@@ -1,21 +1,15 @@
 // Öffnet, was hinter „öffnen“ steht, in der Claude-App selbst und gleich beim richtigen Projekt [Owner 21.12.2026: „ja aber der öffnet den artefakt im browser extern nicht intern,
 // lieber intern“; „und es soll immer DIREKT das passende projekt geöffnet sein egal ob mit oder ohne rootwork“]. Das Element Link öffnet im Browser außerhalb der App, darum sind es Knöpfe.
-// Roadmap (Artefakt): die Artefakt-Ansicht der App. Sie streicht „#…“ aus der Adresse, darum legt der Mod vorher den Wunsch { projekt, am } in die Datenbank der Seite (privater Bereich der
-// Person); die Seite liest ihn mit und klickt das Projekt an (Zusatz PROJEKT_WAHL in roadmap-vorlage/sammeln.mjs).
-// Rootwork (Web-App): das Browser-Fenster der App. Eine Karte hat dort einen festen Link (`#/projects?karte=<id>`); ein Projekt allein hat noch keinen (docs/liste-anzeigen-und-knoepfe.md).
+// Roadmap (Artefakt): die Artefakt-Ansicht der App. Sie streicht „#…“ aus der Adresse, darum legt der Mod vorher den Wunsch { projekt, karte?, am } in die Datenbank der Seite (privater
+// Bereich der Person); die Seite liest ihn mit, klickt das Projekt an und öffnet die Karte (core/roadmap/page.mjs).
+// Rootwork (Web-App): das Browser-Fenster der App. Eine Karte hat dort einen festen Link (`#/projects?karte=<id>`), ein Projekt ebenso (`#/projects?projekt=<Name>`).
 import type { EngineInterface } from 'claude-code'
 
-import { PROJEKTE, ROADMAP_ADRESSE, ROOTWORK_ADRESSE } from './beispieldaten'
-import { FENSTER_ID } from './fensteroeffnen'
+import { FENSTER_ID } from './kennung'
 import { W } from './woerter'
 
-const WUNSCH = { url: ROADMAP_ADRESSE, collection: 'data/users/me', doc_id: 'projektwahl' } as const
-
-/** Kennung eines Projekts in der Roadmap: wie der Projektordner, außer das Projekt nennt eine andere. */
-export const roadmapKennung = (projekt: string): string => PROJEKTE.find(p => p.id === projekt)?.roadmap ?? projekt
-
-/** Die Seite Projekte in Rootwork mit dem gewünschten Projekt; den Zusatz `projekt` liest Rootwork noch nicht. */
-export const rootworkProjekt = (projekt: string): string => `${ROOTWORK_ADRESSE}#/projects?projekt=${encodeURIComponent(projekt)}`
+/** Die Seite Projekte in Rootwork mit dem gewünschten Projekt. */
+export const rootworkProjekt = (adresse: string, projekt: string): string => `${adresse.replace(/\/+$/, '')}/#/projects?projekt=${encodeURIComponent(projekt)}`
 
 const abgelehnt = (antwort: { deny?: string; isError?: boolean }): boolean => antwort.deny !== undefined || antwort.isError === true
 
@@ -32,26 +26,33 @@ async function nachVorne($: EngineInterface, ansicht: 'artifact' | 'preview'): P
   }
 }
 
-async function merkeProjekt($: EngineInterface, projekt: string): Promise<void> {
+async function merkeWunsch($: EngineInterface, adresse: string, wunsch: { projekt: string; karte?: number }): Promise<void> {
+  const ziel = { url: adresse, collection: 'data/users/me', doc_id: 'projektwahl' } as const
   // Ein vorhandener Eintrag lässt sich nur mit seiner Nummer überschreiben.
-  const stand = await $.tool.call({ tool: 'ArtifactData', action: 'get', ...WUNSCH })
+  const stand = await $.tool.call({ tool: 'ArtifactData', action: 'get', ...ziel })
   const nummer = /"version":\s*(\d+)/.exec(stand.text ?? '')?.[1]
-  const antwort = await $.tool.call({ tool: 'ArtifactData', action: 'set', ...WUNSCH, data: { projekt, am: await $.clock.now() }, ...(nummer === undefined ? {} : { if_version: Number(nummer) }) })
+  const antwort = await $.tool.call({ tool: 'ArtifactData', action: 'set', ...ziel, data: { ...wunsch, am: await $.clock.now() }, ...(nummer === undefined ? {} : { if_version: Number(nummer) }) })
   if (abgelehnt(antwort)) throw new Error('abgelehnt')
 }
 
-/** Die Roadmap in der Artefakt-Ansicht der App, beim Projekt. Scheitert die Vorwahl, öffnet sie trotzdem und sagt es. Wirft nie. */
-export async function oeffneRoadmap($: EngineInterface, projekt: string): Promise<void> {
-  try {
-    await merkeProjekt($, roadmapKennung(projekt))
-  } catch {
-    $.ui.toast(W.oeffnen.ohneProjekt)
+/** Die Roadmap in der Artefakt-Ansicht der App, beim Projekt und bei der Karte. Scheitert die Vorwahl, öffnet sie trotzdem und sagt es. Wirft nie. */
+export async function oeffneRoadmap($: EngineInterface, adresse: string, projekt: string | null, karte?: number): Promise<void> {
+  if (adresse === '') {
+    $.ui.toast(W.harness.keineRoadmap)
+    return
+  }
+  if (projekt !== null) {
+    try {
+      await merkeWunsch($, adresse, { projekt, ...(karte === undefined ? {} : { karte }) })
+    } catch {
+      $.ui.toast(W.oeffnen.ohneProjekt)
+    }
   }
   try {
-    if (abgelehnt(await $.tool.call({ tool: 'Artifact', action: 'open', url: ROADMAP_ADRESSE }))) $.ui.toast(W.oeffnen.nicht(ROADMAP_ADRESSE))
+    if (abgelehnt(await $.tool.call({ tool: 'Artifact', action: 'open', url: adresse }))) $.ui.toast(W.oeffnen.nicht(adresse))
     else await nachVorne($, 'artifact')
   } catch {
-    $.ui.toast(W.oeffnen.nicht(ROADMAP_ADRESSE))
+    $.ui.toast(W.oeffnen.nicht(adresse))
   }
 }
 

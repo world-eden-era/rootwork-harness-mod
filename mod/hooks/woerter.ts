@@ -1,27 +1,20 @@
 // Alle Anzeigewörter des Mods stehen in dieser Datei und nirgends sonst. Regeln des Owners dazu: übliche deutsche Software-Wörter, Namen kurz,
 // keine internen Begriffe, keine Codes (Owner 29.09.2026 und 30.09.2026; Regel „Beschriftung in Nutzersprache“ und O20 der Werkbank).
-// Die Wörter kommen aus den Worten des Owners, dem Konzept und den Entscheidungen des Neubaus; wo ein Wort abgeleitet ist, steht es unten mit „abgeleitet“
-// und in docs/klaerung.md als offene Frage.
-import type { Agententyp, Aufwand, DienstZustand, Ebene, ImportStatus, Schritt, SperrenName, Stufe, Weg } from '../types'
-import { MODELLE, ZUGAENGE } from './beispieldaten'
+// Die Wörter kommen aus den Worten des Owners und den Entscheidungen des Neubaus (docs/entscheidungen-orchestrator.md).
+import type { Agententyp, Aufwand, DienstZustand, Ebene, ImportStatus, Ready, Schritt, SperrenName, Stufe, Weg, Zugang } from '../types'
 
 export const W = {
   fensterTitel: 'Rootwork Harness',
   befehlBeschreibung: 'Öffnet das Fenster des Rootwork Harness',
   /** Die Leiste über dem Eingabefeld: genau der Name (Owner 08.12.2026: „Mehr möchte ich da nicht.“). */
   leisteName: 'Rootwork Harness',
-  /** Oben im Fenster, solange es nur Beispieldaten sind. */
-  prototyp: 'Prototyp mit Beispieldaten. Nichts hier ändert den echten Harness.',
-  ohneWirkung: (was: string): string => `Im Prototyp ohne Wirkung: ${was}`,
-
-  abschnitte: {
-    live: 'Live',
-    rechner: 'Rechner',
-    hinweise: 'Hinweise',
-    einstellungen: 'Einstellungen',
-    profile: 'Zugangs-Profile',
-    harness: 'Harness',
-  },
+  liest: 'Der Stand wird gelesen …',
+  laeuft: 'Wird ausgeführt …',
+  auftragGegeben: 'Die Sitzung hat den Auftrag, ihre Arbeit zu sichern.',
+  auftragNicht: (auftrag: string): string => `Der Auftrag ließ sich nicht an die Sitzung geben. Schreibe ihn selbst in den Chat: ${auftrag}`,
+  befehlStumm: (befehl: string, sekunden: number): string => `Der Befehl „harness ${befehl}“ hat nicht geantwortet (Frist ${sekunden} Sekunden). Versuche es noch einmal.`,
+  fensterZu: 'Das Fenster ließ sich nicht öffnen.',
+  alterHarness: 'In diesem Ordner läuft noch der alte Harness: Sperren und Regeln des neuen halten sich zurück. Umstellen: „harness umstellung einschalten“, zurück: „harness umstellung zurueck“.',
 
   /** Die Reiter des Fensters. */
   reiter: { live: 'Live', einstellungen: 'Einstellungen', profile: 'Profile', harness: 'Harness' },
@@ -36,14 +29,16 @@ export const W = {
     version: 'Harness',
     neu: (v: string): string => `Neu: ${v}`,
     aktuell: 'aktuell',
+    fehler: (satz: string): string => `Nicht aktualisiert: ${satz}`,
     hinweise: 'Hinweise',
     keineHinweise: 'Alles in Ordnung',
     anzahl: (n: number): string => (n === 1 ? '1 Hinweis' : `${n} Hinweise`),
     /** Die Gründe der Hinweise in einer kurzen Zeile in der Kachel (die Sätze stehen darunter im Warnrahmen). */
-    ungesichertKurz: (n: number): string => (n === 1 ? '1 Datei nicht gesichert' : `${n} Dateien nicht gesichert`),
-    fremdKurz: (n: number): string => (n === 1 ? '1 Fund im Benutzerordner' : `${n} Funde im Benutzerordner`),
+    /** Die kleine Form nennt die Zahl und den ersten Grund. */
+    anzahlMitGrund: (n: number, grund: string): string => `${n === 1 ? '1 Hinweis' : `${n} Hinweise`}: ${grund}`,
     /** Der Knopf in der Kachel „Hinweise“ und der Knopf der Untergrenze in der Kachel „Arbeitsspeicher“ (Owner 19.12.2026: „bei Hinweise, Harness und Arbeitsspeicher“ je ein Knopf). */
     sichern: 'Jetzt sichern',
+    ordner: 'Ordner zeigen',
     untergrenze: 'Untergrenze',
   },
 
@@ -54,6 +49,7 @@ export const W = {
     modell: 'Modell und Aufwand',
     karte: 'Karte',
     keineKarte: 'keine Karte',
+    modellUnbekannt: 'noch keine Antwort',
     speicherKnapp: 'Arbeitsspeicher knapp',
     /** Der Knopf der Leiste: Symbol der Seitenleiste mit dem Wort (Owner 08.12.2026: „dieses Fenster öffnen Icon“; 19.12.2026: das Zeichen allein „erklärt überhaupt nichts“). */
     fensterOeffnen: 'Mod',
@@ -71,6 +67,8 @@ export const W = {
   },
   live: {
     keine: 'Gerade arbeitet niemand an einer Karte.',
+    still: (seit: string): string => `keine Meldung seit ${seit}`,
+    minuten: (n: number): string => (n < 90 ? `${n} Minuten` : `${Math.round(n / 60)} Stunden`),
     /** Kurz plus Link (Owner 21.12.2026: „Ja, umbauen“): an der Karte nur die Zahl der Kommentare. */
     kommentare: (n: number): string => (n === 0 ? 'Keine Kommentare' : n === 1 ? '1 Kommentar' : `${n} Kommentare`),
     /** Entweder in Rootwork, wenn es verbunden ist, oder in der Roadmap des Harness; nie auf GitHub (Owner 19.12.2026: „auf GitHub arbeiten wir normalerweise nie“). */
@@ -83,21 +81,14 @@ export const W = {
   },
 
   rechner: {
-    frei: 'Freier Arbeitsspeicher',
-    titel: 'Arbeitsspeicher',
-    untergrenze: 'Untergrenze',
     genug: 'Genug frei: große Prozesse starten.',
     zuWenig: 'Zu wenig frei: große Prozesse warten.',
     gb: (n: number): string => `${n.toLocaleString('de-DE', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} GB`,
     gbGanz: (n: number): string => `${n} GB`,
-    von: (frei: string, gesamt: string): string => `${frei} von ${gesamt}`,
   },
 
   hinweise: {
     repo: (repo: string, zweig: string): string => `${repo} · ${zweig}`,
-    gesichert: 'Alles gesichert.',
-    ungesichert: (n: number): string => (n === 1 ? 'Ungesicherte Arbeit: 1 Datei dieser Arbeitskopie ist noch nicht gesichert.' : `Ungesicherte Arbeit: ${n} Dateien dieser Arbeitskopie sind noch nicht gesichert.`),
-    fremd: (n: number): string => (n === 1 ? 'Im Benutzerordner liegt Fremdmaterial: 1 Fund, er gehört nicht zum Harness.' : `Im Benutzerordner liegt Fremdmaterial: ${n} Funde, sie gehören nicht zum Harness.`),
   },
 
   einstellungen: {
@@ -106,11 +97,15 @@ export const W = {
     sitzung: 'Sitzung',
     arbeitsweg: 'Arbeitsweg',
     profil: 'Zugangs-Profil',
-    /** Der Titel der Karte mit Arbeitsweg, Zugangs-Profil und Untergrenze des Arbeitsspeichers (abgeleitet, übliches Wort einer Einstellungsseite). */
+    keinProfil: 'kein Profil',
+    profilAbWann: 'Gilt für Befehle des Harness sofort, für Sitzungen ab ihrem nächsten Start.',
     allgemein: 'Allgemein',
-    /** Der Titel der Karte mit den Zugängen des geltenden Profils (abgeleitet). */
+    erinnernDateien: 'Erinnern ab so vielen ungesicherten Dateien',
+    erinnernMinuten: 'Erinnern nach so vielen Minuten',
+    warnTage: 'Vor Ablauf einer Anmeldung warnen (Tage)',
     zugaenge: (profil: string): string => `Zugänge im Profil „${profil}“`,
     agenten: 'Agententypen',
+    orchestratorEigene: 'Gilt für das, was der Harness startet. Deine eigene Sitzung stellst du in der App ein oder hier auf der Ebene Sitzung.',
     sperren: 'Sperren',
     modell: 'Modell',
     aufwand: 'Aufwand',
@@ -118,8 +113,38 @@ export const W = {
     erbtVon: (wert: string): string => `von oben: ${wert}`,
     giltHier: 'hier eingestellt',
     gilt: (wert: string, herkunft: string): string => `gilt: ${wert} · ${herkunft}`,
-    nurHarness: 'Die Sperren und die Untergrenze des Arbeitsspeichers gelten für den ganzen Harness; darum stehen sie nur auf der Ebene Harness.',
+    nurHarness: 'Die Sperren gelten für den ganzen Harness; darum stehen sie nur auf der Ebene Harness.',
     keinWert: 'kein Wert',
+  },
+
+  /** Der zweite Druck beim Abschwächen einer der vier Sperren nach außen. */
+  abschwaechen: {
+    hinweis: '„Hinweis“ lässt die Handlung durch und sagt es nur.',
+    aus: '„Aus“ schützt gar nicht.',
+    ja: 'Ja, so umstellen',
+    nein: 'Abbrechen',
+  },
+
+  board: {
+    titel: 'Board',
+    ready: 'Wer zieht nach Ready?',
+    stufe: { herkunft: 'Nach Herkunft', jeder: 'Jeder Agent', person: 'Nur du' } satisfies Record<Ready, string>,
+    satz: {
+      herkunft: 'Ein Agent zieht nur Karten aus deinem Auftrag nach Ready.',
+      jeder: 'Jeder Agent darf Karten nach Ready ziehen.',
+      person: 'Nur du ziehst Karten nach Ready.',
+    } satisfies Record<Ready, string>,
+    spalten: 'Aus welchen Spalten?',
+    wieOben: 'Wie oben',
+    spaltenWarnung: (namen: string): string => `Ungewöhnlich: Aus ${namen} nach Ready nimmt laufende oder fertige Arbeit zurück.`,
+    zweige: 'Zweig je Karte hochladen',
+    zweigeSatz: 'Nur für super-board im Software-Weg: Jede Karte darf ihren eigenen Zweig auf GitHub hochladen, nie main. Ohne dein Ja warten Vorhaben ab sechs Karten im Backlog.',
+    an: 'An',
+    aus: 'Aus',
+    zustaendige: 'Zuständige für neue Karten',
+    zustaendigeLeer: 'wer die Karte anlegt',
+    gleichzeitig: 'Karten gleichzeitig',
+    runden: 'Runden bis zur Rückfrage',
   },
 
   ebene: { harness: 'Harness', projekt: 'Projekt', sitzung: 'Sitzung' } satisfies Record<Ebene, string>,
@@ -155,6 +180,7 @@ export const W = {
     arbeitsweg: { name: 'Arbeitsweg-Sperre', satz: 'Abschließen und Ausliefern ohne Karte mit Plan.' },
   } satisfies Record<SperrenName, { name: string; satz: string }>,
 
+
   dienstZustand: { angemeldet: 'angemeldet', fehlt: 'fehlt', laeuftAb: 'läuft bald ab' } satisfies Record<DienstZustand, string>,
   keinKonto: 'kein Konto',
 
@@ -167,6 +193,11 @@ export const W = {
     abbrechen: 'Abbrechen',
     jaLoeschen: 'Ja, löschen',
     anmelden: 'Anmelden',
+    verwaltetClaude: 'verwaltet Claude',
+    adresse: 'Adresse',
+    adresseFeld: 'https://…',
+    speichern: 'Speichern',
+    nichtZurWahl: (name: string, grund: string): string => `Nicht zur Wahl: ${name}. ${grund}`,
     name: 'Name',
     namensfeld: 'Name des Profils',
     loeschenFrage: (name: string): string => `Das Profil „${name}“ wirklich löschen?`,
@@ -184,10 +215,10 @@ export const W = {
 
   harness: {
     version: 'Version',
+    unbekannt: 'Version unbekannt',
     neuester: (v: string): string => `Neueste: ${v}`,
     aktuell: 'Du hast die neueste Version.',
     aktualisieren: 'Aktualisieren',
-    /** Der Titel der Karte mit Version und Schalter (abgeleitet; das Wort steht im Namen des Knopfes „Aktualisieren“ und im Wort des Owners „abgedatet hält“). */
     aktualisierungTitel: 'Aktualisierung',
     aktualisierung: 'Automatisch aktualisieren',
     automatisch: 'An',
@@ -199,13 +230,17 @@ export const W = {
     roadmapWie: 'Verbunden wird über den Zugang Rootwork im Zugangs-Profil.',
     roadmapOeffnenRootwork: 'In Rootwork öffnen',
     roadmapOeffnen: 'Roadmap öffnen',
+    keineRoadmap: 'Für diesen Harness ist noch keine Roadmap-Seite gebaut.',
   },
 
-  /** Projekt importieren: ein Projekt wählen, die Vorschau ansehen, dann bestätigen (Empfehlung der Klärung: „zuerst die Vorschau, dann das Ja“). */
+  /** Projekt importieren: ein Projekt wählen oder einen Pfad nennen, die Vorschau ansehen, dann bestätigen. */
   import: {
     titel: 'Projekt importieren',
     projekt: 'Projekt',
-    keine: 'Alle gefundenen Projekte sind schon im Harness.',
+    liest: 'Die Projekte werden gelesen …',
+    keine: 'Alle Projekte unter user-projects sind schon importiert.',
+    pfad: 'Eigener Ordner oder Datei',
+    pfadFeld: 'C:\\Pfad\\zum\\Projekt',
     vorschau: 'Vorschau zeigen',
     importieren: 'Importieren',
     abbrechen: 'Abbrechen',
@@ -219,29 +254,24 @@ export const W = {
     zusammenfassung: (alle: number, neu: number, schonDa: number, fehler: number): string =>
       `${alle === 1 ? '1 Karte' : `${alle} Karten`}: ${neu} neu, ${schonDa} schon vorhanden, ${fehler} mit Fehler.`,
     ergebnisTitel: 'Ergebnis',
-    angelegt: (n: number, ziel: string): string => (n === 1 ? `1 Karte angelegt (${ziel}).` : `${n} Karten angelegt (${ziel}).`),
-    einsortiert: (n: number): string => (n === 1 ? '1 Karte ohne Phase einer Phase zugeordnet.' : `${n} Karten ohne Phase einer Phase zugeordnet.`),
-    uebersprungen: (schonDa: number, fehler: number): string => `Nicht angelegt: ${schonDa} schon vorhanden, ${fehler} mit Fehler.`,
-    nichtAngelegt: 'Im Prototyp ist nichts angelegt worden.',
     nochEins: 'Noch ein Projekt importieren',
-  },
-
-  /** Die Sätze zu Aktionen, die im Prototyp nichts tun. */
-  aktion: {
-    anmelden: (dienst: string): string => `hier öffnet sich der Browser zur Anmeldung bei ${dienst}; zustimmen tust du dort.`,
-    aktualisieren: 'hier würde der Harness auf die neueste Version gebracht.',
-    sichern: 'hier würde der Stand dieser Arbeitskopie gesichert (ein Commit, nie ein Push).',
+    projektWaehlen: 'Projekt wählen …',
+    pfadUebernehmen: 'Übernehmen',
+    quelleFehlt: 'Wähle ein Projekt oder nenne einen Ordner oder eine Datei.',
+    fehlerZeile: (titel: string, grund: string): string => `${titel}: ${grund}`,
+    /** Der Auftrag an die Sitzung: Karten ohne Projektphase nach ihrem Inhalt einsortieren. */
+    sortierAuftrag: (projekt: string, n: number): string =>
+      `Beim Import von „${projekt}“ haben ${n} Karten noch keine Projektphase. Sortiere jede nach ihrem Inhalt ein: „harness import stand --projekt ${projekt}“ zeigt die Karten und Projektphasen, „harness import einsortieren --projekt ${projekt} --karte <Nummer> --phase <Name>“ hängt sie ein.`,
   },
 }
 
-/** Der Anzeigename eines Zugangs aus dem Katalog; ein unbekannter zeigt seine Kennung. */
-export const zugangName = (id: string): string => ZUGAENGE.find(z => z.id === id)?.name ?? id
+/** Der Anzeigename eines Zugangs aus dem Register; ein unbekannter zeigt seine Kennung. */
+export const zugangName = (id: string, zugaenge: readonly Zugang[]): string => zugaenge.find(z => z.id === id)?.name ?? id
 
-/** Der kurze Name eines Modells („Sonnet“, „lokales Modell“): der Teil nach dem Anbieter, ohne den Zusatz „(Neueste)“. */
-export const modellKurz = (wert: string | null): string => {
-  const m = MODELLE.find(x => x.wert === wert)
-  if (m === undefined) return W.einstellungen.keinWert
-  return (m.name.split("·").pop() ?? m.name).replace(/\(.*\)/, "").trim()
+/** Der kurze Name eines Modells: die Claude-Familie („Sonnet“), bei Ollama der Name des Modells. */
+export const modellKurz = (wert: string): string => {
+  const familie = /opus|sonnet|haiku|fable/i.exec(wert)?.[0]
+  return familie === undefined ? wert.replace(/^ollama:/, '') : familie.charAt(0).toUpperCase() + familie.slice(1).toLowerCase()
 }
 
 /** Der Anzeigename eines Weges oder „kein Wert“. */

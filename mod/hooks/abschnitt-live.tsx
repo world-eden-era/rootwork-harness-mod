@@ -1,46 +1,53 @@
-// Der Abschnitt „Live“: die Karten, an denen gerade gearbeitet wird, mit dem Plan als Kästchen (Owner 18.12.2026 im Auswahlfenster: „Karten in Arbeit mit Plan (Empfehlung)“).
+// Der Reiter „Live“: die Karten, an denen gerade gearbeitet wird, mit dem Plan als Kästchen (Owner 18.12.2026 im Auswahlfenster: „Karten in Arbeit mit Plan (Empfehlung)“).
 // Je Karte nur kurz plus „öffnen“ (Owner 21.12.2026 auf den Vorschlag, statt aufzuklappen: „Ja, umbauen“): Nummer und Titel, darunter klein grau wer arbeitet, der Weg und das Projekt, dann die
-// Kästchen mit „3 von 6“, unten der Knopf, der die Karte öffnet (in der App, oeffnen.ts), und die Zahl der Kommentare. Die Planschritte im Wortlaut und die Kommentare stehen nur in Rootwork oder in der Roadmap; der Mod
-// baut die Karte nicht nach. Der Knopf führt entweder nach Rootwork, wenn Rootwork für das Projekt der Karte verbunden ist, oder in die Roadmap des Harness; nie nach GitHub
-// (Owner 19.12.2026: „Karte auf rootwork öffnen oder wenn rootwork nicht verbunden ist, Karte auf Roadmap öffnen, weil auf GitHub arbeiten wir normalerweise nie“; Entscheidung 8: „Anzeige ohne
-// Rootwork als Artefakt, mit Rootwork in Rootwork“). Ob Rootwork verbunden ist, liest der Mod aus dem Zugangs-Profil (erbe.ts).
+// Kästchen mit „3 von 6“, unten der Knopf, der die Karte öffnet (in der App, oeffnen.ts), und die Zahl der Kommentare. Die Planschritte im Wortlaut und die Kommentare stehen nur in Rootwork
+// oder in der Roadmap; der Mod baut die Karte nicht nach. Der Knopf führt entweder nach Rootwork, wenn Rootwork für das Projekt der Karte verbunden ist, oder in die Roadmap des Harness; nie
+// nach GitHub (Owner 19.12.2026: „Karte auf rootwork öffnen oder wenn rootwork nicht verbunden ist, Karte auf Roadmap öffnen, weil auf GitHub arbeiten wir normalerweise nie“).
+// Ist der Statuskommentar der Sitzung älter als eingestellt (`live.stillMinuten`), blinkt nichts mehr, und darunter steht „keine Meldung seit …“.
 // Die Karten stehen im Raster (raster.tsx): zu zweit nebeneinander, wenn das Fenster breit genug ist.
-// Im Prototyp stehen die Karten in beispieldaten.ts; später kommen sie als Issues von GitHub (Beschluss zum Kartenmodell: das Issue ist die Karte samt Plan).
 import type { EngineInterface, RenderInput } from 'claude-code'
 
-import { KARTEN } from './beispieldaten'
+import type { Lokal, Schritt } from '../types'
 import { rootworkVerbindung } from './erbe'
 import { kaestchenText } from './kaestchen'
-import { oeffneRoadmap, oeffneRootwork } from './oeffnen'
+import { oeffneRoadmap, oeffneRootwork, rootworkProjekt } from './oeffnen'
 import { type RasterEintrag, fensterBreite, zeichneRaster } from './raster'
-import { ABSTAND, KARTE_BOX, MIN_BREITE, SCHRIFT } from './stil'
+import { ABSCHNITT_BOX, ABSTAND, HINWEIS_STIL, MIN_BREITE, SCHRIFT } from './stil'
+import { knopf, zustandsZeile } from './symbole'
 import { W, planZahlen } from './woerter'
-import { lesePuls, leseWerte } from './zustand'
+import { leseKarten, lesePuls } from './zustand'
 
-export async function zeichneLive($: EngineInterface, e: RenderInput<'Pane'>) {
-  const { Box, Text, Button } = $.ui.resolve(e)
+export async function zeichneLive($: EngineInterface, e: RenderInput<'Pane'>, lokal: Lokal) {
+  const { Box, Text } = $.ui.resolve(e)
+  const stand = await leseKarten($)
+  if (stand === null) return <Text dimColor>{W.liest}</Text>
   const phaseAn = await lesePuls($)
-  const werte = await leseWerte($)
-  if (KARTEN.length === 0) return <Text>{W.live.keine}</Text>
-  const karten: RasterEintrag[] = KARTEN.map(k => {
+  const jetzt = await $.clock.now()
+  const karten: RasterEintrag[] = stand.liste.map(k => {
     const z = planZahlen(k.plan)
     const wer = k.agententyp === null ? W.live.sitzungArbeitet : W.live.arbeitet(W.agent[k.agententyp])
-    const verbunden = rootworkVerbindung(werte, { ebene: 'projekt', projekt: k.projekt, sitzung: '' }).verbunden
-    const oeffnen = () => (verbunden ? oeffneRootwork($, k.adresse.rootwork) : oeffneRoadmap($, k.projekt))
+    const verbindung = rootworkVerbindung(lokal, { ebene: 'projekt', projekt: k.projekt, sitzung: '' })
+    const stilleMinuten = k.zuletzt === undefined || !k.plan.some(s => s.stand === 'laeuft') ? 0 : Math.floor((jetzt - k.zuletzt) / 60_000)
+    const still = stilleMinuten > lokal.werte.live.stillMinuten
+    const plan: readonly Schritt[] = still ? k.plan.map(s => (s.stand === 'laeuft' ? { ...s, stand: 'offen' as const } : s)) : k.plan
+    const oeffnen = () =>
+      verbindung.adresse !== null ? oeffneRootwork($, k.adresse.rootwork || rootworkProjekt(verbindung.adresse, k.projekt)) : oeffneRoadmap($, lokal.roadmap, k.projekt, k.nummer)
+    const schluessel = `karte-${k.projekt}-${k.nummer}`
     return {
-      key: `karte-${k.nummer}`,
+      key: schluessel,
       baue: () => (
-        <Box key={`karte-${k.nummer}`} {...KARTE_BOX} flexDirection="column" flexGrow={1} gap={ABSTAND.zeile}>
+        <Box key={schluessel} {...ABSCHNITT_BOX} flexDirection="column" flexGrow={1} gap={ABSTAND.zeile}>
           <Text weight={SCHRIFT.name} wrap="wrap">{`#${k.nummer} ${k.titel}`}</Text>
           <Text size={SCHRIFT.klein} dimColor wrap="wrap">
             {`${wer} · ${W.weg[k.weg]} · ${k.projekt}`}
           </Text>
-          <Box key={`karte-${k.nummer}-plan`} gap={ABSTAND.knoepfe}>
-            {kaestchenText(Text, k.plan, phaseAn)}
+          <Box key={`${schluessel}-plan`} gap={ABSTAND.knoepfe}>
+            {kaestchenText(Text, plan, phaseAn)}
             <Text dimColor>{W.live.von(z.erledigt, z.gesamt)}</Text>
           </Box>
-          <Box key={`karte-${k.nummer}-aktionen`} gap={ABSTAND.knoepfe} alignItems="center">
-            <Button key={`karte-${k.nummer}-oeffnen`} label={verbunden ? W.live.oeffnenRootwork : W.live.oeffnenRoadmap} variant="secondary" onPress={oeffnen} />
+          {still && zustandsZeile($, e, HINWEIS_STIL, W.live.still(W.live.minuten(stilleMinuten)), { schluessel: `${schluessel}-still`, klein: true })}
+          <Box key={`${schluessel}-aktionen`} gap={ABSTAND.knoepfe} alignItems="center">
+            {knopf($, e, `${schluessel}-oeffnen`, 'external-link', verbindung.verbunden ? W.live.oeffnenRootwork : W.live.oeffnenRoadmap, oeffnen, { variant: 'secondary' })}
             <Text size={SCHRIFT.klein} dimColor>
               {W.live.kommentare(k.kommentare.length)}
             </Text>
@@ -49,5 +56,15 @@ export async function zeichneLive($: EngineInterface, e: RenderInput<'Pane'>) {
       ),
     }
   })
-  return <Box key="live">{zeichneRaster($, e, 'live-raster', fensterBreite(e), MIN_BREITE.karte, karten)}</Box>
+  const saetze = [...(stand.fehler === null ? [] : [stand.fehler]), ...stand.meldungen]
+  return (
+    <Box key="live" flexDirection="column" gap={ABSTAND.block}>
+      {saetze.length > 0 && (
+        <Text key="live-saetze" size={SCHRIFT.klein} dimColor wrap="wrap">
+          {saetze.join(' ')}
+        </Text>
+      )}
+      {karten.length === 0 ? stand.fehler === null && <Text>{W.live.keine}</Text> : zeichneRaster($, e, 'live-raster', fensterBreite(e), MIN_BREITE.karte, karten)}
+    </Box>
+  )
 }

@@ -1,11 +1,46 @@
 // Die Symbole im Fenster und in der Leiste (Owner 19.12.2026: „Viel Schrift, keine Symboliken. … ganz wenig mit Symbolik oder ganz komisch selbstgemalter Symbolik gearbeitet wird, das ist allgemein
 // komisch. Es gibt doch zu allen Sachen offizielle Symbole auch. Kann man das nicht auch einarbeiten?“). Ein Symbol ist ein Linien-Symbol aus Lucide (symbole-daten.ts), als `Svg` gezeichnet. Der
 // `Svg` gibt es nur auf der Desktop-App; auf dem Terminal gibt die Funktion `null` zurück, und die Aufrufer zeigen dort wie vorher das Zeichen oder den Text. Das Symbol ist ein Bild: die Strichfarbe
-// steht fest (`SYMBOL` in stil.ts), und `alt` sagt, was es bedeutet, für alles, was das Bild nicht sieht.
+// steht fest (`SYMBOL` in stil.ts), und `alt` sagt, was es bedeutet, für alles, was das Bild nicht sieht. Welches Symbol zu einer Angabe steht, sagt `ANGABEN`; die Einstellung `aussehen.symbole`
+// ersetzt es je Angabe durch ein anderes aus der mitgelieferten Liste. Jeder Knopf trägt ein Symbol und sein Wort.
 import type { EngineInterface, RenderInput, ThemeKey } from 'claude-code'
 
 import { ABSTAND, SCHRIFT, SYMBOL } from './stil'
 import { SYMBOL_DATEN, type SymbolName } from './symbole-daten'
+
+/** Die Angaben mit ihrem mitgelieferten Symbol. */
+const ANGABEN = {
+  typ: 'bot',
+  weg: 'route',
+  modell: 'cpu',
+  karte: 'square-kanban',
+  speicher: 'memory-stick',
+  harness: 'package',
+  hinweise: 'triangle-alert',
+  live: 'square-kanban',
+  einstellungen: 'settings',
+  profile: 'key-round',
+  sperren: 'shield',
+  agenten: 'bot',
+  board: 'square-kanban',
+  roadmap: 'square-kanban',
+  aktualisierung: 'refresh-cw',
+  import: 'download',
+} as const
+
+export type Angabe = keyof typeof ANGABEN
+
+let zuordnung: Record<string, string> = {}
+
+/** Die eigene Zuordnung aus den Einstellungen; ein unbekannter Name gilt nicht. */
+export function setzeSymbole(eigene: Record<string, string>): void {
+  zuordnung = eigene
+}
+
+export const symbolFuer = (angabe: Angabe): SymbolName => {
+  const eigen = zuordnung[angabe]
+  return eigen !== undefined && eigen in SYMBOL_DATEN ? (eigen as SymbolName) : ANGABEN[angabe]
+}
 
 type Quelle = RenderInput<'Pane'> | RenderInput<'AbovePrompt'>
 
@@ -53,6 +88,29 @@ export function zustandsZeile(
         {text}
       </Text>
     </Box>
+  )
+}
+
+/** Ein Knopf mit Symbol und Wort: auf der Desktop-App beides im Knopf, auf dem Terminal nur das Wort. */
+export function knopf(
+  $: EngineInterface,
+  e: Quelle,
+  schluessel: string,
+  icon: SymbolName,
+  wort: string,
+  onPress: () => unknown,
+  optionen: { variant?: 'primary' | 'secondary'; dahinter?: boolean } = {},
+) {
+  const { Box, Text, Button } = $.ui.resolve(e)
+  const zeichen = symbol($, e, icon, wort, { schluessel: `${schluessel}-symbol` })
+  if (zeichen === null) return <Button key={schluessel} label={wort} variant={optionen.variant} onPress={onPress} />
+  return (
+    <Button key={schluessel} variant={optionen.variant} onPress={onPress}>
+      <Box key={`${schluessel}-zeile`} gap={ABSTAND.knoepfe} alignItems="center">
+        {optionen.dahinter === true ? <Text>{wort}</Text> : zeichen}
+        {optionen.dahinter === true ? zeichen : <Text>{wort}</Text>}
+      </Box>
+    </Button>
   )
 }
 

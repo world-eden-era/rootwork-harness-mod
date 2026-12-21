@@ -1,112 +1,147 @@
-// Das Importieren eines Projekts, in drei Schritten: ein Projekt wählen, die Vorschau ansehen, bestätigen und das Ergebnis lesen. Quelle: Entscheidung 22 („Es braucht einen Import-Skill für
-// Projekte, der Roadmap, Karten und die Arbeitspakete der Karten anlegt und sauber einsortiert.“) und die Empfehlung in docs/klaerung.md („Ordnerwahl vor dem Knopf, zuerst die Vorschau, dann
-// das Ja“); Owner 19.12.2026: „Projekte importieren würde ich mal gerne dann sehen, was passiert.“ Die Vorschau folgt der des alten Importers (`node harness-core/importer/cli.mjs vorschau <pfad>`,
-// ohne `--bestaetigt` legt er nichts an): je Karte Titel, Plan und Hinweis, am Ende die Zusammenfassung. Karten ohne Projektphase bekommen eine Phase vorgeschlagen und werden einsortiert.
-// Das Ziel ist Rootwork, wenn es für den Harness verbunden ist, sonst die Roadmap des Harness. Im Prototyp ist alles ausgedacht und es wird nichts angelegt.
+// Das Importieren eines Projekts, in drei Schritten: ein Projekt wählen oder einen Ordner oder eine Datei nennen, die Vorschau ansehen, bestätigen und das Ergebnis lesen (Owner 19.12.2026:
+// „Projekte importieren würde ich mal gerne dann sehen, was passiert.“). Alles kommt aus `harness import quellen | vorschau | ausfuehren`; angelegt wird erst nach „Importieren“.
+// Steht in der Quelle keine Projektphase, sortiert Claude die Karten nach dem Import nach ihrem Inhalt ein; darum geht danach ein Auftrag an die Sitzung.
 // Die Karten der Vorschau stehen als graue Felder im Raster (raster.tsx): je nach Breite zu zweit nebeneinander, statt als lange Liste untereinander.
 import type { EngineInterface, RenderInput } from 'claude-code'
 
-import type { ImportKarte } from '../types'
-import { IMPORT_QUELLEN } from './beispieldaten'
+import type { ImportKarte, Lokal } from '../types'
 import { rootworkVerbindung } from './erbe'
+import { aendern, befehl, gibAuftrag } from './harness'
 import { oeffneRoadmap, oeffneRootwork, rootworkProjekt } from './oeffnen'
 import { type RasterEintrag, fensterBreite, zeichneRaster } from './raster'
-import { ABSTAND, FEHLER_STIL, FELD_BOX, KARTE_BOX, MIN_BREITE, RASTER, SCHRIFT } from './stil'
-import { titel, zustandsZeile } from './symbole'
+import { ABSCHNITT_BOX, ABSTAND, FEHLER_STIL, FELD_BOX, MIN_BREITE, RASTER, SCHRIFT } from './stil'
+import { knopf, symbolFuer, titel, zustandsZeile } from './symbole'
 import { W } from './woerter'
-import { leseImportArbeit, leseWerte, setzeImportArbeit } from './zustand'
+import { aendereImportArbeit, leseImportArbeit, setzeMeldung } from './zustand'
+
+/** Der Wert der Auswahl „Projekt wählen …“, solange nichts gewählt ist. */
+const KEINES = '__keines__'
 
 const zaehle = (karten: readonly ImportKarte[], status: ImportKarte['status']): number => karten.filter(k => k.status === status).length
 
-export async function zeichneImport($: EngineInterface, e: RenderInput<'Pane'>) {
-  const { Box, Text, Button, Select } = $.ui.resolve(e)
-  const werte = await leseWerte($)
+/** Worum es im Befehl geht: das gewählte Projekt und, falls genannt, der eigene Ordner oder die eigene Datei. */
+const ziel = (quelle: string, pfad: string): string[] => [...(quelle === '' ? [] : ['--projekt', quelle]), ...(pfad === '' ? [] : ['--pfad', pfad])]
+
+export async function zeigeVorschau($: EngineInterface): Promise<void> {
   const arbeit = await leseImportArbeit($)
-  const quelle = IMPORT_QUELLEN.find(q => q.id === arbeit.quelle) ?? IMPORT_QUELLEN[0]
-  if (quelle === undefined) {
-    return (
-      <Box key="import" {...KARTE_BOX} flexDirection="column" gap={ABSTAND.zeile}>
-        {titel($, e, 'download', W.import.titel, { schluessel: 'import-titel', weight: SCHRIFT.abschnitt })}
-        <Text dimColor>{W.import.keine}</Text>
-      </Box>
-    )
+  if (arbeit.quelle === '' && arbeit.pfad === '') {
+    await setzeMeldung($, W.import.quelleFehlt)
+    return
   }
-  const verbindung = rootworkVerbindung(werte, { ebene: 'harness', projekt: '', sitzung: '' })
-  const ziel = verbindung.verbunden ? W.import.zielRootwork(verbindung.konto ?? '') : W.import.zielRoadmap
-  const neu = zaehle(quelle.karten, 'neu')
-  const schonDa = zaehle(quelle.karten, 'schonDa')
-  const fehler = zaehle(quelle.karten, 'fehler')
-  const einsortiert = quelle.karten.filter(k => k.status === 'neu' && k.phase === null && k.vorschlag !== null).length
+  await setzeMeldung($, W.laeuft)
+  const antwort = await befehl($, ['import', 'vorschau', ...ziel(arbeit.quelle, arbeit.pfad)], 'langSek')
+  await setzeMeldung($, antwort.satz)
+  if (antwort.ok) await aendereImportArbeit($, { schritt: 'vorschau', vorschau: antwort.daten as NonNullable<typeof arbeit.vorschau> })
+}
+
+export async function importiere($: EngineInterface): Promise<void> {
+  const arbeit = await leseImportArbeit($)
+  const vorschau = arbeit.vorschau
+  if (vorschau === null) return
+  const antwort = await aendern($, ['import', 'ausfuehren', ...ziel(arbeit.quelle, arbeit.pfad)], 'langSek')
+  if (!antwort.ok) return
+  const daten = antwort.daten as { fehler?: { titel: string; grund: string }[]; ohnePhase?: unknown[] }
+  const zeilen = (daten.fehler ?? []).map(f => W.import.fehlerZeile(f.titel, f.grund))
+  await aendereImportArbeit($, { schritt: 'fertig', ergebnis: { projekt: vorschau.id, satz: antwort.satz, zeilen } })
+  const offen = daten.ohnePhase?.length ?? 0
+  if (offen > 0) gibAuftrag($, W.import.sortierAuftrag(vorschau.id, offen))
+}
+
+export async function zeichneImport($: EngineInterface, e: RenderInput<'Pane'>, lokal: Lokal) {
+  const { Box, Text, Select, Input } = $.ui.resolve(e)
+  const arbeit = await leseImportArbeit($)
   const klein = { size: SCHRIFT.klein, dimColor: true } as const
-  const innen = fensterBreite(e) - RASTER.karteInnen
-  const karten: RasterEintrag[] = quelle.karten.map((k, i) => ({
-    key: `import-karte-${i}`,
-    baue: () => (
-      <Box key={`import-karte-${i}`} {...FELD_BOX} flexDirection="column" flexGrow={1} gap={ABSTAND.zeile}>
-        <Text wrap="wrap">{k.titel}</Text>
-        <Text {...klein} wrap="wrap">
-          {`${k.phase ?? W.import.ohnePhase(k.vorschlag)} · ${W.import.planpunkte(k.planpunkte)}`}
-        </Text>
-        {k.status === 'fehler' ? (
-          zustandsZeile($, e, FEHLER_STIL, `${W.import.status.fehler}: ${k.hinweis ?? ''}`, { schluessel: `import-karte-${i}-fehler`, klein: true, umbrechen: true })
+  const innen = fensterBreite(e) - RASTER.abschnittInnen
+  const vonVorne = () => aendereImportArbeit($, { schritt: 'wahl', vorschau: null, ergebnis: null })
+
+  const inhalt = () => {
+    const { schritt, vorschau, ergebnis } = arbeit
+    if (schritt === 'vorschau' && vorschau !== null) {
+      const verbindung = rootworkVerbindung(lokal, { ebene: 'projekt', projekt: vorschau.id, sitzung: '' })
+      const karten: RasterEintrag[] = vorschau.karten.map((k, i) => ({
+        key: `import-karte-${i}`,
+        baue: () => (
+          <Box key={`import-karte-${i}`} {...FELD_BOX} flexDirection="column" flexGrow={1} gap={ABSTAND.zeile}>
+            <Text wrap="wrap">{k.titel}</Text>
+            <Text {...klein} wrap="wrap">
+              {`${k.phase ?? W.import.ohnePhase(k.vorschlag)} · ${W.import.planpunkte(k.planpunkte)}`}
+            </Text>
+            {k.status === 'fehler' ? (
+              zustandsZeile($, e, FEHLER_STIL, `${W.import.status.fehler}: ${k.hinweis ?? ''}`, { schluessel: `import-karte-${i}-fehler`, klein: true, umbrechen: true })
+            ) : (
+              <Text {...klein}>{W.import.status[k.status]}</Text>
+            )}
+          </Box>
+        ),
+      }))
+      return (
+        <Box key="import-vorschau-inhalt" flexDirection="column" gap={ABSTAND.zeile}>
+          <Text weight={SCHRIFT.name}>{vorschau.name}</Text>
+          <Text {...klein}>{W.import.ziel(verbindung.adresse !== null ? W.import.zielRootwork(verbindung.adresse) : W.import.zielRoadmap)}</Text>
+          <Text {...klein} wrap="wrap">
+            {W.import.phasen(vorschau.phasen.join(', '))}
+          </Text>
+          {zeichneRaster($, e, 'import-raster', innen, MIN_BREITE.feld, karten)}
+          <Text weight={SCHRIFT.name}>{W.import.zusammenfassung(vorschau.karten.length, zaehle(vorschau.karten, 'neu'), zaehle(vorschau.karten, 'schonDa'), zaehle(vorschau.karten, 'fehler'))}</Text>
+          <Box key="import-knoepfe" gap={ABSTAND.knoepfe}>
+            {knopf($, e, 'import-ja', 'import', W.import.importieren, () => importiere($), { variant: 'primary' })}
+            {knopf($, e, 'import-abbrechen', 'x', W.import.abbrechen, vonVorne)}
+          </Box>
+        </Box>
+      )
+    }
+    if (schritt === 'fertig' && ergebnis !== null) {
+      const verbindung = rootworkVerbindung(lokal, { ebene: 'projekt', projekt: ergebnis.projekt, sitzung: '' })
+      const oeffnen = () => (verbindung.adresse !== null ? oeffneRootwork($, rootworkProjekt(verbindung.adresse, ergebnis.projekt)) : oeffneRoadmap($, lokal.roadmap, ergebnis.projekt))
+      return (
+        <Box key="import-ergebnis" flexDirection="column" gap={ABSTAND.zeile}>
+          <Text weight={SCHRIFT.name}>{`${W.import.ergebnisTitel}: ${ergebnis.projekt}`}</Text>
+          <Text wrap="wrap">{ergebnis.satz}</Text>
+          {ergebnis.zeilen.map((z, i) => (
+            <Text key={`import-fehler-${i}`} {...klein} wrap="wrap">
+              {z}
+            </Text>
+          ))}
+          <Box key="import-ende" gap={ABSTAND.knoepfe} alignItems="center" flexWrap="wrap">
+            {knopf($, e, 'import-oeffnen', 'external-link', verbindung.verbunden ? W.harness.roadmapOeffnenRootwork : W.harness.roadmapOeffnen, oeffnen, { variant: 'secondary' })}
+            {knopf($, e, 'import-nochmal', 'plus', W.import.nochEins, vonVorne)}
+          </Box>
+        </Box>
+      )
+    }
+    if (lokal.quellen === null) return <Text dimColor>{W.import.liest}</Text>
+    return (
+      <Box key="import-wahl" flexDirection="column" gap={ABSTAND.zeile}>
+        {lokal.quellen.length === 0 ? (
+          <Text dimColor>{W.import.keine}</Text>
         ) : (
-          <Text {...klein}>{W.import.status[k.status]}</Text>
-        )}
-      </Box>
-    ),
-  }))
-  return (
-    <Box key="import" {...KARTE_BOX} flexDirection="column" gap={ABSTAND.zeile}>
-      {titel($, e, 'download', W.import.titel, { schluessel: 'import-titel', weight: SCHRIFT.abschnitt })}
-      {arbeit.schritt === 'wahl' && (
-        <Box key="import-wahl" gap={ABSTAND.block} alignItems="flex-end">
           <Select
             key="import-quelle"
             label={W.import.projekt}
-            options={IMPORT_QUELLEN.map(q => ({ value: q.id, label: q.name }))}
-            value={quelle.id}
-            onSelect={wert => setzeImportArbeit($, { schritt: 'wahl', quelle: wert })}
+            options={[{ value: KEINES, label: W.import.projektWaehlen }, ...lokal.quellen.map(q => ({ value: q.id, label: q.name }))]}
+            value={arbeit.quelle === '' ? KEINES : arbeit.quelle}
+            onSelect={wert => aendereImportArbeit($, { quelle: wert === KEINES ? '' : wert })}
           />
-          <Button key="import-vorschau" label={W.import.vorschau} variant="primary" onPress={() => setzeImportArbeit($, { schritt: 'vorschau', quelle: quelle.id })} />
+        )}
+        <Input
+          key="import-pfad"
+          label={W.import.pfad}
+          placeholder={W.import.pfadFeld}
+          value={arbeit.pfad}
+          submitLabel={W.import.pfadUebernehmen}
+          onSubmit={wert => aendereImportArbeit($, { pfad: wert.trim() })}
+        />
+        <Box key="import-vorschau-zeile" gap={ABSTAND.knoepfe}>
+          {knopf($, e, 'import-vorschau', 'eye', W.import.vorschau, () => zeigeVorschau($), { variant: 'primary' })}
         </Box>
-      )}
-      {arbeit.schritt === 'vorschau' && (
-        <Box key="import-vorschau-inhalt" flexDirection="column" gap={ABSTAND.zeile}>
-          <Text weight={SCHRIFT.name}>{quelle.name}</Text>
-          <Text {...klein}>{W.import.ziel(ziel)}</Text>
-          <Text {...klein} wrap="wrap">
-            {W.import.phasen(quelle.phasen.join(', '))}
-          </Text>
-          {zeichneRaster($, e, 'import-raster', innen, MIN_BREITE.feld, karten)}
-          <Text weight={SCHRIFT.name}>{W.import.zusammenfassung(quelle.karten.length, neu, schonDa, fehler)}</Text>
-          <Box key="import-knoepfe" gap={ABSTAND.knoepfe}>
-            <Button key="import-ja" label={W.import.importieren} variant="primary" onPress={() => setzeImportArbeit($, { schritt: 'fertig', quelle: quelle.id })} />
-            <Button key="import-abbrechen" label={W.import.abbrechen} onPress={() => setzeImportArbeit($, { schritt: 'wahl', quelle: quelle.id })} />
-          </Box>
-        </Box>
-      )}
-      {arbeit.schritt === 'fertig' && (
-        <Box key="import-ergebnis" flexDirection="column" gap={ABSTAND.zeile}>
-          <Text weight={SCHRIFT.name}>{`${W.import.ergebnisTitel}: ${quelle.name}`}</Text>
-          <Text wrap="wrap">{W.import.angelegt(neu, ziel)}</Text>
-          {einsortiert > 0 && <Text wrap="wrap">{W.import.einsortiert(einsortiert)}</Text>}
-          {schonDa + fehler > 0 && (
-            <Text {...klein} wrap="wrap">
-              {W.import.uebersprungen(schonDa, fehler)}
-            </Text>
-          )}
-          <Text {...klein}>{W.import.nichtAngelegt}</Text>
-          <Box key="import-ende" gap={ABSTAND.knoepfe} alignItems="center">
-            <Button
-              key="import-oeffnen"
-              label={verbindung.verbunden ? W.harness.roadmapOeffnenRootwork : W.harness.roadmapOeffnen}
-              variant="secondary"
-              onPress={() => (verbindung.verbunden ? oeffneRootwork($, rootworkProjekt(quelle.id)) : oeffneRoadmap($, quelle.id))}
-            />
-            <Button key="import-nochmal" label={W.import.nochEins} onPress={() => setzeImportArbeit($, { schritt: 'wahl', quelle: quelle.id })} />
-          </Box>
-        </Box>
-      )}
+      </Box>
+    )
+  }
+
+  return (
+    <Box key="import" {...ABSCHNITT_BOX} flexDirection="column" gap={ABSTAND.zeile}>
+      {titel($, e, symbolFuer('import'), W.import.titel, { schluessel: 'import-titel', weight: SCHRIFT.abschnitt })}
+      {inhalt()}
     </Box>
   )
 }

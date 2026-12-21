@@ -5,27 +5,36 @@
 import type { EngineInterface } from 'claude-code'
 import { atom, read, update } from 'claude-code'
 
-import type { ImportArbeit, ProfilArbeit, Reiter, Wahl, Werte } from '../types'
-import { AKTUELL, IMPORT_QUELLEN, START_WERTE } from './beispieldaten'
+import type { ImportArbeit, KartenStand, Lauf, Lokal, ProfilArbeit, Reiter, SperreWartet, Wahl } from '../types'
 
 // Ändert sich die Form eines Wertes, wird die Kennung hochgezählt: eine frühere Fassung gespeicherter Werte gilt dann als nicht vorhanden.
-// werte-2: Die Zugänge eines Profils sind ein offener Katalog (vorher genau vier), und das Projekt rootwork nimmt das Profil „Firma“.
-const werteAtom = atom({ plugin: 'rootwork-harness', key: 'werte' } as const, START_WERTE, { shape: 'werte-2' })
-const wahlAtom = atom({ plugin: 'rootwork-harness', key: 'wahl' } as const, { ebene: 'harness', projekt: AKTUELL.projekt, sitzung: AKTUELL.sitzung } as Wahl, { shape: 'wahl-1' })
+const lokalAtom = atom({ plugin: 'rootwork-harness', key: 'lokal' } as const, null as Lokal | null, { shape: 'lokal-1' })
+const kartenAtom = atom({ plugin: 'rootwork-harness', key: 'karten' } as const, null as KartenStand | null, { shape: 'karten-1' })
+const wahlAtom = atom({ plugin: 'rootwork-harness', key: 'wahl' } as const, { ebene: 'harness', projekt: '', sitzung: '' } as Wahl, { shape: 'wahl-2' })
 // Der Wechsel des Blinkens: true = die Farbe des Zustands, false = grau. Nur der Takt in puls.ts schreibt ihn.
 const pulsAtom = atom({ plugin: 'rootwork-harness', key: 'puls' } as const, true)
 const reiterAtom = atom({ plugin: 'rootwork-harness', key: 'reiter' } as const, 'live' as Reiter)
-const meldungAtom =atom({ plugin: 'rootwork-harness', key: 'meldung' } as const, null as string | null, { shape: 'meldung-1' })
+const meldungAtom = atom({ plugin: 'rootwork-harness', key: 'meldung' } as const, null as string | null, { shape: 'meldung-1' })
 const profilArbeitAtom = atom({ plugin: 'rootwork-harness', key: 'profilArbeit' } as const, { modus: 'keiner', id: null } as ProfilArbeit, { shape: 'profilarbeit-1' })
-const importArbeitAtom = atom({ plugin: 'rootwork-harness', key: 'importArbeit' } as const, { schritt: 'wahl', quelle: IMPORT_QUELLEN[0]?.id ?? '' } as ImportArbeit, { shape: 'importarbeit-1' })
+const importArbeitAtom = atom({ plugin: 'rootwork-harness', key: 'importArbeit' } as const, { schritt: 'wahl', quelle: '', pfad: '', vorschau: null, ergebnis: null } as ImportArbeit, { shape: 'importarbeit-2' })
+const sperreWartetAtom = atom({ plugin: 'rootwork-harness', key: 'sperreWartet' } as const, null as SperreWartet, { shape: 'sperrewartet-1' })
+const laufAtom = atom({ plugin: 'rootwork-harness', key: 'lauf' } as const, null as Lauf, { shape: 'lauf-1' })
 
-export function leseWerte($: EngineInterface): Promise<Werte> {
-  return read($, werteAtom)
+export function leseLokal($: EngineInterface): Promise<Lokal | null> {
+  return read($, lokalAtom)
 }
 
-/** Ändert die Werte; die Funktion bekommt die alten und gibt die neuen zurück. */
-export function aendereWerte($: EngineInterface, aendere: (alt: Werte) => Werte): Promise<unknown> {
-  return update($, werteAtom, aendere)
+/** Ersetzt den Stand; die Importquellen bleiben, wenn der neue sie nicht mitgelesen hat. */
+export function setzeLokal($: EngineInterface, neu: Lokal): Promise<unknown> {
+  return update($, lokalAtom, alt => ({ ...neu, quellen: neu.quellen ?? alt?.quellen ?? null }))
+}
+
+export function leseKarten($: EngineInterface): Promise<KartenStand | null> {
+  return read($, kartenAtom)
+}
+
+export function setzeKarten($: EngineInterface, neu: KartenStand): Promise<unknown> {
+  return update($, kartenAtom, () => neu)
 }
 
 export function leseWahl($: EngineInterface): Promise<Wahl> {
@@ -55,7 +64,7 @@ export function leseReiter($: EngineInterface): Promise<Reiter> {
   return read($, reiterAtom)
 }
 
-export function waehleReiter($: EngineInterface, reiter: Reiter): Promise<unknown> {
+export function setzeReiter($: EngineInterface, reiter: Reiter): Promise<unknown> {
   return update($, reiterAtom, () => reiter)
 }
 
@@ -79,6 +88,22 @@ export function leseImportArbeit($: EngineInterface): Promise<ImportArbeit> {
   return read($, importArbeitAtom)
 }
 
-export function setzeImportArbeit($: EngineInterface, arbeit: ImportArbeit): Promise<unknown> {
-  return update($, importArbeitAtom, () => arbeit)
+export function aendereImportArbeit($: EngineInterface, teil: Partial<ImportArbeit>): Promise<unknown> {
+  return update($, importArbeitAtom, alt => ({ ...alt, ...teil }))
+}
+
+export function leseSperreWartet($: EngineInterface): Promise<SperreWartet> {
+  return read($, sperreWartetAtom)
+}
+
+export function setzeSperreWartet($: EngineInterface, wartet: SperreWartet): Promise<unknown> {
+  return update($, sperreWartetAtom, () => wartet)
+}
+
+export function leseLauf($: EngineInterface): Promise<Lauf> {
+  return read($, laufAtom)
+}
+
+export function setzeLauf($: EngineInterface, lauf: Lauf): Promise<unknown> {
+  return update($, laufAtom, () => lauf)
 }

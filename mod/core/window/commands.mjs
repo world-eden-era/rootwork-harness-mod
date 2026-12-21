@@ -1,0 +1,128 @@
+// Bereich „fenster“: alles, was das Fenster des Harness zeigt, in zwei Aufrufen. „lokal“ liest ohne Netz beim Öffnen und nach jeder Änderung, „karten“ liest die Karten von GitHub im Takt.
+// Die Angaben kommen aus den Befehlen und Funktionen der anderen Bereiche; jeder wird erst hier geladen (cli.mjs selbst nie: es wartet gerade auf diesen Befehl).
+// Fehlt ein Teil oder geht er schief, steht an seiner Stelle ein Satz in `meldungen`, und alles andere kommt trotzdem.
+import { spawn } from "node:child_process";
+import path from "node:path";
+import { done, HarnessError } from "../lib/result.mjs";
+
+const load = (folder, file) => import(new URL(`../${folder}/${file}`, import.meta.url).href);
+const missing = (error) => error?.code === "ERR_MODULE_NOT_FOUND";
+
+async function ask(ctx, folder, command) {
+  const answer = await (await load(folder, "commands.mjs")).commands[command].run(ctx, { _: [], rest: [] });
+  if (!answer.ok) throw new HarnessError(answer.satz);
+  return answer.daten;
+}
+
+/** Je Angabe ihr Name für den Satz, wenn sie nicht geht, und woher sie kommt. Die Tests setzen hier eigene Quellen ein. */
+export const PARTS = {
+  fassung: ["Version", (ctx) => ask(ctx, "update", "stand")],
+  speicher: ["Arbeitsspeicher", async () => { const memory = await load("system", "memory.mjs"); return { freeGb: await memory.freeGb(), totalGb: await memory.totalGb() }; }],
+  repo: ["Git-Stand", (ctx) => ask(ctx, "repo", "stand")],
+  hinweise: ["Hinweise", (ctx) => ask(ctx, "repo", "hinweise")],
+  profile: ["Zugangs-Profile", async (ctx) => (await load("profiles", "index.mjs")).state(ctx)],
+  sitzungen: ["Sitzungen", async (ctx) => {
+    const sessions = await load("sessions", "index.mjs");
+    return { alle: await sessions.list(ctx), eigene: ctx.session ? await sessions.current(ctx, ctx.session) : null };
+  }],
+  modelle: ["Modelle", (ctx) => ask(ctx, "models", "liste")],
+  import: ["Import", (ctx) => ask(ctx, "importer", "quellen")],
+  roadmap: ["Roadmap", (ctx) => ask(ctx, "roadmap", "stand")],
+  umstellung: ["Umstellung vom alten Harness", (ctx) => ask(ctx, "switch", "stand")],
+};
+
+const sessionRow = (row) => {
+  const id = row.id ?? row.sitzung;
+  return { id, name: row.name ?? `Sitzung ${String(id).slice(0, 8)}`, projekt: row.projekt ?? null, agententyp: row.typ ?? row.agententyp ?? "orchestrator" };
+};
+
+export async function local(ctx, parts = PARTS) {
+  const read = await Promise.all(Object.entries(parts).map(async ([key, [name, source]]) => {
+    try { return { key, name, value: await source(ctx) }; }
+    catch (error) { return { key, name, error }; }
+  }));
+  const got = Object.fromEntries(read.filter((entry) => !entry.error).map((entry) => [entry.key, entry.value]));
+  const gone = read.filter((entry) => missing(entry.error)).map((entry) => entry.name);
+  const meldungen = [
+    ...(gone.length ? [`In dieser Fassung des Harness fehlt noch: ${gone.join(", ")}.`] : []),
+    ...read.filter((entry) => entry.error && !missing(entry.error)).map((entry) => `${entry.name} ließ sich nicht lesen: ${entry.error.message}`),
+  ];
+  const settings = ctx.settings;
+  const own = got.sitzungen?.eigene ?? null;
+  const others = (got.sitzungen?.alle ?? []).map(sessionRow).filter((row) => row.id !== ctx.session);
+  const mine = ctx.session ? [{ id: ctx.session, name: "Diese Sitzung", projekt: ctx.project, agententyp: own?.typ ?? own?.agententyp ?? "orchestrator" }] : [];
+  return {
+    projekt: ctx.project,
+    sitzung: ctx.session,
+    werte: settings,
+    profile: got.profile?.profile ?? [],
+    zugaenge: got.profile?.zugaenge ?? [],
+    nichtWaehlbar: got.profile?.nichtWaehlbar ?? [],
+    projekte: [...new Set([ctx.project, ...Object.keys(settings.projekte)].filter(Boolean))].map((id) => ({ id, name: id })),
+    sitzungen: [...mine, ...others],
+    karte: own?.karte ?? null,
+    fassung: got.fassung ?? null,
+    speicher: got.speicher ?? null,
+    repo: got.repo ?? null,
+    hinweise: got.hinweise?.hinweise ?? [],
+    modelle: got.modelle?.modelle ?? [],
+    gesperrt: got.modelle?.gesperrt ?? {},
+    quellen: got.import?.quellen ?? null,
+    roadmap: got.roadmap?.adresse ?? settings.roadmap.adresse,
+    alterHarness: Boolean(got.umstellung?.alterHarnessAktiv),
+    meldungen,
+  };
+}
+
+const listInWork = async (ctx) => (await load("cards", "index.mjs")).listInWork(ctx);
+
+export async function cards(ctx, source = listInWork) {
+  try {
+    const found = await source(ctx);
+    return Array.isArray(found) ? { karten: found, meldungen: [] } : { karten: found.karten, meldungen: found.meldungen ?? [] };
+  } catch (error) {
+    if (missing(error)) throw new HarnessError("Die Karten lassen sich noch nicht lesen: Dieser Teil fehlt in dieser Fassung des Harness.", "BEREICH_FEHLT");
+    throw error;
+  }
+}
+
+/** Zeigt einen Ordner im Dateimanager und wartet nur, bis dieser gestartet ist. */
+export const openFolder = (folder) => new Promise((resolve, reject) => {
+  const child = spawn({ win32: "explorer.exe", darwin: "open" }[process.platform] ?? "xdg-open", [folder], { detached: true, stdio: "ignore" });
+  child.once("error", reject);
+  child.once("spawn", () => { child.unref(); resolve(); });
+});
+
+// Ein Fenster, nicht eines je Fund: liegen die Funde in mehreren Ordnern, wird der Ordner darüber gezeigt. Gelöscht wird nichts.
+export async function showForeign(ctx, hints = async (c) => (await ask(c, "repo", "hinweise")).hinweise, open = openFolder) {
+  const found = (await hints(ctx)).find((entry) => entry.art === "fremdmaterial")?.funde ?? [];
+  if (!found.length) return done("Im Benutzerordner liegt kein Fremdmaterial.");
+  const folders = [...new Set(found.map((entry) => entry.ordner))];
+  const target = folders.length === 1 ? folders[0] : path.dirname(folders[0]);
+  await open(target);
+  return done(`Ordner geöffnet: ${target}`);
+}
+
+export const commands = {
+  ordner: {
+    hilfe: "zeigt den Ordner mit dem Fremdmaterial im Dateimanager (für das Fenster)",
+    person: true,
+    run: (ctx) => showForeign(ctx),
+  },
+  lokal: {
+    hilfe: "[--mit-import]  alles, was das Fenster ohne GitHub zeigt (für das Fenster)",
+    async run(ctx, args) {
+      // Die Import-Liste liest jeden Projektordner und dauert Sekunden; das Fenster holt sie nur, wenn sie zu sehen ist.
+      const { import: quellen, ...rest } = PARTS;
+      const daten = await local(ctx, args["mit-import"] ? PARTS : rest);
+      return done(daten.meldungen.join(" ") || "Der Stand ist gelesen.", daten);
+    },
+  },
+  karten: {
+    hilfe: "die Karten in Arbeit von GitHub (für das Fenster)",
+    async run(ctx) {
+      const daten = await cards(ctx);
+      return done(daten.meldungen.join(" ") || `${daten.karten.length} Karten in Arbeit.`, daten);
+    },
+  },
+};

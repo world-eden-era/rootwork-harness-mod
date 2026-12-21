@@ -6,9 +6,11 @@
 //   der Symbole (ein Symbol ist ein Bild und kann die Schriftfarbe nicht erben). Beide stehen unten, gemessen an den Bildschirmfotos der App (Owner 19.12.2026).
 // - Symbole sind die Linien-Symbole aus Lucide (symbole.tsx), nie Zeichen aus dem Zeichensatz und nie selbst gemalt; auf dem Terminal, das keine Bilder zeichnet, steht das Zeichen als Text.
 // - Keine eigenen Maße ohne Grund: Abstände nehmen die Schritte der App (`xs` bis `lg`), Schriften die Stufen der App.
+// Farben, Durchsicht, Mindestbreiten und Beschriftungen stehen als „Aussehen“ in den Einstellungen (core/lib/defaults.mjs); `setzeAussehen` legt sie auf die Werte hier, sobald der Stand
+// gelesen ist. Die Werte unten sind dieselben Vorgaben und gelten nur bis dahin.
 import type { Space, ThemeKey } from 'claude-code'
 
-import type { DienstZustand, SchrittStand } from '../types'
+import type { Aussehen, DienstZustand, SchrittStand } from '../types'
 import type { SymbolName } from './symbole-daten'
 
 /** Ein Zustandszeichen: das Symbol der Desktop-App mit seiner Strichfarbe, das Zeichen fürs Terminal und die Schriftfarbe des Zustands. */
@@ -19,10 +21,10 @@ export const KNOPF_SYMBOL = { schliessen: '✕' } as const
 
 /**
  * Die Symbole: Größe in CSS-Pixeln, Strichstärke und die Strichfarben. Ein Symbol ist ein Bild, es kann die Schriftfarbe der App nicht erben, und ob die Einstellung `theme` dem
- * entspricht, was die App zeigt, ist nicht geprüft; darum stehen die Farben fest. Das Grau ist das Grau der Nebentexte der App (gemessen am Bildschirmfoto des Owners vom 19.12.2026: #9e9e9e) und liest sich auf hell und dunkel; Gelb ist das Gelb
- * der Anzeige „Dein Verbrauch“ der App (gemessen: #fbb315). Grün und Rot sind gewählt, nicht gemessen. Ist ein Symbol zu blass oder zu grell, ändert man es nur hier.
+ * entspricht, was die App zeigt, ist nicht geprüft; darum stehen die Farben fest. Grau und Grün sind etwas dunkler als die Nebentexte der App, damit sie auf hellem und dunklem Grund zu sehen sind;
+ * Gelb ist das Gelb der Anzeige „Dein Verbrauch“ der App (gemessen am Bildschirmfoto des Owners vom 19.12.2026).
  */
-export const SYMBOL = { groesse: 16, strich: 1.75, grau: '#9e9e9e', gruen: '#4caf6e', rot: '#e5534b', gelb: '#fbb315' } as const
+export const SYMBOL = { groesse: 16, strich: 1.75, grau: '#8a8a8a', gruen: '#3f9c60', rot: '#e5534b', gelb: '#fbb315' }
 
 /** Die Kästchen im Plan einer Karte: ein Zeichen, eine Größe; die Farbe ist der Zustand des Schritts. */
 export const KAESTCHEN_ZEICHEN = '■'
@@ -36,10 +38,10 @@ export const KAESTCHEN_FARBE: Readonly<Record<SchrittStand, ThemeKey>> = {
 export const PULS_AUS: ThemeKey = 'inactive'
 
 /** Ein Haken im Kreis heißt in Ordnung (angemeldet, genug frei), ein Kreuz im Kreis Fehler (fehlt, zu wenig frei), eine Uhr mit Ausrufezeichen läuft bald ab, ein Warndreieck ist ein Hinweis. */
-export const OK_STIL: Stil = { symbol: '✓', farbe: 'success', icon: 'circle-check', iconFarbe: SYMBOL.gruen }
-export const FEHLER_STIL: Stil = { symbol: '✘', farbe: 'error', icon: 'circle-x', iconFarbe: SYMBOL.rot }
-export const ABLAUF_STIL: Stil = { symbol: '⧖', farbe: 'warning', icon: 'clock-alert', iconFarbe: SYMBOL.gelb }
-export const HINWEIS_STIL: Stil = { symbol: '!', farbe: 'warning', icon: 'triangle-alert', iconFarbe: SYMBOL.gelb }
+export const OK_STIL: Stil = { symbol: '✓', farbe: 'success', icon: 'circle-check', get iconFarbe() { return SYMBOL.gruen } }
+export const FEHLER_STIL: Stil = { symbol: '✘', farbe: 'error', icon: 'circle-x', get iconFarbe() { return SYMBOL.rot } }
+export const ABLAUF_STIL: Stil = { symbol: '⧖', farbe: 'warning', icon: 'clock-alert', get iconFarbe() { return SYMBOL.gelb } }
+export const HINWEIS_STIL: Stil = { symbol: '!', farbe: 'warning', icon: 'triangle-alert', get iconFarbe() { return SYMBOL.gelb } }
 
 export const DIENST_STIL: Readonly<Record<DienstZustand, Stil>> = {
   angemeldet: OK_STIL,
@@ -50,7 +52,7 @@ export const DIENST_STIL: Readonly<Record<DienstZustand, Stil>> = {
 export const SCHRIFT = {
   /** Kopfzeile eines Abschnitts. */
   abschnitt: 'semibold',
-  /** Name einer Einstellung oder Karte. */
+  /** Name einer Einstellung oder einer Karte. */
   name: 'medium',
   /** Zusatzzeilen („gilt: …“, Version): die kleinste Stufe der App, grau. */
   klein: 'caption',
@@ -61,51 +63,56 @@ export const PULS = true
 export const PULS_MS = 1000
 
 /**
- * Das Grau der Karten und Felder. Es soll das Grau der App sein (Owner 19.12.2026: „richtig schön mit diesem gleichen Claude-Grau … dass das halt auch wirklich zu dem originalen Claude-Design
- * passt“). Gemessen am Bildschirmfoto der App (dunkles Thema): die Fläche ist #1f1f1f, die Leiste #242424, ein Knopf #444444, die gewählte Zeile der Einstellungen #3b3b3b. Der Mod kennt das Thema nicht
- * (alle Schlüssel sind Schriftfarben) und nimmt darum ein durchscheinendes Grau statt eines festen Wertes: #808080 mit 12 Prozent ergibt auf #242424 etwa #2f2f2f (die Karte), mit 32 Prozent auf der
- * Karte etwa #494949 (das Feld in der Karte), nahe am Grau eines Knopfes der App; auf hellem Grund ergibt dasselbe ein helles Grau. Ob die App den Wert mit Durchsicht zeichnet, sieht nur der Owner dort.
+ * Das Grau der Abschnitte und Felder. Es soll das Grau der App sein (Owner 19.12.2026: „richtig schön mit diesem gleichen Claude-Grau … dass das halt auch wirklich zu dem originalen Claude-Design
+ * passt“). Der Mod kennt das Thema nicht (alle Schlüssel sind Schriftfarben) und nimmt darum ein durchscheinendes Grau statt eines festen Wertes: #808080 mit 12 Prozent ergibt auf der Leiste
+ * der App etwa #2f2f2f (der Abschnitt), mit 32 Prozent darauf etwa #494949 (das Feld), nahe am Grau eines Knopfes; auf hellem Grund ergibt dasselbe ein helles Grau. Die Deckkraft in Prozent
+ * steht in den Einstellungen (`aussehen.durchsicht`).
  */
-export const KARTE_GRUND = '#8080801f'
-export const FELD_GRUND = '#80808052'
-/** Das Gelb einer Karte, die auf etwas hinweist: das Gelb der App (#fbb315) mit 16 Prozent. */
-export const WARN_GRUND = '#fbb31529'
+const GRAU = '#808080'
+/** Eine Farbe mit Deckkraft in Prozent als #rrggbbaa. */
+export const mitDurchsicht = (farbe: string, prozent: number): string => `${farbe}${Math.round((prozent * 255) / 100).toString(16).padStart(2, '0')}`
 
 /**
- * Eine Karte: eine graue Fläche ohne Umriss, mit Rand innen (zwei Zellen seitlich, eine oben und unten). Kacheln im Kopfstreifen und Karten in den Reitern sehen so gleich aus (Owner 19.12.2026 auf
- * die Frage, ob die Kacheln mit Umriss auch graue Karten werden: „Ja, genau, mit den offiziellen, auch mit richtig schön mit diesem gleichen Claude-Grau“; vorher: „nicht von diesen komischen anderen
- * Kacheln mit den Umrissen“). Die Felder in einer Karte liegen heller darauf (`FELD_BOX`). Abgerundete Ecken gibt es für eine gefüllte Fläche nicht: die Box kennt nur einen Umriss mit runden Ecken.
+ * Ein Abschnitt: eine graue Fläche ohne Umriss, mit Rand innen (zwei Zellen seitlich, eine oben und unten). Die Kacheln im Kopfstreifen und die Abschnitte in den Reitern sehen so gleich aus
+ * (Owner 19.12.2026 auf die Frage, ob die Kacheln mit Umriss auch graue Flächen werden: „Ja, genau, mit den offiziellen, auch mit richtig schön mit diesem gleichen Claude-Grau“; vorher:
+ * „nicht von diesen komischen anderen Kacheln mit den Umrissen“). Die Felder darin liegen heller darauf (`FELD_BOX`). Abgerundete Ecken gibt es für eine gefüllte Fläche nicht.
  */
-export const KARTE_BOX = { backgroundColor: KARTE_GRUND, paddingX: 2, paddingY: 1 } as const
-/** Eine Karte, die auf etwas hinweist (Warnung): dieselbe Fläche in Gelb. */
-export const WARN_KARTE_BOX = { backgroundColor: WARN_GRUND, paddingX: 2, paddingY: 1 } as const
+export const ABSCHNITT_BOX = { backgroundColor: mitDurchsicht(GRAU, 12), paddingX: 2, paddingY: 1 }
+/** Ein Abschnitt, der auf etwas hinweist (Warnung): dieselbe Fläche in Gelb. */
+export const WARN_BOX = { backgroundColor: mitDurchsicht(SYMBOL.gelb, 16), paddingX: 2, paddingY: 1 }
 
 /**
- * Ein Feld in einer Karte: heller grau hinterlegt als die Karte, ohne Umriss (Owner 19.12.2026: „in so einem riesen Fenster wie Sperren, so eine lange Liste, vielleicht nochmal da drinne, das in eigene
- * grau hinterlegte Felder nochmal zu legen“). Die Karte trägt den Titel, die Felder tragen je eine Einstellung oder einen Eintrag der Liste. Der Grund steht oben (`FELD_GRUND`); zeichnet die App den
- * Wert nicht mit Durchsicht, fehlt das Grau, und das Feld steht trotzdem richtig.
- * Abstand im grauen Feld: zwei Zellen links und rechts, eine oben und unten. Vorher stand nur der seitliche Rand, und die Schrift klebte oben und unten am Rand des Grau
- * (Owner 19.12.2026: „Schrift ist sehr an den Rand geklatscht von den Karten. Also oben und unten auf jeden Fall. Das muss ein bisschen breiter.“; gemeint sind die grauen Felder,
- * nicht die Kacheln mit Umriss). Das Feld rechnet seine Breite selbst (das Raster gibt sie vor); der Abstand liegt darin und ändert keine Breite eines Blocks.
+ * Ein Feld in einem Abschnitt: heller grau hinterlegt, ohne Umriss (Owner 19.12.2026: „in so einem riesen Fenster wie Sperren, so eine lange Liste, vielleicht nochmal da drinne, das in eigene
+ * grau hinterlegte Felder nochmal zu legen“). Der Abschnitt trägt den Titel, die Felder tragen je eine Einstellung oder einen Eintrag der Liste.
+ * Abstand im grauen Feld: zwei Zellen links und rechts, eine oben und unten (Owner 19.12.2026: „Schrift ist sehr an den Rand geklatscht von den Karten. Also oben und unten auf jeden Fall.“;
+ * gemeint sind die grauen Felder).
  */
-export const FELD_BOX = { backgroundColor: FELD_GRUND, paddingX: 2, paddingY: 1 } as const
+export const FELD_BOX = { backgroundColor: mitDurchsicht(GRAU, 32), paddingX: 2, paddingY: 1 }
 
 /**
  * Das Raster des Fensters (raster.tsx): wie viele Zellen breit ein Block mindestens sein muss, damit er neben einem anderen stehen darf. Die Breite des Fensters kennt das Fenster selbst
- * (`bodyColumns`), die Spalten rechnet der Mod daraus und verlässt sich nicht darauf, dass die Fläche Reihen von selbst umbricht (Owner 19.12.2026: „bei so schmalen Sachen, das alleine zu
- * stellen nach links, das ist totaler Schwachsinn“). Schmale Dinge (ein Wahlfeld) haben eine kleine Mindestbreite und stehen zu dritt oder zu viert nebeneinander, breite (eine Karte mit Plan)
- * eine große; ein langer Inhalt steht in einer Karte über die ganze Breite und trägt seine Felder darin wieder im Raster.
+ * (`bodyColumns`), die Spalten rechnet der Mod daraus (Owner 19.12.2026: „bei so schmalen Sachen, das alleine zu stellen nach links, das ist totaler Schwachsinn“). Die Werte stehen in den
+ * Einstellungen (`aussehen.mindestbreiten`).
  */
 export const MIN_BREITE = {
   /** Eine Kachel im Kopfstreifen: drei Zeilen Text. */
   kachel: 22,
   /** Ein Feld mit einem Wahlfeld, einem Zugang, einer Sperre oder einem Eintrag der Vorschau beim Importieren. */
   feld: 30,
-  /** Eine Karte der Live-Anzeige mit Titel, Zeile und Kästchen. */
+  /** Ein Block der Live-Anzeige mit Titel, Zeile und Kästchen. */
   karte: 44,
   /** Der Umschalter der Ebene und das Wahlfeld daneben. */
   leiste: 36,
-} as const
+}
+
+/** Legt das Aussehen aus den Einstellungen auf die Werte oben. */
+export function setzeAussehen(a: Aussehen): void {
+  Object.assign(SYMBOL, a.farben)
+  ABSCHNITT_BOX.backgroundColor = mitDurchsicht(GRAU, a.durchsicht.flaeche)
+  FELD_BOX.backgroundColor = mitDurchsicht(GRAU, a.durchsicht.feld)
+  WARN_BOX.backgroundColor = mitDurchsicht(a.farben.gelb, a.durchsicht.hinweis)
+  Object.assign(MIN_BREITE, { kachel: a.mindestbreiten.kachel, feld: a.mindestbreiten.feld, karte: a.mindestbreiten.karte, leiste: a.mindestbreiten.umschalter })
+}
 
 export const RASTER = {
   /** Zellen zwischen zwei Blöcken einer Zeile; die Breite jedes Blocks rechnet damit. */
@@ -116,10 +123,8 @@ export const RASTER = {
   rand: 2,
   /** Die kleinste Breite, mit der das Fenster rechnet, wenn es sehr schmal wird. */
   kleinste: 24,
-  /** Was eine Karte innen von ihrer Breite nimmt: je zwei Zellen Rand links und rechts (`KARTE_BOX`), keine Linie mehr. */
-  karteInnen: 4,
-  /** Was ein Feld innen von seiner Breite nimmt: je zwei Zellen Rand links und rechts (`FELD_BOX`). */
-  feldInnen: 4,
+  /** Was ein Abschnitt innen von seiner Breite nimmt: je zwei Zellen Rand links und rechts (`ABSCHNITT_BOX`). */
+  abschnittInnen: 4,
 } as const
 
 /** Die Leiste über dem Eingabefeld: der Abstand zwischen ihren Angaben (Zellen) und die Breite der Angabe „Karte“, deren Titel danach abgeschnitten wird. */

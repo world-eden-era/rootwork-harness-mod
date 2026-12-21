@@ -1,0 +1,186 @@
+// Der Weg vom Fenster zum Harness: jeder Knopf und jedes Feld startet denselben Befehl wie eine Sitzung oder ein Mensch im Terminal (core/cli.mjs), mit dem Zeichen „aus dem Fenster“
+// (ROOTWORK_HARNESS_FENSTER=1, damit er als Mensch gilt). Gewartet wird nie beim Zeichnen: Die Daten stehen in $.state, gelesen wird aus Ereignissen, Knöpfen und dem Takt, und der
+// alte Stand bleibt stehen, bis der neue da ist. Geht ein Befehl schief, steht sein Satz oben im Fenster; startet er nicht oder braucht er zu lange, schreibt das Fenster den Satz.
+import type { EngineInterface } from 'claude-code'
+
+import type { Ebene, KartenStand, Lokal } from '../types'
+import { FENSTER_ID } from './kennung'
+import { pulsPruefen } from './puls'
+import { W, statuszeile } from './woerter'
+import { leseKarten, leseLokal, leseReiter, setzeKarten, setzeLokal, setzeMeldung } from './zustand'
+import { neuerTakt, sichererZeitgeber, stoppeZeitgeber } from './zeitgeber'
+
+export type Antwort = { ok: boolean; satz: string; code?: string; daten?: unknown }
+
+/** Die Fristen, bevor die Einstellungen gelesen sind; danach gelten `fristen.befehlSek` und `fristen.langSek` (core/lib/defaults.mjs). */
+const FRIST_SEK = { befehlSek: 60, langSek: 600 }
+
+/** Startet einen Befehl des Harness und gibt seine Antwort zurück. Wirft nie. */
+export async function befehl($: EngineInterface, args: readonly string[], art: 'befehlSek' | 'langSek' = 'befehlSek'): Promise<Antwort> {
+  const sekunden = (await leseLokal($))?.werte.fristen[art] ?? FRIST_SEK[art]
+  try {
+    const eigene = args.includes('--sitzung') ? [] : ['--sitzung', await $.session.id()]
+    const lauf = await $.process.run(['node', `${$.plugin.root}/core/cli.mjs`, ...args, ...eigene, '--json'], { env: { ROOTWORK_HARNESS_FENSTER: '1' }, timeoutMs: sekunden * 1000 })
+    return JSON.parse(lauf.stdout.trim().split('\n').pop() ?? '') as Antwort
+  } catch {
+    return { ok: false, satz: W.befehlStumm(args.slice(0, 2).join(' '), sekunden) }
+  }
+}
+
+let lokalLaeuft: Promise<void> | null = null
+let lokalNochmal = false
+
+/** Liest alles ohne Netz neu (`fenster lokal`); ruft während eines Lesens noch einer, wird danach einmal mehr gelesen. */
+export function ladeLokal($: EngineInterface): Promise<void> {
+  if (lokalLaeuft !== null) {
+    lokalNochmal = true
+    return lokalLaeuft
+  }
+  lokalLaeuft = leseStand($).finally(() => {
+    lokalLaeuft = null
+  })
+  return lokalLaeuft
+}
+
+async function leseStand($: EngineInterface): Promise<void> {
+  do {
+    lokalNochmal = false
+    // Die Import-Liste dauert Sekunden; sie wird nur gelesen, wenn ihr Reiter offen ist.
+    const mitImport = (await leseReiter($)) === 'harness'
+    const antwort = await befehl($, ['fenster', 'lokal', ...(mitImport ? ['--mit-import'] : [])])
+    if (!antwort.ok) {
+      await setzeMeldung($, antwort.satz)
+      continue
+    }
+    const lokal = antwort.daten as Lokal
+    await setzeLokal($, lokal)
+    $.ui.status(lokal.repo === null ? undefined : statuszeile(lokal.repo.name, lokal.repo.zweig, lokal.repo.ungesichert))
+  } while (lokalNochmal)
+}
+
+/** Liest die Karten in Arbeit von GitHub neu; bei einem Fehler bleiben die alten stehen, mit dem Satz dazu. */
+export async function ladeKarten($: EngineInterface): Promise<void> {
+  const antwort = await befehl($, ['fenster', 'karten'])
+  if (antwort.ok) {
+    const daten = antwort.daten as { karten: KartenStand['liste']; meldungen: string[] }
+    await setzeKarten($, { liste: daten.karten, meldungen: daten.meldungen, fehler: null })
+  } else {
+    await setzeKarten($, { liste: (await leseKarten($))?.liste ?? [], meldungen: [], fehler: antwort.satz })
+  }
+  await pulsPruefen($)
+}
+
+/** Ein Knopf oder Feld, das etwas ändert: Satz „läuft“, Befehl, sein Satz oben, dann der neue Stand. */
+export async function aendern($: EngineInterface, args: readonly string[], art: 'befehlSek' | 'langSek' = 'befehlSek'): Promise<Antwort> {
+  await setzeMeldung($, W.laeuft)
+  const antwort = await befehl($, args, art)
+  await setzeMeldung($, antwort.satz)
+  await ladeLokal($)
+  return antwort
+}
+
+/** Wofür eine Einstellung gilt: die Ebene und ihr Projekt oder ihre Sitzung. */
+export type Stelle = { ebene: Ebene; projekt: string; sitzung: string }
+
+/** Ändert eine Einstellung; `wert` null heißt „von oben“ (auf dem Harness: die Vorgabe). */
+export function einstellen($: EngineInterface, stelle: Stelle, feld: string, wert: string | null): Promise<Antwort> {
+  const ziel = stelle.ebene === 'projekt' ? ['--projekt', stelle.projekt] : stelle.ebene === 'sitzung' ? ['--sitzung', stelle.sitzung] : []
+  return aendern($, ['einstellung', 'setzen', '--feld', feld, ...(wert === null ? ['--von-oben'] : ['--wert', wert]), '--ebene', stelle.ebene, ...ziel])
+}
+
+/** Eine Einstellung des ganzen Harness. */
+export function einstellenHarness($: EngineInterface, feld: string, wert: string): Promise<Antwort> {
+  return einstellen($, { ebene: 'harness', projekt: '', sitzung: '' }, feld, wert)
+}
+
+/** „Jetzt sichern“: der Auftrag aus `harness repo sichern` geht an die Sitzung; sie sichert nur ihre eigenen Dateien. */
+export async function sichern($: EngineInterface): Promise<void> {
+  const antwort = await befehl($, ['repo', 'sichern'])
+  await setzeMeldung($, antwort.ok ? W.auftragGegeben : antwort.satz)
+  if (antwort.ok) gibAuftrag($, (antwort.daten as { auftrag: string }).auftrag)
+}
+
+/** Gibt der Sitzung einen Auftrag, ohne zu warten: läuft gerade eine Antwort, kommt er danach. */
+export function gibAuftrag($: EngineInterface, text: string): void {
+  $.clock.after(0, () => reicheEin($, text))
+}
+
+async function reicheEin($: EngineInterface, text: string): Promise<void> {
+  try {
+    await $.prompt.submit({ text })
+  } catch {
+    await setzeMeldung($, W.auftragNicht(text))
+  }
+}
+
+/** Zeigt den Ordner der Funde im Benutzerordner im Dateimanager (`harness fenster ordner`). */
+export async function zeigeOrdner($: EngineInterface): Promise<void> {
+  await setzeMeldung($, (await befehl($, ['fenster', 'ordner'])).satz)
+}
+
+/** „Anmelden“: startet die Anmeldung und nennt sofort, was zu tun ist; bei einer Anleitung stehen ihre Zeilen darunter. Danach zeigt der Zustand des Zugangs, ob es geklappt hat. */
+export async function anmelden($: EngineInterface, dienst: string, ziel: { konto: string | null; profil: string }): Promise<void> {
+  await setzeMeldung($, W.laeuft)
+  const antwort = await befehl($, ['konto', 'login', dienst, ...(ziel.konto === null ? ['--profil', ziel.profil] : ['--konto', ziel.konto])])
+  const zeilen = (antwort.daten as { zeilen?: string[] } | undefined)?.zeilen ?? []
+  await setzeMeldung($, [antwort.satz, ...zeilen].join('\n'))
+  await ladeLokal($)
+}
+
+const takt = neuerTakt()
+
+/** Solange das Fenster offen ist, alle `live.taktSekunden` neu lesen. Wirft nie. */
+export async function taktPruefen($: EngineInterface): Promise<void> {
+  try {
+    if (!(await $.ui.panes()).some(p => p.id === FENSTER_ID)) {
+      stoppeZeitgeber(takt)
+      return
+    }
+    const sekunden = (await leseLokal($))?.werte.live.taktSekunden ?? 60
+    sichererZeitgeber($, takt, sekunden * 1000, () => taktSchlag($))
+  } catch {
+    // Der Mod stört die Sitzung nie.
+  }
+}
+
+async function taktSchlag($: EngineInterface): Promise<void> {
+  try {
+    await taktPruefen($)
+    if (takt.griff === null) return
+    await Promise.all([ladeLokal($), ladeKarten($)])
+  } catch {
+    // Der Mod stört die Sitzung nie.
+  }
+}
+
+/** Beim Öffnen des Fensters: beides frisch lesen und den Takt starten, ohne den Knopf warten zu lassen. */
+export function ladeImHintergrund($: EngineInterface): void {
+  $.clock.after(0, () => allesLaden($))
+}
+
+async function allesLaden($: EngineInterface): Promise<void> {
+  try {
+    await Promise.all([ladeLokal($), ladeKarten($)])
+    await taktPruefen($)
+  } catch {
+    // Der Mod stört die Sitzung nie.
+  }
+}
+
+/** Beim Start der Sitzung: den Stand ohne Netz lesen (Leiste und Statuszeile); steht das Fenster noch offen, auch die Karten. */
+export function ladeBeimStart($: EngineInterface): void {
+  $.clock.after(0, () => startLaden($))
+}
+
+async function startLaden($: EngineInterface): Promise<void> {
+  try {
+    if ((await $.ui.panes()).some(p => p.id === FENSTER_ID)) await allesLaden($)
+    else await ladeLokal($)
+  } catch {
+    // Der Mod stört die Sitzung nie.
+  }
+}
+
+export function taktStopp(): void {
+  stoppeZeitgeber(takt)
+}

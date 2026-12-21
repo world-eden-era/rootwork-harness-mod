@@ -4,30 +4,39 @@
 // Reiter tragen keine Zahlen (Regel der Werkbank „Keine Zähler an Reitern“).
 import type { EngineInterface, RenderInput } from 'claude-code'
 
-import type { Reiter } from '../types'
+import type { Lokal, Reiter } from '../types'
 import { zeichneEinstellungen } from './abschnitt-einstellungen'
 import { zeichneHarness } from './abschnitt-harness'
 import { zeichneLive } from './abschnitt-live'
 import { zeichneProfile } from './abschnitt-profile'
+import { ladeLokal } from './harness'
+import type { Angabe } from './symbole'
 import { W } from './woerter'
+import { setzeReiter } from './zustand'
 
-export const REITER: readonly { kennung: Reiter; name: string }[] = [
-  { kennung: 'live', name: W.reiter.live },
-  { kennung: 'einstellungen', name: W.reiter.einstellungen },
-  { kennung: 'profile', name: W.reiter.profile },
-  { kennung: 'harness', name: W.reiter.harness },
+export const REITER: readonly { kennung: Reiter; name: string; angabe: Angabe }[] = [
+  { kennung: 'live', name: W.reiter.live, angabe: 'live' },
+  { kennung: 'einstellungen', name: W.reiter.einstellungen, angabe: 'einstellungen' },
+  { kennung: 'profile', name: W.reiter.profile, angabe: 'profile' },
+  { kennung: 'harness', name: W.reiter.harness, angabe: 'harness' },
 ]
 
+/** Wechselt den Reiter. Der Reiter „Harness“ braucht die Import-Liste; sie wird beim Wechsel dorthin gelesen. */
+export async function waehleReiter($: EngineInterface, reiter: Reiter): Promise<void> {
+  await setzeReiter($, reiter)
+  if (reiter === 'harness') $.clock.after(0, () => ladeLokal($))
+}
+
 /** Zeichnet den Inhalt des gewählten Reiters. */
-export async function zeichneReiter($: EngineInterface, reiter: Reiter, e: RenderInput<'Pane'>) {
+export async function zeichneReiter($: EngineInterface, reiter: Reiter, e: RenderInput<'Pane'>, lokal: Lokal) {
   switch (reiter) {
     case 'live':
-      return zeichneLive($, e)
+      return zeichneLive($, e, lokal)
     case 'einstellungen':
-      return zeichneEinstellungen($, e)
+      return zeichneEinstellungen($, e, lokal)
     case 'profile':
-      return zeichneProfile($, e)
+      return zeichneProfile($, e, lokal)
     case 'harness':
-      return zeichneHarness($, e)
+      return zeichneHarness($, e, lokal)
   }
 }

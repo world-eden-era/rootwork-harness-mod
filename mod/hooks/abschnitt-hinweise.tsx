@@ -1,34 +1,24 @@
-// Die Hinweise: die Helfer der Sitzungen, die der Neubau behält (Entscheidung 33): die Warnung bei ungesicherter Arbeit (nur Repo und Arbeitskopie der eigenen Sitzung) und die Warnung vor
-// Fremdmaterial im Benutzerordner. Sie stehen als eine Karte mit Warnrahmen unter dem Kopfstreifen und nur, wenn es etwas zu warnen gibt; der Kopfstreifen zählt sie (kopfstreifen.tsx).
-// Wo diese Meldungen im Mod stehen, ist abgeleitet und noch nicht mit dem Owner geklärt (docs/klaerung.md). Im Prototyp Beispieldaten.
+// Die Warnungen im Wortlaut: ungesicherte Arbeit (Repo der eigenen Sitzung) und Fremdmaterial im Benutzerordner, wie `harness repo hinweise` sie nennt (bis zu drei Dateien oder Funde beim
+// Namen, dann „und 4 weitere“). Sie stehen als ein Abschnitt in Gelb unter dem Kopfstreifen und nur, wenn es etwas zu warnen gibt; der Kopfstreifen zählt sie (kopfstreifen.tsx).
 import type { EngineInterface, RenderInput } from 'claude-code'
 
-import { FREMDMATERIAL, REPO } from './beispieldaten'
-import { ABSTAND, HINWEIS_STIL, WARN_KARTE_BOX } from './stil'
+import type { Hinweis } from '../types'
+import { ABSTAND, HINWEIS_STIL, WARN_BOX } from './stil'
 import { zustandsZeichen } from './symbole'
 import { W } from './woerter'
 
-/** Wie viele Hinweise es gibt. */
-export const zaehleHinweise = (): number => (REPO.ungesichert > 0 ? 1 : 0) + (FREMDMATERIAL.funde > 0 ? 1 : 0)
-
-/** Die Karte mit den Warnungen; null, wenn es keine gibt. */
-export function zeichneHinweise($: EngineInterface, e: RenderInput<'Pane'>) {
+/** Der Abschnitt mit den Warnungen; null, wenn es keine gibt. */
+export function zeichneHinweise($: EngineInterface, e: RenderInput<'Pane'>, hinweise: readonly Hinweis[]) {
   const { Box, Text } = $.ui.resolve(e)
-  if (zaehleHinweise() === 0) return null
+  if (hinweise.length === 0) return null
   return (
-    <Box key="hinweise" {...WARN_KARTE_BOX} flexDirection="column" gap={ABSTAND.zeile}>
-      {REPO.ungesichert > 0 && (
-        <Box key="hinweis-ungesichert" gap={ABSTAND.knoepfe}>
+    <Box key="hinweise" {...WARN_BOX} flexDirection="column" gap={ABSTAND.zeile}>
+      {hinweise.map(x => (
+        <Box key={`hinweis-${x.art}`} gap={ABSTAND.knoepfe}>
           {zustandsZeichen($, e, HINWEIS_STIL, W.kopf.hinweise)}
-          <Text wrap="wrap">{W.hinweise.ungesichert(REPO.ungesichert)}</Text>
+          <Text wrap="wrap">{x.satz}</Text>
         </Box>
-      )}
-      {FREMDMATERIAL.funde > 0 && (
-        <Box key="hinweis-fremd" gap={ABSTAND.knoepfe}>
-          {zustandsZeichen($, e, HINWEIS_STIL, W.kopf.hinweise)}
-          <Text wrap="wrap">{W.hinweise.fremd(FREMDMATERIAL.funde)}</Text>
-        </Box>
-      )}
+      ))}
     </Box>
   )
 }

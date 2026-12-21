@@ -1,10 +1,9 @@
 // Das Seitenfenster öffnet nie von selbst, nur auf Wunsch der Person: Knopf in der Leiste oder /rootwork-harness.
 import type { EngineInterface } from 'claude-code'
 
+import { ladeImHintergrund } from './harness'
+import { FENSTER_ID } from './kennung'
 import { W } from './woerter'
-
-/** Die Kennung des Fensters; register.tsx trägt dieselbe wörtlich (Test). */
-export const FENSTER_ID = 'rootwork-harness'
 
 /**
  * Öffnet das Fenster frisch; true, wenn es jetzt gezeichnet wird. Wirft nie.
@@ -17,7 +16,10 @@ export async function oeffneFenster($: EngineInterface): Promise<boolean> {
     const offene = await $.ui.panes()
     if (offene.some(p => p.id === FENSTER_ID)) await $.ui.close({ id: FENSTER_ID })
     const ergebnis = await $.ui.open({ id: FENSTER_ID, title: W.fensterTitel })
-    if (ergebnis.isPlaced) return true
+    if (ergebnis.isPlaced) {
+      ladeImHintergrund($)
+      return true
+    }
     $.ui.toast(W.leiste.fensterNicht(ergebnis.reason))
     return false
   } catch (fehler) {
