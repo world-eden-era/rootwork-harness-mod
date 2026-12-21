@@ -61,7 +61,7 @@ export const defaults = () => ({
   sitzungenTage: 30,
   fristen: { befehlSek: 60, langSek: 600 },
   freigabe: { nachrichten: 6 },
-  datenschutz: { minuten: 10 },
+  datenschutz: { stilleMinuten: 30 },
   roadmap: { adresse: "", uebergang: true },
   lokal: { typen: ["planer", "bauer", "tester"] },
   aussehen: {
@@ -117,7 +117,7 @@ export const HARNESS_FIELDS = {
   "fristen.befehlSek": { art: "zahl", min: 5, max: 600, text: "Wie lange das Fenster auf einen Befehl wartet." },
   "fristen.langSek": { art: "zahl", min: 30, max: 600, text: "Wie lange das Fenster auf Import und Aktualisieren wartet." },
   "freigabe.nachrichten": { art: "zahl", min: 1, max: 50, person: true, text: "Wie viele deiner letzten Nachrichten die Freigabe-Sperre nach deinem Ja durchsucht." },
-  "datenschutz.minuten": { art: "zahl", min: 1, max: 120, text: "Nach wie vielen Minuten ein Lese-Auftrag an die Anmeldung der Firma beendet wird." },
+  "datenschutz.stilleMinuten": { art: "zahl", min: 1, max: 1440, text: "Nach wie vielen Minuten ohne Ausgabe und ohne Rechenarbeit ein Lese-Auftrag an die Anmeldung der Firma als hängend gilt und beendet wird; eine Gesamtdauer gibt es nicht." },
   "roadmap.adresse": { art: "text", text: "Die Adresse der Roadmap-Seite dieses Harness." },
   "roadmap.uebergang": { art: "jaNein", text: "Ob noch nicht importierte Projekte aus ihrer Projektdatei gezeigt werden." },
   ...Object.fromEntries(["grau", "gelb", "gruen", "rot"].map((name) => [`aussehen.farben.${name}`, { art: "farbe", text: "Eine Farbe der Symbole im Fenster, zum Beispiel #8a8a8a." }])),
