@@ -1,0 +1,107 @@
+// Git-Stand der eigenen Sitzung, Erinnerung an ungesicherte Arbeit und Fremdmaterial im Benutzerordner.
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import { test } from "node:test";
+import { defaults } from "../mod/core/lib/defaults.mjs";
+import { foreignMaterial, memoryNotes } from "../mod/core/repo/foreign.mjs";
+import { handle as sessionStart } from "../mod/core/repo/session-start.mjs";
+import { age } from "../mod/core/repo/stop.mjs";
+import { parseStatus, repoState } from "../mod/core/repo/state.mjs";
+import { git, makeHarness, makeRepo, tempDir, write } from "./helpers.mjs";
+
+const project = (h) => makeRepo(path.join(h.harness, "user-projects", "app"));
+const files = (dir, count) => { for (let i = 1; i <= count; i += 1) write(path.join(dir, `datei-${String(i).padStart(2, "0")}.txt`), "x\n"); };
+
+test("git status: Zweig, geänderte, umbenannte, strittige und neue Dateien", () => {
+  const raw = ["# branch.oid abc", "# branch.head main", "1 .M N... 100644 100644 100644 a b mit leerzeichen.txt", "2 R. N... 100644 100644 100644 a b R100 neu.txt", "alt.txt",
+    "u UU N... 100644 100644 100644 100644 a b c streit.txt", "? ö.txt", ""].join("\0");
+  assert.deepEqual(parseStatus(raw), { branch: "main", files: ["mit leerzeichen.txt", "neu.txt", "streit.txt", "ö.txt"] });
+});
+
+test("Stand: nur die eigene Arbeitskopie, mit Namen und dem Rest als Zahl", async (t) => {
+  const main = makeRepo(path.join(tempDir(t), "app"));
+  assert.deepEqual(await repoState(main, defaults()), { name: "app", zweig: "main", ungesichert: 0, namen: [], weitere: 0, minuten: null, erinnern: false });
+  const copy = path.join(tempDir(t), "kopie");
+  git(main, "worktree", "add", "-q", "-b", "neben", copy);
+  files(path.join(copy, "unter"), 5);
+  const own = await repoState(path.join(copy, "unter"), defaults());
+  assert.equal(own.name, "app");
+  assert.equal(own.zweig, "neben");
+  assert.equal(own.ungesichert, 5);
+  assert.deepEqual(own.namen, ["unter/datei-01.txt", "unter/datei-02.txt", "unter/datei-03.txt"]);
+  assert.equal(own.weitere, 2);
+  assert.equal((await repoState(main, defaults())).ungesichert, 0, "die Arbeit der anderen Kopie zählt nicht");
+  assert.equal(await repoState(tempDir(t), defaults()), null);
+});
+
+test("Erinnerung: erst über den Schwellen, mit Dateinamen, je Sitzung nicht gleich noch einmal", (t) => {
+  const h = makeHarness(t);
+  const dir = project(h);
+  const stop = (session = "s-1") => h.hook({ hook_event_name: "Stop", session_id: session }, { cwd: dir })?.systemMessage ?? null;
+  files(dir, 2);
+  assert.equal(stop(), null);
+  files(dir, 9);
+  const text = stop();
+  assert.match(text, /^Noch nicht gesichert in app \(Zweig main\): 9 Dateien – datei-01\.txt, datei-02\.txt, datei-03\.txt und 6 weitere\. Die letzte Sicherung ist weniger als eine Minute her\.$/u);
+  assert.equal(stop(), null);
+  assert.ok(stop("s-2"));
+});
+
+test("Erinnerung: auch bei wenigen Dateien, wenn die letzte Sicherung lange her ist", (t) => {
+  const h = makeHarness(t);
+  const dir = project(h);
+  process.env.GIT_COMMITTER_DATE = new Date(Date.now() - 3 * 3600000).toISOString();
+  try { git(dir, "commit", "-q", "--amend", "--no-edit"); } finally { delete process.env.GIT_COMMITTER_DATE; }
+  files(dir, 1);
+  assert.match(h.hook({ hook_event_name: "Stop" }, { cwd: dir }).systemMessage, /1 Datei – datei-01\.txt\. Die letzte Sicherung ist 3 Stunden her\./u);
+});
+
+test("Alter der letzten Sicherung in Worten", () => {
+  assert.deepEqual([0, 1, 45, 90, 600, 4320].map(age), ["weniger als eine Minute", "eine Minute", "45 Minuten", "eine Stunde", "10 Stunden", "3 Tage"]);
+});
+
+test("Fremdmaterial: Regeln und fremde Skills im Benutzerordner, eigene bleiben unerwähnt, nichts wird gelöscht", (t) => {
+  const h = makeHarness(t);
+  const ctx = { harness: h.harness, env: h.env, settings: defaults(), cwd: h.harness };
+  assert.deepEqual(foreignMaterial(ctx), []);
+  assert.equal(sessionStart({}, ctx), null);
+  const rule = write(path.join(h.home, ".claude", "rules", "alt", "regel.md"), "# alt\n");
+  write(path.join(h.home, ".claude", "skills", "fremd", "SKILL.md"), "x\n");
+  write(path.join(h.home, ".claude", "skills", "meiner", "SKILL.md"), "x\n");
+  write(path.join(h.harness, ".claude", "state", "pollution-warn.json"), { eigeneSkills: ["meiner"] });
+  const found = foreignMaterial(ctx);
+  assert.deepEqual(found, [
+    { satz: "~/.claude/rules: 1 Regeldatei (1 KB)", ordner: path.join(h.home, ".claude", "rules") },
+    { satz: "~/.claude/skills: fremde Skills fremd", ordner: path.join(h.home, ".claude", "skills") },
+  ]);
+  assert.match(sessionStart({}, ctx).context, /Sag es dem Menschen; gelöscht wird nichts/u);
+  assert.ok(fs.existsSync(rule));
+});
+
+test("Gedächtnis: Einträge zu Modell oder Git und tote Verweise werden gemeldet, ohne ihren Inhalt", (t) => {
+  const h = makeHarness(t);
+  const ctx = { harness: h.harness, env: h.env, settings: defaults(), cwd: h.harness };
+  const memory = path.join(h.home, ".claude", "projects", h.harness.replace(/[^A-Za-z0-9]/gu, "-"), "memory");
+  write(path.join(memory, "MEMORY.md"), "- [Weg](weg.md) — nie ohne geheim ein merge\n- [Fort](fort.md) — nichts\n");
+  write(path.join(memory, "weg.md"), "Nutze haiku und geheim.\n");
+  const notes = memoryNotes(ctx);
+  assert.deepEqual(notes, ["MEMORY.md Zeile 1: Git-Weg", "MEMORY.md Zeile 2: fort.md fehlt", "weg.md: Modell"]);
+  assert.doesNotMatch(sessionStart({}, ctx).context, /geheim/u);
+});
+
+test("Befehle: Stand, Hinweise und der Auftrag zum Sichern; keiner ändert etwas", (t) => {
+  const h = makeHarness(t);
+  const dir = project(h);
+  assert.equal(h.cli(["repo", "stand"]).daten, null);
+  assert.equal(h.cli(["repo", "hinweise"], { cwd: dir }).satz, "Keine Hinweise.");
+  files(dir, 4);
+  write(path.join(h.home, ".claude", "agents", "a.md"), "x\n");
+  assert.equal(h.cli(["repo", "stand"], { cwd: dir }).satz, "app, Zweig main: 4 Dateien nicht gesichert.");
+  const notices = h.cli(["repo", "hinweise"], { cwd: dir });
+  assert.equal(notices.satz, "2 Hinweise.");
+  assert.deepEqual(notices.daten.hinweise.map((entry) => entry.grund), ["4 Dateien nicht gesichert", "1 Fund im Benutzerordner"]);
+  assert.equal(notices.daten.hinweise[1].funde[0].ordner, path.join(h.home, ".claude", "agents"));
+  assert.match(h.cli(["repo", "sichern"], { cwd: dir }).daten.auftrag, /nur die Dateien, die zu dieser Sitzung gehören.*Lade nichts hoch\./u);
+  assert.equal(git(dir, "status", "--porcelain").split("\n").length, 4);
+});
