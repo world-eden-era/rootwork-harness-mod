@@ -1,0 +1,123 @@
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import { test } from "node:test";
+import { HarnessError } from "../mod/core/lib/result.mjs";
+import { bauen, seitenDatei, stand } from "../mod/core/roadmap/index.mjs";
+import { BLOCK_ANFANG, BLOCK_ENDE, blockEinsetzen, projektFehler } from "../mod/core/roadmap/page.mjs";
+import { git, makeRepo, write } from "./helpers.mjs";
+import { beispiel, fakeGitHub, mit, PROJEKTDATEI } from "./importer-helpers.mjs";
+
+const VORLAGE = `<!DOCTYPE html>\n<html><head><meta charset="utf-8"></head><body><div id="root"></div>\n${BLOCK_ANFANG}{}${BLOCK_ENDE}\n<script>/* Seite */</script></body></html>\n`;
+const block = (seite) => {
+  const a = seite.indexOf(BLOCK_ANFANG) + BLOCK_ANFANG.length;
+  return JSON.parse(seite.slice(a, seite.indexOf(BLOCK_ENDE, a)));
+};
+
+/** Ein Projekt aus der Datei und ein importiertes, das nur auf „GitHub“ liegt. */
+function harness(t, settings = {}) {
+  const h = beispiel(t, { settings: { projekte: { zweit: { importiert: "2026-12-01" } }, roadmap: { adresse: "https://claude.ai/artifact/ausgedacht" }, ...settings } });
+  write(path.join(h.harness, "user-projects", "roadmap-vorlage", "roadmap-vorlage.html"), VORLAGE);
+  const dir = path.join(h.harness, "user-projects", "zweit");
+  makeRepo(dir);
+  git(dir, "remote", "add", "origin", "https://github.com/test/zweit.git");
+  // Die alte Projektdatei eines importierten Projekts wird nicht mehr gelesen.
+  write(path.join(dir, "docs", "roadmap", "projekt.json"), { ...PROJEKTDATEI, ID: "zweit", TITEL: "Alte Datei" });
+
+  const github = fakeGitHub({ repo: "test/zweit" });
+  github.boards.push({ id: "P1", number: 1, title: "Zweites Projekt", readme: "## Problem\n\nZu wenig Platz.\n\n## Goal\n\nEin Raum.\n" });
+  github.milestones.push({ number: 1, title: "Einzug", dueOn: "2027-05-01T00:00:00Z" });
+  const phase = github.add({ titel: "Räume", labels: ["projektphase"], text: "**Beginn:** 2027-01-01\n**Ende:** 2027-04-30" });
+  const karte = github.add({ titel: "✨ [feature] raum: Angebote holen", text: "- [x] Liste\n- [ ] Anrufen", status: "Building" });
+  const abnahme = github.add({ titel: "Abnahme Projektphase: Räume", labels: ["abnahme"] });
+  github.add({ titel: "Ohne Phase" });
+  const verworfen = github.add({ titel: "Verworfen" });
+  Object.assign(verworfen, { state: "CLOSED", stateReason: "NOT_PLANNED" });
+  for (const child of [karte, abnahme]) child.parent = phase.number;
+  abnahme.milestone = "Einzug";
+  return { ...h, github };
+}
+
+test("Die Seite zeigt importierte Projekte aus GitHub und die übrigen aus ihrer Datei mit Hinweis", async (t) => {
+  const h = harness(t);
+  const result = await bauen(mit(h, h.github, {}));
+  assert.deepEqual(result.bericht.map((z) => [z.projekt, z.quelle, z.stand]), [["zweit", "GitHub", "gelesen"], ["beispiel", "Projektdatei", "gelesen"]]);
+  assert.equal(result.adresse, "https://claude.ai/artifact/ausgedacht");
+  const seite = fs.readFileSync(result.datei, "utf8");
+  const daten = block(seite);
+  assert.deepEqual(Object.keys(daten), ["HARNESS", "GELESEN", "PERSONEN", "PROJEKTE"]);
+  const [beispielProjekt, zweit] = ["beispiel", "zweit"].map((id) => daten.PROJEKTE.find((p) => p.ID === id));
+  assert.equal(beispielProjekt.TITEL, "Beispielprojekt (noch nicht importiert)");
+  assert.equal(zweit.TITEL, "Zweites Projekt");
+
+  // Dieselben Abschnitte wie heute, und beide halten den Vertrag der Seite ein.
+  for (const projekt of [beispielProjekt, zweit]) {
+    assert.deepEqual(projektFehler(projekt), []);
+    for (const feld of ["BESCHREIBUNG", "PROJEKTPHASEN", "KARTEN", "FRAGEN"]) assert.ok(Array.isArray(projekt[feld]), feld);
+  }
+  assert.deepEqual(zweit.BESCHREIBUNG.map((b) => b.text), ["Zu wenig Platz.", "Noch nicht beschrieben.", "Ein Raum.", "Noch nicht beschrieben."]);
+  assert.deepEqual(zweit.PROJEKTPHASEN.map((p) => [p.name, p.beginn, p.ende, p.meilenstein ?? null]), [["Räume", "2027-01-01", "2027-04-30", "Einzug"], ["Ohne Projektphase", zweit.PROJEKTPHASEN[1].beginn, zweit.PROJEKTPHASEN[1].ende, null]]);
+  assert.deepEqual(zweit.MEILENSTEINE, [{ id: "m1", name: "Einzug", datum: "2027-05-01" }]);
+  assert.deepEqual(zweit.KARTEN.map((k) => [k.titel, k.spalte, k.phase]), [["✨ [feature] raum: Angebote holen", "Building", "p1"], ["Ohne Phase", "Backlog", "ohne-phase"]]);
+  assert.equal(zweit.KARTEN[0].stand, "1 von 2 Punkten erledigt");
+  assert.equal((seite.match(/<script data-projekt-wahl>/gu) ?? []).length, 1);
+  assert.deepEqual(stand(mit(h, h.github, {})).karten, 5);
+});
+
+test("Ein nicht erreichbares GitHub ist nicht leer, und die übrigen Projekte stehen trotzdem da", async (t) => {
+  const h = harness(t);
+  const ctx = mit(h, h.github, {});
+  ctx.gh = async () => { throw new HarnessError("GitHub ist gerade nicht erreichbar.", "KEIN_NETZ"); };
+  const result = await bauen(ctx);
+  assert.deepEqual(result.bericht.find((z) => z.projekt === "zweit"), { projekt: "zweit", stand: "nicht erreichbar", quelle: "GitHub", grund: "GitHub ist gerade nicht erreichbar.", karten: 0 });
+  assert.equal(block(fs.readFileSync(result.datei, "utf8")).PROJEKTE.find((p) => p.ID === "zweit").TITEL, "zweit (GitHub nicht erreichbar)");
+});
+
+test("Ohne Übergangszeit steht beim nicht importierten Projekt nur der Hinweis", async (t) => {
+  const h = harness(t, { roadmap: { uebergang: false } });
+  const result = await bauen(mit(h, h.github, {}));
+  const projekt = block(fs.readFileSync(result.datei, "utf8")).PROJEKTE.find((p) => p.ID === "beispiel");
+  assert.equal(projekt.TITEL, "Beispielprojekt (noch nicht importiert)");
+  assert.deepEqual([projekt.KARTEN, projekt.PROJEKTPHASEN], [[], []]);
+});
+
+test("Gibt es nichts zu zeigen, bleibt die alte Seite", async (t) => {
+  const h = harness(t);
+  const ctx = mit(h, h.github, {});
+  await bauen(ctx);
+  const alt = fs.readFileSync(seitenDatei(h.harness), "utf8");
+  fs.rmSync(path.join(h.harness, "user-projects", "beispiel"), { recursive: true, force: true });
+  ctx.gh = async () => { throw new HarnessError("GitHub ist gerade nicht erreichbar.", "KEIN_NETZ"); };
+  await assert.rejects(bauen(ctx), { code: "NICHTS_ZU_BAUEN" });
+  assert.equal(fs.readFileSync(seitenDatei(h.harness), "utf8"), alt);
+});
+
+test("Der Datenblock wird ersetzt, eine alte Projektwahl auch, und Text bleibt Text", () => {
+  const alt = `${VORLAGE.replace("<script>/* Seite */</script>", "<script data-projekt-wahl>alt();</script>")}`;
+  const titel = "</script><script>alert(1) <!-- x";
+  const seite = blockEinsetzen(alt, { PROJEKTE: [{ TITEL: titel }] });
+  assert.equal((seite.match(/<script data-projekt-wahl>/gu) ?? []).length, 1);
+  assert.ok(!seite.includes("alt();"));
+  assert.ok(seite.includes("waehle(wunsch.projekt, wunsch.karte)"));
+  assert.equal(block(seite).PROJEKTE[0].TITEL, titel);
+  assert.ok(!seite.includes("</script><script>alert(1)"));
+  assert.ok(!seite.includes("<!-- x"));
+});
+
+test("Der Befehl baut die Seite, nennt Datei und Adresse und kennt ihren Stand", (t) => {
+  const h = beispiel(t, { settings: { roadmap: { adresse: "https://claude.ai/artifact/ausgedacht" } } });
+  write(path.join(h.harness, "user-projects", "roadmap-vorlage", "roadmap-vorlage.html"), VORLAGE);
+  assert.equal(h.cli(["roadmap", "stand"]).daten.gebaut, null);
+  const gebaut = h.cli(["roadmap", "bauen"], { session: true });
+  assert.equal(gebaut.ok, true, gebaut.satz);
+  assert.match(gebaut.satz, /Veröffentliche die Datei unter https:\/\/claude\.ai\/artifact\/ausgedacht\./u);
+  assert.ok(fs.existsSync(gebaut.daten.datei));
+  assert.equal(h.cli(["roadmap", "stand"]).daten.projekte, 1);
+});
+
+test("Ohne Vorlage sagt der Befehl, was fehlt", (t) => {
+  const h = beispiel(t);
+  const nein = h.cli(["roadmap", "bauen"]);
+  assert.equal(nein.ok, false);
+  assert.match(nein.satz, /Vorlage der Roadmap-Seite fehlt/u);
+});
