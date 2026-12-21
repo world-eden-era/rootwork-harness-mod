@@ -108,6 +108,23 @@ export async function boardItems(ctx, boardId, filter, options) {
   return (data?.node?.items?.nodes ?? []).filter((item) => item?.content?.number).map((item) => ({ spalte: item.fieldValueByName?.name ?? null, karte: toIssue(item.content) }));
 }
 
+/** Höchstens `max` Karten, die `filter` nennt (offene und geschlossene), ohne Kommentare: { karten, mehr }. `mehr` sagt, dass es weitere gibt. */
+export async function columnItems(ctx, boardId, filter, { max, ...options }) {
+  const karten = [];
+  let after = null;
+  let mehr = true;
+  while (mehr && karten.length < max) {
+    const data = await graphql(ctx, "query($id:ID!,$q:String!,$after:String){node(id:$id){... on ProjectV2{items(first:50,after:$after,query:$q){pageInfo{hasNextPage endCursor} nodes{content{... on Issue{number title url state body repository{nameWithOwner} assignees(first:10){nodes{login}}}}}}}}}",
+      { id: boardId, q: filter, after }, options);
+    const items = data?.node?.items;
+    if (!items) throw new HarnessError("Das Board lässt sich nicht lesen.", "NICHT_DA");
+    karten.push(...items.nodes.filter((item) => item?.content?.number).map((item) => toIssue(item.content)));
+    mehr = Boolean(items.pageInfo?.hasNextPage);
+    after = items.pageInfo.endCursor;
+  }
+  return { karten: karten.slice(0, max), mehr: mehr || karten.length > max };
+}
+
 export const commentById = async (ctx, id, options) => (await graphql(ctx, `query($id:ID!){node(id:$id){... on IssueComment{${COMMENT}}}}`, { id }, options))?.node ?? null;
 
 /** Alle Kommentare einer Karte, die ältesten zuerst (je Abfrage 100). */

@@ -1,5 +1,6 @@
 // Der Text einer Karte und die Kommentare des Harness daran. Gelesen werden das Ticketformat von super-board (Checkliste unter „Acceptance Criteria“) und die Form
-// von Rootwork (eigene Abschnitte, „Checkliste“); geschrieben wird das Ticketformat mit dem Abschnitt „Auftrag“ davor. Beim Abhaken ändert sich genau eine Zeile.
+// von Rootwork (eigene Abschnitte, „Checkliste“); geschrieben wird das Ticketformat mit dem Abschnitt „Auftrag“ davor. Beim Abhaken ändert sich genau eine Zeile,
+// beim Ergänzen kommen nur Zeilen dazu.
 // Übernommen aus harness-core/karten/ticket.mjs (Abschnitte, ticketBauen) und card-model.mjs (Checklisten-Zeile).
 
 const HEADING = /^##[ \t]+(.+?)[ \t#]*$/u;
@@ -53,22 +54,36 @@ export function tickLine(body, zeile) {
 const PLACEHOLDER = /die Quelle nennt kein/u;
 const clean = (text) => (text && !PLACEHOLDER.test(text) ? text.trim() : "");
 
+const isRootwork = (body) => /^<!-- rootwork-karte:\d+ -->/u.test(String(body ?? ""));
+const SPEC = /Spec mit ## Auftrag:/u;
+const ADDED = "<!-- harness-nachgetragen -->";
+
+/** Einer der vier Punkte: als Zeile oder Unterabschnitt im Auftrag, sonst sein eigener Abschnitt; leer, wenn er fehlt. */
+function point(body, order, name) {
+  const inline = order && new RegExp(`^[ \\t]*(?:[-*][ \\t]+)?\\*\\*${name}:?\\*\\*:?[ \\t]*(.+)$`, "imu").exec(order)?.[1];
+  const sub = order && new RegExp(`^###[ \\t]+${name}[^\\n]*\\n+([^\\n#]+)`, "imu").exec(order)?.[1];
+  return clean(inline ?? sub ?? section(body, name));
+}
+
 /** Problem, Intent, Goal und Scope, wenn die Form der Karte sie trägt (leer, wenn sie fehlen), sonst {}. */
 export function points(body) {
   const order = section(body, "auftrag");
-  const rootwork = /^<!-- rootwork-karte:\d+ -->/u.test(String(body ?? ""));
-  if ((order === null && !rootwork) || /Spec mit ## Auftrag:/u.test(order ?? "")) return {};
-  return Object.fromEntries(POINTS.map((name) => {
-    const inline = order && new RegExp(`^[ \\t]*(?:[-*][ \\t]+)?\\*\\*${name}:?\\*\\*:?[ \\t]*(.+)$`, "imu").exec(order)?.[1];
-    const sub = order && new RegExp(`^###[ \\t]+${name}[^\\n]*\\n+([^\\n#]+)`, "imu").exec(order)?.[1];
-    return [name, clean(inline ?? sub ?? section(body, name))];
-  }));
+  if ((order === null && !isRootwork(body)) || SPEC.test(order ?? "")) return {};
+  return Object.fromEntries(POINTS.map((name) => [name, point(body, order, name)]));
 }
 
-/** Ob die Karte aus einem Auftrag des Owners stammt (Regel „Nach Herkunft“ für Ready). */
+/** Was an der Karte für die Arbeit fehlt. Ein Ticket mit Verweis auf eine Spec hat seinen Auftrag dort. */
+export function missing(body) {
+  const order = section(body, "auftrag");
+  const inSpec = SPEC.test(order ?? "");
+  const words = (order ?? "").split("\n").filter((line) => line.trim() && !/^\s*(?:[-*]\s+)?\*\*(?:problem|intent|goal|scope):?\*\*|^<!--/iu.test(line) && !PLACEHOLDER.test(line));
+  return { inSpec, punkte: inSpec ? [] : POINTS.filter((name) => !point(body, order, name)), wortlaut: !inSpec && !words.length, plan: !checklist(body).length };
+}
+
+/** Ob die Karte aus einem Auftrag des Owners stammt (Regel „Nach Herkunft“ für Ready). Ein nachgetragener Auftrag ändert die Herkunft nicht. */
 export function fromOwner(body, labels = []) {
   const order = section(body, "auftrag");
-  return labels.includes("herkunft:owner") || Boolean(order && !/die Quelle nennt keinen Auftrag/u.test(order));
+  return labels.includes("herkunft:owner") || Boolean(order && !/die Quelle nennt keinen Auftrag/u.test(order) && !order.includes(ADDED));
 }
 
 const oneLine = (text) => String(text ?? "").replace(/\s+/gu, " ").trim();
@@ -87,6 +102,85 @@ export function buildText({ problem, intent, goal, scope, zitat, kontext, fix, p
     "## Risk", oneLine(risiko) || "🟡 **Medium** · nicht eingeschätzt", "",
     "## Blocked by", "- None.", "",
   ].join("\n");
+}
+
+// --- Nachtragen --------------------------------------------------------------
+
+/** Die Zeilen eines Abschnitts: Überschrift und erste Zeile danach; null, wenn es ihn nicht gibt. */
+function bounds(body, name) {
+  const rows = scan(body);
+  const start = rows.findIndex((row) => row.heading && row.section === name.toLowerCase());
+  if (start < 0) return null;
+  const next = rows.findIndex((row, index) => index > start && row.heading);
+  return { start, end: next < 0 ? rows.length : next };
+}
+
+/** Setzt `block` vor die Zeile `at`, mit einer Leerzeile dort, wo sonst Text anstieße. Vorhandene Zeilen bleiben, wie sie sind. */
+function insert(lines, at, block, cr) {
+  const filled = (line) => line !== undefined && line.trim() !== "";
+  const all = [...(filled(lines[at - 1]) ? [""] : []), ...block, ...(filled(lines[at]) ? [""] : [])];
+  lines.splice(at, 0, ...all.map((line) => line + cr));
+}
+
+/** Hängt `block` an das Ende eines vorhandenen Abschnitts. */
+function append(lines, name, block, cr) {
+  const { start, end } = bounds(lines.join("\n"), name);
+  let at = end;
+  while (at > start + 1 && !lines[at - 1].trim()) at -= 1;
+  insert(lines, at, block, cr);
+}
+
+/** Legt einen neuen Abschnitt an: vor dem ersten der genannten, sonst ans Ende (vor eine Kennung in der letzten Zeile). */
+function create(lines, before, block, cr) {
+  const found = scan(lines.join("\n")).find((row) => row.heading && before(row.section));
+  let at = found ? found.index : lines.length;
+  if (!found) while (at > 1 && /^\s*(?:<!--.*-->)?\s*$/u.test(lines[at - 1])) at -= 1;
+  insert(lines, at, block, cr);
+}
+
+// Die Reihenfolge der festen Abschnitte einer Rootwork-Karte; eigene Abschnitte stehen danach, vor Checkliste und Personenblock.
+const ROOTWORK = ["beschreibung", ...POINTS];
+const title = (name) => name[0].toUpperCase() + name.slice(1);
+
+/**
+ * Trägt nach, was fehlt, und ändert keine vorhandene Zeile: `{ text, dazu }`. `dazu` nennt, was dazukam.
+ * `mensch`: ob ein Mensch nachträgt; trägt ein Agent nach, zählt die Karte dadurch nicht als Auftrag des Owners.
+ */
+export function supplement(body, { werte = {}, zitat = "", plan = [], labels = [], mensch = false }) {
+  const lines = String(body ?? "").split("\n");
+  const cr = String(body ?? "").includes("\r\n") ? "\r" : "";
+  const rootwork = isRootwork(body);
+  const gaps = missing(body);
+  const fill = gaps.punkte.filter((name) => oneLine(werte[name]));
+  const steps = gaps.plan ? plan.map(oneLine).filter(Boolean) : [];
+  const words = gaps.wortlaut && zitat.trim() ? [`**Wortlaut:**`, "", ...quote(zitat).split("\n")] : [];
+  const spaced = (blocks) => blocks.flatMap((block, index) => (index ? ["", ...block] : block));
+  const inOrder = [];
+  for (const name of fill) {
+    const own = rootwork ? bounds(lines.join("\n"), name) : null;
+    // In einer Rootwork-Karte steht jeder Punkt in seinem eigenen Abschnitt; steht dort schon etwas Unbrauchbares, kommt er in den Auftrag.
+    if (rootwork && !own) create(lines, (heading) => !ROOTWORK.slice(0, ROOTWORK.indexOf(name)).includes(heading), [`## ${title(name)}`, oneLine(werte[name])], cr);
+    else if (rootwork && !section(lines.join("\n"), name)) append(lines, name, [oneLine(werte[name])], cr);
+    else inOrder.push([`**${title(name)}:** ${oneLine(werte[name])}`]);
+  }
+  if (words.length) inOrder.push(words);
+  if (inOrder.length) {
+    if (bounds(lines.join("\n"), "auftrag")) append(lines, "auftrag", spaced(inOrder), cr);
+    else create(lines, rootwork ? (heading) => ["checkliste", "personenblock"].includes(heading) : () => true, ["## Auftrag", ...spaced(inOrder)], cr);
+  }
+  if (steps.length) {
+    const boxes = steps.map((step) => `- [ ] ${step}`);
+    const existing = PLAN_SECTIONS.find((name) => bounds(lines.join("\n"), name));
+    if (existing) append(lines, existing, boxes, cr);
+    else if (rootwork) create(lines, (heading) => heading === "personenblock", ["## Checkliste", ...boxes], cr);
+    else create(lines, (heading) => ["risk", "blocked by"].includes(heading), ["## Acceptance Criteria", ...boxes], cr);
+  }
+  let text = lines.join("\n");
+  if (!mensch && !fromOwner(body, labels) && fromOwner(text, labels)) {
+    append(lines, "auftrag", [ADDED], cr);
+    text = lines.join("\n");
+  }
+  return { text, dazu: [...fill.map(title), ...(words.length ? ["Wortlaut"] : []), ...(steps.length ? [steps.length === 1 ? "1 Schritt" : `${steps.length} Schritte`] : [])] };
 }
 
 const MARK = /^<!-- harness-(\w+)((?: [\w-]+=[\w.:-]+)*) -->\n?/u;

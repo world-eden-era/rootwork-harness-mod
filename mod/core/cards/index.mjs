@@ -8,7 +8,7 @@ import { runtimeDir } from "../lib/root.mjs";
 import { effective, value } from "../lib/settings.mjs";
 import * as sessions from "../sessions/store.mjs";
 import * as gitHub from "./github.mjs";
-import { checklist, fromOwner, markOf, points, tickLine, withMark, withoutMarks } from "./text.mjs";
+import { checklist, fromOwner, markOf, missing, points, supplement, tickLine, withMark, withoutMarks } from "./text.mjs";
 
 const WHO = { bauer: "builder", tester: "qa", pruefer: "reviewer", orchestrator: "orchestrator", planer: "orchestrator" };
 const RUNNING = ["laeuft", "fehlgeschlagen"];
@@ -100,6 +100,24 @@ export async function readCard(ctx, { projekt = ctx.project, nummer }) {
   return { ...(await toCard(ctx, projekt, raw, spalte)), text: raw.text };
 }
 
+const statusFilter = (ctx, columns) => `status:${columns.map((column) => columnName(ctx, column)).map((name) => (/[\s,]/u.test(name) ? `"${name}"` : name)).join(",")}`;
+
+/** Die offenen Karten einer Spalte im Repo des Projekts, je mit Zuständigen und dem, was zur Arbeit fehlt. */
+export async function listColumn(ctx, { projekt = ctx.project, spalte }) {
+  const column = columnKey(ctx, spalte);
+  if (!column) throw new HarnessError(`Die Spalte „${spalte}“ gibt es nicht. Es gibt: ${COLUMNS.join(", ")}.`, "SPALTE_UNBEKANNT");
+  const repo = await gitHub.repoOf(ctx, projekt);
+  const board = await gitHub.boardOf(ctx, repo, { projekt });
+  if (!board) throw noBoard();
+  if (!optionOf(ctx, board, column)) throw missingColumn(ctx, column);
+  const found = await gitHub.columnItems(ctx, board.id, statusFilter(ctx, [column]), { projekt, max: value(ctx.settings, "board.listeMax") ?? 200 });
+  const karten = found.karten.filter((card) => card.offen && card.repo?.toLowerCase() === repo.toLowerCase()).map((card) => {
+    const gaps = missing(card.text);
+    return { nummer: card.nummer, titel: card.titel, zustaendige: card.zustaendige, fehlt: gaps.punkte, inSpec: gaps.inSpec, plan: checklist(card.text).length, url: card.url };
+  });
+  return { spalte: column, karten, abgeschnitten: found.mehr };
+}
+
 const active = (record) => !record.ende && record.karte;
 
 /** Die Karten in Arbeit: je Projekt mit Board die der Spalten aus `live.spalten`, dazu die, an denen hier eine Sitzung arbeitet. */
@@ -107,7 +125,7 @@ export async function listInWork(ctx) {
   const records = sessions.all(ctx.harness);
   const working = records.filter(active);
   const projects = [...new Set([ctx.project, ...Object.keys(ctx.settings.projekte), ...working.map((record) => record.karte.projekt)].filter(Boolean))];
-  const filter = `status:${ctx.settings.live.spalten.map((column) => columnName(ctx, column)).map((name) => (/[\s,]/u.test(name) ? `"${name}"` : name)).join(",")}`;
+  const filter = statusFilter(ctx, ctx.settings.live.spalten);
   const meldungen = [];
   const report = (projekt, error) => meldungen.push(`Die Karten von ${projekt} lassen sich nicht lesen: ${error.message}`);
   const lists = await Promise.all(projects.map(async (projekt) => {
@@ -239,6 +257,13 @@ function findStep(steps, schritt) {
   throw new HarnessError(`Diesen Schritt gibt es nicht eindeutig: „${wanted}“. Die Schritte: ${steps.map((step, index) => `${index + 1}. ${step.text}`).join(" | ")}`, "SCHRITT_UNBEKANNT");
 }
 
+/** An einer Karte mit Zuständigen ändert nur er den Text (Frage 32). */
+function ownCard(raw, me, was) {
+  if (raw.zustaendige.length && !raw.zustaendige.includes(me)) {
+    throw new HarnessError(`An Karte ${raw.nummer} ist ${raw.zustaendige.join(", ")} zuständig, und nur der Zuständige ${was}.`, "FREMDE_KARTE");
+  }
+}
+
 /** Hakt genau eine Zeile ab: frisch lesen, schreiben, zurücklesen, bis zu dreimal, unter einer Sperre je Karte. */
 export async function tickStep(ctx, { projekt = ctx.project, nummer, schritt, typ }) {
   const repo = await gitHub.repoOf(ctx, projekt);
@@ -248,9 +273,7 @@ export async function tickStep(ctx, { projekt = ctx.project, nummer, schritt, ty
     let wanted = schritt;
     for (let attempt = 1; attempt <= 3; attempt += 1) {
       const raw = await gitHub.readIssue(ctx, repo, card, { projekt });
-      if (raw.zustaendige.length && !raw.zustaendige.includes(me)) {
-        throw new HarnessError(`An Karte ${card} ist ${raw.zustaendige.join(", ")} zuständig, und nur der Zuständige hakt ab.`, "FREMDE_KARTE");
-      }
+      ownCard(raw, me, "hakt ab");
       const steps = checklist(raw.text);
       const index = findStep(steps, wanted);
       if (steps[index].done) return { steps, index, versuche: attempt };
@@ -268,6 +291,34 @@ export async function tickStep(ctx, { projekt = ctx.project, nummer, schritt, ty
     await setStatus(ctx, { projekt, nummer: card, typ, stand: next === undefined ? "wartet" : "laeuft", schritt: next === undefined ? null : next + 1, text: next === undefined ? "Alle Schritte sind abgehakt." : result.steps[next].text });
   }
   return { nummer: card, schritt: result.index + 1, text: result.steps[result.index].text, offen: open.length, gesamt: result.steps.length, versuche: result.versuche };
+}
+
+// --- Nachtragen ----------------------------------------------------------------
+
+/** Trägt an einer vorhandenen Karte nach, was fehlt (Frage 40), nach denselben Regeln wie beim Abhaken. Vorhandene Zeilen bleiben, wie sie sind. */
+export async function completeCard(ctx, { projekt = ctx.project, nummer, werte = {}, zitat = "", plan = [] }) {
+  const repo = await gitHub.repoOf(ctx, projekt);
+  const card = number(nummer);
+  const me = await gitHub.account(ctx, { projekt });
+  const result = await locked(ctx, repo, card, async () => {
+    let dazu = [];
+    for (let attempt = 1; attempt <= 3; attempt += 1) {
+      const raw = await gitHub.readIssue(ctx, repo, card, { projekt });
+      ownCard(raw, me, "ergänzt sie");
+      const wanted = { werte, zitat, plan, labels: raw.labels, mensch: ctx.person };
+      const next = supplement(raw.text, wanted);
+      if (!next.dazu.length) return { text: raw.text, dazu, versuche: attempt };
+      // Vor dem Schreiben prüfen, ob der Harness das Nachgetragene wiederfindet (nicht in einem offenen Codeblock).
+      if (supplement(next.text, wanted).dazu.length) throw new HarnessError(`Den Text von Karte ${card} kann der Harness nicht sicher ergänzen. Sieh nach, ob darin ein Codeblock offen ist.`, "TEXT_UNKLAR");
+      dazu = [...new Set([...dazu, ...next.dazu])];
+      await gitHub.setBody(ctx, repo, card, next.text, { projekt });
+      const after = (await gitHub.readIssue(ctx, repo, card, { projekt })).text;
+      if (!supplement(after, wanted).dazu.length) return { text: after, dazu, versuche: attempt };
+    }
+    throw new HarnessError(`Die Ergänzung an Karte ${card} ist dreimal wieder verschwunden: Jemand anderes schreibt gerade an der Karte. Versuch es später noch einmal.`, "TEXT_WEG");
+  });
+  await forget(ctx);
+  return { nummer: card, dazu: result.dazu, fehlt: missing(result.text), versuche: result.versuche };
 }
 
 // --- Spalten -----------------------------------------------------------------

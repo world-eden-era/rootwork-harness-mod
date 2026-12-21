@@ -73,6 +73,12 @@ export function fakeGitHub({ repo = "acme/alpha", board = true, login = "ich", c
       return {};
     }
     if (query.includes("projectsV2(first:5)")) return { repository: { projectsV2: { nodes: boards.filter((b) => b.linked).map(publicBoard) } } };
+    if (query.includes("items(first:50,after:$after,query:$q)")) {
+      const names = v.q.replace(/^status:/u, "").split(",").map((name) => name.replaceAll('"', ""));
+      const found = [...issues.values()].filter((issue) => names.includes(issue.spalte));
+      const start = v.after === null ? 0 : Number(v.after);
+      return { node: { items: { pageInfo: { hasNextPage: found.length > start + 50, endCursor: String(start + 50) }, nodes: found.slice(start, start + 50).map((issue) => ({ content: node(issue) })) } } };
+    }
     if (query.includes("items(first:50,query:$q)")) {
       const names = v.q.replace(/^status:/u, "").split(",").map((name) => name.replaceAll('"', ""));
       return { node: { items: { nodes: [...issues.values()].filter((issue) => names.includes(issue.spalte)).map((issue) => ({ fieldValueByName: { name: issue.spalte }, content: node(issue) })) } } };

@@ -4,7 +4,7 @@ import path from "node:path";
 import { done, HarnessError } from "../lib/result.mjs";
 import { startCard } from "../sessions/index.mjs";
 import { connectBoard } from "./board.mjs";
-import { columnName, comment, createCard, finish, listInWork, move, readCard, report, sendBack, setStatus, tickStep } from "./index.mjs";
+import { columnName, comment, completeCard, createCard, finish, listColumn, listInWork, move, readCard, report, sendBack, setStatus, tickStep } from "./index.mjs";
 import { buildText, checklist, points } from "./text.mjs";
 
 const PROJECT = "[--projekt <Name>]";
@@ -34,6 +34,20 @@ function newText(ctx, args) {
   return buildText({ ...values, plan });
 }
 
+const upper = (name) => name[0].toUpperCase() + name.slice(1);
+
+/** Eine Zeile der Spaltenliste: Nummer, Titel, Zuständige und ob Auftrag und Plan da sind. */
+const columnRow = (k) => `#${k.nummer} ${k.titel} · zuständig: ${k.zustaendige.join(", ") || "niemand"} · Auftrag: ${k.inSpec ? "in der Spec" : k.fehlt.length ? `es fehlt ${k.fehlt.map(upper).join(", ")}` : "da"} · Plan: ${k.plan ? `${k.plan} ${k.plan === 1 ? "Schritt" : "Schritte"}` : "fehlt"}`;
+
+async function inColumn(ctx, spalte) {
+  if (!spalte) throw new HarnessError("Es fehlt die Spalte, zum Beispiel --spalte Ready.", "SPALTE_FEHLT");
+  const found = await listColumn(ctx, { projekt: ctx.project, spalte });
+  const name = columnName(ctx, found.spalte);
+  const count = found.karten.length === 1 ? "1 offene Karte" : `${found.karten.length} offene Karten`;
+  const cut = found.abgeschnitten ? " Die Liste ist abgeschnitten: Die Spalte hat mehr Karten, als gelesen wurden." : "";
+  return { ...done(`${count} in ${name}.${cut}`, found), text: [...found.karten.map(columnRow), ...(cut ? [cut.trim()] : [])].join("\n") || `Keine offene Karte in ${name}.` };
+}
+
 export const commands = {
   anlegen: {
     hilfe: `--titel <Titel> --problem … --intent … --goal … --scope … [--zitat <Wortlaut>] [--spalte Ready] ${PROJECT} -- <Schritt> <Schritt> (oder --datei <Text>)`,
@@ -58,11 +72,33 @@ export const commands = {
     },
   },
   liste: {
-    hilfe: "die Karten in Arbeit aller Projekte mit Board",
-    async run(ctx) {
+    hilfe: `[--spalte <Spalte> ${PROJECT}]  die Karten in Arbeit aller Projekte, mit --spalte die offenen Karten dieser Spalte eines Projekts`,
+    async run(ctx, args) {
+      if (args?.spalte !== undefined) return inColumn(ctx, text(args.spalte));
       const found = await listInWork(ctx);
       const rows = found.karten.map((k) => `#${k.nummer} ${k.titel} (${k.projekt}, ${k.spalte ?? "ohne Spalte"}, ${k.plan.filter((step) => step.stand === "erledigt").length}/${k.plan.length})`);
       return { ...done(found.meldungen.join(" ") || `${found.karten.length} Karten in Arbeit.`, found), text: [...found.meldungen, ...rows].join("\n") || "Keine Karte in Arbeit." };
+    },
+  },
+  ergaenzen: {
+    hilfe: `<Nummer> [--problem …] [--intent …] [--goal …] [--scope …] [--zitat <Wortlaut>] ${PROJECT} -- <Schritt> <Schritt>  trägt an einer vorhandenen Karte nach, was fehlt`,
+    async run(ctx, args) {
+      const werte = Object.fromEntries(["problem", "intent", "goal", "scope"].map((name) => [name, text(args[name])]).filter(([, value]) => value));
+      const zitat = text(args.zitat);
+      const plan = args.rest.map(text).filter(Boolean);
+      const given = [...Object.keys(werte).map(upper), ...(zitat ? ["Wortlaut"] : []), ...(plan.length ? ["Plan"] : [])];
+      if (!given.length) throw new HarnessError("Es fehlt, was nachgetragen werden soll: --problem, --intent, --goal, --scope, --zitat oder die Schritte nach „--“.", "TEXT_FEHLT");
+      const made = await completeCard(ctx, { projekt: ctx.project, nummer: word(args), werte, zitat, plan });
+      const added = made.dazu.map((name) => (/Schritte?$/u.test(name) ? "Plan" : name));
+      const inSpec = made.fehlt.inSpec && given.some((name) => name !== "Plan");
+      const kept = given.filter((name) => !added.includes(name) && !(inSpec && name !== "Plan"));
+      const open = [...made.fehlt.punkte.map(upper), ...(made.fehlt.plan ? ["Plan"] : [])];
+      return done([
+        made.dazu.length ? `Nachgetragen an Karte ${made.nummer}: ${made.dazu.join(", ")}.` : `An Karte ${made.nummer} ist nichts geändert.`,
+        ...(kept.length ? [`Schon da und unverändert: ${kept.join(", ")}.`] : []),
+        ...(inSpec ? ["Der Auftrag dieser Karte steht in der Spec, dort gehört er hin."] : []),
+        ...(open.length ? [`Es fehlt noch: ${open.join(", ")}.`] : []),
+      ].join(" "), made);
     },
   },
   beginnen: {

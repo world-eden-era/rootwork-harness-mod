@@ -12,7 +12,7 @@ description: Als Orchestrator die Karten eines Boards nacheinander von Ready bis
 
 ## Je Karte
 
-1. **Nimm eine Karte aus Ready.** Die Spalte liest du auf dem Board auf GitHub (`gh project item-list`); `harness karte liste` zeigt nur die Karten, die schon in Arbeit sind. Fehlt der Karte der Plan, geht zuerst der Planer daran.
+1. **Nimm eine Karte aus Ready:** `harness karte liste --spalte Ready --projekt <Name>` zeigt je Karte Nummer, Titel, Zuständige und ob Auftrag und Plan da sind. Fehlt etwas davon, geht zuerst der Planer daran und trägt es nach.
 2. **Speicher prüfen** vor jedem neuen Agenten: `harness rechner speicher`. Reicht er nicht, warte.
 3. **Eigener Ordner:** `harness projekt arbeitskopie --projekt <Name> --karte <Nummer>`.
 4. **Agenten starten,** je Spalte einen anderen, mit diesen Zeilen im Auftrag: „Agententyp: bauer“ (oder tester, pruefer), Kartennummer, Projekt, Ordner.
