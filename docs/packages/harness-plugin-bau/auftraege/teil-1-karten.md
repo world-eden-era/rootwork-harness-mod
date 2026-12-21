@@ -9,7 +9,7 @@
 2. `core/cards/text.mjs`: Kartentext lesen und schreiben: Ticketformat von super-board mit Abschnitt „Auftrag“ davor (Frage 40), die Form aus Rootwork lesen, Checkliste als Schritte, genau eine Zeile abhaken, ohne den Rest zu ändern.
 3. `core/cards/index.mjs`:
    - `listInWork(ctx)`: je Projekt mit Board, Form `Karte` aus `mod/types/index.d.ts`, Zustand aus dem Statuskommentar.
-   - `readCard`, `createCard` (Zuständiger nach Einstellung), `comment`.
+   - `readCard`, `createCard` (Zuständiger nach Einstellung; im Projekt mit Software-Weg ohne Zuständigen, weil super-board nur solche Karten nimmt, Frage 32), `comment`.
    - `tickStep`: frisch lesen, eine Zeile ändern, schreiben, zurücklesen, bis zu dreimal, unter `withLock` je Karte.
    - `setStatus`: ein Statuskommentar je Sitzung mit Kennung im Kommentar, bearbeiten statt neu; liegt er nicht unter den letzten 20, gezielt nachlesen.
    - `move`: Spaltennamen aus dem Board, `ready` und `readyAus` beachten.

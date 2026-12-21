@@ -124,7 +124,7 @@ Schon von dir entschieden und darum nicht hier: die Karte in der Live-Anzeige ze
 Welches Symbol wofür steht, lässt sich in der Einstellungsdatei ändern (Abschnitt „Aussehen“, wie die Farben in Frage 15); zur Wahl stehen die Symbole, die der Harness mitbringt.
 **Warum:** Dein Wort vom 19.12.2026 nach dem Ansehen: „diese coole Symbolik“. Sie kommen aus der Sammlung Lucide, die auch Rootwork benutzt. Von mir abgeleitet: welches Symbol zu welcher Angabe gehört.
 **Zurücknehmen:** Mit einem Befehl je Angabe ein anderes Symbol eintragen.
-**Prüfung:** ausstehend
+**Prüfung:** Trägt, in der zweiten Fassung. Eingewandt wurde: Die Zeichen für die Zustände (Haken, Kreuz, Uhr) fehlten. Sie stehen jetzt dabei, und die Zuordnung ist einstellbar.
 
 ## 15. Welche Farben haben die Symbole?
 
@@ -187,7 +187,7 @@ Welches Symbol wofür steht, lässt sich in der Einstellungsdatei ändern (Absch
 - Bricht eine Sitzung ab, bleibt „läuft“ nicht stehen: Ist der Statuskommentar älter als 30 Minuten (einstellbar), zeigt das Fenster „keine Meldung seit …“.
 **Warum:** Dein Wort vom 17.12.2026: „notizen sollten eher kommentare der sitzujngen an den karten sein oder?“ Ein Kommentar an der Karte ist auf jedem Rechner zu sehen, eine Datei nur auf einem. Aus den Typen gelesen: Den Agententyp nennt die Schnittstelle nur bei Sitzungen, die als Agent gestartet sind. Gemessen in einer Sitzung der App: Jeder Befehl kennt die Kennung der Sitzung aus der Umgebung. Gemessen auch: Eine Zeile, die der Harness in den Auftrag eines Agenten einsetzt, kommt bei ihm an; für Untersitzungen der App wird das beim Bau gemessen. Von mir abgeleitet: ein Kommentar je Sitzung, die Reihenfolge beim Agententyp und die 30 Minuten.
 **Zurücknehmen:** Die Minuten ändern; den Statuskommentar ausschalten, dann sieht man „läuft“ nur auf dem eigenen Rechner.
-**Prüfung:** ausstehend
+**Prüfung:** Trägt, in der sechsten Fassung. Eingewandt wurde: Unklar war, woher der Sitzungstyp kommt, wie ein Statuskommentar zu „nur anhängen“ passt und wer Zuständiger wird; zuletzt stimmte ein Datum nicht. Alles ist berichtigt.
 
 ## 22. Wo liegen die Einstellungen?
 
@@ -283,14 +283,15 @@ Fehlt dir ein Dienst, sagst du es Claude, und er trägt ihn mit einem Befehl in 
 ## 32. Wie schreibt Claude sicher auf GitHub, wenn mehrere daran arbeiten?
 
 **Frage:** Deine Frage vom 16.12.2026: „Wie Claude das am schnellsten, am effektivsten und am sichersten auf GitHub schreibt“, auch bei mehreren Nutzern, Sitzungen und Arbeitszweigen.
-**Entscheidung:** Alles Schreiben an Karten läuft über einen Befehl des Harness.
+**Entscheidung:** Alles, was der Harness und seine Agenten an Karten schreiben, läuft über einen Befehl des Harness. Ausgenommen ist nur super-board im Software-Weg: Es behält seine eigenen Schreibwege.
 - Kommentare werden nur angehängt; da geht nichts verloren, egal wie viele schreiben. Einzige Ausnahme ist der Statuskommentar einer Sitzung (Frage 21), und den ändert nur diese Sitzung selbst.
 - Beim Abhaken liest der Befehl die Karte frisch, ändert nur die eine Zeile, schreibt und liest zur Kontrolle zurück. Fehlt der Haken dann, wiederholt er es bis zu dreimal und meldet sich sonst.
 - Auf einem Rechner schreibt immer nur einer gleichzeitig an einer Karte. Zwischen zwei Rechnern bleibt ein Rest: Schreibt der andere genau zwischen Lesen und Schreiben, kann ein Haken verloren gehen. Darum hat jede Karte genau einen Zuständigen, und nur der hakt ab.
+- super-board setzt an seinen Karten Etikett, Kommentar, Spalte und den Zuständigen selbst. Den Text der Karte ändert es beim Bauen, Testen und Prüfen nicht, darum kann dort kein Haken verloren gehen; nur `lint` ändert ihn, und nur mit der Änderung, die du bestätigst. Karten für super-board legt der Harness ohne Zuständigen an, weil es nur solche nimmt; beim Zugreifen trägt es das Konto des Zugangs-Profils ein und lässt die Karte liegen, wenn dort schon jemand steht. Das passt zu Frage 21.
 - Code zu einer Karte liegt auf einem eigenen Zweig mit der Kartennummer, jede Sitzung in ihrer eigenen Arbeitskopie. Der Plan steht nie in einem Zweig, nur an der Karte.
 - Hochgeladen wird gesammelt, einmal je Projekt am Ende, wenn die Arbeit geprüft ist, und nur vom Orchestrator; auf einen anderen Rechner wechselt eine Karte erst danach.
 - Im Software-Weg gilt das auch für kleine Vorhaben (bis fünf Karten): Sie laufen auf einem gemeinsamen Zweig und gehen einmal am Ende hoch. Größere arbeitet super-board über das Board ab; dort prüft es an einem Pull Request je Karte und muss dafür den Zweig jeder Karte einzeln hochladen (nie `main`). Das tut dort der Agent, der die Karte baut, nicht der Orchestrator. Beides ist eine Ausnahme von der Regel oben, darum fragt dich der Harness beim Einrichten einmal je Projekt danach und sagt dir dabei, ob beim Hochladen von selbst Prüfläufe auf GitHub starten. Ohne dein Ja bleiben Vorhaben ab sechs Karten im Backlog stehen, und der Harness sagt dir, dass sie darauf warten; bis fünf Karten geht es ohne.
-**Warum:** Deine Worte vom 18.12.2026: „Es gibt immer einen Zuständigen“, und vom 24.11.2026, dass Prüfminuten weg waren, „weil du jede Sache hier einzeln pusht und nicht einen Gesamtpush machst“. Eine Ausnahme davon kannst nur du erlauben; darum die Frage je Projekt statt einer Vorgabe von mir. Nachgelesen: In super-board lädt der bauende Agent den Zweig seiner Karte selbst hoch (Schritt in `super-build`). Gemessen: Lesen dauert etwa eine halbe Sekunde; Schreiben ist nicht gemessen. Der alte Befehl schreibt den ganzen Kartentext neu, ohne nachzusehen. Dass GitHub beim Kartentext kein Schloss gegen gleichzeitiges Schreiben anbietet, ist mein Wissensstand, nicht gemessen.
+**Warum:** Deine Worte vom 18.12.2026: „Es gibt immer einen Zuständigen“, und vom 24.11.2026, dass Prüfminuten weg waren, „weil du jede Sache hier einzeln pusht und nicht einen Gesamtpush machst“. Eine Ausnahme davon kannst nur du erlauben; darum die Frage je Projekt statt einer Vorgabe von mir. Nachgelesen: In super-board lädt der bauende Agent den Zweig seiner Karte selbst hoch, und keiner seiner Schritte schreibt den Kartentext neu (durchsucht: `super-build`, `super-qa`, `super-review`, `super-board`). Gemessen: Lesen dauert etwa eine halbe Sekunde; Schreiben ist nicht gemessen. Der alte Befehl schreibt den ganzen Kartentext neu, ohne nachzusehen. Dass GitHub beim Kartentext kein Schloss gegen gleichzeitiges Schreiben anbietet, ist mein Wissensstand, nicht gemessen.
 **Zurücknehmen:** Das Ja je Projekt steht im Abschnitt „Board“ und lässt sich dort wieder wegnehmen.
 **Prüfung:** ausstehend
 
@@ -313,7 +314,7 @@ Fehlt dir ein Dienst, sagst du es Claude, und er trägt ihn mit einem Befehl in 
 Wie weit das Einsetzen geht, ist eine Einstellung: nur, was der Harness startet (voreingestellt), auch jede Sitzung, die du selbst öffnest, oder gar nicht.
 **Warum:** Im Plan steht, dass Modell und Aufwand je Agententyp „für den ganzen Harness, je Projekt oder je Sitzung festlegbar“ sind (Punkt 19). Gemessen am 21.12.2026: In der Desktop-App kann ein Plugin Modell und Aufwand eines startenden Agenten ändern (bestellt war Sonnet, gelaufen ist Haiku mit dem eingesetzten Aufwand). Auf der Kommandozeile kann es beides auch in der laufenden Sitzung lesen und ändern; in der App wird das beim Bau nachgemessen, ebenso das Einsetzen bei Untersitzungen. Wirkt es bei Untersitzungen nicht, liest der Orchestrator nach dem Start nach und stellt um, wie heute. Von mir abgeleitet: Bauer als Anfangswert für Untersitzungen und dass deine Wahl in der App vorgeht, solange du für die Sitzung nichts eingestellt hast.
 **Zurücknehmen:** Die Einstellung auf „gar nicht“ stellen.
-**Prüfung:** ausstehend
+**Prüfung:** Trägt, nach drei Einwänden. Es fehlten die Untersitzungen, und die Texte an den Wahlfeldern sagten etwas anderes als die Entscheidung. Beides ist angeglichen.
 
 ## 35. Wie heißt das Plugin, und wo liegt es?
 
@@ -326,7 +327,7 @@ Wie weit das Einsetzen geht, ist eine Einstellung: nur, was der Harness startet 
 Ob das Repo später umbenannt wird, entscheidest du.
 **Warum:** Dein Wort vom 24.11.2026: „Es darf nur in dem Harness-Ordner liegen. Das ist der Zweck eines Harness-Ordners.“ Gemessen am 21.12.2026 mit zwei Harnessen und zwei Eintragsnamen: Trägt man beide Plugins für den ganzen Benutzer ein, lädt Claude nur das erste, der zweite Harness liefe ohne Schutz; je Ordner eingeschaltet lädt jede Sitzung genau ihr eigenes. Auch in der Desktop-App lädt ein so eingeschaltetes Plugin mit Hooks und Fensterteil. In den vier Arbeitskopien, die die App selbst angelegt hat, liegt die lokale Einstellung schon. Bei `git worktree add` ruft Git den Hook `post-checkout` in der neuen Arbeitskopie auf, bevor dort etwas startet. Claude merkt sich in seinem eigenen Ordner nur, wo das Plugin liegt; das lässt sich nicht vermeiden.
 **Zurücknehmen:** Ein Befehl entfernt die Zeilen, den Eintrag bei Claude, die beiden Hooks des Harness und die Ausnahme in Git; fremde Hooks und Einstellungen bleiben.
-**Prüfung:** ausstehend
+**Prüfung:** Trägt, in der fünften Fassung. Eingewandt wurde: Eine Arbeitskopie, die jemand anderes anlegt, hätte das Plugin nicht bekommen, und das Zurücknehmen war unvollständig. Jetzt trägt Git selbst jede neue Arbeitskopie ein; gemessen.
 
 ## 36. Was ändert sich am Installer?
 
@@ -365,7 +366,7 @@ Aus den 28 allgemeinen Regeln von heute wird so der Block:
 - Zwei erledigt eine Sperre (Zugangsdaten nie sichern, Speicher vor großen Prozessen prüfen), drei fallen mit den Arbeitspaketen weg, und eine (wie Projektordner heißen) steht in der Anleitung zum Anlegen eines Projekts.
 **Warum:** Dein Wort vom 17.12.2026: „allgemein geltende regeln die bei jeder nachricht eignespielt werden brauchen doch kein zitat“. Gezählt am 21.12.2026: Heute kommen bei jeder Nachricht 59 Regeln, 28 aus dem Harness und 31 von dir für diese Werkbank; läuft ein Arbeitspaket oder eine Karte, eine mehr. Deine 31 bleiben, wie sie sind. Von mir abgeleitet: die Grenze von 15 und wie die 28 zusammengehen.
 **Zurücknehmen:** Der Block ist eine Textdatei; jede Regel ist eine Zeile.
-**Prüfung:** ausstehend
+**Prüfung:** Trägt, in der fünften Fassung. Eingewandt wurde: Zahlen stimmten nicht, und für zwölf Regeln war offen, wie sie rechtzeitig ankommen. Jetzt ist jede der 28 Regeln einzeln zugeordnet.
 
 ## 40. Wie sieht eine Karte aus, und was ist mit den alten?
 
@@ -407,7 +408,7 @@ Aus den 28 allgemeinen Regeln von heute wird so der Block:
 In den Fassungen ohne Code stehen die Regeln im Text. Im Software-Weg bleibt, wonach super-board testet und prüft, unverändert (welche technischen Korrekturen es bekommt, steht in Frage 45). Die drei Regeln gibt das Plugin dort jedem Agenten beim Start mit. Das gilt für beide Arten, wie super-board läuft: Startet es die Agenten aus der Sitzung heraus, gibt das Plugin dieser Sitzung die Regeln mit; startet es je Karte ein eigenes Claude in einer neuen Arbeitskopie, ist das Plugin dort eingeschaltet (Frage 35) und gibt sie selbst mit.
 **Warum:** Dein Wort vom 15.12.2026: „wahrscheinlich sind auch hier die Prüfer kaputt.“ Gemessen an 13 fertigen Läufen: In 4 fanden sie echte Fehler, in 3 nur Kleinigkeiten, in 5 nichts, einmal lief kein Prüfer. Einmal gab sich ein Prüfer 100 von 100 Punkten, obwohl etwas fehlte; zweimal sah der Tester eine Lücke und ließ sie trotzdem durch; einmal schrieben zwei Prüfer gegensätzliche Berichte. Es waren nur Probekarten, darum ist die Messung klein. Gemessen am 21.12.2026: Ein Text, den der Harness beim Start mitgibt, kommt bei einem Agenten an, auch bei einem, den ein Workflow startet; so startet super-board seine Tester und Prüfer im Normalfall. Der zweite Fall wird beim Bau gemessen. Ob die Regeln sie besser machen, ist noch nicht gemessen.
 **Zurücknehmen:** Die drei Regeln stehen in einer Datei; sie zu leeren schaltet sie ab.
-**Prüfung:** ausstehend
+**Prüfung:** Trägt, in der vierten Fassung. Eingewandt wurde: Die Regeln für Tester und Prüfer wären nur bei einer der zwei Arten angekommen, wie super-board läuft. Jetzt gibt es für beide einen Weg.
 
 ## 44. Geht das Planen ohne Code?
 
@@ -415,8 +416,8 @@ In den Fassungen ohne Code stehen die Regeln im Text. Im Software-Weg bleibt, wo
 **Entscheidung:** Nur zum Teil, darum bekommen `/to-spec` und `/to-tickets` Fassungen ohne Code, wie Bauen, Testen und Prüfen auch. Sie behalten Ablauf und Vorlage (Problem, Lösung, Nutzergeschichten, „Nicht dabei“, Karten im Ticketformat) und lassen weg, was Code braucht: das Durchsuchen des Repos, die Teststellen und die technischen Entscheidungen. Der Planer benutzt sie auf dem direkten und dem allgemeinen Weg; für Software bleiben die Originale. Wo die Karten eines Projekts liegen, weiß der Harness aus seinen Einstellungen; die Datei, in der super-board das nachliest, brauchen die beiden Fassungen nicht.
 - Auf dem direkten Weg genügt ein Repo auf GitHub, dort ist die Karte ein Issue.
 - Auf dem allgemeinen Weg arbeiten Agenten ein Board ab, dafür braucht es zusätzlich das Board.
-Fehlt eins von beiden, hält der Planer an und sagt es dir. Selbst anlegen darf er es nicht. Das macht die Einrichtung nach deinem Klick: der Installer für die Projekte, die er kennt, sonst der Import oder ein Knopf im Abschnitt „Board“; ein neues Repo wird immer privat.
-**Warum:** Gemessen: `/to-spec` verlangt einen eingerichteten Ort für die Karten, lässt das Repo durchsuchen und stimmt Teststellen ab. Die letzten beiden Dinge ergeben ohne Code keinen Sinn. Dass alle Karten auf GitHub liegen, steht im Plan (Punkte 8 und 9). Dort ist auch notiert, dass ein Agent die Fassung ohne Code vielleicht von selbst überträgt; eine feste Fassung sorgt dafür, dass er es jedes Mal gleich tut. Von mir abgeleitet: diese beiden Fassungen zusätzlich zu den drei, die du verlangt hast, und dass der Planer anhält, statt selbst etwas auf GitHub anzulegen.
+Fehlt eins von beiden, hält der Planer an und sagt es dir. Selbst anlegen darf er es nicht. Das geschieht nur auf deinen Klick: beim Import oder mit einem Knopf, der dafür in den Abschnitt „Board“ (Frage 4) dazukommt. Ein neues Repo legt der Harness privat an.
+**Warum:** Gemessen: `/to-spec` verlangt einen eingerichteten Ort für die Karten, lässt das Repo durchsuchen und stimmt Teststellen ab. Die letzten beiden Dinge ergeben ohne Code keinen Sinn. Dass alle Karten auf GitHub liegen, steht im Plan (Punkte 8 und 9). Dort ist auch notiert, dass ein Agent die Fassung ohne Code vielleicht von selbst überträgt; eine feste Fassung sorgt dafür, dass er es jedes Mal gleich tut. Von mir abgeleitet: diese beiden Fassungen zusätzlich zu den drei, die du verlangt hast, dass der Planer anhält, statt selbst etwas auf GitHub anzulegen, der Knopf im Abschnitt „Board“ und dass ein neues Repo privat ist; öffentlich machen kannst du es später immer noch, zurückholen lässt sich Veröffentlichtes nicht.
 **Zurücknehmen:** Die beiden Fassungen löschen, dann überträgt der Planer frei.
 **Prüfung:** ausstehend
 
@@ -437,7 +438,7 @@ Fehlt eins von beiden, hält der Planer an und sagt es dir. Selbst anlegen darf 
 - ponytail kommt mit super-board unverändert mit. Die Zusatzregel „vor dem Eigenbau fertigen Code suchen“ steht im Regelblock, weil sie für alle Wege gilt. Der kleine Lesebefehl, der gekennzeichnete Abkürzungen im Code findet, wird beim Einrichten eines Software-Projekts weiter mitgegeben, weil `/super-collect` ihn als Quelle benutzt.
 **Warum:** Im Plan steht: super-board ist die Grundlage aller Wege (Punkt 24), es wird über den Installer eingerichtet (Punkt 3), und der Software-Weg ist „das heutige volle super-board mit Code-Kopie“ (Punkt 25). Dass die Kopie je Projekt erst mit dem Software-Weg entsteht und nicht schon bei der Installation, ist von mir abgeleitet: Bei der Installation gibt es die Projekte oft noch nicht. In den Harness-Ordner selbst gehört das volle super-board nicht, denn seine Skripte erwarten ihren Platz im Projekt. Dein Wort vom 24.10.2026: „bitte halte dich auf jeden Fall immer an Superboard als funktionierendes System.“
 **Zurücknehmen:** super-board lässt sich jederzeit fest ins Plugin aufnehmen, die Lizenz erlaubt es.
-**Prüfung:** ausstehend
+**Prüfung:** Trägt, in der fünften Fassung. Eingewandt wurde: In der Liste der Korrekturen an super-board fehlte eine, und der Installer hätte deiner ersten Wahl vorgegriffen. Beides ist berichtigt.
 
 ## 46. Wann meldet sich die Arbeitsweg-Sperre?
 
@@ -464,7 +465,7 @@ Fehlt eins von beiden, hält der Planer an und sagt es dir. Selbst anlegen darf 
 Untersitzungen, die Claude in der App startet, zählen wie die Hintergrundsitzungen (1 GB). Was auf der Liste steht, prüft er in jeder Sitzung, die in diesem Harness oder einem seiner Projekte läuft, auch in einer, die du selbst öffnest; er prüft auch Server, die Claude über die Vorschau der App startet, zum Beispiel ComfyUI. Außerhalb dieser Ordner gibt es den Harness nicht (Frage 35), dort prüft er nichts. Den Start deiner eigenen Sitzung kann er nicht anhalten, weil sie schon läuft, wenn er geladen wird; dann zeigt er in der Kachel, dass es knapp ist.
 **Warum:** Dein Wort vom 16.12.2026: „dass wenn große Prozesse angestoßen werden, dass sie nicht den kompletten Rechner zum Abschmieren bringen“; Prüfprozesse nanntest du dabei ausdrücklich, und du meintest große Prozesse „generell“. Ein bloßer Hinweis käme zu spät, weil der Prozess dann schon läuft. Messung, Rechenregel, der Bedarf von ComfyUI und das eine Gigabyte je Hintergrundlauf kommen aus dem alten Harness; zum Bedarf von ComfyUI sagtest du: „NEIN DER IST BEKANNT“. Von mir abgeleitet: welche weiteren Befehle am Anfang auf der Liste stehen.
 **Zurücknehmen:** Die Untergrenze in der Kachel senken oder einen Befehl aus der Liste nehmen; eine leere Liste schaltet die Prüfung ab.
-**Prüfung:** ausstehend
+**Prüfung:** Trägt, in der sechsten Fassung. Eingewandt wurde: Der Schutz versprach mehr, als er kann. Jetzt steht da, dass er nur in Ordnern des Harness wirkt und eine Sitzung, die du selbst öffnest, nicht aufhalten kann.
 
 ## 49. Welche alten Einstellungen fehlen noch im Fenster?
 
@@ -475,7 +476,7 @@ Untersitzungen, die Claude in der App startet, zählen wie die Hintergrundsitzun
 Beim Zuständigen ist „wer die Karte anlegt“ voreingestellt, also das GitHub-Konto des geltenden Zugangs-Profils; so hat jede Karte genau einen. Alles Übrige, was der Harness festlegt, steht mit Erklärung in der Einstellungsdatei, und Claude ändert es auf deine Bitte: die Namen von Spalten und Feldern (voreingestellt liest er sie aus dem Board), Arten und Länge der Kartentitel, der Takt der Live-Anzeige, die Übersicht der Zugänge am Anfang einer Sitzung. Weg fallen nur Einstellungen zu Teilen, die nicht mitkommen: Arbeitspakete, altes Dashboard, Sprache, Architekturbilder und der laufende Abgleich zwischen Rootwork und GitHub. Alte Boards aus Rootwork zieht weiter Rootwork selbst auf GitHub um; dafür bleibt der Abgleich dort und im alten Harness, bis das letzte Board umgezogen ist. Im neuen Harness gibt es ihn nicht, weil der nur Karten liest, die schon auf GitHub liegen.
 **Warum:** Deine Worte: „alles einstellbar“ (04.11.2026) und gegen zu viele Schalter „fünfmal dasselbe in zehn Unterpunkten“ (30.09.2026). Darum steht im Fenster, was du selbst oft ändern willst, und der Rest in der Datei. Durchgesehen sind die 20 Einstellungen, die die Anleitungen des alten Harness nennen (Liste in der Messdatei). Beim Zuständigen ist heute ein Konto von WEE voreingestellt; für andere Nutzer wäre das falsch. Dein Wort vom 18.12.2026: „Es gibt immer einen Zuständigen“. Von mir abgeleitet: welche fünf ins Fenster kommen und „wer die Karte anlegt“.
 **Zurücknehmen:** Jede weitere Einstellung lässt sich einzeln ins Fenster holen.
-**Prüfung:** ausstehend
+**Prüfung:** Trägt, in der vierten Fassung. Eingewandt wurde: Spaltennamen waren fest eingetragen, und Import und Umzug alter Karten waren verwechselt. Beides ist berichtigt.
 
 ## 50. Wie liest eine Sitzung geschützte Daten der Firma?
 
