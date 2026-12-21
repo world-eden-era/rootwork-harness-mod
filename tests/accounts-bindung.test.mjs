@@ -1,0 +1,50 @@
+// Welche Umgebung ein Konto ergibt (nur Pfade, Token nur für den einen Aufruf) und wie vorhandene Anmeldungen umziehen, ohne sich neu anzumelden.
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import test from "node:test";
+import { kontoBindung, kontoUmgebung } from "../mod/core/accounts/env.mjs";
+import { makeHarness, write } from "./helpers.mjs";
+import { containsSecret, logins, SECRETS } from "./accounts-helpers.mjs";
+
+test("uebergang bindet ein CLI erst mit Anmeldung, strikt immer; die Sitzung bekommt nie ein Token", (t) => {
+  const h = makeHarness(t);
+  logins(h.harness, "firma", { gh: "firmen-konto", supabase: true, vercel: true });
+  const session = kontoBindung(h.harness, "firma", { fuer: "settings" });
+  assert.equal(session.gesetzt.GH_CONFIG_DIR, path.join(h.harness, ".accounts", "firma", "gh"));
+  assert.equal(session.gesetzt.CLAUDE_CONFIG_DIR, undefined);
+  assert.equal(containsSecret(JSON.stringify(session.gesetzt)), false);
+  assert.equal(kontoBindung(h.harness, "leer", { fuer: "settings" }).gesetzt.GH_CONFIG_DIR, undefined);
+  assert.ok(kontoBindung(h.harness, "leer", { fuer: "settings", modus: "strikt" }).gesetzt.GH_CONFIG_DIR);
+});
+
+test("ein Programm bekommt die Ordner des Kontos; fremde Token der Umgebung fallen weg, das Supabase-Token nur für supabase", (t) => {
+  const h = makeHarness(t);
+  logins(h.harness, "firma", { gh: "firmen-konto", supabase: true });
+  const base = { PATH: "x", GH_TOKEN: "fremd", SUPABASE_ACCESS_TOKEN: "fremd" };
+  const env = kontoUmgebung(h.harness, "firma", { fuer: "kind", basis: base, modus: "strikt" });
+  assert.equal(env.GH_TOKEN, undefined);
+  assert.equal(env.GH_CONFIG_DIR, path.join(h.harness, ".accounts", "firma", "gh"));
+  assert.equal(env.SUPABASE_ACCESS_TOKEN, undefined);
+  assert.equal(base.GH_TOKEN, "fremd", "die Umgebung des Aufrufers bleibt");
+  const tokened = kontoUmgebung(h.harness, "firma", { fuer: "kind", basis: base, modus: "strikt", tokenFuer: ["supabase"] });
+  assert.equal(tokened.SUPABASE_ACCESS_TOKEN, SECRETS.supabase);
+});
+
+test("eine vorhandene gh-Anmeldung wird übernommen: Quelle unberührt, nichts überschrieben, kein Wert im Bericht", (t) => {
+  const h = makeHarness(t);
+  const source = path.join(h.base, "alt-gh");
+  write(path.join(source, "hosts.yml"), `github.com:\n    user: probe-konto\n    oauth_token: ${SECRETS.gh}\n`);
+  const before = fs.readFileSync(path.join(source, "hosts.yml"), "utf8");
+  const args = ["konto", "uebernehmen", "--konto", "firma", "--clis", "gh", "--von", `gh=${source}`];
+  const taken = h.cli(args);
+  assert.equal(taken.ok, true, taken.satz);
+  assert.equal(containsSecret(JSON.stringify(taken)), false);
+  const target = path.join(h.harness, ".accounts", "firma", "gh");
+  assert.equal(fs.readFileSync(path.join(target, "hosts.yml"), "utf8"), before);
+  assert.match(fs.readFileSync(path.join(target, "config.yml"), "utf8"), /version: "1"/u);
+  assert.equal(fs.readFileSync(path.join(source, "hosts.yml"), "utf8"), before);
+  write(path.join(source, "hosts.yml"), "github.com:\n    user: anderes\n    oauth_token: gho_example\n");
+  h.cli(args);
+  assert.equal(fs.readFileSync(path.join(target, "hosts.yml"), "utf8"), before);
+});
