@@ -14,6 +14,6 @@ Jedes Modul hat `handle(input, ctx)` nach dem Bauplan; die Namen stehen in `HAND
 5. `privacy.mjs`: ruft `handle` aus `core/privacy/guard.mjs` auf (baut Teil 3 gleichzeitig); ohne Quellenliste schweigt es.
 6. `settings.mjs`: hält in Sitzungen an, was die Sperre für Werte der Person umgeht (Bauplan, „Was nur ein Mensch ändert“).
 7. `way.mjs`: die Arbeitsweg-Sperre (Frage 46): meldet beim Arbeiten einmal je Sitzung, was an der Karte fehlt; hält nur Abschließen und Ausliefern an, und nur auf der Stufe Sperre. Die aktive Karte nennt `current(ctx, session)` aus `core/sessions/index.mjs` (Teil 1, gleichzeitig); in den Tests ersetzen.
-8. `memory.mjs`: Speicherprüfung vor großen Prozessen (Frage 48, `speicher.befehle`) und vor Untersitzungen (`mcp__ccd_session__start_session` zählt `speicher.sitzungGb`); gemessen wird mit `freeGb()` aus `core/system/memory.mjs` (Teil 4b, gleichzeitig).
+8. `memory.mjs`: Speicherprüfung vor großen Prozessen (Frage 48, `speicher.befehle`) und vor Untersitzungen (`mcp__ccd_session__start_session` zählt `speicher.sitzungGb`) und vor Servern der App-Vorschau (`mcp__Claude_Browser__preview_start`: das Muster trifft den Namen und den Befehl aus `.claude/launch.json`); gemessen wird mit `freeGb()` aus `core/system/memory.mjs` (Teil 4b, gleichzeitig).
 
 **Fertig**, wenn die Fälle aus den alten Tests, die noch gelten, grün sind, dazu Umgehungen (Verkettung, Anführungszeichen, `git -C`, Schreibweisen in PowerShell), und jede Meldung in einem Satz sagt, was angehalten wurde und wie es weitergeht.

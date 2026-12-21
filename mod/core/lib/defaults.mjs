@@ -66,6 +66,7 @@ export const defaults = () => ({
   lokal: { typen: ["planer", "bauer", "tester"] },
   aussehen: {
     farben: { grau: "#8a8a8a", gelb: "#fbb315", gruen: "#3f9c60", rot: "#e5534b" },
+    symbole: {},
     durchsicht: { flaeche: 12, feld: 32, hinweis: 16 },
     mindestbreiten: { kachel: 22, feld: 30, karte: 44, umschalter: 36 },
     beschriftungApp: false,
@@ -120,6 +121,7 @@ export const HARNESS_FIELDS = {
   "roadmap.adresse": { art: "text", text: "Die Adresse der Roadmap-Seite dieses Harness." },
   "roadmap.uebergang": { art: "jaNein", text: "Ob noch nicht importierte Projekte aus ihrer Projektdatei gezeigt werden." },
   ...Object.fromEntries(["grau", "gelb", "gruen", "rot"].map((name) => [`aussehen.farben.${name}`, { art: "farbe", text: "Eine Farbe der Symbole im Fenster, zum Beispiel #8a8a8a." }])),
+  "aussehen.symbole": { art: "zuordnung", text: "Andere Symbole für einzelne Angaben, zum Beispiel modell = cpu; leer heißt wie mitgeliefert. Zur Wahl stehen die Symbole, die der Harness mitbringt." },
   "aussehen.durchsicht.flaeche": { art: "zahl", min: 0, max: 100, text: "Wie kräftig das Grau der Flächen ist, in Prozent." },
   "aussehen.durchsicht.feld": { art: "zahl", min: 0, max: 100, text: "Wie kräftig das Grau der Felder in den Flächen ist, in Prozent." },
   "aussehen.durchsicht.hinweis": { art: "zahl", min: 0, max: 100, text: "Wie kräftig das Gelb einer Fläche ist, die auf etwas hinweist, in Prozent." },
