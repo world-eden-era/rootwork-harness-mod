@@ -5,7 +5,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import test from "node:test";
-import { compareVersions } from "../mod/core/update/latest.mjs";
+import { readSettings } from "../mod/core/lib/settings.mjs";
+import { compareVersions, gitEnvironment } from "../mod/core/update/latest.mjs";
 import { command, installer, pluginOf, sandbox } from "./install-helpers.mjs";
 import { git, read, write } from "./helpers.mjs";
 
@@ -51,6 +52,15 @@ test("Versionen werden nach ihrer Vorabkennung geordnet", () => {
   assert.equal(compareVersions("1.0.0-beta.1", "1.0.0-rc.1"), -1);
   assert.equal(compareVersions("1.2.3", "1.2.3"), 0);
   assert.equal(compareVersions("neu", "1.0.0"), null);
+});
+
+test("Für git gilt nur die Anmeldung des Harness: ein fremdes Token aus der Umgebung kommt nicht mit", async (t) => {
+  const box = sandbox(t);
+  write(path.join(box.harness, ".accounts", "person", "gh", "hosts.yml"), "github.com:\n    user: ersatz\n    oauth_token: ersatz-ohne-wert\n");
+  const env = { ...box.env, GH_TOKEN: "fremdes-token", GITHUB_TOKEN: "fremdes-token" };
+  const made = await gitEnvironment({ harness: box.harness, env, settings: readSettings(box.harness), session: null, project: null }, box.source);
+  assert.deepEqual([made.env.GH_TOKEN, made.env.GITHUB_TOKEN], [undefined, undefined]);
+  assert.ok(made.env.GH_CONFIG_DIR.startsWith(box.harness), made.env.GH_CONFIG_DIR);
 });
 
 test("Auf Knopfdruck: neue Fassung holen, die vorige behalten; eine kaputte bleibt draußen", (t) => {

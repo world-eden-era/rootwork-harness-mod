@@ -52,12 +52,13 @@ async function accountEnv(ctx) {
   try {
     const profiles = await import("../profiles/index.mjs");
     const profile = await profiles.profileFor(ctx, { sitzung: ctx.session ?? null, projekt: ctx.project ?? null });
-    return { ...ctx.env, ...(await profiles.environment(ctx, profile)) };
+    // Die Umgebung ist schon vollständig; über ctx.env gelegt kämen die entfernten fremden Token zurück.
+    return await profiles.environment(ctx, profile);
   } catch { return { ...ctx.env }; }
 }
 
 /** Der Zugang der GitHub-Anmeldung geht nur als Kopfzeile über die Umgebung an git, nie als Argument und nie in eine Datei. */
-async function gitEnvironment(ctx, repo) {
+export async function gitEnvironment(ctx, repo) {
   const env = await accountEnv(ctx);
   const result = { ...env, GIT_TERMINAL_PROMPT: "0", GCM_INTERACTIVE: "never" };
   if (!/^https:\/\/github\.com\//iu.test(repo)) return { env: result, secrets: [] };
