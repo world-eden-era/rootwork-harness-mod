@@ -61,7 +61,7 @@ export function ansichtenLesen(p, datei) {
 }
 
 /**
- * Die Seite öffnet gleich beim gewünschten Projekt und, wenn genannt, bei der Karte. Zwei Wege zum Wunsch: die Adresse „…#<Projekt-ID>“ (Browser) oder, weil die Claude-App
+ * Die Seite öffnet gleich beim gewünschten Projekt und, wenn genannt, bei der Karte. Zwei Wege zum Wunsch: die Adresse „…#<Projekt-ID>“ oder „…#<Projekt-ID>/<Kartennummer>“ (Browser) oder, weil die Claude-App
  * „#…“ streicht, der Eintrag { projekt, karte?, am } in „data/users/<eigene Kennung>/projektwahl“ der Seiten-Datenbank; nur ein Wunsch der letzten zwei Minuten zählt.
  * Gewählt wird mit einem Klick auf den Projektknopf; die Karte öffnet die Eingabetaste auf ihrem Feld im Board. Gibt es sie dort nicht, bleibt das Board offen.
  */
@@ -95,7 +95,7 @@ export const PROJEKT_WAHL = `<script data-projekt-wahl>
       spaeter(versuch, ende);
     })();
   };
-  var ausAdresse = function () { waehle(location.hash.slice(1)); };
+  var ausAdresse = function () { var teile = location.hash.slice(1).split("/"); waehle(teile[0], teile[1]); };
   addEventListener("DOMContentLoaded", ausAdresse);
   addEventListener("hashchange", ausAdresse);
   (async function () {

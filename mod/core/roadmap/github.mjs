@@ -1,58 +1,10 @@
-// GitHub für Roadmap und Import: gh ohne Shell mit den Anmeldungen des geltenden Profils, und alle Karten eines Repos mit Phase, Datum, Spalte und Board-Text.
+// Alle Karten eines Repos mit Phase, Datum, Spalte und Board-Text, für Roadmap und Import. gh und GraphQL kommen aus core/cards/github.mjs.
 // Die Abfrage ist übernommen aus dem alten Harness (harness-core/karten/projektphase.mjs, KARTEN_ABFRAGE) und um Text, Zuständige, Spalte und Board ergänzt.
-import fs from "node:fs";
-import path from "node:path";
-import { pathToFileURL } from "node:url";
-import { run } from "../lib/exec.mjs";
-import { isFile } from "../lib/files.mjs";
 import { HarnessError } from "../lib/result.mjs";
-import { pluginRoot } from "../lib/root.mjs";
 import { value } from "../lib/settings.mjs";
+import { graphql } from "../cards/github.mjs";
 
-/** Die Umgebung mit den Anmeldungen des geltenden Profils; ohne den Bereich „profil“ die vorhandene. */
-async function environment(ctx) {
-  const file = path.join(pluginRoot, "core", "profiles", "index.mjs");
-  if (!isFile(file)) return ctx.env;
-  const profiles = await import(pathToFileURL(file).href);
-  return profiles.environment ? await profiles.environment(ctx) : ctx.env;
-}
-
-const PROBLEME = [
-  [/not logged in|gh auth login|bad credentials|HTTP 401/iu, "NICHT_ANGEMELDET", "GitHub ist nicht angemeldet. Melde dein Konto an."],
-  [/rate limit|abuse detection/iu, "GRENZE", "GitHub nimmt gerade keine weiteren Anfragen an. Versuch es in einer Stunde noch einmal."],
-  [/required scopes|read:project/iu, "KEIN_RECHT", "Der Anmeldung bei GitHub fehlt das Recht für Boards."],
-  [/HTTP 403|not accessible|does not have (the )?correct permissions|must have (admin|push|write)/iu, "KEIN_RECHT", "Deinem GitHub-Konto fehlt dafür das Recht."],
-  [/could not resolve to a|HTTP 404/iu, "NICHT_DA", "Das gibt es auf GitHub nicht, oder dein Konto darf es nicht sehen."],
-  [/dial tcp|no such host|i\/o timeout|connection (refused|reset)|TLS handshake/iu, "KEIN_NETZ", "GitHub ist gerade nicht erreichbar."],
-];
-
-/** Ein Aufruf von gh; liefert die Ausgabe. Tests ersetzen ihn mit `ctx.gh(args, { cwd, input })`. */
-export async function gh(ctx, args, { cwd, input } = {}) {
-  if (ctx.gh) return ctx.gh(args, { cwd, input });
-  const result = await run("gh", args, { cwd: cwd ?? ctx.harness, env: await environment(ctx), input, timeoutMs: 120000 });
-  if (result.missing) throw new HarnessError("Auf diesem Rechner fehlt das Programm gh, mit dem der Harness mit GitHub spricht.", "GH_FEHLT");
-  if (result.timedOut) throw new HarnessError("GitHub hat nicht rechtzeitig geantwortet.", "KEIN_NETZ");
-  if (result.code !== 0) {
-    const line = (result.stderr.trim() || result.stdout.trim()).split("\n").pop();
-    const [, code, satz] = PROBLEME.find(([pattern]) => pattern.test(result.stderr + result.stdout)) ?? [null, "GH_FEHLER", `GitHub meldet: ${line}`];
-    throw new HarnessError(satz, code, { gh: line });
-  }
-  return result.stdout;
-}
-
-export async function graphql(ctx, query, variables) {
-  const answer = JSON.parse(await gh(ctx, ["api", "graphql", "--input", "-"], { input: JSON.stringify({ query, variables }) }));
-  if (answer.errors?.length) throw new HarnessError(`GitHub lehnt die Anfrage ab: ${answer.errors[0].message}`, "GH_FEHLER");
-  return answer.data;
-}
-
-/** „owner/name“ aus dem Verweis origin des Projektordners; null ohne eigenes Repo auf GitHub. */
-export async function githubRepo(dir) {
-  if (!fs.existsSync(path.join(dir, ".git"))) return null;
-  const result = await run("git", ["-C", dir, "remote", "get-url", "origin"]);
-  const match = result.code === 0 ? /github\.com[:/]+([^/\s]+)\/([^/\s]+?)(?:\.git)?\/?\s*$/iu.exec(result.stdout) : null;
-  return match ? `${match[1]}/${match[2]}` : null;
-}
+export { gh, githubRepo, graphql } from "../cards/github.mjs";
 
 const KARTEN = `query($o:String!,$n:String!,$status:String!,$after:String){repository(owner:$o,name:$n){
   projectsV2(first:5){nodes{id number title readme}}

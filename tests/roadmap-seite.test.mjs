@@ -2,9 +2,10 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
+import vm from "node:vm";
 import { HarnessError } from "../mod/core/lib/result.mjs";
 import { bauen, seitenDatei, stand } from "../mod/core/roadmap/index.mjs";
-import { BLOCK_ANFANG, BLOCK_ENDE, blockEinsetzen, projektFehler } from "../mod/core/roadmap/page.mjs";
+import { BLOCK_ANFANG, BLOCK_ENDE, blockEinsetzen, PROJEKT_WAHL, projektFehler } from "../mod/core/roadmap/page.mjs";
 import { git, makeRepo, write } from "./helpers.mjs";
 import { beispiel, fakeGitHub, mit, PROJEKTDATEI } from "./importer-helpers.mjs";
 
@@ -102,6 +103,22 @@ test("Der Datenblock wird ersetzt, eine alte Projektwahl auch, und Text bleibt T
   assert.equal(block(seite).PROJEKTE[0].TITEL, titel);
   assert.ok(!seite.includes("</script><script>alert(1)"));
   assert.ok(!seite.includes("<!-- x"));
+});
+
+test("Die Adresse #Projekt/Nummer öffnet das Projekt und seine Karte", () => {
+  const klicks = [];
+  const listeners = {};
+  const knopf = { querySelector: () => ({ textContent: "Alpha" }), click: () => klicks.push("Projekt") };
+  const feld = { focus: () => klicks.push("Fokus"), dispatchEvent: (event) => klicks.push(event.key) };
+  const document = {
+    getElementById: () => ({ textContent: JSON.stringify({ PROJEKTE: [{ ID: "alpha", TITEL: "Alpha" }] }) }),
+    querySelectorAll: () => [knopf],
+    querySelector: (selector) => (selector === '[data-kanban-card="alpha:karte-12"]' ? feld : null),
+  };
+  const sandbox = { window: {}, document, location: { hash: "#alpha/12" }, addEventListener: (name, run) => { listeners[name] = run; }, setTimeout, Date, KeyboardEvent: class { constructor(type, init) { Object.assign(this, init); } } };
+  vm.runInNewContext(PROJEKT_WAHL.replace(/^<script[^>]*>|<\/script>$/gu, ""), sandbox);
+  listeners.DOMContentLoaded();
+  assert.deepEqual(klicks, ["Projekt", "Fokus", "Enter"]);
 });
 
 test("Der Befehl baut die Seite, nennt Datei und Adresse und kennt ihren Stand", (t) => {

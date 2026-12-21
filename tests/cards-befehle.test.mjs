@@ -1,0 +1,246 @@
+// Jeder Befehl des Bereichs „karte“ gegen das Ersatz-GitHub.
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { checklist, points } from "../mod/core/cards/text.mjs";
+import { setup } from "./cards-helpers.mjs";
+
+const fails = (promise, code) => assert.rejects(promise, (error) => { assert.equal(error.code, code, error.message); return true; });
+const spalte = (s, nummer) => s.github.issues.get(nummer).spalte;
+
+test("anlegen schreibt das Ticketformat mit Auftrag, trägt mich ein und stellt die Karte ins Backlog", async (t) => {
+  const s = setup(t);
+  const made = await s.run(s.karte(["--zitat", "Sortier bitte die Liste."]));
+  assert.equal(made.daten.nummer, 1);
+  const issue = s.github.issues.get(1);
+  assert.deepEqual(issue.zustaendige, ["ich"]);
+  assert.equal(issue.spalte, "Backlog");
+  assert.match(issue.body, /^## Auftrag\n\*\*Problem:\*\* Die Liste ist unsortiert\./u);
+  assert.match(issue.body, /> Sortier bitte die Liste\./u);
+  assert.deepEqual(checklist(issue.body).map((step) => step.text), ["Erster Schritt", "Zweiter Schritt"]);
+  assert.deepEqual(points(issue.body), { problem: "Die Liste ist unsortiert.", intent: "Man findet Einträge.", goal: "Sortiert nach Name.", scope: "Nur die Liste." });
+});
+
+test("anlegen ohne die vier Punkte oder Schritte nennt, was fehlt", async (t) => {
+  const s = setup(t);
+  await assert.rejects(s.run(["karte", "anlegen", "--titel", "Kurz", "--problem", "x"]), /--intent, --goal, --scope, die Schritte/u);
+  assert.equal(s.github.issues.size, 0);
+});
+
+test("auf dem Software-Weg ohne Zuständigen; ohne Board geht nur der direkte Weg", async (t) => {
+  const s = setup(t, { settings: { harness: { arbeitsweg: "software" } } });
+  await s.run(s.karte());
+  assert.deepEqual(s.github.issues.get(1).zustaendige, []);
+  const ohne = setup(t, { github: { board: false } });
+  await fails(ohne.run(ohne.karte()), "BOARD_FEHLT");
+  assert.equal(ohne.github.issues.size, 0);
+  const direkt = setup(t, { github: { board: false }, settings: { harness: { arbeitsweg: "direkt" } } });
+  await direkt.run(direkt.karte());
+  assert.equal(direkt.github.issues.size, 1);
+  assert.equal((await direkt.run(["karte", "spalte", "1", "QA"])).daten.spalte, null);
+});
+
+test("beginnen, haken, zeigen und liste; der Statuskommentar bleibt einer und wird geändert", async (t) => {
+  const s = setup(t);
+  await s.run(s.karte());
+  assert.equal((await s.run(["karte", "liste"])).daten.karten.length, 0, "Backlog ist nicht in Arbeit");
+  const begun = await s.run(["karte", "beginnen", "#1", "--typ", "bauer"]);
+  assert.equal(begun.daten.spalte, "Building");
+  assert.equal(s.github.statusComments(1).length, 1);
+  assert.match(s.github.statusComments(1)[0].body, /typ=bauer stand=laeuft schritt=1 -->\n⏳ \*\*Bauer\*\* · läuft · Schritt 1: Erster Schritt/u);
+
+  const before = s.github.issues.get(1).body.replace(/\n/gu, "\r\n");
+  s.github.issues.get(1).body = before;
+  const ticked = await s.run(["karte", "haken", "1", "Erster Schritt"]);
+  assert.equal(ticked.daten.offen, 1);
+  assert.equal(s.github.issues.get(1).body, before.replace("- [ ] Erster Schritt", "- [x] Erster Schritt"), "genau eine Zeile");
+  assert.equal(s.github.statusComments(1).length, 1);
+  assert.match(s.github.statusComments(1)[0].body, /schritt=2/u);
+
+  const shown = await s.run(["karte", "zeigen", "1"]);
+  assert.match(shown.text, /\[x\] 1\. Erster Schritt\n\[>\] 2\. Zweiter Schritt/u);
+  const listed = await s.run(["karte", "liste"]);
+  assert.equal(listed.daten.karten.length, 1);
+  const [card] = listed.daten.karten;
+  assert.equal(card.agententyp, "bauer");
+  assert.equal(card.projekt, "alpha");
+  assert.deepEqual(card.plan.map((step) => step.stand), ["erledigt", "laeuft"]);
+  assert.ok(card.zuletzt > 0);
+});
+
+test("haken --fehlgeschlagen zeigt den Schritt als fehlgeschlagen", async (t) => {
+  const s = setup(t);
+  await s.run(s.karte());
+  await s.run(["karte", "beginnen", "1"]);
+  await s.run(["karte", "haken", "1", "2", "--fehlgeschlagen", "Der Test ist rot."]);
+  const card = (await s.run(["karte", "zeigen", "1"])).daten.karte;
+  assert.deepEqual(card.plan.map((step) => step.stand), ["offen", "fehlgeschlagen"]);
+  assert.equal(s.github.statusComments(1).length, 1);
+});
+
+test("zwei gleichzeitige Haken an derselben Karte bleiben beide stehen", async (t) => {
+  const s = setup(t);
+  await s.run(s.karte());
+  await Promise.all([s.run(["karte", "haken", "1", "1"]), s.run(["karte", "haken", "1", "2"], { sitzung: "s-2" })]);
+  assert.deepEqual(checklist(s.github.issues.get(1).body).map((step) => step.done), [true, true]);
+});
+
+test("schreibt jemand dazwischen, wird der Haken wiederholt; nach drei Mal meldet er sich", async (t) => {
+  const s = setup(t);
+  await s.run(s.karte());
+  const original = s.github.issues.get(1).body;
+  let writes = 0;
+  s.github.afterWrite = (issue) => { writes += 1; if (writes === 1) issue.body = `${original}\nFremder Satz\n`; };
+  const ticked = await s.run(["karte", "haken", "1", "1"]);
+  assert.equal(ticked.daten.versuche, 2);
+  assert.match(s.github.issues.get(1).body, /- \[x\] Erster Schritt[\s\S]*Fremder Satz/u);
+  s.github.afterWrite = (issue) => { issue.body = original; };
+  await fails(s.run(["karte", "haken", "1", "2"]), "HAKEN_WEG");
+});
+
+test("nur der Zuständige hakt ab und beginnt", async (t) => {
+  const s = setup(t);
+  s.github.add({ body: "## Auftrag\n\nx\n\n## Acceptance Criteria\n- [ ] a\n", zustaendige: ["anna"], spalte: "Ready" });
+  await fails(s.run(["karte", "haken", "1", "1"]), "FREMDE_KARTE");
+  await fails(s.run(["karte", "beginnen", "1"]), "FREMDE_KARTE");
+  assert.equal(spalte(s, 1), "Ready");
+});
+
+test("bei mehr als 20 Kommentaren findet der Befehl den eigenen Statuskommentar und liste liest ihn nach", async (t) => {
+  const s = setup(t);
+  await s.run(s.karte());
+  await s.run(["karte", "beginnen", "1"]);
+  const id = s.github.statusComments(1)[0].id;
+  for (let i = 0; i < 25; i += 1) s.github.comment(1, `Kommentar ${i}`);
+  const card = (await s.run(["karte", "liste"])).daten.karten[0];
+  assert.equal(card.plan[0].stand, "laeuft");
+  assert.ok(card.zuletzt > 0);
+  assert.equal(card.kommentare.length, 20);
+  await s.run(["karte", "haken", "1", "1"]);
+  assert.equal(s.github.statusComments(1).length, 1);
+  assert.equal(s.github.statusComments(1)[0].id, id);
+  // Ohne den Merker auf dem Rechner (anderer Rechner, gelöschte Datei) sucht er in allen Kommentaren.
+  const other = await s.ctx();
+  (await import("../mod/core/sessions/store.mjs")).remove(other.harness, "s-1");
+  await (await import("../mod/core/cards/index.mjs")).setStatus(other, { nummer: 1, stand: "wartet" });
+  assert.equal(s.github.statusComments(1).length, 1);
+});
+
+test("notiz und bericht schreiben Kommentare mit Kennung", async (t) => {
+  const s = setup(t);
+  await s.run(s.karte());
+  await s.run(["karte", "notiz", "1", "Bitte", "ansehen"]);
+  await s.run(["karte", "bericht", "1", "--getan", "Sortiert.", "--geprueft", "Liste geöffnet, Namen stehen der Reihe nach.", "--typ", "pruefer"]);
+  const bodies = s.github.issues.get(1).comments.map((id) => s.github.comments.get(id).body);
+  assert.match(bodies[0], /^<!-- harness-notiz sitzung=s-1 typ=orchestrator -->\nBitte ansehen$/u);
+  assert.match(bodies[1], /^<!-- harness-bericht sitzung=s-1 typ=pruefer pruefung=ja -->\n\[reviewer\] \[report\] ✅ fertig/u);
+  assert.match(bodies[1], /✅ Geprüft: Liste geöffnet/u);
+});
+
+test("ready: nach Herkunft, nur aus den erlaubten Spalten und auf „nur du“ nur für Menschen", async (t) => {
+  const s = setup(t);
+  s.github.add({ body: "## Problem\nx\n", spalte: "Backlog" });
+  await fails(s.run(["karte", "ready", "1"]), "HERKUNFT");
+  await s.run(["karte", "ready", "1"], { mensch: true });
+  assert.equal(spalte(s, 1), "Ready");
+  await s.run(s.karte());
+  await s.run(["karte", "ready", "2"]);
+  assert.equal(spalte(s, 2), "Ready");
+  s.github.issues.get(2).spalte = "Review";
+  await fails(s.run(["karte", "ready", "2"]), "READY_AUS");
+  const nur = setup(t, { settings: { harness: { ready: "person" } } });
+  await nur.run(nur.karte());
+  await fails(nur.run(["karte", "spalte", "1", "Ready"]), "NUR_PERSON");
+  const alle = setup(t, { settings: { harness: { ready: "jeder" } } });
+  alle.github.add({ body: "x", spalte: "Blocked" });
+  await alle.run(["karte", "ready", "1"]);
+  assert.equal(spalte(alle, 1), "Ready");
+});
+
+test("anlegen --spalte Ready läuft über dieselbe Regel; Blocked braucht einen Grund", async (t) => {
+  const s = setup(t);
+  await s.run(s.karte(["--spalte", "Ready"]));
+  assert.equal(spalte(s, 1), "Ready");
+  await fails(s.run(["karte", "spalte", "1", "Blocked"]), "GRUND_FEHLT");
+  await s.run(["karte", "spalte", "1", "Blocked", "--grund", "Es fehlt die Entscheidung."]);
+  assert.equal(spalte(s, 1), "Blocked");
+  assert.match([...s.github.comments.values()].at(-1).body, /## Blockade\n\nEs fehlt die Entscheidung\./u);
+  await fails(s.run(["karte", "beginnen", "1"]), "BLOCKIERT");
+});
+
+test("eigene Spaltennamen gelten beim Verschieben und in der Liste", async (t) => {
+  const s = setup(t, { settings: { board: { spalten: { Building: "In Arbeit" } } }, github: { columns: ["Backlog", "Ready", "In Arbeit", "QA", "Review", "Blocked", "Done"] } });
+  await s.run(s.karte());
+  await s.run(["karte", "beginnen", "1"]);
+  assert.equal(spalte(s, 1), "In Arbeit");
+  const card = (await s.run(["karte", "liste"])).daten.karten[0];
+  assert.equal(card.spalte, "Building");
+});
+
+test("zurueck: mit Befund, nach Ready oder QA, nach drei Runden nach Blocked", async (t) => {
+  const s = setup(t);
+  await s.run(s.karte());
+  s.github.issues.get(1).spalte = "Review";
+  await fails(s.run(["karte", "zurueck", "1", "--befund", "x"]), "NUR_PRUEFER");
+  await fails(s.run(["karte", "zurueck", "1", "--typ", "tester", "--befund", "x", "--wo", "test"]), "NUR_PRUEFER");
+  await fails(s.run(["karte", "zurueck", "1", "--typ", "pruefer"]), "BEFUND_FEHLT");
+  assert.equal((await s.run(["karte", "zurueck", "1", "--typ", "tester", "--befund", "Bleibt unsortiert."])).daten.spalte, "Ready");
+  assert.equal((await s.run(["karte", "zurueck", "1", "--typ", "pruefer", "--befund", "Test fehlt.", "--wo", "test"])).daten.spalte, "QA");
+  // Zählung auch, wenn die Rückgaben nicht mehr unter den letzten 20 Kommentaren stehen.
+  for (let i = 0; i < 25; i += 1) s.github.comment(1, `Kommentar ${i}`);
+  const third = await s.run(["karte", "zurueck", "1", "--typ", "pruefer", "--befund", "Immer noch falsch."]);
+  assert.deepEqual([third.daten.spalte, third.daten.runde], ["Blocked", 3]);
+  assert.match(third.satz, /Frag jetzt den Owner/u);
+  assert.equal(spalte(s, 1), "Blocked");
+});
+
+test("abschliessen: alle Schritte und eine Prüfung eines Prüfers, dann Done und geschlossen", async (t) => {
+  const s = setup(t);
+  await s.run(s.karte());
+  await s.run(["karte", "beginnen", "1"]);
+  await fails(s.run(["karte", "abschliessen", "1"]), "OFFEN");
+  await s.run(["karte", "haken", "1", "1", "2"]);
+  await fails(s.run(["karte", "spalte", "1", "Done"]), "KEINE_PRUEFUNG");
+  await s.run(["karte", "bericht", "1", "--geprueft", "Selbst angesehen.", "--typ", "bauer"]);
+  await fails(s.run(["karte", "abschliessen", "1"]), "KEINE_PRUEFUNG");
+  await s.run(["karte", "bericht", "1", "--geprueft", "Liste der Reihe nach.", "--typ", "pruefer"]);
+  await s.run(["karte", "abschliessen", "1"]);
+  assert.equal(spalte(s, 1), "Done");
+  assert.equal(s.github.issues.get(1).offen, false);
+  assert.match(s.github.statusComments(1)[0].body, /stand=fertig/u);
+  assert.equal((await s.run(["karte", "liste"])).daten.karten.length, 0);
+});
+
+test("auf dem direkten Weg genügt die eigene Prüfung", async (t) => {
+  const s = setup(t, { settings: { harness: { arbeitsweg: "direkt" } } });
+  await s.run(s.karte([], ["Nur ein Schritt"]));
+  await s.run(["karte", "haken", "1", "1"]);
+  await s.run(["karte", "bericht", "1", "--geprueft", "Ergebnis angesehen."]);
+  await s.run(["karte", "abschliessen", "1"]);
+  assert.equal(s.github.issues.get(1).offen, false);
+});
+
+test("board: ein neues bekommt die sieben Spalten, ein vorhandenes bleibt, wie es ist; nur ein Mensch", async (t) => {
+  const s = setup(t, { github: { board: false } });
+  const made = await s.run(["karte", "board"], { mensch: true });
+  assert.equal(made.daten.neu, true);
+  assert.deepEqual(s.github.boards[0].field.options.map((o) => o.name), ["Backlog", "Ready", "Building", "QA", "Review", "Blocked", "Done"]);
+  assert.equal(s.github.boards[0].linked, true);
+  const again = await s.run(["karte", "board"], { mensch: true });
+  assert.equal(again.daten.neu, false);
+  assert.equal(s.github.boards.length, 1);
+  s.github.boards.push({ id: "PVT_9", number: 9, title: "Altes Board", url: "u", linked: false, field: { id: "F_9", options: [{ id: "a", name: "Todo" }] } });
+  s.github.boards[0].linked = false;
+  const old = await s.run(["karte", "board", "--nummer", "9"], { mensch: true });
+  assert.deepEqual(old.daten.fehlt, ["Backlog", "Ready", "Building", "QA", "Review", "Blocked", "Done"]);
+  assert.equal(s.github.boards[1].field.options.length, 1, "keine Spalte geändert");
+  const cli = s.cli(["karte", "board", "--projekt", "alpha"], { session: true });
+  assert.equal(cli.code, "NUR_PERSON");
+});
+
+test("ohne Repo auf GitHub sagt der Befehl das und legt keins an", async (t) => {
+  const s = setup(t);
+  const { git } = await import("./helpers.mjs");
+  git(s.dir, "remote", "remove", "origin");
+  await fails(s.run(["karte", "board"], { mensch: true }), "KEIN_REPO");
+  assert.equal(s.github.calls.length, 0);
+});
