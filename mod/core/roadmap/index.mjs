@@ -1,6 +1,6 @@
 // Baut die Roadmap-Seite des Harness. Ein importiertes Projekt kommt nur aus GitHub; ein noch nicht importiertes zeigt bis dahin seine Projektdatei mit dem Hinweis
-// „noch nicht importiert“ (abschaltbar mit roadmap.uebergang). Je Projekt gilt immer genau eine Quelle. Die Vorlage der Seite liegt nicht im Plugin, sondern wie bisher
-// im Vorlagen-Repo des Harness. Veröffentlicht wird die Seite von einer Sitzung.
+// „noch nicht importiert“ (abschaltbar mit roadmap.uebergang). Je Projekt gilt immer genau eine Quelle. Die Vorlage der Seite liegt neben diesem Modul (template.html, mit
+// ausgedachten Beispielwerten). Veröffentlicht wird die Seite von einer Sitzung.
 import fs from "node:fs";
 import path from "node:path";
 import { isDirectory, isFile, readJson, readText, writeJson, writeText } from "../lib/files.mjs";
@@ -15,16 +15,12 @@ export const HINWEIS_NICHT_IMPORTIERT = " (noch nicht importiert)";
 export const seitenDatei = (harness) => path.join(runtimeDir(harness), "roadmap", "roadmap.html");
 const standDatei = (harness) => path.join(runtimeDir(harness), "roadmap", "stand.json");
 
-/** Die Vorlage: die eingestellte, sonst die aus dem Vorlagen-Repo, sonst die in der Werkbank. */
+/** Die Vorlage: die eingestellte, sonst die mitgelieferte. So entsteht die Seite auch auf einem Rechner ohne eigenes Vorlagen-Repo. */
 export function vorlageFinden(ctx) {
   const own = value(ctx.settings, "roadmap.vorlage");
-  const places = own ? [path.resolve(ctx.harness, own)] : [
-    path.join(projectsDir(ctx.harness), "roadmap-vorlage", "roadmap-vorlage.html"),
-    path.join(ctx.harness, "runtime", "roadmap", "vorlage.html"),
-  ];
-  const found = places.find(isFile);
-  if (!found) throw new HarnessError(`Die Vorlage der Roadmap-Seite fehlt (${places[0]}). Lege das Vorlagen-Repo unter user-projects an oder trage den Pfad unter roadmap.vorlage ein.`, "VORLAGE_FEHLT");
-  return found;
+  const file = own ? path.resolve(ctx.harness, own) : path.join(import.meta.dirname, "template.html");
+  if (!isFile(file)) throw new HarnessError(`Die Vorlage der Roadmap-Seite fehlt (${file}). Trage unter roadmap.vorlage einen vorhandenen Pfad ein oder lass die Einstellung leer.`, "VORLAGE_FEHLT");
+  return file;
 }
 
 /** Die ID eines Projekts auf der Seite: wie der Ordner, klein, nur Zeichen eines Repo-Namens. */

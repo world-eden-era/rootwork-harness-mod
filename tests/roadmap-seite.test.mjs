@@ -17,8 +17,8 @@ const block = (seite) => {
 
 /** Ein Projekt aus der Datei und ein importiertes, das nur auf „GitHub“ liegt. */
 function harness(t, settings = {}) {
-  const h = beispiel(t, { settings: { projekte: { zweit: { importiert: "2026-12-01" } }, roadmap: { adresse: "https://claude.ai/artifact/ausgedacht" }, ...settings } });
-  write(path.join(h.harness, "user-projects", "roadmap-vorlage", "roadmap-vorlage.html"), VORLAGE);
+  const h = beispiel(t, { settings: { projekte: { zweit: { importiert: "2026-12-01" } }, roadmap: { adresse: "https://claude.ai/artifact/ausgedacht", vorlage: "vorlage.html" }, ...settings } });
+  write(path.join(h.harness, "vorlage.html"), VORLAGE);
   const dir = path.join(h.harness, "user-projects", "zweit");
   makeRepo(dir);
   git(dir, "remote", "add", "origin", "https://github.com/test/zweit.git");
@@ -123,7 +123,6 @@ test("Die Adresse #Projekt/Nummer öffnet das Projekt und seine Karte", () => {
 
 test("Der Befehl baut die Seite, nennt Datei und Adresse und kennt ihren Stand", (t) => {
   const h = beispiel(t, { settings: { roadmap: { adresse: "https://claude.ai/artifact/ausgedacht" } } });
-  write(path.join(h.harness, "user-projects", "roadmap-vorlage", "roadmap-vorlage.html"), VORLAGE);
   assert.equal(h.cli(["roadmap", "stand"]).daten.gebaut, null);
   const gebaut = h.cli(["roadmap", "bauen"], { session: true });
   assert.equal(gebaut.ok, true, gebaut.satz);
@@ -132,8 +131,8 @@ test("Der Befehl baut die Seite, nennt Datei und Adresse und kennt ihren Stand",
   assert.equal(h.cli(["roadmap", "stand"]).daten.projekte, 1);
 });
 
-test("Ohne Vorlage sagt der Befehl, was fehlt", (t) => {
-  const h = beispiel(t);
+test("Fehlt die eingestellte Vorlage, sagt der Befehl, was zu tun ist", (t) => {
+  const h = beispiel(t, { settings: { roadmap: { vorlage: "gibt-es-nicht.html" } } });
   const nein = h.cli(["roadmap", "bauen"]);
   assert.equal(nein.ok, false);
   assert.match(nein.satz, /Vorlage der Roadmap-Seite fehlt/u);
