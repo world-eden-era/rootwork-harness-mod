@@ -105,7 +105,7 @@ export type Werte = {
   board: { zustaendige: string[]; gleichzeitig: number; runden: number }
   live: { taktSekunden: number; stillMinuten: number }
   modellEinsetzen: ModellEinsetzen
-  fristen: { befehlSek: number; langSek: number }
+  fristen: { befehlSek: number; langSek: number; softwareSek: number }
   aussehen: Aussehen
 }
 
@@ -184,6 +184,7 @@ declare module 'claude-code' {
       profilArbeit: Shaped<ProfilArbeit>
       importArbeit: Shaped<ImportArbeit>
       boards: Record<string, boolean>
+      zweigeSaetze: Record<string, string>
       sperreWartet: Shaped<SperreWartet>
       lauf: Shaped<Lauf>
     }

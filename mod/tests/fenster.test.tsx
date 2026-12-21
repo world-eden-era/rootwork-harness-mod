@@ -242,13 +242,17 @@ test('Einstellungen: jede Wahl schreibt die gewählte Ebene und ihr Ziel; die Vo
 })
 
 test('Einstellungen: ein Projekt, das den Software-Weg bekommt, richtet der Harness dafür ein', async ($, on) => {
-  const w = await starte($, on, { antworten: args => (args[0] === 'software' ? { ok: false, satz: 'Der Bereich „software“ fehlt in dieser Fassung des Harness.' } : undefined) })
+  const lokal = JSON.parse(JSON.stringify(LOKAL)) as typeof LOKAL
+  lokal.werte.fristen.softwareSek = 300
+  const w = await starte($, on, { lokal, antworten: args => (args[0] === 'software' ? { ok: false, satz: 'Zum Einrichten fehlt auf diesem Rechner: npx.' } : undefined) })
   const ui = await oeffne($, w)
   await zuReiter(ui, 'einstellungen')
   await ui.press({ key: 'ebene-projekt' })
   await ui.select({ key: 'einst-arbeitsweg-wahl', value: 'software' })
   expect(befehle(w.log)).toEqual(['einstellung setzen --feld arbeitsweg --wert software --ebene projekt --projekt rootwork-harness-mod', 'software einrichten --projekt rootwork-harness-mod'].map(mit))
-  expect(textVon(await ui.drawn())).toContain('Der Bereich „software“ fehlt')
+  // Das Einrichten hat seine eigene Frist (fristen.softwareSek), sein Fehlersatz steht oben.
+  expect(w.log.zeiten.slice(-1)).toEqual([300_000])
+  expect(textVon(await ui.drawn())).toContain('Zum Einrichten fehlt auf diesem Rechner: npx.')
   await ui.unmount()
 })
 
@@ -341,6 +345,38 @@ test('Einstellungen: „Board einrichten“ steht nur, solange das Projekt kein 
   expect(befehle(w.log)).toEqual([mit('karte board --projekt rootwork-harness-mod')])
   expect(textVon(await ui.drawn())).toContain('Das Board ist angelegt')
   expect(gibt(await ui.drawn(), 'board-einrichten')).toBe(false)
+  await ui.unmount()
+})
+
+test('Einstellungen: bei „Zweige hochladen“ steht auf dem Software-Weg, ob Prüfläufe starten; gelesen wird erst, wenn der Abschnitt zu sehen ist', async ($, on) => {
+  const satz = 'Beim Hochladen starten in diesem Projekt von selbst Prüfläufe auf GitHub (ci.yml).'
+  const w = await starte($, on, { antworten: args => (args[1] === 'zweige' ? { ok: true, satz } : undefined) })
+  const ui = await oeffne($, w)
+  const gelesen = () => w.log.gelesen.filter(g => g.startsWith('fenster zweige'))
+  await zuReiter(ui, 'einstellungen')
+  await w.warte()
+  // Das Projekt des Fensters ist auf dem Direkten Weg: kein Lesen, kein Satz.
+  expect(gelesen()).toEqual([])
+  expect(await text(ui)).not.toContain(satz)
+  await ui.press({ key: 'ebene-projekt' })
+  await w.warte()
+  await ui.select({ key: 'wahl-projekt', value: 'rootwork' })
+  await w.warte()
+  expect(gelesen()).toEqual([mit('fenster zweige --projekt rootwork')])
+  expect(await text(ui)).toContain(W.board.prueflaeufe('rootwork', satz))
+  await ui.unmount()
+})
+
+test('Einstellungen: wer für ein Projekt den Software-Weg wählt, liest danach den Satz zu den Prüfläufen', async ($, on) => {
+  const w = await starte($, on)
+  const ui = await oeffne($, w)
+  await zuReiter(ui, 'einstellungen')
+  await ui.press({ key: 'ebene-projekt' })
+  await w.warte()
+  w.stand.lokal.werte.projekte['rootwork-harness-mod'] = { ...w.stand.lokal.werte.projekte['rootwork-harness-mod']!, arbeitsweg: 'software' }
+  await ui.select({ key: 'einst-arbeitsweg-wahl', value: 'software' })
+  expect(w.log.gelesen).toContain(mit('fenster zweige --projekt rootwork-harness-mod'))
+  expect(await text(ui)).toContain('nichts von selbst')
   await ui.unmount()
 })
 

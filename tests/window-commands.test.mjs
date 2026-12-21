@@ -1,10 +1,11 @@
 // Die zwei Aufrufe des Fensters: „fenster lokal“ und „fenster karten“. Die anderen Bereiche sind hier ersetzt.
 import assert from "node:assert/strict";
 import test from "node:test";
+import fs from "node:fs";
 import path from "node:path";
-import { cards, commands, hasBoard, local, showForeign } from "../mod/core/window/commands.mjs";
+import { cards, commands, hasBoard, local, showForeign, uploadSentence } from "../mod/core/window/commands.mjs";
 import { withDefaults } from "../mod/core/lib/settings.mjs";
-import { makeHarness } from "./helpers.mjs";
+import { makeHarness, makeRepo, tempDir } from "./helpers.mjs";
 
 const ctx = (extra = {}) => ({ session: "s-1", project: "shop", settings: withDefaults({ projekte: { shop: {}, blog: {} } }), ...extra });
 const gone = () => Promise.reject(Object.assign(new Error("Cannot find module"), { code: "ERR_MODULE_NOT_FOUND" }));
@@ -68,6 +69,19 @@ test("fenster board: mit Board ja, ohne Board oder ohne Repo nein, sonst der Sat
   assert.equal(await hasBoard(ctx(), github(null, fails("KEIN_REPO"))), false);
   await assert.rejects(hasBoard(ctx(), github(null, fails("KEIN_NETZ"))), /KEIN_NETZ/u);
   await assert.rejects(hasBoard(ctx(), gone), /fehlt in dieser Fassung/u);
+});
+
+// Gegen den echten Befehl „software stand“ (GitHub ersetzt), damit ein geänderter Wortlaut hier auffällt.
+test("fenster zweige: nur der Satz zu den Prüfläufen, mit und ohne Ablauf auf GitHub", async (t) => {
+  const harness = tempDir(t);
+  const shop = path.join(harness, "user-projects", "shop");
+  makeRepo(shop);
+  const real = ctx({ harness, env: {}, gh: async () => "konto\n" });
+  assert.equal(await uploadSentence(real), "Beim Hochladen startet in diesem Projekt auf GitHub nichts von selbst.");
+  fs.mkdirSync(path.join(shop, ".github", "workflows"), { recursive: true });
+  fs.writeFileSync(path.join(shop, ".github", "workflows", "ci.yml"), "on: push\njobs: {}\n");
+  assert.equal(await uploadSentence(real), "Beim Hochladen starten in diesem Projekt von selbst Prüfläufe auf GitHub (ci.yml).");
+  assert.equal(await uploadSentence(real, async () => ({ satz: "Anders formuliert." })), "Anders formuliert.");
 });
 
 test("der Befehl läuft im eingerichteten Harness wie aus dem Fenster", (t) => {

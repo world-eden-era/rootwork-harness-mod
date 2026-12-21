@@ -30,6 +30,9 @@ export function boardProjekt(lokal: Lokal, wahl: Wahl): string | null {
   return lokal.projekt
 }
 
+/** Ob für das Projekt der Software-Weg gilt. */
+export const softwareWeg = (lokal: Lokal, projekt: string): boolean => geltend(lokal, { ebene: 'projekt', projekt, sitzung: '' }, e => e.arbeitsweg).wert === 'software'
+
 /** Die Kette von der Ebene des Ziels nach oben bis zum Harness. */
 export function kette(lokal: Lokal, ziel: Ziel): Glied[] {
   const { werte } = lokal

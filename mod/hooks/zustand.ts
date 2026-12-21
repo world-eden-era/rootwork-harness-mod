@@ -13,6 +13,8 @@ const kartenAtom = atom({ plugin: 'rootwork-harness', key: 'karten' } as const, 
 const wahlAtom = atom({ plugin: 'rootwork-harness', key: 'wahl' } as const, { ebene: 'harness', projekt: '', sitzung: '' } as Wahl, { shape: 'wahl-2' })
 // Je Projekt, ob es ein Board hat; ein Projekt ohne Eintrag ist noch nicht nachgesehen.
 const boardsAtom = atom({ plugin: 'rootwork-harness', key: 'boards' } as const, {} as Record<string, boolean>)
+// Je Projekt der Satz, ob beim Hochladen eines Zweigs Prüfläufe starten.
+const zweigeSaetzeAtom = atom({ plugin: 'rootwork-harness', key: 'zweigeSaetze' } as const, {} as Record<string, string>)
 // Der Wechsel des Blinkens: true = die Farbe des Zustands, false = grau. Nur der Takt in puls.ts schreibt ihn.
 const pulsAtom = atom({ plugin: 'rootwork-harness', key: 'puls' } as const, true)
 const reiterAtom = atom({ plugin: 'rootwork-harness', key: 'reiter' } as const, 'live' as Reiter)
@@ -45,6 +47,14 @@ export function leseBoards($: EngineInterface): Promise<Record<string, boolean>>
 
 export function setzeBoard($: EngineInterface, projekt: string, hatBoard: boolean): Promise<unknown> {
   return update($, boardsAtom, alt => ({ ...alt, [projekt]: hatBoard }))
+}
+
+export function leseZweigeSaetze($: EngineInterface): Promise<Record<string, string>> {
+  return read($, zweigeSaetzeAtom)
+}
+
+export function setzeZweigeSatz($: EngineInterface, projekt: string, satz: string): Promise<unknown> {
+  return update($, zweigeSaetzeAtom, alt => ({ ...alt, [projekt]: satz }))
 }
 
 export function leseWahl($: EngineInterface): Promise<Wahl> {

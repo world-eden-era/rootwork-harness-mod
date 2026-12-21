@@ -42,7 +42,9 @@ export type Protokoll = {
   werkzeuge: Record<string, unknown>[]
   /** Die Befehle des Harness, die etwas tun, je als eine Zeile ohne `--json`. */
   aufrufe: string[]
-  /** Die Lesebefehle des Fensters (`fenster lokal`, `fenster karten`, `fenster board`). */
+  /** Wie lange der Mod auf den jeweiligen Aufruf wartet, in Millisekunden. */
+  zeiten: (number | undefined)[]
+  /** Die Lesebefehle des Fensters (`fenster lokal`, `fenster karten`, `fenster board`, `fenster zweige`). */
   gelesen: string[]
   auftraege: string[]
   schritte: { model: string; effort?: string | number }[]
@@ -63,7 +65,7 @@ const kopie = <T>(wert: T): T => JSON.parse(JSON.stringify(wert)) as T
 
 export async function starte($: Engine, on: On, welt: Welt = {}) {
   const uhr = mock.clock(on, { now: ZEIT })
-  const log: Protokoll = { geoeffnet: [], geschlossen: [], meldungen: [], befehle: [], status: [], verboten: [], werkzeuge: [], aufrufe: [], gelesen: [], auftraege: [], schritte: [] }
+  const log: Protokoll = { geoeffnet: [], geschlossen: [], meldungen: [], befehle: [], status: [], verboten: [], werkzeuge: [], aufrufe: [], zeiten: [], gelesen: [], auftraege: [], schritte: [] }
   /** Der Stand des Harness; ein Test darf ihn ändern, der nächste Lesebefehl liefert ihn. */
   const stand = { lokal: kopie(welt.lokal ?? LOKAL), karten: kopie(welt.karten ?? KARTEN) }
   /** Die offenen Fenster, wie `$.ui.panes()` sie in der App listet. */
@@ -101,14 +103,18 @@ export async function starte($: Engine, on: On, welt: Welt = {}) {
     if (programm !== 'node' || !String(skript).endsWith('/core/cli.mjs') || rest.at(-1) !== '--json' || e.init?.env?.ROOTWORK_HARNESS_FENSTER !== '1') log.verboten.push(`process.run ${e.argv.join(' ')}`)
     const args = rest.slice(0, -1)
     const antworte = (a: Antwort) => ({ value: { exitCode: a.ok ? 0 : 1, stdout: `${JSON.stringify(a)}\n`, stderr: '', isStdoutTruncated: false, isStderrTruncated: false } })
-    const lesen = args[0] === 'fenster' && (args[1] === 'lokal' || args[1] === 'karten' || args[1] === 'board')
+    const lesen = args[0] === 'fenster' && ['lokal', 'karten', 'board', 'zweige'].includes(args[1] ?? '')
     if (lesen) log.gelesen.push(args.join(' '))
-    else log.aufrufe.push(args.join(' '))
+    else {
+      log.aufrufe.push(args.join(' '))
+      log.zeiten.push(e.init?.timeoutMs)
+    }
     const eigene = welt.antworten?.(args)
     if (eigene === 'stumm') return { deny: 'läuft nicht' }
     if (eigene !== undefined) return antworte(eigene)
     if (!lesen) return antworte({ ok: true, satz: `${args[0]} ${args[1]}: erledigt.` })
     if (args[1] === 'board') return antworte({ ok: true, satz: 'gelesen', daten: { hatBoard: true } })
+    if (args[1] === 'zweige') return antworte({ ok: true, satz: 'Beim Hochladen startet in diesem Projekt auf GitHub nichts von selbst.' })
     if (args[1] === 'karten') return antworte({ ok: true, satz: 'gelesen', daten: { karten: stand.karten, meldungen: [] } })
     return antworte({ ok: true, satz: 'gelesen', daten: { ...stand.lokal, quellen: args.includes('--mit-import') ? stand.lokal.quellen : null } })
   })

@@ -140,6 +140,7 @@ export const W = {
     wieOben: 'Wie oben',
     spaltenWarnung: (namen: string): string => `Ungewöhnlich: Aus ${namen} nach Ready nimmt laufende oder fertige Arbeit zurück.`,
     zweige: 'Zweig je Karte hochladen',
+    prueflaeufe: (projekt: string, satz: string): string => `${projekt}: ${satz}`,
     zweigeSatz: 'Nur für super-board im Software-Weg: Jede Karte darf ihren eigenen Zweig auf GitHub hochladen, nie main. Ohne dein Ja warten Vorhaben ab sechs Karten im Backlog.',
     an: 'An',
     aus: 'Aus',

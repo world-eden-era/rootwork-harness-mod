@@ -4,21 +4,24 @@
 import type { EngineInterface } from 'claude-code'
 
 import type { Ebene, KartenStand, Lokal } from '../types'
-import { boardProjekt } from './erbe'
+import { boardProjekt, softwareWeg } from './erbe'
 import { FENSTER_ID } from './kennung'
 import { pulsPruefen } from './puls'
 import { W, statuszeile } from './woerter'
-import { leseKarten, leseLokal, leseReiter, leseWahl, setzeBoard, setzeKarten, setzeLokal, setzeMeldung } from './zustand'
+import { leseKarten, leseLokal, leseReiter, leseWahl, setzeBoard, setzeKarten, setzeLokal, setzeMeldung, setzeZweigeSatz } from './zustand'
 import { neuerTakt, sichererZeitgeber, stoppeZeitgeber } from './zeitgeber'
 
 export type Antwort = { ok: boolean; satz: string; code?: string; daten?: unknown }
 
-/** Die Fristen, bevor die Einstellungen gelesen sind; danach gelten `fristen.befehlSek` und `fristen.langSek` (core/lib/defaults.mjs). */
-const FRIST_SEK = { befehlSek: 60, langSek: 600 }
+/** Die Fristen, bevor die Einstellungen gelesen sind; danach gelten `fristen.*` (core/lib/defaults.mjs). */
+const FRIST_SEK = { befehlSek: 60, langSek: 600, softwareSek: 600 }
+type Frist = keyof typeof FRIST_SEK
+/** Länger lässt die App keinen Aufruf laufen. */
+const HOECHSTENS_SEK = 600
 
 /** Startet einen Befehl des Harness und gibt seine Antwort zurück. Wirft nie. */
-export async function befehl($: EngineInterface, args: readonly string[], art: 'befehlSek' | 'langSek' = 'befehlSek'): Promise<Antwort> {
-  const sekunden = (await leseLokal($))?.werte.fristen[art] ?? FRIST_SEK[art]
+export async function befehl($: EngineInterface, args: readonly string[], art: Frist = 'befehlSek'): Promise<Antwort> {
+  const sekunden = Math.min((await leseLokal($))?.werte.fristen[art] ?? FRIST_SEK[art], HOECHSTENS_SEK)
   try {
     const eigene = args.includes('--sitzung') ? [] : ['--sitzung', await $.session.id()]
     const lauf = await $.process.run(['node', `${$.plugin.root}/core/cli.mjs`, ...args, ...eigene, '--json'], { env: { ROOTWORK_HARNESS_FENSTER: '1' }, timeoutMs: sekunden * 1000 })
@@ -71,19 +74,32 @@ export async function ladeKarten($: EngineInterface): Promise<void> {
   await pulsPruefen($)
 }
 
-/** Ist der Abschnitt „Board“ zu sehen, wird nachgesehen, ob sein Projekt schon eines hat: ein Gang zu GitHub, darum nie beim Zeichnen und nie im Takt. */
+/**
+ * Was der Abschnitt „Board“ von außen braucht, erst wenn er zu sehen ist: ob das Projekt ein Board hat und, auf dem Software-Weg, ob beim Hochladen eines Zweigs Prüfläufe starten.
+ * Beides sind Gänge zu GitHub, darum nie beim Zeichnen und nie im Takt.
+ */
 export async function pruefeBoard($: EngineInterface): Promise<void> {
   if ((await leseReiter($)) !== 'einstellungen') return
   const lokal = await leseLokal($)
-  const projekt = lokal === null ? null : boardProjekt(lokal, await leseWahl($))
+  if (lokal === null) return
+  const projekt = boardProjekt(lokal, await leseWahl($))
   if (projekt === null) return
+  await Promise.all([leseBoardStand($, projekt), softwareWeg(lokal, projekt) ? leseZweigeSatz($, projekt) : undefined])
+}
+
+async function leseBoardStand($: EngineInterface, projekt: string): Promise<void> {
   const antwort = await befehl($, ['fenster', 'board', '--projekt', projekt])
   if (antwort.ok) await setzeBoard($, projekt, (antwort.daten as { hatBoard: boolean }).hatBoard)
   else await setzeMeldung($, antwort.satz)
 }
 
+// Auch ein Fehlersatz steht an der Einstellung: ohne Auskunft soll niemand einschalten, ohne das zu wissen.
+async function leseZweigeSatz($: EngineInterface, projekt: string): Promise<void> {
+  await setzeZweigeSatz($, projekt, (await befehl($, ['fenster', 'zweige', '--projekt', projekt])).satz)
+}
+
 /** Ein Knopf oder Feld, das etwas ändert: Satz „läuft“, Befehl, sein Satz oben, dann der neue Stand. */
-export async function aendern($: EngineInterface, args: readonly string[], art: 'befehlSek' | 'langSek' = 'befehlSek'): Promise<Antwort> {
+export async function aendern($: EngineInterface, args: readonly string[], art: Frist = 'befehlSek'): Promise<Antwort> {
   await setzeMeldung($, W.laeuft)
   const antwort = await befehl($, args, art)
   await setzeMeldung($, antwort.satz)

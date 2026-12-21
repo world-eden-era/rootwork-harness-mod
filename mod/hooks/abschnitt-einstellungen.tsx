@@ -9,13 +9,13 @@
 import type { EngineInterface, RenderChildren, RenderInput } from 'claude-code'
 
 import type { Agententyp, Aufwand, Ebene, Lokal, Ready, Spalte, SperrenName, Stufe, Wahl, Weg } from '../types'
-import { type Geltend, type Ziel, boardProjekt, eigene, geltend, geltendAgent, profilAm, projektDerSitzung, vonOben } from './erbe'
+import { type Geltend, type Ziel, boardProjekt, eigene, geltend, geltendAgent, profilAm, projektDerSitzung, softwareWeg, vonOben } from './erbe'
 import { aendern, anmelden, einstellen, einstellenHarness, pruefeBoard } from './harness'
 import { type RasterEintrag, fensterBreite, zeichneRaster } from './raster'
 import { ABSCHNITT_BOX, ABSTAND, DIENST_STIL, FELD_BOX, HINWEIS_STIL, MIN_BREITE, RASTER, SCHRIFT, WARN_BOX } from './stil'
 import { knopf, symbolFuer, titel, zustandsZeile } from './symbole'
 import { W, zugangName } from './woerter'
-import { aendereWahl, leseBoards, leseSperreWartet, leseWahl, setzeMeldung, setzeSperreWartet } from './zustand'
+import { aendereWahl, leseBoards, leseSperreWartet, leseWahl, leseZweigeSaetze, setzeMeldung, setzeSperreWartet } from './zustand'
 
 /** Der Wert eines Auswahlfeldes, der „von oben“ heißt: das Feld ist auf dieser Ebene leer. */
 const ERBT = '__erbt__'
@@ -65,7 +65,9 @@ async function bestaetigeSperre($: EngineInterface): Promise<void> {
  */
 async function waehleWeg($: EngineInterface, ziel: Ziel, projekt: string | null, wert: string | null): Promise<void> {
   const antwort = await einstellen($, ziel, 'arbeitsweg', wert)
-  if (antwort.ok && wert === 'software' && ziel.ebene !== 'harness' && projekt !== null) await aendern($, ['software', 'einrichten', '--projekt', projekt], 'langSek')
+  if (antwort.ok && wert === 'software' && ziel.ebene !== 'harness' && projekt !== null) await aendern($, ['software', 'einrichten', '--projekt', projekt], 'softwareSek')
+  // Gilt jetzt der Software-Weg, gehört zu „Zweige hochladen“ der Satz zu den Prüfläufen.
+  await pruefeBoard($)
 }
 
 /** Eine andere Ebene, ein anderes Projekt oder eine andere Sitzung; ob deren Projekt ein Board hat, wird danach nachgesehen. */
@@ -221,15 +223,16 @@ export async function zeichneEinstellungen($: EngineInterface, e: RenderInput<'P
     return einstellen($, ziel, 'readyAus', neu.join(','))
   }
   // „Board einrichten“ steht nur da, solange nachgesehen ist, dass das Projekt keines hat.
-  const projektOhneBoard = boardProjekt(lokal, ziel)
-  const ohneBoard = projektOhneBoard !== null && (await leseBoards($))[projektOhneBoard] === false
+  const projektImBoard = boardProjekt(lokal, ziel)
+  const ohneBoard = projektImBoard !== null && (await leseBoards($))[projektImBoard] === false
+  const zweigeSatz = projektImBoard !== null && softwareWeg(lokal, projektImBoard) ? (await leseZweigeSaetze($))[projektImBoard] : undefined
   const board: RasterEintrag[] = [
     ...(ohneBoard
       ? [
           feld('board-neu', () => [
-            <Text wrap="wrap">{W.board.keins(projektOhneBoard)}</Text>,
+            <Text wrap="wrap">{W.board.keins(projektImBoard)}</Text>,
             <Box key="board-einrichten-zeile" gap={ABSTAND.knoepfe}>
-              {knopf($, e, 'board-einrichten', 'plus', W.board.einrichten, () => richteBoardEin($, projektOhneBoard), { variant: 'primary' })}
+              {knopf($, e, 'board-einrichten', 'plus', W.board.einrichten, () => richteBoardEin($, projektImBoard), { variant: 'primary' })}
             </Box>,
           ]),
         ]
@@ -278,6 +281,11 @@ export async function zeichneEinstellungen($: EngineInterface, e: RenderInput<'P
       <Text {...klein} wrap="wrap">
         {W.board.zweigeSatz}
       </Text>,
+      zweigeSatz !== undefined && projektImBoard !== null && (
+        <Text key="board-prueflaeufe" size={SCHRIFT.klein} wrap="wrap">
+          {W.board.prueflaeufe(projektImBoard, zweigeSatz)}
+        </Text>
+      ),
       zeileGilt(zweigeGilt.wert === true ? W.board.an : W.board.aus, zweigeGilt),
     ]),
     ...(hoch

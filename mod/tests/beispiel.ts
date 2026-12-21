@@ -50,7 +50,7 @@ export const LOKAL: Lokal = {
     board: { zustaendige: [], gleichzeitig: 3, runden: 3 },
     live: { taktSekunden: 60, stillMinuten: 30 },
     modellEinsetzen: 'gestartete',
-    fristen: { befehlSek: 60, langSek: 600 },
+    fristen: { befehlSek: 60, langSek: 600, softwareSek: 600 },
     aussehen: {
       farben: { grau: '#8a8a8a', gelb: '#fbb315', gruen: '#3f9c60', rot: '#e5534b' },
       symbole: {},

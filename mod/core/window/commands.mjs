@@ -112,11 +112,26 @@ export async function hasBoard(ctx, parts = () => load("cards", "github.mjs")) {
   catch (error) { if (error.code === "KEIN_REPO") return false; throw error; }
 }
 
+// Vor dem Ja zu „Zweige hochladen“ steht da, ob das Prüfläufe auf GitHub startet. Aus „software stand“ nur dieser Satz; findet er sich nicht, steht alles da, nie nichts.
+const PRUEFLAEUFE = /Beim Hochladen [^(]*?(?:\([^)]*\))?\./u;
+const softwareStand = async (ctx) => (await load("software", "commands.mjs")).commands.stand.run(ctx, { _: [], rest: [] });
+
+export async function uploadSentence(ctx, stand = softwareStand) {
+  const { satz } = await stand(ctx);
+  return PRUEFLAEUFE.exec(satz)?.[0] ?? satz;
+}
+
 export const commands = {
   ordner: {
     hilfe: "zeigt den Ordner mit dem Fremdmaterial im Dateimanager (für das Fenster)",
     person: true,
     run: (ctx) => showForeign(ctx),
+  },
+  zweige: {
+    hilfe: "[--projekt <Name>]  ob beim Hochladen eines Zweigs Prüfläufe auf GitHub starten (für das Fenster)",
+    async run(ctx) {
+      return done(await uploadSentence(ctx));
+    },
   },
   board: {
     hilfe: "[--projekt <Name>]  ob das Projekt ein Board hat (für das Fenster)",

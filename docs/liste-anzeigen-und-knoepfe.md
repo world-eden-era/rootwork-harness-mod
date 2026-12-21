@@ -5,9 +5,9 @@
 ## 1. So kommt alles in das Fenster
 
 - **Befehle:** Der Mod startet `node <Plugin>/core/cli.mjs <bereich> <befehl> --sitzung <Kennung> --json` mit `ROOTWORK_HARNESS_FENSTER=1` (`mod/hooks/harness.ts`); er gilt damit als Mensch.
-- **Lesen:** `fenster lokal` (ohne Netz, beim Start, nach jeder Antwort und nach jeder Änderung; mit `--mit-import` nur im Reiter „Harness“) `fenster karten` (beim Öffnen, nach eigener Änderung und im Takt `live.taktSekunden`, solange das Fenster offen ist) und `fenster board --projekt <Projekt>` (nur wenn der Abschnitt „Board“ zu sehen ist).
+- **Lesen:** `fenster lokal` (ohne Netz, beim Start, nach jeder Antwort und nach jeder Änderung; mit `--mit-import` nur im Reiter „Harness“) `fenster karten` (beim Öffnen, nach eigener Änderung und im Takt `live.taktSekunden`, solange das Fenster offen ist) und `fenster board --projekt <Projekt>` samt, auf dem Software-Weg, `fenster zweige --projekt <Projekt>` (nur wenn der Abschnitt „Board“ zu sehen ist).
 - **Warten:** Beim Zeichnen wird nie gelesen. Der alte Stand bleibt stehen, bis der neue da ist.
-- **Rückmeldung:** Der Satz des Befehls steht oben im Fenster, auch bei einem Fehler. Antwortet ein Befehl nicht (`fristen.befehlSek`, für lange `fristen.langSek`), schreibt das Fenster den Satz selbst.
+- **Rückmeldung:** Der Satz des Befehls steht oben im Fenster, auch bei einem Fehler. Antwortet ein Befehl nicht (`fristen.befehlSek`, für lange `fristen.langSek`, für das Einrichten von super-board `fristen.softwareSek`; mehr als zehn Minuten lässt die App keinen Aufruf laufen), schreibt das Fenster den Satz selbst.
 - **Fehlende Teile:** Fehlt dem Harness ein Bereich, nennt ihn ein Satz oben; der Rest steht trotzdem da. Läuft noch der alte Harness, sagt das Fenster es.
 
 ## 2. Leiste über dem Eingabefeld und Statuszeile
@@ -55,6 +55,8 @@ Jede Wahl läuft als `einstellung setzen --feld <Feld> --wert <Wert> --ebene <ha
 | Sperren | `sperren.<name>` mit „Aus“, „Hinweis“, „Sperre“; wer eine der vier abschwächt, drückt ein zweites Mal | nur Harness |
 
 Solange das Projekt kein Board hat, steht im Abschnitt „Board“ dazu die Zeile mit dem Knopf „Board einrichten“: `karte board --projekt <Projekt>`. Ein Repo legt der Harness nie an; fehlt es, sagt das der Befehl.
+
+Gilt für das Projekt der Software-Weg, steht bei „Zweig je Karte hochladen“, ob beim Hochladen von selbst Prüfläufe auf GitHub starten (`fenster zweige`, aus `software stand`).
 
 Wird für ein Projekt oder eine Sitzung der Software-Weg gewählt, läuft danach `software einrichten --projekt <Projekt>`.
 
