@@ -68,6 +68,7 @@ Einstellungen des alten Harness, die seine Anleitungen nennen: `karten.ready`, `
   - Eine Sitzung in einem Projekt unter `user-projects/` lädt es nur, wenn das Projekt dieselbe Zeile `enabledPlugins` in seiner `.claude/settings.local.json` hat; die Zeile genügt, ein eigener Installationsbefehl ist nicht nötig. In einer neuen Arbeitskopie (`git worktree`) fehlt die Zeile.
   - Den Ort des Marktplatzes merkt sich Claude in jedem Fall in seinem Konfigurationsordner.
 - Ein privates Repo als Marktplatz braucht die Git-Anmeldung des Rechners; der Weg über den geholten Ordner braucht sie nicht.
+- Git ruft den Hook `post-checkout` des Repos bei `git worktree add` in der neuen Arbeitskopie auf, auch mit `--detach`; erster Wert sind lauter Nullen, `process.cwd()` ist die neue Arbeitskopie, eine dort geschriebene `.claude/settings.local.json` liegt danach da (Wegwerf-Repo, 21.12.2026, Git für Windows).
 - Arbeitskopien der App (`.claude/worktrees/` der Werkbank): In allen vier liegt `.claude/settings.local.json` (geprüft mit `git worktree list` und Dateiprobe, 21.12.2026). In den Arbeitskopien von `user-projects/rootwork` fehlt sie, dort hat auch der Hauptordner keine. Abgeleitet: Die App nimmt die Datei des Hauptordners mit.
 - Gemessen am 21.12.2026 in der Desktop-App: Ein Probe-Plugin (Marktplatz aus einem Ordner, eingeschaltet mit `--scope local`), Ordner `runtime/harness-probe-app/ort`, eine von der App gestartete Sitzung (Haiku, Aufwand niedrig). Belege: Protokoll der Probe und das Sitzungsprotokoll `12ed1a5e-416f-443e-93fc-140a5733d3fe`; Plugin, Marktplatz und Dateien sind danach entfernt.
   - Der klassische Hook `SessionStart` lief. Was er in `CLAUDE_ENV_FILE` schrieb, kam im Bash-Werkzeug (`bash=probe-wert`) und im PowerShell-Werkzeug (`ps=probe-wert`) an.
@@ -94,5 +95,7 @@ Gezählt am 21.12.2026 an den Zeilen „Anlass …“ der Quellen, die `W/.claud
 |---|---|---|---|
 | Harness | 16 | 12 (ohne die eine, die nur für Arbeitsschritte eines Pakets gilt) | 28 |
 | Werkbank des Owners | 27 | 4 | 31 |
+
+Zuordnung für den neuen Block (Frage 39): immer A3, A4, A5, A6, A8, F1, F2, G3, G8, G9, G10, N1, S1, S2, S3, S4; vor einer Handlung A1, B3, S8 (Löschen und Zurücksetzen), A2, T5, S9 (Aufträge an Agenten), G7 und W4 (Sperren), G2, G4, W8 (Arbeitspakete), W6 (Ordnername).
 
 Zusammen 59; eine weitere kommt dazu, wenn ein Arbeitspaket gebunden ist, und eine andere bei aktiver Karte.
