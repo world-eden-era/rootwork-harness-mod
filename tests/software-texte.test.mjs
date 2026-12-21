@@ -1,0 +1,54 @@
+// Agententypen und Wege des Plugins: Jeder `harness`-Befehl, Schalter, Einstellungsname und Skill, den ein Text nennt, muss es geben.
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import test from "node:test";
+import { AREAS, loadArea } from "../mod/core/cli.mjs";
+import { HARNESS_FIELDS, LEVEL_FIELDS, TYPES } from "../mod/core/lib/defaults.mjs";
+import { source } from "./helpers.mjs";
+
+const markdown = (folder) => fs.readdirSync(folder, { recursive: true }).filter((name) => name.endsWith(".md")).map((name) => path.join(folder, name));
+const agents = markdown(path.join(source, "agents"));
+const skills = markdown(path.join(source, "skills"));
+const skillNames = fs.readdirSync(path.join(source, "skills"));
+const read = (file) => fs.readFileSync(file, "utf8");
+const front = (file) => Object.fromEntries((/^---\n([\s\S]*?)\n---\n/u.exec(read(file).replaceAll("\r", ""))?.[1] ?? "").split("\n").map((line) => [line.slice(0, line.indexOf(":")), line.slice(line.indexOf(":") + 1).trim()]));
+
+test("Je Agententyp eine Datei ohne festes Modell, je Skill eine SKILL.md mit seinem Namen", () => {
+  assert.deepEqual(agents.map((file) => path.basename(file, ".md")).sort(), [...TYPES].sort());
+  for (const file of agents) {
+    assert.equal(front(file).name, path.basename(file, ".md"));
+    assert.ok(front(file).description);
+    assert.equal(front(file).model, undefined);
+  }
+  for (const name of skillNames) {
+    const found = front(path.join(source, "skills", name, "SKILL.md"));
+    assert.equal(found.name, name);
+    assert.ok(found.description, name);
+  }
+});
+
+test("Jeder genannte harness-Befehl mit seinen Schaltern gibt es", async () => {
+  let checked = 0;
+  for (const file of [...agents, ...skills]) {
+    for (const [, call] of read(file).matchAll(/`(harness [^`]+)`/gu)) {
+      const [, area, command, ...rest] = call.split(/\s+/u);
+      assert.ok(AREAS[area], `${file}: ${call}`);
+      const entry = (await loadArea(area))[command];
+      assert.ok(entry, `${file}: ${call}`);
+      const known = new Set([...entry.hilfe.matchAll(/--[a-z-]+/gu)].map((match) => match[0]).concat("--projekt", area === "karte" ? "--typ" : "--projekt"));
+      for (const word of rest.join(" ").match(/--[a-z-]+/gu) ?? []) assert.ok(known.has(word), `${file}: ${call} (${word})`);
+      checked += 1;
+    }
+  }
+  assert.ok(checked > 30);
+});
+
+test("Genannte Einstellungen und Skills gibt es", () => {
+  const fields = new Set([...Object.keys(HARNESS_FIELDS), ...Object.keys(LEVEL_FIELDS)]);
+  const outside = new Set(["super-build", "super-qa", "super-review"]);
+  for (const file of [...agents, ...skills]) {
+    for (const [, field] of read(file).matchAll(/--feld ([a-zA-Z.]+)/gu)) assert.ok(fields.has(field), `${file}: ${field}`);
+    for (const [, name] of read(file).matchAll(/(?:Skill |Skill\) )`([a-z-]+)`/gu)) assert.ok(skillNames.includes(name) || outside.has(name), `${file}: ${name}`);
+  }
+});
