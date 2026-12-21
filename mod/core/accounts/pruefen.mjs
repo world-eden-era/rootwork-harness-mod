@@ -19,6 +19,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { forTerminal } from "../lib/root.mjs";
 import { jahresZugangStand } from "./claude-jahreszugang.mjs";
 import { KontenFehler, istObjekt, kontenEinstellungen, kontoSlug, liesKontenRegister } from "./einstellungen.mjs";
 import { belegPruefen, benutzteClis, ghBenutzerLesen, kontoUmgebung, mcpEintraege, standardKonto } from "./env.mjs";
@@ -126,7 +127,7 @@ export function pruefen(wurzel, optionen = {}) {
   if (register.clis.claude?.tokendatei && einstellungen.jahreszugang !== "aus") {
     const stand = jahresZugangStand(cliOrdner(kontoDir, register.clis.claude), { register, jetzt: optionen.jetzt });
     if (stand.vorhanden && stand.resttage <= (einstellungen.jahreszugangWarnTage ?? 30)) {
-      melde("warnung", "CLAUDE_JAHRESZUGANG", `Konto ${slug}: der Claude-Jahres-Zugang ${stand.resttage < 0 ? "ist abgelaufen" : `läuft in ${stand.resttage} Tagen ab`} (abgelegt am ${stand.angelegt.toISOString().slice(0, 10)}); neu anlegen am eigenen Terminal: harness konto login claude --konto ${slug} --jahr`);
+      melde("warnung", "CLAUDE_JAHRESZUGANG", `Konto ${slug}: der Claude-Jahres-Zugang ${stand.resttage < 0 ? "ist abgelaufen" : `läuft in ${stand.resttage} Tagen ab`} (abgelegt am ${stand.angelegt.toISOString().slice(0, 10)}); neu anlegen am eigenen Terminal: ${forTerminal(`harness konto login claude --konto ${slug} --jahr`)}`);
     }
   }
   for (const [id, erwartet] of Object.entries(kontoEintrag.erwartet ?? {})) {

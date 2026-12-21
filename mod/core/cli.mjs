@@ -6,7 +6,7 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { isFile } from "./lib/files.mjs";
 import { failed, HarnessError } from "./lib/result.mjs";
-import { pluginRoot, projectOf, requireHarness, version } from "./lib/root.mjs";
+import { pluginRoot, projectOf, requireHarness, terminalCommand, version } from "./lib/root.mjs";
 import { readSettings } from "./lib/settings.mjs";
 
 export const AREAS = {
@@ -84,7 +84,7 @@ export async function main(argv, { cwd, env } = {}) {
     const entry = Object.hasOwn(commands, command ?? "") ? commands[command] : null;
     if (!entry) throw new HarnessError(`„${area} ${command ?? ""}“ gibt es nicht. Es gibt: ${Object.keys(commands).map((name) => `${area} ${name}`).join(", ")}.`, "BEFEHL_UNBEKANNT");
     const ctx = entry.ohneHarness ? { cwd, env, pluginRoot, version: version() } : context({ cwd, env, args });
-    if (entry.person && !ctx.person) throw new HarnessError("Das stellt nur ein Mensch um: im Fenster des Harness oder in seinem eigenen Terminal.", "NUR_PERSON");
+    if (entry.person && !ctx.person) throw new HarnessError(`Das macht nur ein Mensch, in seinem eigenen Terminal: ${terminalCommand(argv.filter((word) => word !== "--json"))}`, "NUR_PERSON");
     return await entry.run(ctx, { ...args, _: args._.slice(2) });
   } catch (error) {
     if (!(error instanceof HarnessError) && (env ?? process.env).ROOTWORK_HARNESS_DEV === "1") process.stderr.write(`${error?.stack ?? error}\n`);

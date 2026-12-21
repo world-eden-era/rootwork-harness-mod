@@ -8,7 +8,7 @@
 - **Lesen:** `fenster lokal` (ohne Netz, beim Start, nach jeder Antwort und nach jeder Änderung; mit `--mit-import` nur im Reiter „Harness“) `fenster karten` (beim Öffnen, nach eigener Änderung und im Takt `live.taktSekunden`, solange das Fenster offen ist) und `fenster board --projekt <Projekt>` samt, auf dem Software-Weg, `fenster zweige --projekt <Projekt>` (nur wenn der Abschnitt „Board“ zu sehen ist).
 - **Warten:** Beim Zeichnen wird nie gelesen. Der alte Stand bleibt stehen, bis der neue da ist.
 - **Rückmeldung:** Der Satz des Befehls steht oben im Fenster, auch bei einem Fehler. Antwortet ein Befehl nicht (`fristen.befehlSek`, für lange `fristen.langSek`, für das Einrichten von super-board `fristen.softwareSek`; mehr als zehn Minuten lässt die App keinen Aufruf laufen), schreibt das Fenster den Satz selbst.
-- **Fehlende Teile:** Fehlt dem Harness ein Bereich, nennt ihn ein Satz oben; der Rest steht trotzdem da. Läuft noch der alte Harness, sagt das Fenster es.
+- **Fehlende Teile:** Fehlt dem Harness ein Bereich, nennt ihn ein Satz oben; der Rest steht trotzdem da. Läuft noch der alte Harness, sagt das Fenster es und nennt den Befehl zum Umstellen, so wie er im eigenen Terminal läuft (`umstellen`).
 
 ## 2. Leiste über dem Eingabefeld und Statuszeile
 

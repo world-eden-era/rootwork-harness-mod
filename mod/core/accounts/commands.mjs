@@ -5,6 +5,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { writeJson } from "../lib/files.mjs";
 import { done, HarnessError } from "../lib/result.mjs";
+import { forTerminal } from "../lib/root.mjs";
 import { profileFor } from "../profiles/index.mjs";
 import { anmeldungen, anmeldungStarten } from "./anmeldung.mjs";
 import { audit, auditText } from "./audit.mjs";
@@ -125,7 +126,7 @@ async function login(ctx, args) {
   }
   const art = cli.anmelden.art;
   if (art !== "geraetecode" && art !== "google") {
-    const zeilen = cli.anmelden.zeilen.map((zeile) => textAufloesen(zeile, { ordner, konto, slug, wurzel: ctx.harness }));
+    const zeilen = cli.anmelden.zeilen.map((zeile) => forTerminal(textAufloesen(zeile, { ordner, konto, slug, wurzel: ctx.harness })));
     return { ...done(zeilen.length ? `${dienst.name} meldest du selbst im Terminal an (Konto ${slug}):` : `Für ${dienst.name} gibt es nichts anzumelden.`, { dienst: dienst.id, konto: slug, zeilen }), text: zeilen.join("\n") };
   }
   const erwartet = liste(s.kontenRegister.konten?.[slug]?.erwartet?.[cliId]).filter((a) => a.includes("@"));

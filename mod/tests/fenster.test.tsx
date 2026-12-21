@@ -137,7 +137,7 @@ test('Fenster: vier Reiter, immer nur einer sichtbar; die Projekte zum Importier
 test('Fenster: läuft noch der alte Harness oder fehlt ein Teil, steht das da', async ($, on) => {
   const w = await starte($, on, { lokal: { ...LOKAL, alterHarness: true, meldungen: ['Sitzungen ließ sich nicht lesen: kaputt'] } })
   const ui = await oeffne($, w)
-  expect(await text(ui)).toContain(W.alterHarness)
+  expect(await text(ui)).toContain(LOKAL.umstellen)
   expect(await text(ui)).toContain('Sitzungen ließ sich nicht lesen: kaputt')
   await ui.unmount()
 })

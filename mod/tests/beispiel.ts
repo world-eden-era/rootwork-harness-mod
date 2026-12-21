@@ -115,6 +115,7 @@ export const LOKAL: Lokal = {
   ],
   roadmap: ROADMAP,
   alterHarness: false,
+  umstellen: 'node "C:/harness/cli.mjs" umstellung einschalten',
   meldungen: [],
 }
 

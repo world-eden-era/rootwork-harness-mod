@@ -70,6 +70,7 @@ export async function local(ctx, parts = PARTS) {
     quellen: got.import?.quellen ?? null,
     roadmap: got.roadmap?.adresse ?? settings.roadmap.adresse,
     alterHarness: Boolean(got.umstellung?.alterHarnessAktiv),
+    umstellen: got.umstellung?.befehl ?? "",
     meldungen,
   };
 }

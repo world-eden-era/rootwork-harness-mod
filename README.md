@@ -1,33 +1,54 @@
 # rootwork-harness-mod
 
-Frontend-Prototyp des Rootwork-Harness als Plugin für Claude.
+Der Rootwork Harness als Plugin für Claude. Er bringt mit:
 
-Der alte Harness wird neu gebaut. Dieses Repo ist der erste Schritt: Der Mod zeigt in der Desktop-App, was das Plugin anzeigt und was jeder Knopf tut, mit Beispieldaten in der Form der echten Daten. Ein Backend gibt es hier nicht.
+- **Fenster und Leiste** in der Claude-App: Live-Anzeige der Karten in Arbeit, Einstellungen, Zugangs-Profile, Aktualisieren und Import.
+- **Drei Arbeitswege** mit Karten auf GitHub: direkt, allgemein und Software (super-board).
+- **Fünf Agententypen**: Orchestrator, Planer, Bauer, Prüfer und Tester, jeder mit eigenem Modell und Aufwand.
+- **Zugangs-Profile**: welches Konto je Dienst gilt, für den ganzen Harness, je Projekt oder je Sitzung.
+- **Schutz für alles, was nach außen geht**: Löschen auf GitHub, Hochladen auf `main`, Zugangsdaten und geschützte Daten der Firma.
 
-## Was hier entsteht
+## Einrichten
 
-1. Der Prototyp als echter Mod für die Desktop-App von Claude.
-2. Die Liste aller Anzeigen und Knöpfe: was dort steht, woher es kommt und welcher Befehl beim Klick laufen muss. Diese Liste ist der Bauauftrag für das Backend.
+Im Alltag macht das der Installer von Rootwork. Von Hand, aus einer Kopie dieses Repos:
 
-## Quelle der Aufgabe
+```
+node install.mjs install --target <Harness-Ordner>
+```
 
-- Owner 14.12.2026: „mein ziel ist die optische fertigstellung, unabhängig vom harness, aber dennoch erkunden wir die funktionen um zu wissen was funktional fehlt“
-- Owner 18.12.2026: „Ja, Frontend zuerst“
+`doctor` statt `install` prüft, ob alles da ist; `uninstall` entfernt das Plugin wieder und lässt Einstellungen, Anmeldungen und Projekte liegen. Das Plugin gilt nur für diesen Harness-Ordner und seine Projekte.
 
-## Stand
+Läuft im Ordner noch der alte Harness, hält sich der neue zurück, bis man umstellt. In einem eigenen Terminal, im Harness-Ordner:
 
-Der Prototyp (Ordner `mod/`) steht, mit Beispieldaten; geprüft mit `claude plugin validate mod` und `claude plugin test mod` (21 Tests). Was der Mod nicht kann: Er tut am echten Harness nichts, jeder Knopf mit Wirkung zeigt „Im Prototyp ohne Wirkung: …“.
+```
+node .rootwork-harness/plugin/rootwork-harness/core/cli.mjs umstellung einschalten
+```
 
-- `docs/klaerung.md`: was der Owner entschieden hat (mit Wortlaut und Datum) und was noch offen ist.
-- `docs/liste-anzeigen-und-knoepfe.md`: der Bauauftrag für das Backend.
-- `docs/packages/frontend-prototyp/KARTE.md`: die Karte der Arbeit.
+`umstellung zurueck` macht es rückgängig.
 
-## Ansehen
+## Bedienen
 
-Der Mod lädt aus dem Ordner `mod/`:
+In der App über den Knopf „Mod“ rechts in der Leiste oder mit `/rootwork-harness`. In einer Sitzung heißt der Befehl `harness`; `harness --hilfe` nennt alle Befehle, `harness einstellung erklaeren` jede Einstellung.
 
-- In der Sitzung, in der er gebaut wurde: Er liegt als Verweis unter `~/.claude/dev-mods/<Sitzungskennung>/rootwork-harness-mod` und lädt, wenn der Zug endet; die App fragt einmal „Turn on the mods Claude writes in this session?“.
-- In jeder anderen Sitzung: `claude --plugin-dir <Pfad zu mod>` (oder die Umgebungsvariable `CLAUDE_CODE_PLUGIN_DIRS`).
-- Dann in der Leiste über dem Eingabefeld auf ⬈ drücken oder `/rootwork-harness` eingeben.
+## Aufbau
 
-Beim Bauen stand der alte Mod (`world-eden-era/rootwork-mod`) nicht daneben; ist er installiert, erscheinen zwei Leisten „Rootwork Harness“.
+| Ordner | Was darin liegt |
+| --- | --- |
+| `mod/hooks/` | das Fenster und die Leiste |
+| `mod/core/` | die Befehle, die Hooks und die Sperren |
+| `mod/agents/`, `mod/skills/` | die Agententypen und die Arbeitswege |
+| `install.mjs` | Einrichten, Prüfen, Entfernen |
+| `tests/`, `mod/tests/` | die Tests der Befehle und des Fensters |
+
+## Prüfen
+
+```
+npm test
+npm run check
+```
+
+## Nachlesen
+
+- `docs/entscheidungen-orchestrator.md`: jede Entscheidung mit Grund, Rückweg und Prüfergebnis.
+- `docs/liste-anzeigen-und-knoepfe.md`: jede Anzeige und jeder Knopf mit Quelle und Befehl.
+- `docs/packages/harness-plugin-bau/`: Bauplan, Messungen und die Karte der Arbeit.

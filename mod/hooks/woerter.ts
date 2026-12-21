@@ -14,7 +14,7 @@ export const W = {
   auftragNicht: (auftrag: string): string => `Der Auftrag ließ sich nicht an die Sitzung geben. Schreibe ihn selbst in den Chat: ${auftrag}`,
   befehlStumm: (befehl: string, sekunden: number): string => `Der Befehl „harness ${befehl}“ hat nicht geantwortet (Frist ${sekunden} Sekunden). Versuche es noch einmal.`,
   fensterZu: 'Das Fenster ließ sich nicht öffnen.',
-  alterHarness: 'In diesem Ordner läuft noch der alte Harness: Sperren und Regeln des neuen halten sich zurück. Umstellen: „harness umstellung einschalten“, zurück: „harness umstellung zurueck“.',
+  alterHarness: (befehl: string) => `In diesem Ordner läuft noch der alte Harness: Sperren und Regeln des neuen halten sich zurück. Umstellen in deinem Terminal: ${befehl}`,
 
   /** Die Reiter des Fensters. */
   reiter: { live: 'Live', einstellungen: 'Einstellungen', profile: 'Profile', harness: 'Harness' },

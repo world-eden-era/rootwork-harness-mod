@@ -1,5 +1,6 @@
 // Bereich „umstellung“: in diesem Harness-Ordner vom alten Harness auf das Plugin wechseln und zurück. Ein- und Zurückschalten nur ein Mensch.
 import { done } from "../lib/result.mjs";
+import { terminalCommand } from "../lib/root.mjs";
 import { status, switchBack, switchOn } from "./switch.mjs";
 
 export const commands = {
@@ -10,7 +11,7 @@ export const commands = {
       const sentence = found.alterHarnessAktiv
         ? `In diesem Ordner läuft noch der alte Harness (${found.alteAufrufe} Aufrufe). Solange halten sich Sperren und Regeln des neuen zurück.`
         : found.umgestellt ? "Dieser Ordner ist auf den neuen Harness umgestellt." : "Hier läuft kein alter Harness.";
-      return done(sentence, found);
+      return done(sentence, { ...found, befehl: terminalCommand(["umstellung", "einschalten"]) });
     },
   },
   einschalten: {
@@ -22,7 +23,7 @@ export const commands = {
       const parts = [`Umgestellt: ${result.aufrufe} Aufrufe des alten Harness sind abgeschaltet und gesichert.`];
       if (result.einstellungen.length) parts.push(`Übernommene Einstellungen: ${result.einstellungen.join(", ")}.`);
       if (result.nichtUebernommen.length) parts.push(`Nicht übernommen: ${result.nichtUebernommen.map((entry) => entry.feld).join(", ")}.`);
-      parts.push("„harness umstellung zurueck“ macht es rückgängig. Neue Sitzungen arbeiten mit dem neuen Harness.");
+      parts.push(`Neue Sitzungen arbeiten mit dem neuen Harness. Rückgängig: ${terminalCommand(["umstellung", "zurueck"])}`);
       return done(parts.join(" "), result);
     },
   },

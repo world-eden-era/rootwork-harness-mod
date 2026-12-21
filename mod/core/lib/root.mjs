@@ -14,6 +14,14 @@ export const projectsDir = (harness) => path.join(harness, "user-projects");
 export const runtimeDir = (harness) => path.join(harness, "runtime", "harness");
 export const version = () => readJson(path.join(pluginRoot, ".claude-plugin", "plugin.json"))?.version ?? "unbekannt";
 
+/**
+ * Der Befehl `harness …`, wie ein Mensch ihn in seinem eigenen Terminal eingibt: Dort gibt es das Wort `harness` nicht, nur in Sitzungen. Gilt in PowerShell und Bash, aus jedem Ordner.
+ * `words` sind die Wörter dahinter; was Leerzeichen enthält, kommt in Anführungszeichen.
+ */
+export const terminalCommand = (words) => [`node "${path.join(pluginRoot, "core", "cli.mjs").replaceAll("\\", "/")}"`, ...words.map((word) => (/^[\w.,:=/@+-]+$/u.test(word) ? word : `"${word.replaceAll('"', "'")}"`))].join(" ");
+/** Schreibt in einer Anleitung für das eigene Terminal jeden vollständigen `harness konto …`-Befehl so aus. */
+export const forTerminal = (line) => line.replace(/\bharness (?=konto (?:run|bind|uebernehmen|login \S+|anlegen \S+) --)/gu, `${terminalCommand([])} `);
+
 /** Der Harness-Ordner, zu dem das Plugin an diesem Ort gehört, oder null (Quellordner beim Entwickeln). */
 export function harnessOfPlugin(root = pluginRoot) {
   const market = path.dirname(root);

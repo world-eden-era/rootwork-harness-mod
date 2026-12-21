@@ -1,5 +1,6 @@
 // Neben dem alten Harness einrichten, umstellen, zurückstellen und entfernen.
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import test from "node:test";
@@ -42,7 +43,13 @@ test("Einrichten neben dem alten Harness lässt dessen Dateien unberührt", (t) 
 test("Umstellen schaltet die alten Aufrufe ab, übernimmt die Einstellungen und lässt sich zurücknehmen", (t) => {
   const { box, at, text } = oldHarness(t);
   assert.equal(command(box, ["umstellung", "stand"]).daten.alterHarnessAktiv, true);
-  assert.equal(command(box, ["umstellung", "einschalten"], { session: true }).code, "NUR_PERSON");
+  const refused = command(box, ["umstellung", "einschalten"], { session: true });
+  assert.equal(refused.code, "NUR_PERSON");
+  // Der Befehl, den Fenster und Absage nennen, läuft so, wie er dasteht, im eigenen Terminal und aus einem anderen Ordner.
+  const shown = command(box, ["umstellung", "stand"]).daten.befehl;
+  assert.ok(refused.satz.endsWith(shown), refused.satz);
+  const terminal = spawnSync(shown.replace("einschalten", "stand"), { shell: true, cwd: box.base, env: box.env, encoding: "utf8" });
+  assert.match(terminal.stdout, /läuft noch der alte Harness/u, terminal.stderr);
 
   const on = command(box, ["umstellung", "einschalten"]);
   assert.equal(on.ok, true, on.satz);

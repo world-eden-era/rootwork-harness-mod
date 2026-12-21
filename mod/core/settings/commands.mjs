@@ -1,6 +1,7 @@
 // Bereich „einstellung“: zeigen, setzen, erklären. Dieselben Befehle benutzen das Fenster, eine Sitzung und ein Mensch im Terminal.
 import { AGENT_NAMES, HARNESS_FIELDS, LEVEL_FIELDS } from "../lib/defaults.mjs";
 import { done, HarnessError } from "../lib/result.mjs";
+import { terminalCommand } from "../lib/root.mjs";
 import { effective, fieldOf, setField, value } from "../lib/settings.mjs";
 
 const LEVEL_NAMES = { harness: "für den ganzen Harness", projekt: "für das Projekt", sitzung: "für die Sitzung" };
@@ -35,7 +36,10 @@ export const commands = {
       const feld = args.feld;
       if (typeof feld !== "string") throw new HarnessError("Es fehlt, welche Einstellung geändert werden soll (--feld).", "FELD_FEHLT");
       const field = fieldOf(feld, ebene);
-      if (field?.person && !ctx.person) throw new HarnessError(`„${feld}“ stellt nur ein Mensch um: im Fenster des Harness oder in seinem eigenen Terminal.`, "NUR_PERSON");
+      if (field?.person && !ctx.person) {
+        const change = args["von-oben"] ? ["--von-oben"] : ["--wert", String(args.wert ?? "<Wert>")];
+        throw new HarnessError(`„${feld}“ stellt nur ein Mensch um: im Fenster des Harness oder in seinem eigenen Terminal mit ${terminalCommand(["einstellung", "setzen", "--feld", feld, ...change, "--ebene", ebene, ...(id ? [`--${ebene}`, id] : [])])}`, "NUR_PERSON");
+      };
       const reset = Boolean(args["von-oben"]);
       if (!reset && args.wert === undefined) throw new HarnessError("Es fehlt der neue Wert (--wert) oder --von-oben.", "WERT_FEHLT");
       const settings = await setField(ctx.harness, { ebene, id, feld, wert: reset ? null : args.wert });

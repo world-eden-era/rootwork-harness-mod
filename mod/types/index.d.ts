@@ -138,6 +138,8 @@ export type Lokal = {
   quellen: ImportQuelle[] | null
   roadmap: string
   alterHarness: boolean
+  /** Der Befehl zum Umstellen, wie ihn der Mensch in seinem eigenen Terminal eingibt. */
+  umstellen: string
   meldungen: string[]
 }
 

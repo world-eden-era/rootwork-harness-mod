@@ -56,7 +56,7 @@ export async function baueFenster($: EngineInterface, e: RenderInput<'Pane'>) {
   return (
     <Box flexDirection="column" gap={ABSTAND.fenster}>
       {meldungZeile}
-      {lokal.alterHarness && zustandsZeile($, e, HINWEIS_STIL, W.alterHarness, { schluessel: 'alter-harness', umbrechen: true })}
+      {lokal.alterHarness && zustandsZeile($, e, HINWEIS_STIL, W.alterHarness(lokal.umstellen), { schluessel: 'alter-harness', umbrechen: true })}
       {lokal.meldungen.length > 0 && (
         <Text key="teile" size={SCHRIFT.klein} dimColor wrap="wrap">
           {lokal.meldungen.join(' ')}

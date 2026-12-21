@@ -7,6 +7,7 @@ import { pathToFileURL } from "node:url";
 import { defaults, HARNESS_FIELDS } from "../mod/core/lib/defaults.mjs";
 import { effective, effectiveAgent, fieldOf, readOwn, readSettings, setField, settingsFile, updateOwn, value } from "../mod/core/lib/settings.mjs";
 import { withLock } from "../mod/core/lib/lock.mjs";
+import { forTerminal, terminalCommand } from "../mod/core/lib/root.mjs";
 import { parseArgs } from "../mod/core/cli.mjs";
 import { git, makeHarness, makeRepo, read, tempDir, write } from "./helpers.mjs";
 
@@ -171,4 +172,13 @@ test("Hook: laufen im Ordner noch die Hooks des alten Harness, schweigen Sperren
   write(path.join(harness, ".claude", "settings.json"), { hooks: { PreToolUse: [{ hooks: [{ type: "command", command: "node \"$CLAUDE_PROJECT_DIR/.claude/arbeitsweg-sperre.js\"" }] }] } });
   assert.equal(await run(false), null);
   assert.ok(await run(true));
+});
+
+test("Ein Befehl für das eigene Terminal steht ganz da: node, Pfad, Wörter; Erklärungen bleiben, wie sie sind", () => {
+  const start = terminalCommand([]);
+  assert.match(start, /^node "[^"\\]+\/core\/cli\.mjs"$/u);
+  assert.equal(terminalCommand(["profil", "anlegen", "Mein Profil"]), `${start} profil anlegen "Mein Profil"`);
+  assert.equal(forTerminal("Sonst: harness konto run --konto wee --anmelden -- vercel login"), `Sonst: ${start} konto run --konto wee --anmelden -- vercel login`);
+  assert.equal(forTerminal("harness konto login claude --konto wee --jahr"), `${start} konto login claude --konto wee --jahr`);
+  assert.equal(forTerminal("(harness konto run setzt --global-config X)"), "(harness konto run setzt --global-config X)");
 });

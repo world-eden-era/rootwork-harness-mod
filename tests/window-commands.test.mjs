@@ -15,7 +15,7 @@ test("fenster lokal setzt die Angaben der Teile zusammen", async () => {
     speicher: ["Arbeitsspeicher", async () => ({ freeGb: 7, totalGb: 32 })],
     sitzungen: ["Sitzungen", async () => ({ alle: [{ id: "s-1", projekt: "shop" }, { sitzung: "abcdefgh-2", projekt: "blog", typ: "bauer" }], eigene: { typ: "planer", karte: { nummer: 4, titel: "Kasse" } } })],
     profile: ["Zugangs-Profile", async () => ({ profile: [{ id: "privat", name: "Privat", dienste: {} }], zugaenge: [{ id: "github", name: "GitHub", konten: ["a"] }] })],
-    umstellung: ["Umstellung", async () => ({ alterHarnessAktiv: true })],
+    umstellung: ["Umstellung", async () => ({ alterHarnessAktiv: true, befehl: "node cli.mjs umstellung einschalten" })],
   });
   assert.deepEqual(daten.speicher, { freeGb: 7, totalGb: 32 });
   assert.deepEqual(daten.projekte.map((row) => row.id), ["shop", "blog"]);
@@ -25,6 +25,7 @@ test("fenster lokal setzt die Angaben der Teile zusammen", async () => {
   assert.equal(daten.zugaenge[0].id, "github");
   assert.equal(daten.quellen, null);
   assert.equal(daten.alterHarness, true);
+  assert.equal(daten.umstellen, "node cli.mjs umstellung einschalten");
   assert.equal(daten.werte.untergrenzeGb, 4);
   assert.deepEqual(daten.meldungen, []);
 });
