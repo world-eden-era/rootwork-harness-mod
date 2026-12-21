@@ -40,9 +40,9 @@ export async function importiere($: EngineInterface): Promise<void> {
   if (vorschau === null) return
   const antwort = await aendern($, ['import', 'ausfuehren', ...ziel(arbeit.quelle, arbeit.pfad)], 'langSek')
   if (!antwort.ok) return
-  const daten = antwort.daten as { fehler?: { titel: string; grund: string }[]; ohnePhase?: unknown[] }
+  const daten = antwort.daten as { fehler?: { titel: string; grund: string }[]; ohnePhase?: unknown[]; unterbrochen?: string | null }
   const zeilen = (daten.fehler ?? []).map(f => W.import.fehlerZeile(f.titel, f.grund))
-  await aendereImportArbeit($, { schritt: 'fertig', ergebnis: { projekt: vorschau.id, satz: antwort.satz, zeilen } })
+  await aendereImportArbeit($, { schritt: 'fertig', ergebnis: { projekt: vorschau.id, satz: antwort.satz, zeilen, unterbrochen: Boolean(daten.unterbrochen) } })
   const offen = daten.ohnePhase?.length ?? 0
   if (offen > 0) gibAuftrag($, W.import.sortierAuftrag(vorschau.id, offen))
 }
@@ -103,6 +103,7 @@ export async function zeichneImport($: EngineInterface, e: RenderInput<'Pane'>, 
             </Text>
           ))}
           <Box key="import-ende" gap={ABSTAND.knoepfe} alignItems="center" flexWrap="wrap">
+            {ergebnis.unterbrochen === true && knopf($, e, 'import-weiter', 'import', W.import.weitermachen, () => importiere($), { variant: 'primary' })}
             {knopf($, e, 'import-oeffnen', 'external-link', verbindung.verbunden ? W.harness.roadmapOeffnenRootwork : W.harness.roadmapOeffnen, oeffnen, { variant: 'secondary' })}
             {knopf($, e, 'import-nochmal', 'plus', W.import.nochEins, vonVorne)}
           </Box>

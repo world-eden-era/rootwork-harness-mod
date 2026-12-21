@@ -1,7 +1,7 @@
 // Die Vererbung der Einstellungen über Harness, Projekt und Sitzung (Owner 17.12.2026: „Es wird immer aus der darüber Ebene gelesen und es ist trotzdem alles variabel für mich.“). Reine
 // Funktionen ohne `$`, dieselbe Kette wie im Kern (core/lib/settings.mjs, `effective`): ein Wert, der auf einer Ebene leer (null) ist, kommt von der Ebene darüber. Eine Sitzung gehört zu
 // einem Projekt. Geschrieben wird nie hier, sondern mit `harness einstellung setzen`.
-import type { AgentenWahl, Agententyp, Aufwand, Ebene, Ebenenwerte, Lokal, Profil } from '../types'
+import type { AgentenWahl, Agententyp, Aufwand, Ebene, Ebenenwerte, Lokal, Profil, Wahl } from '../types'
 
 /** Das Ziel einer Einstellung: die Ebene, dazu das Projekt und die Sitzung, falls die Ebene sie braucht. */
 export type Ziel = { ebene: Ebene; projekt: string; sitzung: string }
@@ -22,6 +22,13 @@ export const leereEbene = (): Ebenenwerte => ({
 })
 
 export const projektDerSitzung = (lokal: Lokal, id: string): string | null => lokal.sitzungen.find(s => s.id === id)?.projekt ?? lokal.werte.sitzungen[id]?.projekt ?? null
+
+/** Das Projekt, um dessen Board es geht: auf den Ebenen Projekt und Sitzung das gewählte, auf dem Harness das des Fensters; null: keines. */
+export function boardProjekt(lokal: Lokal, wahl: Wahl): string | null {
+  if (wahl.ebene === 'projekt') return wahl.projekt || (lokal.projekt ?? lokal.projekte[0]?.id ?? null)
+  if (wahl.ebene === 'sitzung') return projektDerSitzung(lokal, wahl.sitzung || (lokal.sitzung ?? ''))
+  return lokal.projekt
+}
 
 /** Die Kette von der Ebene des Ziels nach oben bis zum Harness. */
 export function kette(lokal: Lokal, ziel: Ziel): Glied[] {

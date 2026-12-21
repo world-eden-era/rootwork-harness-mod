@@ -5,7 +5,7 @@
 ## 1. So kommt alles in das Fenster
 
 - **Befehle:** Der Mod startet `node <Plugin>/core/cli.mjs <bereich> <befehl> --sitzung <Kennung> --json` mit `ROOTWORK_HARNESS_FENSTER=1` (`mod/hooks/harness.ts`); er gilt damit als Mensch.
-- **Lesen:** `fenster lokal` (ohne Netz, beim Start, nach jeder Antwort und nach jeder Änderung; mit `--mit-import` nur im Reiter „Harness“) und `fenster karten` (beim Öffnen, nach eigener Änderung und im Takt `live.taktSekunden`, solange das Fenster offen ist).
+- **Lesen:** `fenster lokal` (ohne Netz, beim Start, nach jeder Antwort und nach jeder Änderung; mit `--mit-import` nur im Reiter „Harness“) `fenster karten` (beim Öffnen, nach eigener Änderung und im Takt `live.taktSekunden`, solange das Fenster offen ist) und `fenster board --projekt <Projekt>` (nur wenn der Abschnitt „Board“ zu sehen ist).
 - **Warten:** Beim Zeichnen wird nie gelesen. Der alte Stand bleibt stehen, bis der neue da ist.
 - **Rückmeldung:** Der Satz des Befehls steht oben im Fenster, auch bei einem Fehler. Antwortet ein Befehl nicht (`fristen.befehlSek`, für lange `fristen.langSek`), schreibt das Fenster den Satz selbst.
 - **Fehlende Teile:** Fehlt dem Harness ein Bereich, nennt ihn ein Satz oben; der Rest steht trotzdem da. Läuft noch der alte Harness, sagt das Fenster es.
@@ -54,6 +54,8 @@ Jede Wahl läuft als `einstellung setzen --feld <Feld> --wert <Wert> --ebene <ha
 | Agententypen | `agenten.<typ>.modell`, `agenten.<typ>.aufwand` | je Ebene; ein gesperrtes oder fehlendes Modell ändert nichts und sagt warum |
 | Sperren | `sperren.<name>` mit „Aus“, „Hinweis“, „Sperre“; wer eine der vier abschwächt, drückt ein zweites Mal | nur Harness |
 
+Solange das Projekt kein Board hat, steht im Abschnitt „Board“ dazu die Zeile mit dem Knopf „Board einrichten“: `karte board --projekt <Projekt>`. Ein Repo legt der Harness nie an; fehlt es, sagt das der Befehl.
+
 Wird für ein Projekt oder eine Sitzung der Software-Weg gewählt, läuft danach `software einrichten --projekt <Projekt>`.
 
 ## 6. Reiter „Profile“
@@ -77,6 +79,7 @@ Die Zugänge zur Wahl, ihre Konten und die nicht wählbaren mit Grund liefert `f
 | „In Rootwork öffnen“ oder „Roadmap öffnen“ | Abschnitt 8, beim Projekt der Sitzung (Adresse der Roadmap: `roadmap stand`, von Rootwork: Profil) |
 | Importieren, „Vorschau“ | `import vorschau --projekt <Name>` oder `--pfad <Pfad>`; legt nichts an |
 | „Importieren“ | `import ausfuehren …`; Karten ohne Phase gibt der Mod der Sitzung zum Einsortieren (`import stand`, `import einsortieren`) |
+| „Weitermachen“, nur nach einem unterbrochenen Import | noch einmal `import ausfuehren …`; nichts wird doppelt angelegt |
 | Knopf im Ergebnis | öffnet das importierte Projekt |
 
 ## 8. Öffnen in der App, direkt beim Projekt

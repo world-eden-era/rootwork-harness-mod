@@ -160,7 +160,7 @@ export type ImportArbeit = {
   pfad: string
   vorschau: ImportQuelle | null
   /** `zeilen`: je Eintrag, der sich nicht anlegen ließ, Titel und Grund. */
-  ergebnis: { projekt: string; satz: string; zeilen: string[] } | null
+  ergebnis: { projekt: string; satz: string; zeilen: string[]; unterbrochen?: boolean } | null
 }
 
 /** Eine Sperre, deren Abschwächen auf den zweiten Druck wartet. */
@@ -183,6 +183,7 @@ declare module 'claude-code' {
       meldung: Shaped<string | null>
       profilArbeit: Shaped<ProfilArbeit>
       importArbeit: Shaped<ImportArbeit>
+      boards: Record<string, boolean>
       sperreWartet: Shaped<SperreWartet>
       lauf: Shaped<Lauf>
     }

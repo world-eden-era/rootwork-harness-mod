@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import path from "node:path";
-import { cards, commands, local, showForeign } from "../mod/core/window/commands.mjs";
+import { cards, commands, hasBoard, local, showForeign } from "../mod/core/window/commands.mjs";
 import { withDefaults } from "../mod/core/lib/settings.mjs";
 import { makeHarness } from "./helpers.mjs";
 
@@ -58,6 +58,16 @@ test("fenster ordner zeigt den Ordner mit den Funden, bei mehreren den darüber,
   assert.equal((await showForeign(ctx(), async () => [], open)).satz, "Im Benutzerordner liegt kein Fremdmaterial.");
   assert.equal(opened.length, 2);
   assert.equal(commands.ordner.person, true);
+});
+
+test("fenster board: mit Board ja, ohne Board oder ohne Repo nein, sonst der Satz", async () => {
+  const github = (boardOf, repoOf = async () => "konto/repo") => async () => ({ repoOf, boardOf: async () => boardOf });
+  const fails = (code) => async () => { throw Object.assign(new Error(code), { code }); };
+  assert.equal(await hasBoard(ctx(), github({ id: "B" })), true);
+  assert.equal(await hasBoard(ctx(), github(null)), false);
+  assert.equal(await hasBoard(ctx(), github(null, fails("KEIN_REPO"))), false);
+  await assert.rejects(hasBoard(ctx(), github(null, fails("KEIN_NETZ"))), /KEIN_NETZ/u);
+  await assert.rejects(hasBoard(ctx(), gone), /fehlt in dieser Fassung/u);
 });
 
 test("der Befehl läuft im eingerichteten Harness wie aus dem Fenster", (t) => {

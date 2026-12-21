@@ -103,11 +103,27 @@ export async function showForeign(ctx, hints = async (c) => (await ask(c, "repo"
   return done(`Ordner geöffnet: ${target}`);
 }
 
+// Ob ein Projekt schon ein Board hat, kostet einen Gang zu GitHub; darum fragt das Fenster nur, wenn der Abschnitt „Board“ zu sehen ist. Ohne Repo gibt es auch kein Board.
+export async function hasBoard(ctx, parts = () => load("cards", "github.mjs")) {
+  let github;
+  try { github = await parts(); }
+  catch (error) { throw missing(error) ? new HarnessError("Ob es ein Board gibt, lässt sich nicht lesen: Dieser Teil fehlt in dieser Fassung des Harness.", "BEREICH_FEHLT") : error; }
+  try { return Boolean(await github.boardOf(ctx, await github.repoOf(ctx, ctx.project), { projekt: ctx.project })); }
+  catch (error) { if (error.code === "KEIN_REPO") return false; throw error; }
+}
+
 export const commands = {
   ordner: {
     hilfe: "zeigt den Ordner mit dem Fremdmaterial im Dateimanager (für das Fenster)",
     person: true,
     run: (ctx) => showForeign(ctx),
+  },
+  board: {
+    hilfe: "[--projekt <Name>]  ob das Projekt ein Board hat (für das Fenster)",
+    async run(ctx) {
+      const hatBoard = await hasBoard(ctx);
+      return done(hatBoard ? "Das Projekt hat ein Board." : "Das Projekt hat noch kein Board.", { hatBoard });
+    },
   },
   lokal: {
     hilfe: "[--mit-import]  alles, was das Fenster ohne GitHub zeigt (für das Fenster)",

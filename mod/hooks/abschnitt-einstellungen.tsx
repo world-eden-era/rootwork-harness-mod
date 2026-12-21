@@ -8,14 +8,14 @@
 // den ganzen Harness und stehen nur auf der Ebene Harness; wer eine der vier Sperren nach außen abschwächt, drückt ein zweites Mal.
 import type { EngineInterface, RenderChildren, RenderInput } from 'claude-code'
 
-import type { Agententyp, Aufwand, Ebene, Lokal, Ready, Spalte, SperrenName, Stufe, Weg } from '../types'
-import { type Geltend, type Ziel, eigene, geltend, geltendAgent, profilAm, projektDerSitzung, vonOben } from './erbe'
-import { aendern, anmelden, einstellen, einstellenHarness } from './harness'
+import type { Agententyp, Aufwand, Ebene, Lokal, Ready, Spalte, SperrenName, Stufe, Wahl, Weg } from '../types'
+import { type Geltend, type Ziel, boardProjekt, eigene, geltend, geltendAgent, profilAm, projektDerSitzung, vonOben } from './erbe'
+import { aendern, anmelden, einstellen, einstellenHarness, pruefeBoard } from './harness'
 import { type RasterEintrag, fensterBreite, zeichneRaster } from './raster'
 import { ABSCHNITT_BOX, ABSTAND, DIENST_STIL, FELD_BOX, HINWEIS_STIL, MIN_BREITE, RASTER, SCHRIFT, WARN_BOX } from './stil'
 import { knopf, symbolFuer, titel, zustandsZeile } from './symbole'
 import { W, zugangName } from './woerter'
-import { aendereWahl, leseSperreWartet, leseWahl, setzeMeldung, setzeSperreWartet } from './zustand'
+import { aendereWahl, leseBoards, leseSperreWartet, leseWahl, setzeMeldung, setzeSperreWartet } from './zustand'
 
 /** Der Wert eines Auswahlfeldes, der „von oben“ heißt: das Feld ist auf dieser Ebene leer. */
 const ERBT = '__erbt__'
@@ -68,6 +68,16 @@ async function waehleWeg($: EngineInterface, ziel: Ziel, projekt: string | null,
   if (antwort.ok && wert === 'software' && ziel.ebene !== 'harness' && projekt !== null) await aendern($, ['software', 'einrichten', '--projekt', projekt], 'langSek')
 }
 
+/** Eine andere Ebene, ein anderes Projekt oder eine andere Sitzung; ob deren Projekt ein Board hat, wird danach nachgesehen. */
+async function waehleZiel($: EngineInterface, teil: Partial<Wahl>): Promise<void> {
+  await aendereWahl($, teil)
+  $.clock.after(0, () => pruefeBoard($))
+}
+
+async function richteBoardEin($: EngineInterface, projekt: string): Promise<void> {
+  if ((await aendern($, ['karte', 'board', '--projekt', projekt], 'langSek')).ok) await pruefeBoard($)
+}
+
 export async function zeichneEinstellungen($: EngineInterface, e: RenderInput<'Pane'>, lokal: Lokal) {
   const { Box, Text, Button, Select, Input } = $.ui.resolve(e)
   const { werte } = lokal
@@ -116,7 +126,7 @@ export async function zeichneEinstellungen($: EngineInterface, e: RenderInput<'P
         <Box key="ebenen" gap={ABSTAND.knoepfe} alignItems="center">
           <Text dimColor>{W.einstellungen.giltFuer}</Text>
           {EBENEN.map(x => (
-            <Button key={`ebene-${x}`} label={W.ebene[x]} variant={wahl.ebene === x ? 'primary' : 'secondary'} onPress={() => aendereWahl($, { ebene: x })} />
+            <Button key={`ebene-${x}`} label={W.ebene[x]} variant={wahl.ebene === x ? 'primary' : 'secondary'} onPress={() => waehleZiel($, { ebene: x })} />
           ))}
         </Box>
       ),
@@ -125,7 +135,7 @@ export async function zeichneEinstellungen($: EngineInterface, e: RenderInput<'P
   if (ziel.ebene === 'projekt') {
     ebenenLeiste.push({
       key: 'wahl-projekt-block',
-      baue: () => <Select key="wahl-projekt" label={W.einstellungen.projekt} options={lokal.projekte.map(p => ({ value: p.id, label: p.name }))} value={ziel.projekt} onSelect={wert => aendereWahl($, { projekt: wert })} />,
+      baue: () => <Select key="wahl-projekt" label={W.einstellungen.projekt} options={lokal.projekte.map(p => ({ value: p.id, label: p.name }))} value={ziel.projekt} onSelect={wert => waehleZiel($, { projekt: wert })} />,
     })
   }
   if (ziel.ebene === 'sitzung') {
@@ -137,7 +147,7 @@ export async function zeichneEinstellungen($: EngineInterface, e: RenderInput<'P
           label={W.einstellungen.sitzung}
           options={lokal.sitzungen.map(s => ({ value: s.id, label: s.projekt === null ? s.name : `${s.name} · ${s.projekt}` }))}
           value={ziel.sitzung}
-          onSelect={wert => aendereWahl($, { sitzung: wert })}
+          onSelect={wert => waehleZiel($, { sitzung: wert })}
         />
       ),
     })
@@ -210,7 +220,20 @@ export async function zeichneEinstellungen($: EngineInterface, e: RenderInput<'P
     const neu = bisher.includes(spalte) ? bisher.filter(s => s !== spalte) : SPALTEN.filter(s => s === spalte || bisher.includes(s))
     return einstellen($, ziel, 'readyAus', neu.join(','))
   }
+  // „Board einrichten“ steht nur da, solange nachgesehen ist, dass das Projekt keines hat.
+  const projektOhneBoard = boardProjekt(lokal, ziel)
+  const ohneBoard = projektOhneBoard !== null && (await leseBoards($))[projektOhneBoard] === false
   const board: RasterEintrag[] = [
+    ...(ohneBoard
+      ? [
+          feld('board-neu', () => [
+            <Text wrap="wrap">{W.board.keins(projektOhneBoard)}</Text>,
+            <Box key="board-einrichten-zeile" gap={ABSTAND.knoepfe}>
+              {knopf($, e, 'board-einrichten', 'plus', W.board.einrichten, () => richteBoardEin($, projektOhneBoard), { variant: 'primary' })}
+            </Box>,
+          ]),
+        ]
+      : []),
     feld('board-ready', () => [
       <Select
         key="board-ready-wahl"

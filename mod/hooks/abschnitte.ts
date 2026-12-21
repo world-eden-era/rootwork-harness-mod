@@ -9,7 +9,7 @@ import { zeichneEinstellungen } from './abschnitt-einstellungen'
 import { zeichneHarness } from './abschnitt-harness'
 import { zeichneLive } from './abschnitt-live'
 import { zeichneProfile } from './abschnitt-profile'
-import { ladeLokal } from './harness'
+import { ladeLokal, pruefeBoard } from './harness'
 import type { Angabe } from './symbole'
 import { W } from './woerter'
 import { setzeReiter } from './zustand'
@@ -21,10 +21,11 @@ export const REITER: readonly { kennung: Reiter; name: string; angabe: Angabe }[
   { kennung: 'harness', name: W.reiter.harness, angabe: 'harness' },
 ]
 
-/** Wechselt den Reiter. Der Reiter „Harness“ braucht die Import-Liste; sie wird beim Wechsel dorthin gelesen. */
+/** Wechselt den Reiter. Was nur ein Reiter braucht (die Import-Liste, ob es ein Board gibt), wird beim Wechsel dorthin gelesen. */
 export async function waehleReiter($: EngineInterface, reiter: Reiter): Promise<void> {
   await setzeReiter($, reiter)
   if (reiter === 'harness') $.clock.after(0, () => ladeLokal($))
+  if (reiter === 'einstellungen') $.clock.after(0, () => pruefeBoard($))
 }
 
 /** Zeichnet den Inhalt des gewählten Reiters. */

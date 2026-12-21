@@ -127,6 +127,8 @@ export const W = {
 
   board: {
     titel: 'Board',
+    keins: (projekt: string): string => `Das Projekt ${projekt} hat noch kein Board.`,
+    einrichten: 'Board einrichten',
     ready: 'Wer zieht nach Ready?',
     stufe: { herkunft: 'Nach Herkunft', jeder: 'Jeder Agent', person: 'Nur du' } satisfies Record<Ready, string>,
     satz: {
@@ -255,6 +257,7 @@ export const W = {
       `${alle === 1 ? '1 Karte' : `${alle} Karten`}: ${neu} neu, ${schonDa} schon vorhanden, ${fehler} mit Fehler.`,
     ergebnisTitel: 'Ergebnis',
     nochEins: 'Noch ein Projekt importieren',
+    weitermachen: 'Weitermachen',
     projektWaehlen: 'Projekt wählen …',
     pfadUebernehmen: 'Übernehmen',
     quelleFehlt: 'Wähle ein Projekt oder nenne einen Ordner oder eine Datei.',

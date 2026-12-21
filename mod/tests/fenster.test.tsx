@@ -311,6 +311,73 @@ test('Einstellungen: der Abschnitt „Board“ mit Ready, Spalten, Zweigen und d
   await ui.unmount()
 })
 
+test('Einstellungen: „Board einrichten“ steht nur, solange das Projekt kein Board hat; nachgesehen wird erst, wenn der Abschnitt zu sehen ist', async ($, on) => {
+  let eingerichtet = false
+  const w = await starte($, on, {
+    antworten: args => {
+      if (args[1] === 'board' && args[0] === 'fenster') return { ok: true, satz: 'gelesen', daten: { hatBoard: eingerichtet || args.includes('rootwork') } }
+      if (args[0] === 'karte') {
+        eingerichtet = true
+        return { ok: true, satz: 'Das Board ist angelegt und mit dem Projekt verbunden.' }
+      }
+      return undefined
+    },
+  })
+  const ui = await oeffne($, w)
+  const nachgesehen = () => w.log.gelesen.filter(g => g.startsWith('fenster board'))
+  expect(nachgesehen()).toEqual([])
+  await zuReiter(ui, 'einstellungen')
+  await w.warte()
+  expect(nachgesehen()).toEqual([mit('fenster board --projekt rootwork-harness-mod')])
+  expect(await text(ui)).toContain(W.board.keins('rootwork-harness-mod'))
+  await ui.press({ key: 'ebene-projekt' })
+  await ui.select({ key: 'wahl-projekt', value: 'rootwork' })
+  await w.warte()
+  expect(gibt(await ui.drawn(), 'board-einrichten')).toBe(false)
+  await ui.press({ key: 'ebene-harness' })
+  await w.warte()
+  befehle(w.log)
+  await ui.press({ key: 'board-einrichten' })
+  expect(befehle(w.log)).toEqual([mit('karte board --projekt rootwork-harness-mod')])
+  expect(textVon(await ui.drawn())).toContain('Das Board ist angelegt')
+  expect(gibt(await ui.drawn(), 'board-einrichten')).toBe(false)
+  await ui.unmount()
+})
+
+test('Einstellungen: lässt sich nicht nachsehen, ob es ein Board gibt, steht der Satz da und kein Knopf', async ($, on) => {
+  const w = await starte($, on, { antworten: args => (args[1] === 'board' ? { ok: false, satz: 'GitHub ist gerade nicht erreichbar.' } : undefined) })
+  const ui = await oeffne($, w)
+  await zuReiter(ui, 'einstellungen')
+  await w.warte()
+  expect(textVon(await ui.drawn())).toContain('GitHub ist gerade nicht erreichbar.')
+  expect(gibt(await ui.drawn(), 'board-einrichten')).toBe(false)
+  await ui.unmount()
+})
+
+test('Harness: ein unterbrochener Import macht auf Knopfdruck weiter', async ($, on) => {
+  let laeufe = 0
+  const w = await starte($, on, {
+    antworten: args => {
+      if (args[1] === 'vorschau') return { ok: true, satz: 'Vorschau gelesen.', daten: VORSCHAU }
+      if (args[1] !== 'ausfuehren') return undefined
+      laeufe += 1
+      return laeufe === 1 ? { ok: true, satz: 'Der Import ist unterbrochen.', daten: { unterbrochen: 'GitHub ist gerade nicht erreichbar.' } } : { ok: true, satz: '2 Karten angelegt.', daten: { unterbrochen: null } }
+    },
+  })
+  const ui = await oeffne($, w)
+  await zuReiter(ui, 'harness')
+  await w.warte()
+  await ui.select({ key: 'import-quelle', value: 'wee-business-plan' })
+  await ui.press({ key: 'import-vorschau' })
+  await ui.press({ key: 'import-ja' })
+  befehle(w.log)
+  await ui.press({ key: 'import-weiter' })
+  expect(befehle(w.log)).toEqual([mit('import ausfuehren --projekt wee-business-plan')])
+  expect(await text(ui)).toContain('2 Karten angelegt.')
+  expect(gibt(await ui.drawn(), 'import-weiter')).toBe(false)
+  await ui.unmount()
+})
+
 test('Profile: anlegen, umbenennen, ändern und löschen starten ihre Befehle; „Anmelden“ nennt, was zu tun ist', async ($, on) => {
   const w = await starte($, on, {
     antworten: args => {

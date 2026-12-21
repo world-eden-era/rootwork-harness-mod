@@ -42,7 +42,7 @@ export type Protokoll = {
   werkzeuge: Record<string, unknown>[]
   /** Die Befehle des Harness, die etwas tun, je als eine Zeile ohne `--json`. */
   aufrufe: string[]
-  /** Die Lesebefehle des Fensters (`fenster lokal`, `fenster karten`). */
+  /** Die Lesebefehle des Fensters (`fenster lokal`, `fenster karten`, `fenster board`). */
   gelesen: string[]
   auftraege: string[]
   schritte: { model: string; effort?: string | number }[]
@@ -101,13 +101,14 @@ export async function starte($: Engine, on: On, welt: Welt = {}) {
     if (programm !== 'node' || !String(skript).endsWith('/core/cli.mjs') || rest.at(-1) !== '--json' || e.init?.env?.ROOTWORK_HARNESS_FENSTER !== '1') log.verboten.push(`process.run ${e.argv.join(' ')}`)
     const args = rest.slice(0, -1)
     const antworte = (a: Antwort) => ({ value: { exitCode: a.ok ? 0 : 1, stdout: `${JSON.stringify(a)}\n`, stderr: '', isStdoutTruncated: false, isStderrTruncated: false } })
-    const lesen = args[0] === 'fenster' && (args[1] === 'lokal' || args[1] === 'karten')
+    const lesen = args[0] === 'fenster' && (args[1] === 'lokal' || args[1] === 'karten' || args[1] === 'board')
     if (lesen) log.gelesen.push(args.join(' '))
     else log.aufrufe.push(args.join(' '))
     const eigene = welt.antworten?.(args)
     if (eigene === 'stumm') return { deny: 'läuft nicht' }
     if (eigene !== undefined) return antworte(eigene)
     if (!lesen) return antworte({ ok: true, satz: `${args[0]} ${args[1]}: erledigt.` })
+    if (args[1] === 'board') return antworte({ ok: true, satz: 'gelesen', daten: { hatBoard: true } })
     if (args[1] === 'karten') return antworte({ ok: true, satz: 'gelesen', daten: { karten: stand.karten, meldungen: [] } })
     return antworte({ ok: true, satz: 'gelesen', daten: { ...stand.lokal, quellen: args.includes('--mit-import') ? stand.lokal.quellen : null } })
   })

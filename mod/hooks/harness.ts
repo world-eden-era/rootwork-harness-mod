@@ -4,10 +4,11 @@
 import type { EngineInterface } from 'claude-code'
 
 import type { Ebene, KartenStand, Lokal } from '../types'
+import { boardProjekt } from './erbe'
 import { FENSTER_ID } from './kennung'
 import { pulsPruefen } from './puls'
 import { W, statuszeile } from './woerter'
-import { leseKarten, leseLokal, leseReiter, setzeKarten, setzeLokal, setzeMeldung } from './zustand'
+import { leseKarten, leseLokal, leseReiter, leseWahl, setzeBoard, setzeKarten, setzeLokal, setzeMeldung } from './zustand'
 import { neuerTakt, sichererZeitgeber, stoppeZeitgeber } from './zeitgeber'
 
 export type Antwort = { ok: boolean; satz: string; code?: string; daten?: unknown }
@@ -68,6 +69,17 @@ export async function ladeKarten($: EngineInterface): Promise<void> {
     await setzeKarten($, { liste: (await leseKarten($))?.liste ?? [], meldungen: [], fehler: antwort.satz })
   }
   await pulsPruefen($)
+}
+
+/** Ist der Abschnitt „Board“ zu sehen, wird nachgesehen, ob sein Projekt schon eines hat: ein Gang zu GitHub, darum nie beim Zeichnen und nie im Takt. */
+export async function pruefeBoard($: EngineInterface): Promise<void> {
+  if ((await leseReiter($)) !== 'einstellungen') return
+  const lokal = await leseLokal($)
+  const projekt = lokal === null ? null : boardProjekt(lokal, await leseWahl($))
+  if (projekt === null) return
+  const antwort = await befehl($, ['fenster', 'board', '--projekt', projekt])
+  if (antwort.ok) await setzeBoard($, projekt, (antwort.daten as { hatBoard: boolean }).hatBoard)
+  else await setzeMeldung($, antwort.satz)
 }
 
 /** Ein Knopf oder Feld, das etwas ändert: Satz „läuft“, Befehl, sein Satz oben, dann der neue Stand. */
@@ -161,6 +173,7 @@ export function ladeImHintergrund($: EngineInterface): void {
 async function allesLaden($: EngineInterface): Promise<void> {
   try {
     await Promise.all([ladeLokal($), ladeKarten($)])
+    await pruefeBoard($)
     await taktPruefen($)
   } catch {
     // Der Mod stört die Sitzung nie.

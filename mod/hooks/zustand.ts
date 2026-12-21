@@ -11,6 +11,8 @@ import type { ImportArbeit, KartenStand, Lauf, Lokal, ProfilArbeit, Reiter, Sper
 const lokalAtom = atom({ plugin: 'rootwork-harness', key: 'lokal' } as const, null as Lokal | null, { shape: 'lokal-1' })
 const kartenAtom = atom({ plugin: 'rootwork-harness', key: 'karten' } as const, null as KartenStand | null, { shape: 'karten-1' })
 const wahlAtom = atom({ plugin: 'rootwork-harness', key: 'wahl' } as const, { ebene: 'harness', projekt: '', sitzung: '' } as Wahl, { shape: 'wahl-2' })
+// Je Projekt, ob es ein Board hat; ein Projekt ohne Eintrag ist noch nicht nachgesehen.
+const boardsAtom = atom({ plugin: 'rootwork-harness', key: 'boards' } as const, {} as Record<string, boolean>)
 // Der Wechsel des Blinkens: true = die Farbe des Zustands, false = grau. Nur der Takt in puls.ts schreibt ihn.
 const pulsAtom = atom({ plugin: 'rootwork-harness', key: 'puls' } as const, true)
 const reiterAtom = atom({ plugin: 'rootwork-harness', key: 'reiter' } as const, 'live' as Reiter)
@@ -35,6 +37,14 @@ export function leseKarten($: EngineInterface): Promise<KartenStand | null> {
 
 export function setzeKarten($: EngineInterface, neu: KartenStand): Promise<unknown> {
   return update($, kartenAtom, () => neu)
+}
+
+export function leseBoards($: EngineInterface): Promise<Record<string, boolean>> {
+  return read($, boardsAtom)
+}
+
+export function setzeBoard($: EngineInterface, projekt: string, hatBoard: boolean): Promise<unknown> {
+  return update($, boardsAtom, alt => ({ ...alt, [projekt]: hatBoard }))
 }
 
 export function leseWahl($: EngineInterface): Promise<Wahl> {
