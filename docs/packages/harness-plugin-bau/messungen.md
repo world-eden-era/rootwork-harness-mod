@@ -99,3 +99,5 @@ Gezählt am 21.12.2026 an den Zeilen „Anlass …“ der Quellen, die `W/.claud
 Zuordnung für den neuen Block (Frage 39): immer A3, A4, A5, A6, A8, F1, F2, G3, G8, G9, G10, N1, S1, S2, S3, S4; vor einer Handlung A1, B3, S8 (Löschen und Zurücksetzen), A2, T5, S9 (Aufträge an Agenten), G7 und W4 (Sperren), G2, G4, W8 (Arbeitspakete), W6 (Ordnername).
 
 Zusammen 59; eine weitere kommt dazu, wenn ein Arbeitspaket gebunden ist, und eine andere bei aktiver Karte.
+- Boards und Repos (21.12.2026): 22 Projekte unter `user-projects`, alle mit Repo auf GitHub (11 coastcoder439, 8 world-eden-era, 3 fremde Konten). `gh project list`: coastcoder439 0 Boards, world-eden-era 22.
+- super-board nimmt nur Karten ohne Zuständigen (`super-board-wave-plan.sh` Zeile 151) und holt beim Start Karten in Building zurück, an denen nur `bot_identity` steht (`super-board-run.sh`, `reclaim_stranded_building`).
