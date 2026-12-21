@@ -76,7 +76,7 @@ function helpersMissing(ctx, dir) {
 /** Was vor der Arbeit mit super-board noch fehlt oder zu wissen ist, als Sätze. */
 function open(ctx, { id, dir, board, who, agent }) {
   const sentences = [];
-  if (!board) sentences.push("super-board kennt noch kein Board: Leg es im Fenster mit „Board einrichten“ an, tippe danach im Projekt /super-board onboard und ruf das Einrichten noch einmal auf.");
+  if (!board) sentences.push("super-board kennt noch kein Board: Hat das Projekt noch keines, leg es im Fenster mit „Board einrichten“ an. Tippe danach im Projekt /super-board onboard und ruf das Einrichten noch einmal auf.");
   if (installedVersion(dir) && helpersMissing(ctx, dir)) sentences.push("Die Zusatz-Skills (/to-spec, /to-tickets und andere) fehlen noch; /super-board onboard holt sie nach.");
   if (!who.login) sentences.push(who.problem ?? "GitHub ist nicht angemeldet. Melde dein Konto an.");
   if (effective(ctx.settings, { projekt: id }, "zweigeHochladen").wert !== true) sentences.push("Ohne dein Ja zu „Zweige hochladen“ bleiben Vorhaben ab sechs Karten im Backlog; kleinere laufen auf einem gemeinsamen Zweig.");

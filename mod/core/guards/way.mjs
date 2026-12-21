@@ -38,7 +38,7 @@ async function atClosing(line, ctx, level) {
   const open = card?.plan?.filter((step) => step.stand !== "erledigt").length ?? 0;
   let text = null;
   if (!card) text = "Zum Abschließen und Ausliefern gehört eine Karte, und diese Sitzung arbeitet an keiner: Beginne eine Karte und führe den Befehl danach noch einmal aus.";
-  else if (!card.plan?.length) text = `Die Karte ${card.nummer} hat keinen Plan: Trage den Plan nach und führe den Befehl danach noch einmal aus.`;
+  else if (!card.plan?.length) text = `Die Karte ${card.nummer} hat keinen Plan: Trage ihn mit „harness karte ergaenzen ${card.nummer} -- <Schritt> <Schritt>“ nach und führe den Befehl danach noch einmal aus.`;
   else if (open) text = `An der Karte ${card.nummer} ${open === 1 ? "ist noch ein Planpunkt" : `sind noch ${open} Planpunkte`} offen: Erledige und hake ab, dann führe den Befehl noch einmal aus.`;
   if (!text) return null;
   return level === "sperre" ? { block: `Angehalten: ${text}` } : { hint: `Hinweis: ${text}` };
@@ -55,7 +55,7 @@ async function whileWorking(input, ctx) {
   else {
     // Nur was die Kartenform liefert, kann fehlen: Ohne das Feld sagt die Sperre nichts darüber.
     const missing = [...(card.plan?.length ? [] : ["plan"]), ...POINTS.filter((point) => point in card && !String(card[point] ?? "").trim())];
-    if (missing.length) text = `An der Karte ${card.nummer} fehlt noch: ${listed(missing.map((name) => NAMES[name]))}. Trage das nach.`;
+    if (missing.length) text = `An der Karte ${card.nummer} fehlt noch: ${listed(missing.map((name) => NAMES[name]))}. Trage das mit „harness karte ergaenzen ${card.nummer}“ nach.`;
   }
   // Einmal je Sitzung; der Satz bleibt liegen, damit das Fenster ihn zeigen kann.
   writeText(mark, text ?? "");
