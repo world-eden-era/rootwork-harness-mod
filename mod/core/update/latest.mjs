@@ -30,7 +30,7 @@ export function compareVersions(left, right) {
 /** Woher neue Fassungen kommen: die Einstellung, sonst was beim Einrichten festgehalten wurde, sonst das Repo des Harness. */
 export function sourceOf(harness, settings) {
   const record = readJson(installFile(harness)) ?? {};
-  return { repo: value(settings, "quelle.repo") ?? record.quelle ?? DEFAULT_SOURCE.repo, zweig: value(settings, "quelle.zweig") ?? record.zweig ?? DEFAULT_SOURCE.zweig };
+  return { repo: value(settings, "quelle.repo") || record.quelle || DEFAULT_SOURCE.repo, zweig: value(settings, "quelle.zweig") || record.zweig || DEFAULT_SOURCE.zweig };
 }
 
 export const stateFile = (harness) => path.join(runtimeDir(harness), "update.json");

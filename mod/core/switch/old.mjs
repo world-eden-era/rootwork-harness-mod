@@ -13,7 +13,7 @@ const OLD_HOOKS = ["accounts-start", "arbeitsweg-sperre", "credential-scan-warn"
 export const PRE_PUSH_MARK = "# rootwork-freigabe pre-push";
 export const SETTINGS_FILES = [path.join(".claude", "settings.json"), path.join(".claude", "settings.local.json")];
 
-const pattern = (settings) => new RegExp(`[\\\\/]\\.claude[\\\\/](${(value(settings, "umstellung.alteHooks") ?? OLD_HOOKS).join("|")})\\.js(?![\\w-])`, "u");
+const pattern = (settings) => new RegExp(`[\\\\/]\\.claude[\\\\/](${[...OLD_HOOKS, ...value(settings, "umstellung.alteHooks")].join("|")})\\.js(?![\\w-])`, "u");
 
 function parse(file) {
   try { return readJson(file); }

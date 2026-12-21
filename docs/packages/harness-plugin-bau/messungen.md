@@ -15,7 +15,7 @@ Aus den Typen (`mod/.claude-plugin/types/claude-code/index.d.ts`) gelesen, wo ni
 - `claude -p` führt Hooks aus, zeichnet aber keine Oberfläche.
 
 Als Probe gelaufen (`claude -p --plugin-dir <Probe>`, Konto person, 21.12.2026):
-- Ein Hook `SessionStart` schrieb `export RH_PROFIL=probe-wert` in `CLAUDE_ENV_FILE`; der Befehl `echo wert=$RH_PROFIL` in der Sitzung gab `wert=probe-wert` aus. Zweite Probe am selben Tag mit dem PowerShell-Werkzeug: `$env:RH_PROFIL` gab `probe-wert`. Beide Proben liefen ohne Oberfläche (`claude -p`); in der Desktop-App ist es nicht gemessen.
+- Ein Hook `SessionStart` schrieb `export RH_PROFIL=probe-wert` in `CLAUDE_ENV_FILE`; der Befehl `echo wert=$RH_PROFIL` in der Sitzung gab `wert=probe-wert` aus. Zweite Probe am selben Tag mit dem PowerShell-Werkzeug: `$env:RH_PROFIL` gab `probe-wert`. Das gilt nur für Werte ohne Schrägstrich, siehe unten. Beide Proben liefen ohne Oberfläche (`claude -p`); in der Desktop-App ist es nicht gemessen.
 - Ein Hook `PreToolUse` für `Agent` ersetzte mit `updatedInput` das bestellte Modell `sonnet` durch `haiku`; der Lauf nennt in `modelUsage` nur `claude-haiku-5-5`. Das Feld `effort` wurde angenommen; ob es wirkt, ist nicht gemessen. Messbar ist es: Das Protokoll eines Agenten nennt je Antwort den Aufwand (`"effort":"xhigh"` in einem Prüfer-Protokoll dieser Sitzung).
 - Gemessen am 21.12.2026 mit `claude -p`, Haiku, Rechte `default`: Ein Hook `PreToolUse` gab nur `updatedInput` zurück, ohne `permissionDecision`. Aus dem erlaubten Befehl `echo alpha` wurde `beta`; der nicht erlaubte Befehl `mkdir alpha` brauchte weiter die Freigabe. Darum genehmigt der Hook des Harness geänderte Aufrufe nicht mit.
 
@@ -76,9 +76,15 @@ Einstellungen des alten Harness, die seine Anleitungen nennen: `karten.ready`, `
   - Der Fensterteil (`$.process.run`) startete `node` und bekam die Ausgabe; der Vermerk „CLI only“ in den Typen meint den gehosteten Server, nicht die App. In diesem Aufruf fehlen `CLAUDECODE` und die Werte aus `CLAUDE_ENV_FILE`.
   - `$.prompt.submit` gab der Sitzung nach ihrem Zug einen zweiten Auftrag; sie führte ihn aus (`zweiter-auftrag.txt`).
   - Kommandozeile, Wegwerf-Ordner mit eigenen Hooks: Ein Text aus `SubagentStart` (`additionalContext`) kommt beim Agenten an, bei `Agent` (`agent_type` „general-purpose“) wie bei einem Agenten eines Workflows (`agent_type` „workflow-subagent“). Ein Hook vor `Agent` kann den Auftragstext ergänzen (`updatedInput.prompt`), der Agent las den Zusatz.
-  - Kommandozeile, Probe-Plugin mit `turn.step` (21.12.2026): Die Sitzung war mit `--model sonnet --effort low` gestartet; der Mod las `{"model":"claude-sonnet-5-5","effort":"low"}` und schickte mit `next({ ...e, model: "haiku", effort: "high" })` weiter; `modelUsage` nannte danach nur `claude-haiku-5-5`. Ein Mod sieht und ändert also Modell und Aufwand der Hauptsitzung. In der Desktop-App noch nicht gemessen.
+  - Kommandozeile, Probe-Plugin mit `turn.step` (21.12.2026): Die Sitzung war mit `--model sonnet --effort low` gestartet; der Mod las `{"model":"claude-sonnet-5-5","effort":"low"}` und schickte mit `next({ ...e, model: "haiku", effort: "high" })` weiter; `modelUsage` nannte danach nur `claude-haiku-5-5`. Ein Mod sieht und ändert also Modell und Aufwand der Hauptsitzung. In der Desktop-App gemessen, siehe unten.
   - In einer Sitzung der App steht ihre Kennung in jedem Befehl als `CLAUDE_CODE_SESSION_ID`, dazu `CLAUDECODE=1` (gelesen in der Orchestrator-Sitzung, Bash und PowerShell).
   - Ein Hook vor dem Werkzeug `Agent` setzte Modell und Aufwand: Verlangt war `sonnet` ohne Aufwand in einer Sitzung mit Aufwand niedrig; der Unteragent lief auf `claude-haiku-5-5` mit `"effort":"high"`.
+- Gemessen am 21.12.2026 mit dem fertigen Plugin in der Desktop-App (Version 2.1.353, dieselbe Probe-Sitzung, Ordner mit eigenem Git, eingerichtet mit `install.mjs`):
+  - Regelblock, Sitzungsstart, Skills und Agenten des Plugins kommen an; kein Hook meldet einen Fehler.
+  - `rootwork-harness:bauer`, bestellt ohne Modell und Aufwand, lief mit den eingestellten Werten (Haiku, niedrig) und bekam den Regelblock.
+  - Die Sitzung war mit Haiku und Aufwand niedrig gestartet. Nach `modellEinsetzen: alle` und Orchestrator auf Sonnet und mittel nennt das Protokoll je Antwort `claude-sonnet-5-5` und `"effort":"medium"`. Der Fensterteil stellt also Modell und Aufwand einer Sitzung der App um.
+  - `CLAUDE_ENV_FILE` im PowerShell-Werkzeug: Jeder Wert mit `/` oder `\` fehlt dort, in jeder Schreibweise (einfache, doppelte, keine Anführungszeichen, verdoppelte Schrägstriche); Werte ohne Schrägstrich kommen an (`a:b`, `a b`). In Bash kommen alle an. Gemessen mit kurzen Läufen von `claude -p`, eine Schreibweise je Lauf, und in der App. Darum setzt `core/profiles/pre-tool.mjs` die Pfade der Konten vor jeden PowerShell-Befehl; danach gaben beide Werkzeuge in der App denselben Ordner aus.
+  - Nicht gemessen: eine Untersitzung, die das Plugin selbst mit der Zeile „Agententyp“ startet. Die App lässt neue Sitzungen nur auf ein Wort des Owners zu.
 
 ## 6. Farben
 
