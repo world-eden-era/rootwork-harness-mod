@@ -11,9 +11,9 @@
 
 ## Plan
 
-- [ ] 1. Messen, was für die Entscheidungen fehlt: die Schnittstelle des Mods, den Installer und die Plugin-Installation ohne Bedienung, super-board samt seinen Prüfern, die alten Bausteine und die alten Einstellungen.
-- [ ] 2. Jede offene Frage einzeln entscheiden (docs/klaerung.md, Abschnitt 10 der Liste, offene Punkte der 35 Entscheidungen), jede von einem eigenen Agenten (Haiku, Aufwand xhigh) prüfen lassen, bei Einwand neu entscheiden und erneut prüfen; alles in docs/entscheidungen-orchestrator.md.
-- [ ] 3. Den Bauplan aus Liste und Entscheidungen schreiben: Teile, Dateien, Reihenfolge, wer baut.
+- [x] 1. Messen, was für die Entscheidungen fehlt: die Schnittstelle des Mods, den Installer und die Plugin-Installation ohne Bedienung, super-board samt seinen Prüfern, die alten Bausteine und die alten Einstellungen. Beleg: `messungen.md`.
+- [x] 2. Jede offene Frage einzeln entscheiden (docs/klaerung.md, Abschnitt 10 der Liste, offene Punkte der 35 Entscheidungen), jede von einem eigenen Agenten (Haiku, Aufwand xhigh) prüfen lassen, bei Einwand neu entscheiden und erneut prüfen; alles in docs/entscheidungen-orchestrator.md. Beleg: `docs/entscheidungen-orchestrator.md`: 50 Entscheidungen, alle geprüft.
+- [x] 3. Den Bauplan aus Liste und Entscheidungen schreiben: Teile, Dateien, Reihenfolge, wer baut. Beleg: `bauplan.md` und `auftraege/`.
 - [ ] 4. Den Kern bauen: Speicher der Einstellungen über drei Ebenen, Zugangs-Profile, Arbeitsspeicher, Karten, Hinweise, Aktualisierung, Import, je Knopf ein Befehl mit einem Satz als Ergebnis.
 - [ ] 5. Die Hooks bauen: die vier Sperren, der Arbeitsweg-Hinweis, die Regeln, die Helfer der Sitzungen und die Rollentabelle.
 - [ ] 6. Die Agententypen und die Arbeitswege bauen: fünf Agenten, die Fassungen ohne Code von super-build, super-qa und super-review, der direkte Weg.

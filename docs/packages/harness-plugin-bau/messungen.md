@@ -17,6 +17,7 @@ Aus den Typen (`mod/.claude-plugin/types/claude-code/index.d.ts`) gelesen, wo ni
 Als Probe gelaufen (`claude -p --plugin-dir <Probe>`, Konto person, 21.12.2026):
 - Ein Hook `SessionStart` schrieb `export RH_PROFIL=probe-wert` in `CLAUDE_ENV_FILE`; der Befehl `echo wert=$RH_PROFIL` in der Sitzung gab `wert=probe-wert` aus. Zweite Probe am selben Tag mit dem PowerShell-Werkzeug: `$env:RH_PROFIL` gab `probe-wert`. Beide Proben liefen ohne Oberfläche (`claude -p`); in der Desktop-App ist es nicht gemessen.
 - Ein Hook `PreToolUse` für `Agent` ersetzte mit `updatedInput` das bestellte Modell `sonnet` durch `haiku`; der Lauf nennt in `modelUsage` nur `claude-haiku-5-5`. Das Feld `effort` wurde angenommen; ob es wirkt, ist nicht gemessen. Messbar ist es: Das Protokoll eines Agenten nennt je Antwort den Aufwand (`"effort":"xhigh"` in einem Prüfer-Protokoll dieser Sitzung).
+- Gemessen am 21.12.2026 mit `claude -p`, Haiku, Rechte `default`: Ein Hook `PreToolUse` gab nur `updatedInput` zurück, ohne `permissionDecision`. Aus dem erlaubten Befehl `echo alpha` wurde `beta`; der nicht erlaubte Befehl `mkdir alpha` brauchte weiter die Freigabe. Darum genehmigt der Hook des Harness geänderte Aufrufe nicht mit.
 
 ## 2. GitHub
 
