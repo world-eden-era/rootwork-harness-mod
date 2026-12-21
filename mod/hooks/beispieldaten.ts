@@ -23,7 +23,7 @@ export const ROADMAP_ADRESSE = 'https://claude.ai/artifact/XFYUAwoGwpv5QW2odLEiX
 export const ROOTWORK_ADRESSE = 'https://rootwork.example/'
 
 export const PROJEKTE: readonly Projekt[] = [
-  { id: 'rootwork-harness-mod', name: 'rootwork-harness-mod' },
+  { id: 'rootwork-harness-mod', name: 'rootwork-harness-mod', roadmap: 'rootwork-harness' },
   { id: 'rootwork', name: 'rootwork' },
   { id: 'wl-bikerental', name: 'wl-bikerental' },
   { id: 'star-citizen-mod', name: 'star-citizen-mod' },
@@ -43,7 +43,7 @@ export const SITZUNGEN: readonly Sitzung[] = [
  * Wo eine Karte zu öffnen ist (Owner 19.12.2026: „Karte auf rootwork öffnen oder wenn rootwork nicht verbunden ist, Karte auf Roadmap öffnen, weil auf GitHub arbeiten wir normalerweise nie“).
  * Die Roadmap-Adresse ist die echte Seite des Harness; die Rootwork-Adresse ist ausgedacht (`.example` führt nirgendwohin), die echte liefert später das Backend.
  */
-const adresse = (n: number): Karte['adresse'] => ({ rootwork: `https://rootwork.example/karten/${n}`, roadmap: ROADMAP_ADRESSE })
+const adresse = (n: number): Karte['adresse'] => ({ rootwork: `${ROOTWORK_ADRESSE}#/projects?karte=karte-${n}`, roadmap: ROADMAP_ADRESSE })
 
 /** Karten in Arbeit: das Issue samt Plan. Je Karte ein Agententyp, der gerade daran arbeitet (null: die Sitzung selbst, Direkter Weg). */
 export const KARTEN: readonly Karte[] = [

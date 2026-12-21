@@ -206,4 +206,6 @@ Danach (19.12.2026): auf die Frage, ob der Knopf jetzt reagiert und richtig sitz
 
 Danach, zur Karte in der Live-Anzeige (21.12.2026): auf den Vorschlag „kurz plus Link“ statt Aufklappen (Wortlaut): „Ja, umbauen“. Ersetzt den offenen Punkt 1. Gebaut am 21.12.2026: Je Karte Titel, wer arbeitet, Weg, Projekt, Plan als Kästchen mit „3 von 6“, der Link nach Rootwork oder in die Roadmap und die Zahl der Kommentare; „Mehr anzeigen“, die Planschritte im Wortlaut und die Kommentartexte sind aus dem Mod entfernt (in der Desktop-App hat der Owner diese Fassung noch nicht gesehen).
 
+Danach (21.12.2026, Wortlaut): „ja aber der öffnet den artefakt im browser extern nicht intern, lieber intern“ und „und es soll immer DIREKT das passende projekt geöffnet sein egal ob mit oder ohne rootwork“. Gebaut: Knöpfe statt Links, sie öffnen in der App beim Projekt; was wie geht und was in Rootwork noch fehlt, steht in `docs/liste-anzeigen-und-knoepfe.md`, Abschnitt „Öffnen in der App“.
+
 Danach (21.12.2026): Die offenen Punkte entscheidet der Rootwork-Harness Orchestrator; Wortlaut und Auftrag stehen in `docs/uebergabe-orchestrator.md`.

@@ -6,10 +6,21 @@ import { test } from './zeit'
 
 import { REITER } from '../hooks/abschnitte'
 import { IMPORT_QUELLEN, KARTEN, PROJEKTE, RECHNER, ROADMAP_ADRESSE, SITZUNGEN, ZUGAENGE } from '../hooks/beispieldaten'
+import { roadmapKennung } from '../hooks/oeffnen'
 import { FELD_GRUND, KAESTCHEN_ZEICHEN, KARTE_GRUND, MIN_BREITE, RASTER, SYMBOL } from '../hooks/stil'
 import { W } from '../hooks/woerter'
-import { alleKnoten, einzigerLink, gibt, kinder, mitSchluessel, rasterBloecke, rasterNamen, rasterZeilen, textVon, textZeilen } from './baum'
-import { FENSTER, OBERFLAECHEN, mountFenster, mountLeiste, starte } from './welt'
+import { alleKnoten, gibt, kinder, mitSchluessel, rasterBloecke, rasterNamen, rasterZeilen, textVon, textZeilen } from './baum'
+import { FENSTER, OBERFLAECHEN, type Protokoll, ZEIT, mountFenster, mountLeiste, starte } from './welt'
+
+/** Was seit dem letzten Aufruf an Werkzeugen der App gerufen wurde. */
+const rufe = (log: Protokoll) => log.werkzeuge.splice(0)
+/** Die Rufe, mit denen die Roadmap bei einem Projekt öffnet; `nummer` ist die des vorhandenen Eintrags (0: noch keiner). */
+const roadmapRufe = (projekt: string, nummer: number) => [
+  expect.objectContaining({ tool: 'ArtifactData', action: 'get', url: ROADMAP_ADRESSE, collection: 'data/users/me', doc_id: 'projektwahl' }),
+  expect.objectContaining({ tool: 'ArtifactData', action: 'set', data: { projekt, am: ZEIT }, ...(nummer === 0 ? {} : { if_version: nummer }) }),
+  expect.objectContaining({ tool: 'Artifact', action: 'open', url: ROADMAP_ADRESSE }),
+]
+const rootworkRufe = (adresse: string) => [expect.objectContaining({ tool: 'mcp__Claude_Browser__preview_start', url: adresse }), expect.objectContaining({ tool: 'mcp__ccd_view__show_pane', pane: 'preview' })]
 
 /** Wörter, die nicht in der Oberfläche stehen dürfen: interne Begriffe der alten Wege und des Codes (Regel „Beschriftung in Nutzersprache“, O20 der Werkbank). */
 const VERBOTEN = /Unlazy|Arbeitspaket|Leaf|Gate|Issue|Token|Kaskade|Weiche|Scope|Stub|undefined|\[object|null|NaN/
@@ -82,16 +93,16 @@ test('Leiste: der Knopf öffnet das Seitenfenster mit der Kennung des Mods, ein 
   expect(w.log.status[0]).toContain('rootwork-harness-mod · main · 3 ungesichert')
   const ui = await mountLeiste($, 'desktop')
   await ui.press({ key: 'leiste-fenster-knopf' })
-  expect(w.log.geoeffnet).toEqual([{ id: 'rootwork-harness-mod', title: W.fensterTitel }])
+  expect(w.log.geoeffnet).toEqual([{ id: 'rootwork-harness', title: W.fensterTitel }])
   // Das erste Öffnen hat nichts zu schließen.
   expect(w.log.geschlossen).toEqual([])
   // Das Warnzeichen öffnet dasselbe Fenster, dort stehen die Hinweise im Kopfstreifen. Es ist schon offen: ein zweites Öffnen einer offenen Kennung ändert in der App nur den Titel, der Knopf
   // schien tot (Owner 19.12.2026: „funktioniert der Fenster-Öffnen-Knopf da jetzt nicht mehr“). Darum schließt der Mod es erst und öffnet es neu: es sitzt wie beim ersten Mal und zeichnet sich neu.
   await ui.press({ key: 'leiste-warnung-knopf' })
-  expect(w.log.geschlossen).toEqual(['rootwork-harness-mod'])
+  expect(w.log.geschlossen).toEqual(['rootwork-harness'])
   expect(w.log.geoeffnet).toEqual([
-    { id: 'rootwork-harness-mod', title: W.fensterTitel },
-    { id: 'rootwork-harness-mod', title: W.fensterTitel },
+    { id: 'rootwork-harness', title: W.fensterTitel },
+    { id: 'rootwork-harness', title: W.fensterTitel },
   ])
   expect(w.log.meldungen).toEqual([])
   await ui.unmount()
@@ -205,8 +216,8 @@ test('Kopfstreifen: Arbeitsspeicher mit Zustand, Version mit Hinweis auf eine ne
   }
 })
 
-test('Live: die Karten in Arbeit kurz plus Link: Titel, Weg, Agententyp, Kästchen, „3 von 6“, Link und Zahl der Kommentare; nichts zum Aufklappen, nie ein Link auf GitHub', async ($, on) => {
-  await starte($, on)
+test('Live: die Karten in Arbeit kurz plus öffnen: Titel, Weg, Agententyp, Kästchen, „3 von 6“, Knopf und Zahl der Kommentare; nichts zum Aufklappen, kein Link nach außen, nie GitHub', async ($, on) => {
+  const w = await starte($, on)
   for (const surface of OBERFLAECHEN) {
     const ui = await mountFenster($, surface)
     const baum = await ui.drawn()
@@ -220,45 +231,63 @@ test('Live: die Karten in Arbeit kurz plus Link: Titel, Weg, Agententyp, Kästch
     expect(text, surface).toContain('2 Kommentare')
     expect(text, surface).toContain('1 Kommentar')
     expect(text, surface).toContain('Keine Kommentare')
-    // Kurz: kein Planschritt im Wortlaut, kein Kommentartext, kein Knopf an der Karte (Owner 21.12.2026: „Ja, umbauen“).
+    // Kurz: kein Planschritt im Wortlaut, kein Kommentartext, nichts zum Aufklappen (Owner 21.12.2026: „Ja, umbauen“).
     expect(text, surface).not.toContain('Import schreiben')
     expect(text, surface).not.toContain('Die Quelle liefert Termine ohne Uhrzeit')
     for (const k of KARTEN) expect(gibt(baum, `karte-${k.nummer}-mehr`), `${surface} ${k.nummer}`).toBe(false)
     expect(mitSchluessel(baum, 'karte-66').props?.backgroundColor, surface).toBe(KARTE_GRUND)
     expect(text, surface).not.toMatch(/[▸▾▶▼►]/)
-    // Je Karte genau ein Link, sofort sichtbar.
-    expect(alleKnoten(baum, k => k.type === 'Link'), surface).toHaveLength(KARTEN.length)
-    // Karte 66 gehört zum Projekt rootwork, das das Profil „Firma“ mit dem Zugang Rootwork nimmt: der Link geht nach Rootwork.
-    const rootwork = einzigerLink(mitSchluessel(baum, 'karte-66'))
-    expect(rootwork.props?.href, surface).toBe('https://rootwork.example/karten/66')
-    expect(rootwork.props?.label, surface).toBe('Karte in Rootwork öffnen')
-    // Karte 12 gehört zum Projekt rootwork-harness-mod, das vom Harness das Profil „Privat“ erbt, und das hat Rootwork nicht: der Link geht in die Roadmap des Harness.
-    const roadmap = einzigerLink(mitSchluessel(baum, 'karte-12'))
-    expect(roadmap.props?.href, surface).toBe(ROADMAP_ADRESSE)
-    expect(roadmap.props?.label, surface).toBe('Karte in der Roadmap öffnen')
+    // Kein Link: der öffnete im Browser außerhalb der App (Owner 21.12.2026: „lieber intern“). Je Karte ein Knopf.
+    expect(alleKnoten(baum, k => k.type === 'Link'), surface).toHaveLength(0)
+    for (const k of KARTEN) expect(gibt(baum, `karte-${k.nummer}-oeffnen`), `${surface} ${k.nummer}`).toBe(true)
+    // Karte 66 gehört zum Projekt rootwork, das das Profil „Firma“ mit dem Zugang Rootwork nimmt; Karte 12 zum Projekt rootwork-harness-mod, das vom Harness „Privat“ erbt, ohne Rootwork.
+    expect(mitSchluessel(baum, 'karte-66-oeffnen').props?.label, surface).toBe('Karte in Rootwork öffnen')
+    expect(mitSchluessel(baum, 'karte-12-oeffnen').props?.label, surface).toBe('Karte in der Roadmap öffnen')
     expect(JSON.stringify(baum), surface).not.toContain('github.com')
     await ui.unmount()
   }
+  expect(rufe(w.log)).toEqual([])
+  const ui = await mountFenster($, 'desktop')
+  // Mit Rootwork: genau diese Karte, im Browser-Fenster der App.
+  await ui.press({ key: 'karte-66-oeffnen' })
+  expect(rufe(w.log)).toEqual(rootworkRufe('https://rootwork.example/#/projects?karte=karte-66'))
+  // Ohne Rootwork: die Roadmap in der Artefakt-Ansicht, vorher der Wunsch nach dem Projekt; in der Roadmap heißt das Projekt „rootwork-harness“.
+  await ui.press({ key: 'karte-12-oeffnen' })
+  expect(rufe(w.log)).toEqual(roadmapRufe('rootwork-harness', 0))
+  // Beim zweiten Mal gibt es den Eintrag schon: er wird mit seiner Nummer überschrieben.
+  await ui.press({ key: 'karte-12-oeffnen' })
+  expect(rufe(w.log)).toEqual(roadmapRufe('rootwork-harness', 1))
+  expect(w.log.meldungen).toEqual([])
+  await ui.unmount()
 })
 
-test('Live: der Link der Karte folgt der Verbindung: nimmt das Profil des Harness den Zugang Rootwork mit einem Konto, öffnen alle Karten in Rootwork; fehlt er, in der Roadmap', async ($, on) => {
-  await starte($, on)
+test('Live: lässt sich das Projekt nicht vorwählen, öffnet die Roadmap trotzdem und es steht eine kurze Meldung da', async ($, on) => {
+  const w = await starte($, on, { ablehnen: null, datenbankAus: true })
   const ui = await mountFenster($, 'desktop')
-  const link12 = async () => einzigerLink(mitSchluessel(await ui.drawn(), 'karte-12'))
-  expect((await link12()).props?.label).toBe('Karte in der Roadmap öffnen')
+  await ui.press({ key: 'karte-12-oeffnen' })
+  expect(rufe(w.log).at(-1)).toEqual(expect.objectContaining({ tool: 'Artifact', action: 'open', url: ROADMAP_ADRESSE }))
+  expect(w.log.meldungen).toEqual([W.oeffnen.ohneProjekt])
+  await ui.unmount()
+})
+
+test('Live: der Knopf der Karte folgt der Verbindung: nimmt das Profil des Harness den Zugang Rootwork mit einem Konto, öffnen alle Karten in Rootwork; fehlt er, in der Roadmap', async ($, on) => {
+  const w = await starte($, on)
+  const ui = await mountFenster($, 'desktop')
+  const knopf = async () => mitSchluessel(await ui.drawn(), 'karte-12-oeffnen')
+  expect((await knopf()).props?.label).toBe('Karte in der Roadmap öffnen')
   // Das Profil „Privat“ nimmt den Zugang Rootwork dazu; solange ihm das Konto fehlt, ist Rootwork nicht verbunden.
   await zuReiter(ui, 'profile')
   await ui.press({ key: 'profil-privat-aendern' })
   await ui.select({ key: 'profil-privat-zugang-neu', value: 'rootwork' })
   await zuReiter(ui, 'live')
-  expect((await link12()).props?.label).toBe('Karte in der Roadmap öffnen')
+  expect((await knopf()).props?.label).toBe('Karte in der Roadmap öffnen')
   // Mit einem Konto ist Rootwork verbunden: dieselbe Karte öffnet jetzt in Rootwork.
   await zuReiter(ui, 'profile')
   await ui.select({ key: 'profil-privat-rootwork-konto', value: 'privat-rootwork' })
   await zuReiter(ui, 'live')
-  const link = await link12()
-  expect(link.props?.label).toBe('Karte in Rootwork öffnen')
-  expect(link.props?.href).toBe('https://rootwork.example/karten/12')
+  expect((await knopf()).props?.label).toBe('Karte in Rootwork öffnen')
+  await ui.press({ key: 'karte-12-oeffnen' })
+  expect(rufe(w.log)).toEqual(rootworkRufe('https://rootwork.example/#/projects?karte=karte-12'))
   await ui.unmount()
 })
 
@@ -537,8 +566,8 @@ test('Harness: Version, Aktualisieren, der Schalter „Automatisch aktualisieren
   expect(w.log.verboten).toEqual([])
 })
 
-test('Harness: die Roadmap steht in einer eigenen Karte, nicht neben dem Importieren, und öffnet entweder Rootwork oder die Roadmap des Harness', async ($, on) => {
-  await starte($, on)
+test('Harness: die Roadmap steht in einer eigenen Karte, nicht neben dem Importieren, und öffnet in der App entweder Rootwork oder die Roadmap, beim Projekt der Sitzung', async ($, on) => {
+  const w = await starte($, on)
   const ui = await mountFenster($, 'desktop')
   await zuReiter(ui, 'harness')
   let b = await ui.drawn()
@@ -546,12 +575,10 @@ test('Harness: die Roadmap steht in einer eigenen Karte, nicht neben dem Importi
   const karte = mitSchluessel(b, 'harness-roadmap')
   expect(karte.props?.backgroundColor).toBe(KARTE_GRUND)
   expect(textVon(karte)).toContain(W.harness.roadmapOhne)
-  const link = einzigerLink(karte)
-  expect(link.props?.href).toBe(ROADMAP_ADRESSE)
-  expect(link.props?.label).toBe('Roadmap öffnen')
-  // Neben dem Importieren steht kein Link mehr.
-  expect(alleKnoten(mitSchluessel(b, 'import'), k => k.type === 'Link')).toHaveLength(0)
-  expect(alleKnoten(b, k => k.type === 'Link')).toHaveLength(1)
+  expect(mitSchluessel(karte, 'harness-roadmap-oeffnen').props?.label).toBe('Roadmap öffnen')
+  expect(alleKnoten(b, k => k.type === 'Link')).toHaveLength(0)
+  await ui.press({ key: 'harness-roadmap-oeffnen' })
+  expect(rufe(w.log)).toEqual(roadmapRufe(roadmapKennung('rootwork-harness-mod'), 0))
   // Mit dem Zugang Rootwork im Profil „Privat“ (mit Konto) wird derselbe Platz zu „In Rootwork öffnen“; nie beides.
   await zuReiter(ui, 'profile')
   await ui.press({ key: 'profil-privat-aendern' })
@@ -560,9 +587,9 @@ test('Harness: die Roadmap steht in einer eigenen Karte, nicht neben dem Importi
   await zuReiter(ui, 'harness')
   b = await ui.drawn()
   expect(textVon(mitSchluessel(b, 'harness-roadmap'))).toContain('Karten und Phasen stehen in Rootwork (privat-rootwork).')
-  expect(einzigerLink(mitSchluessel(b, 'harness-roadmap')).props?.label).toBe('In Rootwork öffnen')
-  expect(einzigerLink(mitSchluessel(b, 'harness-roadmap')).props?.href).toBe('https://rootwork.example/')
-  expect(alleKnoten(b, k => k.type === 'Link')).toHaveLength(1)
+  expect(mitSchluessel(b, 'harness-roadmap-oeffnen').props?.label).toBe('In Rootwork öffnen')
+  await ui.press({ key: 'harness-roadmap-oeffnen' })
+  expect(rufe(w.log)).toEqual(rootworkRufe('https://rootwork.example/#/projects?projekt=rootwork-harness-mod'))
   expect(textVon(b)).not.toMatch(VERBOTEN)
   await ui.unmount()
 })
@@ -611,8 +638,10 @@ test('Harness: Projekt importieren in drei Schritten: Projekt wählen, Vorschau 
   expect(t).toContain('1 Karte ohne Phase einer Phase zugeordnet.')
   expect(t).toContain('Nicht angelegt: 1 schon vorhanden, 1 mit Fehler.')
   expect(t).toContain(W.import.nichtAngelegt)
-  expect(einzigerLink(mitSchluessel(b, 'import')).props?.href).toBe(ROADMAP_ADRESSE)
   expect(textVon(b)).not.toMatch(VERBOTEN)
+  // Das Ergebnis öffnet beim importierten Projekt.
+  await ui.press({ key: 'import-oeffnen' })
+  expect(rufe(w.log)).toEqual(roadmapRufe('wee-business-plan', 0))
   // Noch ein Projekt: zurück zur Wahl.
   await ui.press({ key: 'import-nochmal' })
   expect(gibt(await ui.drawn(), 'import-quelle')).toBe(true)
@@ -729,10 +758,10 @@ test('Fenster: die kleine Form trägt dieselben Symbole wie das große (Karten i
   expect(alleKnoten(await kleinTerminal.drawn(), k => k.type === 'Svg')).toHaveLength(0)
   await kleinTerminal.unmount()
   const handy = await $.ui.mount({
-    plugin: 'rootwork-harness-mod',
+    plugin: 'rootwork-harness',
     surface: 'mobile',
     component: 'Pane',
-    requestId: 'rootwork-harness-mod',
+    requestId: 'rootwork-harness',
     props: { title: 'x', isFocused: false, bodyColumns: 40, placement: 'dock', scroll: { offset: 0, bodyRows: 20 }, view: {} },
   })
   expect(textVon(await handy.drawn())).toBe(W.prototyp)

@@ -4,15 +4,16 @@
 // auf jeden fall, wenn der user es auswählt <ls einstellung ist es nicht still, die regel ist quatsch“ und „Das soll man an- oder ausstellen können.“); die Vorgabe „Aus“ ist abgeleitet.
 // Die Roadmap steht in einer eigenen Karte, nicht neben dem Importieren (Owner 19.12.2026: „warum Roadmap öffnen neben Projekte importieren ist, verstehe ich gar nicht“): Sie sagt, wo
 // Karten und Phasen stehen, in Rootwork oder in der Roadmap des Harness, nie in beiden (Entscheidung 8; Owner 19.12.2026: „Deshalb ist das entweder oder“), und öffnet genau diese. Das Importieren
-// hat seinen Ablauf in abschnitt-import.tsx. Im Prototyp tut das Aktualisieren nichts außer einem Satz; die Links öffnen wirklich.
+// hat seinen Ablauf in abschnitt-import.tsx. Im Prototyp tut das Aktualisieren nichts außer einem Satz; die Knöpfe zum Öffnen öffnen wirklich, in der App und beim Projekt der Sitzung (oeffnen.ts).
 // Aufbau nach dem Raster (raster.tsx; Owner 19.12.2026: „bei so schmalen Sachen, das alleine zu stellen nach links, das ist totaler Schwachsinn“): die zwei schmalen Einstellungen der
 // Aktualisierung, Version mit Knopf und der Schalter, stehen als Felder in einer Karte nebeneinander; Roadmap und Importieren sind Karten über die ganze Breite, weil ihr Text lang ist.
 import type { EngineInterface, RenderInput } from 'claude-code'
 
 import type { Aktualisierung } from '../types'
-import { ROADMAP_ADRESSE, ROOTWORK_ADRESSE, VERSION } from './beispieldaten'
+import { AKTUELL, VERSION } from './beispieldaten'
 import { rootworkVerbindung } from './erbe'
 import { zeichneImport } from './abschnitt-import'
+import { oeffneRoadmap, oeffneRootwork, rootworkProjekt } from './oeffnen'
 import { type RasterEintrag, fensterBreite, zeichneRaster } from './raster'
 import { ABSTAND, FELD_BOX, KARTE_BOX, MIN_BREITE, RASTER, SCHRIFT } from './stil'
 import { titel } from './symbole'
@@ -22,7 +23,7 @@ import { aendereWerte, leseWerte, setzeMeldung } from './zustand'
 const ARTEN: readonly Aktualisierung[] = ['automatisch', 'handarbeit']
 
 export async function zeichneHarness($: EngineInterface, e: RenderInput<'Pane'>) {
-  const { Box, Text, Button, Select, Link } = $.ui.resolve(e)
+  const { Box, Text, Button, Select } = $.ui.resolve(e)
   const werte = await leseWerte($)
   const neuer = VERSION.neuester !== VERSION.installiert
   const verbindung = rootworkVerbindung(werte, { ebene: 'harness', projekt: '', sitzung: '' })
@@ -78,10 +79,11 @@ export async function zeichneHarness($: EngineInterface, e: RenderInput<'Pane'>)
           {W.harness.roadmapWie}
         </Text>
         <Box key="harness-roadmap-knopf" gap={ABSTAND.knoepfe}>
-          <Link
-            key="harness-roadmap-link"
-            href={verbindung.verbunden ? ROOTWORK_ADRESSE : ROADMAP_ADRESSE}
+          <Button
+            key="harness-roadmap-oeffnen"
             label={verbindung.verbunden ? W.harness.roadmapOeffnenRootwork : W.harness.roadmapOeffnen}
+            variant="secondary"
+            onPress={() => (verbindung.verbunden ? oeffneRootwork($, rootworkProjekt(AKTUELL.projekt)) : oeffneRoadmap($, AKTUELL.projekt))}
           />
         </Box>
       </Box>

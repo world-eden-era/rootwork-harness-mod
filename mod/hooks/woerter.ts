@@ -65,6 +65,10 @@ export const W = {
   /** Der Knopf, der eine Rückmeldung schließt. */
   schliessen: 'Schließen',
 
+  oeffnen: {
+    nicht: (adresse: string) => `Lässt sich hier nicht öffnen: ${adresse}`,
+    ohneProjekt: 'Das Projekt ließ sich nicht vorwählen.',
+  },
   live: {
     keine: 'Gerade arbeitet niemand an einer Karte.',
     /** Kurz plus Link (Owner 21.12.2026: „Ja, umbauen“): an der Karte nur die Zahl der Kommentare. */

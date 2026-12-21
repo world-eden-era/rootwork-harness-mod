@@ -1,4 +1,4 @@
-// Vertrag des Mods „rootwork-harness-mod“: die Typen der Daten und die Werte in $.state.
+// Vertrag des Mods „rootwork-harness“: die Typen der Daten und die Werte in $.state.
 // Der Mod hält keine zweite Wahrheit. Im Prototyp sind die Daten Beispieldaten (hooks/beispieldaten.ts) in der Form der echten Daten;
 // später liest das Backend sie aus den Quellen, die docs/liste-anzeigen-und-knoepfe.md je Anzeige nennt.
 
@@ -52,7 +52,8 @@ export type Karte = {
   adresse: { rootwork: string; roadmap: string }
 }
 
-export type Projekt = { id: string; name: string }
+/** `roadmap`: Kennung in der Roadmap, wenn das Projekt dort anders heißt als sein Ordner. */
+export type Projekt = { id: string; name: string; roadmap?: string }
 /** Eine Sitzung des Harness mit dem Agententyp, als der sie arbeitet (Sitzungstyp: Orchestrator, Planer, Bauer, Prüfer oder Tester, Entscheidungen 17 und 20). */
 export type Sitzung = { id: string; name: string; projekt: string; agententyp: Agententyp }
 
@@ -110,7 +111,7 @@ export type ImportArbeit = { schritt: 'wahl' | 'vorschau' | 'fertig'; quelle: st
 
 declare module 'claude-code' {
   interface PluginState {
-    'rootwork-harness-mod': {
+    'rootwork-harness': {
       /** Alle einstellbaren Werte; im Prototyp die Beispielwerte, die die Person ändern kann. */
       werte: Shaped<Werte>
       wahl: Shaped<Wahl>

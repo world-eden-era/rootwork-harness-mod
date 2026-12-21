@@ -7,8 +7,9 @@
 import type { EngineInterface, RenderInput } from 'claude-code'
 
 import type { ImportKarte } from '../types'
-import { IMPORT_QUELLEN, ROADMAP_ADRESSE, ROOTWORK_ADRESSE } from './beispieldaten'
+import { IMPORT_QUELLEN } from './beispieldaten'
 import { rootworkVerbindung } from './erbe'
+import { oeffneRoadmap, oeffneRootwork, rootworkProjekt } from './oeffnen'
 import { type RasterEintrag, fensterBreite, zeichneRaster } from './raster'
 import { ABSTAND, FEHLER_STIL, FELD_BOX, KARTE_BOX, MIN_BREITE, RASTER, SCHRIFT } from './stil'
 import { titel, zustandsZeile } from './symbole'
@@ -18,7 +19,7 @@ import { leseImportArbeit, leseWerte, setzeImportArbeit } from './zustand'
 const zaehle = (karten: readonly ImportKarte[], status: ImportKarte['status']): number => karten.filter(k => k.status === status).length
 
 export async function zeichneImport($: EngineInterface, e: RenderInput<'Pane'>) {
-  const { Box, Text, Button, Select, Link } = $.ui.resolve(e)
+  const { Box, Text, Button, Select } = $.ui.resolve(e)
   const werte = await leseWerte($)
   const arbeit = await leseImportArbeit($)
   const quelle = IMPORT_QUELLEN.find(q => q.id === arbeit.quelle) ?? IMPORT_QUELLEN[0]
@@ -96,10 +97,11 @@ export async function zeichneImport($: EngineInterface, e: RenderInput<'Pane'>) 
           )}
           <Text {...klein}>{W.import.nichtAngelegt}</Text>
           <Box key="import-ende" gap={ABSTAND.knoepfe} alignItems="center">
-            <Link
-              key="import-link"
-              href={verbindung.verbunden ? ROOTWORK_ADRESSE : ROADMAP_ADRESSE}
+            <Button
+              key="import-oeffnen"
               label={verbindung.verbunden ? W.harness.roadmapOeffnenRootwork : W.harness.roadmapOeffnen}
+              variant="secondary"
+              onPress={() => (verbindung.verbunden ? oeffneRootwork($, rootworkProjekt(quelle.id)) : oeffneRoadmap($, quelle.id))}
             />
             <Button key="import-nochmal" label={W.import.nochEins} onPress={() => setzeImportArbeit($, { schritt: 'wahl', quelle: quelle.id })} />
           </Box>

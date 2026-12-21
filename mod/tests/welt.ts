@@ -26,14 +26,14 @@ export const FENSTER = {
 
 export const OBERFLAECHEN = ['desktop', 'terminal'] as const
 
-export type Protokoll = { geoeffnet: { id: string; title?: string }[]; geschlossen: string[]; meldungen: string[]; befehle: string[]; status: string[]; verboten: string[] }
+export type Protokoll = { geoeffnet: { id: string; title?: string }[]; geschlossen: string[]; meldungen: string[]; befehle: string[]; status: string[]; verboten: string[]; werkzeuge: Record<string, unknown>[] }
 
 /** Wie die App beantwortet die Welt auf Wunsch, ob das Fenster sich öffnen lässt: `ablehnen` setzt die Antwort `{ isPlaced: false, reason }`. */
-export type Welt = { ablehnen: string | null }
+export type Welt = { ablehnen: string | null; datenbankAus?: boolean }
 
 export async function starte($: Engine, on: On, welt: Welt = { ablehnen: null }) {
   const uhr = mock.clock(on, { now: ZEIT })
-  const log: Protokoll = { geoeffnet: [], geschlossen: [], meldungen: [], befehle: [], status: [], verboten: [] }
+  const log: Protokoll = { geoeffnet: [], geschlossen: [], meldungen: [], befehle: [], status: [], verboten: [], werkzeuge: [] }
   /** Die offenen Fenster, wie `$.ui.panes()` sie in der App listet. */
   const offen = new Set<string>()
   on('session.start', (_, e) => ({ cwd: e.cwd }))
@@ -59,6 +59,19 @@ export async function starte($: Engine, on: On, welt: Welt = { ablehnen: null })
     log.status.push(JSON.stringify(e))
     return { value: undefined }
   })
+  // Die Werkzeuge der App, die ein Knopf zum Öffnen ruft. Die Datenbank der Roadmap-Seite verhält sich wie die echte: ein vorhandener Eintrag lässt sich nur mit seiner Nummer überschreiben.
+  let nummer = 0
+  on('tool.call', (_, e) => {
+    const ruf = e as unknown as Record<string, unknown>
+    log.werkzeuge.push(ruf)
+    if (ruf.tool === 'ArtifactData') {
+      if (welt.datenbankAus) return { deny: 'Datenbank aus' }
+      if (ruf.action === 'get') return { result: {} as never, text: nummer === 0 ? 'No document' : `{"id":"projektwahl","version":${nummer}}` }
+      if ((ruf.if_version ?? 0) !== nummer) return { deny: 'Nummer passt nicht' }
+      nummer += 1
+    }
+    return { result: {} as never, text: '' }
+  })
   // Alles, was der Mod nie tun darf: wird beantwortet, damit ein Fehltritt sichtbar wird, statt zu scheitern.
   on('fs.write', (_, e) => {
     log.verboten.push(`fs.write ${e.path}`)
@@ -72,7 +85,7 @@ export async function starte($: Engine, on: On, welt: Welt = { ablehnen: null })
     log.verboten.push('prompt.fill')
     return { isFilled: false, refusal: 'no_composer' as const }
   })
-  // Eine Meldung kommt nur, wenn das Fenster sich nicht öffnen ließ (fensteroeffnen.ts); jede andere wäre ein Fehltritt.
+  // Eine Meldung kommt nur, wenn sich etwas nicht öffnen ließ (fensteroeffnen.ts, oeffnen.ts); jede andere wäre ein Fehltritt.
   on('ui.toast', (_, e) => {
     log.meldungen.push(e.text)
     return { value: undefined }
@@ -87,7 +100,7 @@ export async function starte($: Engine, on: On, welt: Welt = { ablehnen: null })
 }
 
 export const mountLeiste = ($: Engine, surface: 'desktop' | 'terminal') =>
-  $.ui.mount({ plugin: 'rootwork-harness-mod', surface, component: 'AbovePrompt', props: BAND })
+  $.ui.mount({ plugin: 'rootwork-harness', surface, component: 'AbovePrompt', props: BAND })
 
 export const mountFenster = ($: Engine, surface: 'desktop' | 'terminal', placement: 'dock' | 'widget' = 'dock') =>
-  $.ui.mount({ plugin: 'rootwork-harness-mod', surface, component: 'Pane', requestId: 'rootwork-harness-mod', props: { ...FENSTER, placement } })
+  $.ui.mount({ plugin: 'rootwork-harness', surface, component: 'Pane', requestId: 'rootwork-harness', props: { ...FENSTER, placement } })
