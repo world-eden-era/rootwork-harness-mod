@@ -294,7 +294,7 @@ Fehlt dir ein Dienst, sagst du es Claude, und er trägt ihn mit einem Befehl in 
 - Im Software-Weg gilt das auch für kleine Vorhaben (bis fünf Karten): Sie laufen auf einem gemeinsamen Zweig und gehen einmal am Ende hoch. Größere arbeitet super-board über das Board ab; dort prüft es an einem Pull Request je Karte und muss dafür den Zweig jeder Karte einzeln hochladen (nie `main`). Das tut dort der Agent, der die Karte baut, nicht der Orchestrator. Beides ist eine Ausnahme von der Regel oben, darum fragt dich der Harness beim Einrichten einmal je Projekt danach und sagt dir dabei, ob beim Hochladen von selbst Prüfläufe auf GitHub starten. Ohne dein Ja bleiben Vorhaben ab sechs Karten im Backlog stehen, und der Harness sagt dir, dass sie darauf warten; bis fünf Karten geht es ohne.
 **Warum:** Dein Wort vom 18.12.2026: „Es gibt immer einen Zuständigen“. Du sagtest es zur Sicherheitswarnung, „damit alles genau zugeordnet ist“; dass es auch für Karten gelten soll, leite ich ab. Karten für super-board weichen davon ab, bis jemand zugreift, und das geht nicht anders: Sein Planer nimmt nur Karten ohne Zuständigen. Am 24.11.2026 sagtest du, dass Prüfminuten weg waren, „weil du jede Sache hier einzeln pusht und nicht einen Gesamtpush machst“. Eine Ausnahme davon kannst nur du erlauben; darum die Frage je Projekt statt einer Vorgabe von mir. Nachgelesen: In super-board lädt der bauende Agent den Zweig seiner Karte selbst hoch, und keiner seiner Schritte schreibt den Kartentext neu (durchsucht: `super-build`, `super-qa`, `super-review`, `super-board`). Nachgelesen auch: Beim Start holt es Karten in Building zurück, an denen nur sein eigenes Konto steht, und ohne Agentenkonto erlaubt seine Anleitung nur einen Lauf je Board. Die Prüfung, dass die beiden Konten verschieden sind, hat schon der alte Harness. Gemessen: Lesen dauert etwa eine halbe Sekunde; Schreiben ist nicht gemessen. Der alte Befehl schreibt den ganzen Kartentext neu, ohne nachzusehen. Dass GitHub beim Kartentext kein Schloss gegen gleichzeitiges Schreiben anbietet, ist mein Wissensstand, nicht gemessen.
 **Zurücknehmen:** Das Ja je Projekt steht im Abschnitt „Board“ und lässt sich dort wieder wegnehmen.
-**Prüfung:** ausstehend
+**Prüfung:** Trägt, nach neun Einwänden, die meistgeprüfte Entscheidung der Liste. Eingewandt wurde unter anderem: Wer hochlädt, war falsch beschrieben, super-board hätte einer Sitzung ihre Karte wegnehmen können, und dein Wort zum Zuständigen war ohne seinen Zusammenhang zitiert. Alles ist berichtigt.
 
 ## 33. Mit welchem Modell und Aufwand startet jeder Agententyp?
 
@@ -425,7 +425,7 @@ Von mir abgeleitet:
 - dass der Planer anhält, statt selbst etwas auf GitHub anzulegen;
 - die Stelle, an der du das Board einrichtest.
 **Zurücknehmen:** Die beiden Fassungen löschen, dann überträgt der Planer frei. Ein eingerichtetes Board löschst du auf GitHub; die Karten bleiben im Repo.
-**Prüfung:** ausstehend
+**Prüfung:** Trägt, nach acht Einwänden. Eingewandt wurde vor allem: Der Harness hätte fehlende Repos auf GitHub angelegt, obwohl du das nie verlangt hast. Das ist gestrichen; das Board richtet er nur auf deinen Klick ein.
 
 ## 45. Wie kommt super-board in den neuen Harness?
 
