@@ -36,7 +36,7 @@ Als Probe gelaufen (`claude -p --plugin-dir <Probe>`, Konto person, 21.12.2026):
 | Speicher messen (`tools/measure.mjs`), Untergrenze (`system/ram-floor.mjs`, Kern) | 176 und rund 60 | übernehmen; Untergrenze kommt aus dem neuen Einstellungsspeicher |
 | Konten (`accounts/` ohne `firm-abbau.mjs`) | 4222 | übernehmen, in sich geschlossen; `status --json` und `check --json` vorhanden; Register mit 21 Zugängen |
 | Löschschutz, Zugangsdaten-Wächter | 237 und 185 | übernehmen, hängen nur an Node |
-| Datenschutz-Wächter mit fünf Modulen | 1158 | übernehmen, Wurzel anpassen; `auftrag.mjs` (345) übernehmen ohne den Ausführer für Arbeitspakete: Sperren des Plugins, Zeitgrenze statt der Beobachtung aus Unlazy, Muster aus `ontologie/pruefen.mjs` (Frage 50) |
+| Datenschutz-Wächter mit fünf Modulen | 1158 | übernehmen, Wurzel anpassen; `auftrag.mjs` (345) übernehmen ohne den Ausführer für Arbeitspakete: Sperren des Plugins, Zeitgrenze statt der Beobachtung aus Unlazy, Muster für E-Mail, Telefon und IBAN aus `ontologie/pruefen.mjs`, für Schlüssel aus `checks/credential-scan.mjs` (`matchText`) und `.claude/zugangsdaten-guard.js` (`hitLines`) (Frage 50) |
 | Freigabe-Sperre | Befehlserkennung in `freigabe/sperre.mjs` Zeilen 29 bis 400, `protokoll.mjs` 213 | Erkennung und Lesen der Owner-Nachricht übernehmen (`origin.kind` ist „human“); Register und Deutung (1062 Zeilen) fallen weg |
 | Helfer der Sitzung (Statuszeile, Repo-Status, ungesicherte Arbeit, Fremdmaterial, Regeln) | 1381 | übernehmen mit Anpassung; ungesicherte Arbeit nur im eigenen Repo |
 | Karten lesen (`github`, `ticket`, `github-felder`, `card-model`, `aktive-karte`) | 2144 | Lesekerne übernehmen |

@@ -199,7 +199,7 @@ Schon von dir entschieden und darum nicht hier: die Karte in der Live-Anzeige ze
 **Entscheidung:** Es gibt drei Sorten.
 - Was etwas ändert oder nachliest (Wahlfelder, „Aktualisieren“, Import, Profile, „Anmelden“), startet einen Befehl des Harness. Der Befehl antwortet mit einem Satz, der oben im Fenster steht, auch wenn er scheitert. Startet er nicht oder braucht er zu lange, schreibt das Fenster den Satz selbst. Die Wartezeit ist einstellbar: voreingestellt 60 Sekunden, für Import und Aktualisieren 10 Minuten.
 - „Anmelden“ wartet nicht auf dich: Der Befehl startet die Anmeldung und nennt sofort, was du im Browser tun musst, zum Beispiel die Adresse und den Code. Ob es geklappt hat, zeigt danach der Zustand des Zugangs.
-- Was nur die Anzeige betrifft (Fenster öffnen und schließen, Reiter, Aufklappen), macht das Fenster selbst; Links öffnen eine Seite. „Jetzt sichern“ gibt der Sitzung einen Auftrag (Frage 30).
+- Was nur die Anzeige betrifft (Fenster öffnen und schließen, Reiter, Aufklappen), macht das Fenster selbst; „Öffnen“ zeigt eine Seite in der App (Frage 2). „Jetzt sichern“ gibt der Sitzung einen Auftrag (Frage 30).
 Dieselben Befehle kann auch eine Sitzung benutzen, wenn du sie darum bittest; was nur du ändern darfst, lehnen sie dort ab (Frage 1).
 **Warum:** Gemessen am 21.12.2026 in der Desktop-App: Der Fensterteil eines Plugins startet dort ein Programm und bekommt seine Ausgabe, und er kann der Sitzung einen Auftrag geben. Aus den Typen gelesen: Startet das Programm nicht oder reißt die Frist, bekommt das Fenster einen Fehler statt einer Antwort; darum schreibt es den Satz dann selbst. Dein Wort vom 19.12.2026 zu den Knöpfen: „es gibt ja für so Buttons auch klare Sprache, die jeder kennt“.
 **Zurücknehmen:** Die Wartezeiten ändern. Der Rest betrifft nur den Unterbau.
@@ -221,13 +221,13 @@ Dieselben Befehle kann auch eine Sitzung benutzen, wenn du sie darum bittest; wa
 **Zurücknehmen:** Den Schalter umlegen; die Vorgabe ist ein Wert.
 **Prüfung:** Trägt, beim ersten Mal.
 
-## 26. Wohin führt der Link einer Karte?
+## 26. Wohin führt der Knopf an einer Karte?
 
 **Frage:** Wie sieht die Adresse einer Karte in Rootwork aus, und springt die Roadmap-Seite zu einer Karte?
-**Entscheidung:** In Rootwork öffnet der Link genau diese Karte. Ohne Rootwork öffnet er die Roadmap-Seite und nennt ihr die Karte; die Seite öffnet dann das Projekt und die Karte. Findet sie die Karte nicht, zeigt sie das Board.
-**Warum:** Dein Wort: „Karte auf Roadmap öffnen“. Gemessen: Rootwork kennt solche Adressen schon (`…/#/projects?karte=<Organisation>/<Repo>/<Nummer>`). Die Roadmap-Seite kennt sie noch nicht; der Sprung wird in der Seite ergänzt.
-**Zurücknehmen:** Der Link lässt sich auf das Board umstellen, eine Stelle.
-**Prüfung:** Trägt, beim ersten Mal.
+**Entscheidung:** Mit Rootwork öffnet der Knopf genau diese Karte. Ohne Rootwork öffnet er die Roadmap-Seite und nennt ihr die Karte; die Seite öffnet dann das Projekt und die Karte. Findet sie die Karte nicht, zeigt sie das Board.
+**Warum:** Dein Wort: „Karte auf Roadmap öffnen“. Gemessen: Rootwork kennt solche Adressen schon (`…/#/projects?karte=<Organisation>/<Repo>/<Nummer>`). Die Roadmap-Seite springt schon zum Projekt, zur einzelnen Karte noch nicht; das wird in der Seite ergänzt.
+**Zurücknehmen:** Der Knopf lässt sich auf das Board umstellen, eine Stelle.
+**Prüfung:** Trägt, beim ersten Mal. Danach nur im Wortlaut an Frage 2 angepasst (Knopf statt Link).
 
 ## 27. Wann gilt Rootwork als verbunden?
 
@@ -285,8 +285,8 @@ Fehlt dir ein Dienst, sagst du es Claude, und er trägt ihn mit einem Befehl in 
 - Auf einem Rechner schreibt immer nur einer gleichzeitig an einer Karte. Zwischen zwei Rechnern bleibt ein Rest: Schreibt der andere genau zwischen Lesen und Schreiben, kann ein Haken verloren gehen. Darum hat jede Karte genau einen Zuständigen, und nur der hakt ab.
 - Code zu einer Karte liegt auf einem eigenen Zweig mit der Kartennummer, jede Sitzung in ihrer eigenen Arbeitskopie. Der Plan steht nie in einem Zweig, nur an der Karte.
 - Hochgeladen wird gesammelt, einmal je Projekt am Ende, wenn die Arbeit geprüft ist, und nur vom Orchestrator; auf einen anderen Rechner wechselt eine Karte erst danach.
-- Im Software-Weg gilt das auch für kleine Vorhaben (bis fünf Karten): Sie laufen auf einem gemeinsamen Zweig und gehen einmal am Ende hoch. Größere arbeitet super-board über das Board ab; dort prüft es an einem Pull Request je Karte und muss dafür den Zweig jeder Karte einzeln hochladen (nie `main`). Ob es das darf, fragt dich der Harness beim Einrichten einmal je Projekt und sagt dir dabei, ob beim Hochladen von selbst Prüfläufe auf GitHub starten. Ohne dein Ja läuft in diesem Projekt nur der kleine Weg.
-**Warum:** Deine Worte vom 18.12.2026: „Es gibt immer einen Zuständigen“, und vom 24.11.2026, dass Prüfminuten weg waren, „weil du jede Sache hier einzeln pusht und nicht einen Gesamtpush machst“. Eine Ausnahme davon kannst nur du erlauben; darum die Frage je Projekt statt einer Vorgabe von mir. Gemessen: Lesen dauert etwa eine halbe Sekunde; Schreiben ist nicht gemessen. Der alte Befehl schreibt den ganzen Kartentext neu, ohne nachzusehen. Dass GitHub beim Kartentext kein Schloss gegen gleichzeitiges Schreiben anbietet, ist mein Wissensstand, nicht gemessen.
+- Im Software-Weg gilt das auch für kleine Vorhaben (bis fünf Karten): Sie laufen auf einem gemeinsamen Zweig und gehen einmal am Ende hoch. Größere arbeitet super-board über das Board ab; dort prüft es an einem Pull Request je Karte und muss dafür den Zweig jeder Karte einzeln hochladen (nie `main`). Das tut dort der Agent, der die Karte baut, nicht der Orchestrator. Beides ist eine Ausnahme von der Regel oben, darum fragt dich der Harness beim Einrichten einmal je Projekt danach und sagt dir dabei, ob beim Hochladen von selbst Prüfläufe auf GitHub starten. Ohne dein Ja bleiben Vorhaben ab sechs Karten im Backlog stehen, und der Harness sagt dir, dass sie darauf warten; bis fünf Karten geht es ohne.
+**Warum:** Deine Worte vom 18.12.2026: „Es gibt immer einen Zuständigen“, und vom 24.11.2026, dass Prüfminuten weg waren, „weil du jede Sache hier einzeln pusht und nicht einen Gesamtpush machst“. Eine Ausnahme davon kannst nur du erlauben; darum die Frage je Projekt statt einer Vorgabe von mir. Nachgelesen: In super-board lädt der bauende Agent den Zweig seiner Karte selbst hoch (Schritt in `super-build`). Gemessen: Lesen dauert etwa eine halbe Sekunde; Schreiben ist nicht gemessen. Der alte Befehl schreibt den ganzen Kartentext neu, ohne nachzusehen. Dass GitHub beim Kartentext kein Schloss gegen gleichzeitiges Schreiben anbietet, ist mein Wissensstand, nicht gemessen.
 **Zurücknehmen:** Das Ja je Projekt steht im Abschnitt „Board“ und lässt sich dort wieder wegnehmen.
 **Prüfung:** ausstehend
 
@@ -424,8 +424,9 @@ In den Fassungen ohne Code stehen die Regeln im Text. Im Software-Weg bleibt, wo
   - Zwei Rechner an einem Board nehmen sich keine Karte weg: Die Kartenliste nennt die Zuständigen, und nach dem Zugreifen wird nachgesehen, ob ein anderer schneller war.
   - Die Vorprüfung bricht unter Windows bei vielen Karten nicht mehr ab.
   - Die Agenten suchen gezielt nach Zweigen und Karten, und der Prüfer setzt einen Pull Request auf „bereit“, bevor er ihn zusammenführt. Das ändert einen Handgriff, nicht, wonach er prüft.
+  - Als Freigabe eines Menschen zählt ein „done“ an einer Karte nicht mehr, wenn es vom Konto eines Agenten kommt.
   - Welche Modelle laufen, kommt aus deinen Einstellungen statt aus der festen Leiter.
-  Weg fällt nur die Korrektur zum Bündel je Karte, weil es das Bündel nicht mehr gibt.
+  Weg fällt nur die Korrektur zum Bündel je Karte, samt dem Abhaken der Prüftore darin, weil es das Bündel nicht mehr gibt.
 - ponytail kommt mit super-board unverändert mit. Die Zusatzregel „vor dem Eigenbau fertigen Code suchen“ steht im Regelblock, weil sie für alle Wege gilt. Der kleine Lesebefehl, der gekennzeichnete Abkürzungen im Code findet, wird beim Einrichten eines Software-Projekts weiter mitgegeben, weil `/super-collect` ihn als Quelle benutzt.
 **Warum:** Im Plan steht: super-board ist die Grundlage aller Wege (Punkt 24), es wird über den Installer eingerichtet (Punkt 3), und der Software-Weg ist „das heutige volle super-board mit Code-Kopie“ (Punkt 25). Dass die Kopie je Projekt erst mit dem Software-Weg entsteht und nicht schon bei der Installation, ist von mir abgeleitet: Bei der Installation gibt es die Projekte oft noch nicht. In den Harness-Ordner selbst gehört das volle super-board nicht, denn seine Skripte erwarten ihren Platz im Projekt. Dein Wort vom 24.10.2026: „bitte halte dich auf jeden Fall immer an Superboard als funktionierendes System.“
 **Zurücknehmen:** super-board lässt sich jederzeit fest ins Plugin aufnehmen, die Lizenz erlaubt es.
@@ -473,6 +474,6 @@ Beim Zuständigen ist „wer die Karte anlegt“ voreingestellt, also das GitHub
 
 **Frage:** Der Datenschutz-Wächter sperrt. Bleibt der Auftrag an die Anmeldung der Firma?
 **Entscheidung:** Ja. Eine Sitzung ohne Firmenkonto gibt die Lesearbeit mit einem Befehl weiter; er läuft unter der Anmeldung der Firma und gibt nur eine geprüfte Antwort zurück. Der Befehl wird aus dem alten Harness übernommen, mit den Mustern der Prüfung. Für seinen Lauf gelten die Sperren des Plugins, und er bekommt nur die Werkzeuge der einen Quelle. Hängt er, endet er nach 10 Minuten (einstellbar) mit einer klaren Meldung. Die Prüfung der Antwort findet E-Mail-Adressen, Telefonnummern, IBAN und Schlüssel und hält die Antwort dann zurück. Kontonummern ohne IBAN, Namen und Anschriften erkennt sie nicht; die sind nur durch die Anweisung an den Lauf ausgeschlossen. Welche Quellen geschützt sind, bleibt in deiner Datei; ohne sie ist nichts geschützt.
-**Warum:** Dein Wort vom 26.11.2026: „und das halt alles immer so über die anderen machen lässt. Automatisch.“ Am alten Code nachgelesen: Der Befehl holt sich dort die Sperren und die Beobachtung hängender Läufe aus den Arbeitspaketen, die nicht mitkommen; darum die Sperren des Plugins und eine einfache Zeitgrenze. Die Muster ziehen um: E-Mail, Telefon und IBAN aus der Ontologie-Prüfung, Schlüssel aus dem Zugangsdaten-Wächter und seiner Suche. Von mir abgeleitet: die 10 Minuten.
+**Warum:** Dein Wort vom 26.11.2026: „und das halt alles immer so über die anderen machen lässt. Automatisch.“ Am alten Code nachgelesen: Der Befehl holt sich dort die Sperren und die Beobachtung hängender Läufe aus den Arbeitspaketen, die nicht mitkommen; darum die Sperren des Plugins und eine einfache Zeitgrenze. Die Muster ziehen um: E-Mail, Telefon und IBAN aus der Ontologie-Prüfung (`ontologie/pruefen.mjs`), Schlüssel aus beiden Stellen, die der alte Befehl heute benutzt: der Schlüssel-Suche (`checks/credential-scan.mjs`) und dem Zugangsdaten-Wächter (`zugangsdaten-guard.js`). Von mir abgeleitet: die 10 Minuten.
 **Zurücknehmen:** Die Datei mit den Quellen leeren.
 **Prüfung:** ausstehend

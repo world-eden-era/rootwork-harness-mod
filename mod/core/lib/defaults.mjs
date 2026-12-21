@@ -79,7 +79,7 @@ export const LEVEL_FIELDS = {
   profil: { art: "profil", text: "Das Zugangs-Profil: welches Konto je Dienst gilt." },
   ready: { werte: READY, person: true, text: "Wer Karten nach Ready zieht: herkunft (nur Karten aus deinem Auftrag), jeder (jeder Agent) oder person (nur du)." },
   readyAus: { art: "liste", werte: COLUMNS, person: true, text: "Aus welchen Spalten eine Karte nach Ready darf." },
-  zweigeHochladen: { art: "jaNein", person: true, text: "Ob super-board im Software-Weg je Karte ihren eigenen Zweig auf GitHub hochladen darf (nie main); ohne dieses Ja geht dort nur der kleine Weg mit einem gemeinsamen Zweig." },
+  zweigeHochladen: { art: "jaNein", person: true, text: "Ob super-board im Software-Weg je Karte ihren eigenen Zweig auf GitHub hochladen darf (nie main); ohne dieses Ja warten dort Vorhaben ab sechs Karten im Backlog; kleinere laufen auf einem gemeinsamen Zweig." },
   "agenten.<typ>.modell": { art: "modell", text: "Das Modell dieses Agententyps." },
   "agenten.<typ>.aufwand": { werte: EFFORTS, text: "Der Aufwand dieses Agententyps." },
 };

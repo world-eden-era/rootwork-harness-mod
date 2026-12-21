@@ -29,7 +29,7 @@ export const HANDLERS = {
     { file: "guards/privacy.mjs", tools: /^(Bash|PowerShell|Monitor|Read|Grep|Edit|MultiEdit|Write|NotebookEdit|WebFetch|mcp__.*)$/u, outward: true },
     { file: "guards/settings.mjs", tools: /^(Bash|PowerShell|Monitor|Edit|MultiEdit|Write)$/u, beside: true },
     { file: "guards/way.mjs", tools: /^(Bash|PowerShell|Edit|MultiEdit|Write|NotebookEdit)$/u },
-    { file: "guards/memory.mjs", tools: SHELL },
+    { file: "guards/memory.mjs", tools: /^(Bash|PowerShell|Monitor|mcp__ccd_session__start_session)$/u },
     { file: "models/pre-tool.mjs", tools: START, beside: true },
   ],
   Stop: [{ file: "repo/stop.mjs" }],
