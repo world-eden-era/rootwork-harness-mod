@@ -5,13 +5,29 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
-async function fromServer(env) {
+// Die Adresse aus OLLAMA_HOST, wie Ollama sie liest; ohne Angabe der Standard. null bei einer unlesbaren Angabe.
+function address(env) {
   try {
     const raw = String(env.OLLAMA_HOST ?? "").trim() || "127.0.0.1";
     const url = new URL(raw.includes("://") ? raw : `http://${raw.startsWith(":") ? "127.0.0.1" : ""}${raw}`);
     if (url.hostname === "0.0.0.0") url.hostname = "127.0.0.1";
     if (!url.port) url.port = "11434";
-    const answer = await fetch(`${url.origin}/api/tags`, { signal: AbortSignal.timeout(1000), redirect: "error" });
+    return url;
+  } catch { return null; }
+}
+
+/** Die Adresse, wenn sie auf diesen Rechner zeigt (aus harness-core/lokal/ollama.mjs), sonst null: Ein Auftrag geht nie an einen anderen Rechner. */
+export function localEndpoint(env = process.env) {
+  const url = address(env);
+  const host = url?.hostname.replace(/^\[|\]$/gu, "").replace(/\.$/u, "").toLowerCase();
+  const here = host === "localhost" || host?.endsWith(".localhost") || host === "::1" || /^127(\.\d{1,3}){3}$/u.test(host ?? "");
+  return here ? url.origin : null;
+}
+
+/** Die Modelle, die das laufende Ollama nennt, oder null, wenn es nicht läuft. */
+export async function serverModels(env = process.env) {
+  try {
+    const answer = await fetch(`${address(env).origin}/api/tags`, { signal: AbortSignal.timeout(1000), redirect: "error" });
     if (!answer.ok) return null;
     return ((await answer.json()).models ?? []).map((model) => ({ name: model.name, bytes: model.size ?? 0 }));
   } catch { return null; }
@@ -45,5 +61,5 @@ function fromFolder(env) {
 
 /** [{ name, bytes }] nach Namen sortiert; leer, wenn kein Modell installiert ist. */
 export async function installedModels(env = process.env) {
-  return ((await fromServer(env)) ?? fromFolder(env)).sort((a, b) => a.name.localeCompare(b.name));
+  return ((await serverModels(env)) ?? fromFolder(env)).sort((a, b) => a.name.localeCompare(b.name));
 }

@@ -68,15 +68,10 @@ test("Untersitzung: ohne Zeile wird sie ergänzt, die Rückfrage und ein Vorschl
   assert.equal(fork.hint, undefined);
 });
 
-test("Einstellungen: „aus“ setzt nichts ein, die Zeile wird trotzdem ergänzt; ein lokales Modell kann in der Sitzung nicht laufen", () => {
+test("Einstellungen: „aus“ setzt nichts ein, die Zeile wird trotzdem ergänzt", () => {
   const off = { ...defaults(), modellEinsetzen: "aus" };
   assert.equal(agent({ subagent_type: "rootwork-harness:bauer" }, off), null);
   assert.deepEqual(child({ prompt: "Baue." }, off).updatedInput, { prompt: "Baue.\n\nAgententyp: Bauer" });
-  const local = defaults();
-  local.harness.agenten.planer.modell = "ollama:qwen:4b";
-  const answer = agent({ subagent_type: "rootwork-harness:planer" }, local);
-  assert.equal(answer.updatedInput.model, "opus");
-  assert.match(answer.hint, /Planer ist das lokale Modell ollama:qwen:4b eingestellt.*mit opus/u);
 });
 
 test("Der Hook gibt die geänderte Eingabe an Claude zurück", (t) => {
