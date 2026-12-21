@@ -16,7 +16,7 @@ Schon von dir entschieden und darum nicht hier: die Karte in der Live-Anzeige ze
 **Entscheidung:** Ja, alle drei Stufen sind bei allen fünf wählbar, aber nur du kannst sie umstellen. Die vier stehen auf „Sperre“, die Arbeitsweg-Sperre steht auf „Hinweis“. Wer eine der vier abschwächt, muss ein zweites Mal drücken; vorher steht dort, was das heißt: „Hinweis“ lässt die Handlung durch und sagt es nur, „Aus“ schützt gar nicht. Aus einer Sitzung nimmt der Harness keine Änderung an einer Stufe an: weder über seinen Befehl noch, wenn sie die Einstellungsdatei direkt schreibt. Ein eigens dafür geschriebenes Skript sieht er nicht; diese Grenze haben die Wächter im alten Harness auch. Meist brauchst du das nicht: Beim Löschen auf GitHub, beim Hochladen auf `main` und beim Release reicht dein Wort im Chat; beim Datenschutz bestimmst du die Liste der geschützten Quellen; einen echten Schlüssel gibst du selbst ein, nie Claude.
 **Warum:** Im Plan steht: „Hart bleibt, was nach außen geht“ (Punkt 28); darum stehen die vier auf „Sperre“, bis du selbst etwas anderes wählst. Dein Wort vom 04.11.2026: „alles einstellbar“; darum gibt es die Wahl. Von mir abgeleitet: der zweite Druck.
 **Zurücknehmen:** Die Wahl bei den vier aus dem Fenster nehmen.
-**Prüfung:** ausstehend
+**Prüfung:** Trägt, in der fünften Fassung. Die Prüfer wandten ein: Die Abweichung vom Plan war nicht genannt, der Plan war zu streng gelesen, die Stufe „Hinweis“ fehlte ohne guten Grund, und „keine Sitzung kann eine Stufe ändern“ war zu viel versprochen. Alles vier ist geändert.
 
 ## 2. Öffnet die Roadmap im Fenster oder im Browser?
 
@@ -32,7 +32,7 @@ Schon von dir entschieden und darum nicht hier: die Karte in der Live-Anzeige ze
 **Entscheidung:** So lassen, mit zwei Ergänzungen. Erstens nennt die Warnung die Dinge beim Namen: bis zu drei Dateien oder Funde, danach „und 4 weitere“. Zweitens zeigt die Kachel ungesicherte Arbeit ab der ersten Datei; ab wann Claude dich zusätzlich im Chat daran erinnert, bleibt wie im alten Harness (mehr als 8 Dateien oder 120 Minuten seit der letzten Sicherung), und beide Zahlen sind im Abschnitt „Allgemein“ einstellbar.
 **Warum:** Dein Wort vom 19.12.2026 zu den Hinweisen: „Da steht zwar Hinweise, aber ja, super, was soll ich damit anfangen?“ Der alte Wächter liest die Dateinamen und die Ordner schon, er zählt sie nur; die Namen kommen beim Übernehmen dazu. Von mir abgeleitet: drei Namen als Platzgrenze der Kachel.
 **Zurücknehmen:** Die Namen weglassen, dann steht wieder nur die Zahl da.
-**Prüfung:** ausstehend
+**Prüfung:** Trägt, beim ersten Mal.
 
 ## 4. Wo stellst du ein, wer Karten nach „Ready“ ziehen darf?
 
@@ -40,7 +40,7 @@ Schon von dir entschieden und darum nicht hier: die Karte in der Live-Anzeige ze
 **Entscheidung:** In die Einstellungen, in einen eigenen Abschnitt „Board“, mit zwei Feldern. „Wer zieht nach Ready?“ hat die drei Stufen des alten Harness: „Nach Herkunft“ (voreingestellt), „Jeder Agent“ und „Nur du“, darunter der erklärende Satz der gewählten Stufe. „Aus welchen Spalten?“ ist mit Backlog, Ready und Blocked voreingestellt und warnt bei den anderen. Der Abschnitt gilt für Harness, Projekt und Sitzung wie der Arbeitsweg; das Lesen über die drei Ebenen wird dafür neu gebaut, weil der alte Harness nur eine Ebene kennt.
 **Warum:** Dein Wort vom 14.10.2026: „muss wählbar sein und erklärt.“ Namen, Erklärungen und beide Vorgaben stehen schon im alten Harness und werden übernommen. Der Abschnitt heißt „Board“, weil „Karte“ bei dir nur ist, was auf dem Board liegt. Von mir abgeleitet: der Ort und die drei Ebenen.
 **Zurücknehmen:** Den Abschnitt nur auf der Ebene Harness zeigen oder in „Allgemein“ verschieben.
-**Prüfung:** ausstehend
+**Prüfung:** Trägt, beim ersten Mal.
 
 ## 5. Welcher Reiter ist beim Öffnen zu sehen?
 
@@ -48,7 +48,7 @@ Schon von dir entschieden und darum nicht hier: die Karte in der Live-Anzeige ze
 **Entscheidung:** Mit „Live“. Wechselst du den Reiter, bleibt deine Wahl für die Sitzung erhalten.
 **Warum:** Karten in Arbeit mit ihrem Plan sind der Kern der Live-Anzeige, die du verlangt hast; im Prototyp steht dieser Reiter vorn. Von mir abgeleitet: dass er als Erstes zu sehen ist.
 **Zurücknehmen:** Einen anderen Start-Reiter eintragen; ein schon gemerkter Reiter wird dabei einmal vergessen.
-**Prüfung:** ausstehend
+**Prüfung:** Trägt, beim ersten Mal.
 
 ## 6. Ab welcher Breite stehen Blöcke nebeneinander?
 
@@ -56,7 +56,7 @@ Schon von dir entschieden und darum nicht hier: die Karte in der Live-Anzeige ze
 **Entscheidung:** Vorläufig so lassen: Kachel 22, Feld 30, Karte der Live-Anzeige 44, Umschalter 36 Zeichen. Die vier Zahlen sind Einstellungen (Frage 15), damit sie sich ohne Umbau anpassen lassen.
 **Warum:** Deine Worte vom 19.12.2026 zu der Fassung mit diesen Zahlen: „Grundsätzlich passt das aber soweit“ und „Du kannst weiterhin selbst an der Responsivität noch arbeiten“. Zu den Zahlen selbst hast du nichts gesagt; dass sie bleiben können, ist von mir abgeleitet. Wie breit das Fenster auf deinem Bildschirm ist, ist nicht gemessen; stehen die Blöcke bei dir falsch, werden die Zahlen danach angepasst.
 **Zurücknehmen:** Die vier Zahlen ändern.
-**Prüfung:** ausstehend
+**Prüfung:** Trägt, in der dritten Fassung. Eingewandt wurde: Der Harness merkt sich die Breite gar nicht, und ein Wort von dir war zu weit ausgelegt. Beides ist berichtigt.
 
 ## 7. Welches Grau haben die Felder?
 
@@ -64,7 +64,7 @@ Schon von dir entschieden und darum nicht hier: die Karte in der Live-Anzeige ze
 **Entscheidung:** Durchscheinend lassen, 12 und 32 Prozent. Beide Werte sind Einstellungen mit dieser Vorgabe (Frage 15).
 **Warum:** Dein Wort: Es soll „wirklich zu dem originalen Claude-Design“ passen. Die Grautöne von Claude sind am 19.12.2026 an deinen Bildschirmfotos mit dunklem Hintergrund abgelesen. Von mir abgeleitet ist die Durchsicht: Sie liegt über hellem wie dunklem Grund, ohne dass der Mod das Thema ablesen muss. Nicht geprüft ist, ob die App die Durchsicht wirklich zeichnet und wie es auf hellem Hintergrund aussieht.
 **Zurücknehmen:** Die beiden Werte ändern.
-**Prüfung:** ausstehend
+**Prüfung:** Trägt, in der vierten Fassung. Eingewandt wurde: Die Grautöne waren nicht gemessen, eine Einstellung war ausgeschlossen, und es stimmte nicht, dass ein Mod hell oder dunkel nicht lesen kann. Gemessen, einstellbar gemacht, berichtigt.
 
 ## 8. Wie heißen die Abschnitte im Fenster?
 
@@ -72,7 +72,7 @@ Schon von dir entschieden und darum nicht hier: die Karte in der Live-Anzeige ze
 **Entscheidung:** Ja. Dazu kommt „Board“ aus Frage 4. So ein Block heißt überall „Abschnitt“, in der Oberfläche, in den Texten und in den Anleitungen.
 **Warum:** Dein Wort vom 20.11.2026: „KARTEN SIND DAS WAS IN KANABN BOARDS LIEGT“. In den Notizen des Prototyps heißen die Blöcke noch „Karte“; das wird beim Anschließen berichtigt. Von mir abgeleitet: die Titel selbst, es sind übliche Wörter.
 **Zurücknehmen:** Jeder Titel steht genau einmal in einer Wörter-Datei.
-**Prüfung:** ausstehend
+**Prüfung:** Trägt, beim ersten Mal.
 
 ## 9. Steht die Untergrenze für den Arbeitsspeicher einmal oder zweimal da?
 
@@ -80,7 +80,7 @@ Schon von dir entschieden und darum nicht hier: die Karte in der Live-Anzeige ze
 **Entscheidung:** Nur in der Kachel „Arbeitsspeicher“. Das zweite Feld in den Einstellungen kommt weg. Sein erklärender Satz zieht in die Kachel um und ersetzt dort den kurzen Zustand: „Genug frei: große Prozesse starten.“ oder „Zu wenig frei: große Prozesse warten.“
 **Warum:** Dein Wort vom 19.12.2026: „beim Arbeitsspeicher oben sollte man direkt die Grenze belegen können“, und die Regel vom 30.09.2026, dass jede Option genau einmal einstellbar ist („fünfmal dasselbe in zehn Unterpunkten“). Der Satz bleibt, weil eine Einstellung erklärt sein muss. Gebrauch geprüft: Das Feld benutzen der Abschnitt „Allgemein“, drei Tests, ein Erklärsatz und die Liste der Anzeigen; sie werden mitgeändert.
 **Zurücknehmen:** Das Feld wieder in „Allgemein“ einsetzen; der Wert ist derselbe.
-**Prüfung:** ausstehend
+**Prüfung:** Trägt, in der zweiten Fassung. Eingewandt wurde: In der Kachel steht nicht der ganze Satz, sondern nur „genug frei“ oder „zu wenig frei“. Berichtigt.
 
 ## 10. Was steht in der Leiste über dem Chat?
 
@@ -88,7 +88,7 @@ Schon von dir entschieden und darum nicht hier: die Karte in der Live-Anzeige ze
 **Entscheidung:** Ja, vorläufig diese, in dieser Reihenfolge. Fällt dir ein, was du früher dafür festgelegt hattest, kommt es dazu.
 **Warum:** Dein Wort vom 19.12.2026: „Da hatte ich schon Sachen für festgelegt eigentlich, die fehlen auch noch. Meiner Meinung nach sollte da immer der Sitzungstyp stehen. Ja, was empfiehlst du da noch, was da Sinnvolles stehen könnte?“ Der Sitzungstyp steht da, der Rest ist die Empfehlung. Die früher festgelegten Sachen wurden in den Entscheidungen und in den Protokollen der anderen Sitzungen gesucht und nicht gefunden. Am 08.12.2026 hattest du gesagt: „Mehr möchte ich da nicht.“; die spätere Frage geht vor.
 **Zurücknehmen:** Jede Angabe lässt sich einzeln herausnehmen.
-**Prüfung:** ausstehend
+**Prüfung:** Trägt, in der zweiten Fassung. Eingewandt wurde: Vor deinem zitierten Satz stand noch einer, nach dem Einträge fehlen. Er ist jetzt berücksichtigt.
 
 ## 11. Müssen die Abschnitte runde Ecken haben?
 
@@ -96,7 +96,7 @@ Schon von dir entschieden und darum nicht hier: die Karte in der Live-Anzeige ze
 **Entscheidung:** Ja, eckig lassen.
 **Warum:** Die Fläche, die ein Mod selbst zeichnen kann, hat keine Einstellung für runde Ecken; rund wird nur eine Umrisslinie. Auf Umrisse hast du mit „diesen komischen anderen Kacheln mit den Umrissen“ reagiert (19.12.2026). Runde gefüllte Flächen kennt die Schnittstelle nur für Zeilen, die Claude selbst zeichnet, nicht für unser Fenster. Eckig weicht vom Aussehen von Claude ab, das du als Ziel genannt hast; mehr geht heute nicht.
 **Zurücknehmen:** Umriss mit runden Ecken einschalten, in den zwei Bausteinen für Abschnitt und Warnung.
-**Prüfung:** ausstehend
+**Prüfung:** Trägt, in der zweiten Fassung. Eingewandt wurde: Die Begründung zu den runden Ecken galt nur für Flächen, die das Fenster selbst zeichnet. Berichtigt.
 
 ## 12. Bekommt das Fremdmaterial einen Knopf?
 
@@ -104,7 +104,7 @@ Schon von dir entschieden und darum nicht hier: die Karte in der Live-Anzeige ze
 **Entscheidung:** Ja, aber keinen zum Löschen: „Ordner zeigen“ öffnet den Ordner, in dem die Funde liegen. Gelöscht wird nichts.
 **Warum:** Dein Wort vom 19.12.2026: „eigentlich oben bei den 3 Sachen jeweils noch ein Action-Button dazu, ne? Bei Hinweise, Harness und Arbeitsspeicher.“ Ohne diesen Knopf hätte die Kachel „Hinweise“ keinen, wenn nur Fremdmaterial gemeldet wird. Löschen bleibt an dein ausdrückliches Wort gebunden, weil die Dateien einem anderen Harness oder dir gehören können.
 **Zurücknehmen:** Den Knopf weglassen, eine Stelle.
-**Prüfung:** ausstehend
+**Prüfung:** Trägt, beim ersten Mal.
 
 ## 13. Wie viel Abstand haben die Felder?
 
@@ -112,7 +112,7 @@ Schon von dir entschieden und darum nicht hier: die Karte in der Live-Anzeige ze
 **Entscheidung:** So lassen, für Felder, Abschnitte und Warnung gleich. Eine Zahl, die kein Code benutzt, wird dabei gestrichen.
 **Warum:** Dein Wort vom 19.12.2026: „Schrift ist sehr an den Rand geklatscht … Das muss ein bisschen breiter.“ Danach wurde der Abstand eingebaut, und du hast ihn nicht mehr beanstandet; ausdrücklich bestätigt ist er nicht.
 **Zurücknehmen:** Der Rand steht in drei Bausteinen derselben Datei (Feld, Abschnitt, Warnung), je zwei Zahlen.
-**Prüfung:** ausstehend
+**Prüfung:** Trägt, in der zweiten Fassung. Eingewandt wurde: Der Weg zurück war falsch beschrieben, weil nicht nur eine Zahl betroffen ist. Berichtigt.
 
 ## 14. Welches Symbol steht wofür?
 
@@ -128,7 +128,7 @@ Schon von dir entschieden und darum nicht hier: die Karte in der Live-Anzeige ze
 **Entscheidung:** Ja, vier Farben: Grau, Gelb, Grün und Rot. Das Grau wird etwas dunkler (#8a8a8a), das Grün auch (#3f9c60), damit beide auf hellem und auf dunklem Hintergrund zu sehen sind. Das Gelb bleibt, wie es auf deinen Bildschirmfotos ist. Farben, Durchsicht, Mindestbreiten und Beschriftungen (Fragen 6, 7 und 16) stehen als „Aussehen“ in der Einstellungsdatei, jede mit Vorgabe und Erklärung. Im Fenster gibt es dafür kein Feld; du sagst Claude, was anders werden soll, und er stellt es mit einem Befehl um.
 **Warum:** Dein Wort vom 04.11.2026: „alles einstellbar. … Keine Abkürzung, Claude. Niemals.“ Ein Feld je Farbton im Fenster gibt es nicht, weil du dort Ordnung willst („fünfmal dasselbe in zehn Unterpunkten“). Grau und Gelb sind am 19.12.2026 an deinen Bildschirmfotos gemessen, Grün und Rot sind gewählt, die neuen Werte nachgerechnet. Als Mindestmaß für Symbole gilt ein Kontrast von 3 zu 1. Das heutige Grau hat auf Weiß nur 2,7 zu 1, das neue 3,5 zu 1 auf Weiß und 4,5 zu 1 auf dem dunklen Hintergrund (#242424). Das Gelb bleibt auf Weiß schwach (1,8 zu 1); auf deinem dunklen Hintergrund hat es 8,5 zu 1, und neben dem Gelb steht immer ein Wort.
 **Zurücknehmen:** Die Werte ändern oder den Block „Aussehen“ löschen; dann gelten die Vorgaben.
-**Prüfung:** ausstehend
+**Prüfung:** Trägt, in der dritten Fassung. Eingewandt wurde zweimal: Die Farben waren fest, gegen dein „alles einstellbar“, dazu eine falsche Zahl. Jetzt sind sie einstellbar.
 
 ## 16. Braucht die Leiste kleine Beschriftungen unter den Werten?
 
@@ -136,7 +136,7 @@ Schon von dir entschieden und darum nicht hier: die Karte in der Live-Anzeige ze
 **Entscheidung:** In der App ohne Beschriftung; das Terminal zeichnet keine Symbole und behält sie. Beides ist eine Einstellung unter „Aussehen“ (Frage 15).
 **Warum:** Dein Wort vom 19.12.2026 zur Fassung mit Beschriftungen: „Viel Schrift, keine Symboliken.“ Dass die Beschriftungen darum wegfallen, ist von mir abgeleitet; ausdrücklich gesagt hast du es nicht. Ob jeder die Leiste ohne sie versteht, ist nicht geprüft.
 **Zurücknehmen:** Die Einstellung umschalten.
-**Prüfung:** ausstehend
+**Prüfung:** Trägt, in der dritten Fassung. Eingewandt wurde zweimal: Die Beschriftung war fest, gegen dein „alles einstellbar“. Jetzt ist sie einstellbar.
 
 ## 17. Bekommen die Reiter und die übrigen Knöpfe Symbole?
 
@@ -144,7 +144,7 @@ Schon von dir entschieden und darum nicht hier: die Karte in der Live-Anzeige ze
 **Entscheidung:** Ja, alle, immer neben dem Wort. Reiter: Live (Kanban), Einstellungen (Zahnrad), Zugangs-Profile (Schlüssel), Harness (Paket). Knöpfe: Schließen (Kreuz), Aktualisieren (Pfeile im Kreis), Jetzt sichern (Diskette), Ordner zeigen (Ordner), Anmelden (Tür mit Pfeil), Neues Profil und Hinzufügen (Plus), Ändern und Umbenennen (Stift), Entfernen und Löschen (Papierkorb), Vorschau zeigen (Auge), Importieren (Pfeil in den Kasten), Fertig (Haken), Abbrechen (Kreuz). Bei Links wie „In Rootwork öffnen“ steht das Symbol (Pfeil nach außen) vor dem Text. Kein Knopf hat nur ein Symbol.
 **Warum:** Dein Wort vom 19.12.2026: „ganz wenig mit Symbolik … Es gibt doch zu allen Sachen offizielle Symbole auch. Kann man das nicht auch einarbeiten?“ Über einen Knopf nur mit Zeichen sagtest du, er „erklärt überhaupt nichts“; darum steht das Wort immer dabei, auch bei „Schließen“. Der Knopf „Mod“ trägt sein Symbol schon so und reagiert („passt“). Von mir abgeleitet: welches Symbol zu welchem Knopf gehört.
 **Zurücknehmen:** Das Symbol je Knopf weglassen, eine Zeile.
-**Prüfung:** ausstehend
+**Prüfung:** Trägt, in der zweiten Fassung. Eingewandt wurde: Der Knopf „Schließen“ hätte nur ein Kreuz gehabt, ein Zeichen ohne Wort. Jetzt steht das Wort dabei.
 
 ## 18. Was macht der Knopf „Mod“, wenn das Fenster schon offen ist?
 
@@ -152,7 +152,7 @@ Schon von dir entschieden und darum nicht hier: die Karte in der Live-Anzeige ze
 **Entscheidung:** Er schließt es und öffnet es frisch. Dasselbe gilt für das Warnzeichen in der Leiste und den Befehl `/rootwork-harness`.
 **Warum:** Laut Schnittstelle ändert ein zweites Öffnen nur den Titel; man drückt dann, und nichts passiert. Du hattest gemeldet, dass der Knopf nicht mehr geht; dass dies die Ursache war, ist eine Lesart, nicht gemessen. Dein „passt“ danach galt dem Reagieren und dem Sitz des Knopfes.
 **Zurücknehmen:** Den Knopf zum Umschalter machen, eine Stelle.
-**Prüfung:** ausstehend
+**Prüfung:** Trägt, beim ersten Mal.
 
 ## 19. Was zeigt das verkleinerte Fenster?
 
@@ -160,7 +160,7 @@ Schon von dir entschieden und darum nicht hier: die Karte in der Live-Anzeige ze
 **Entscheidung:** Ja, diese drei mit ihren Symbolen, ohne Knopf. Bei den Hinweisen steht der erste Grund dabei, zum Beispiel „2 Hinweise: 3 Dateien nicht gesichert“.
 **Warum:** Laut Schnittstelle erreichen Klicks die kleine Form nicht sicher; ein Knopf, der manchmal nichts tut, wäre schlechter als keiner. Der Grund steht dabei, weil dir eine Zahl allein nichts sagt (Frage 3).
 **Zurücknehmen:** Jede der drei Angaben lässt sich einzeln herausnehmen.
-**Prüfung:** ausstehend
+**Prüfung:** Trägt, beim ersten Mal.
 
 # Teil 2: Was hinter dem Fenster passiert
 
@@ -170,7 +170,7 @@ Schon von dir entschieden und darum nicht hier: die Karte in der Live-Anzeige ze
 **Entscheidung:** Direkt von GitHub; der Harness führt keine Kopie. Er fragt je Board nur die Karten in den Spalten Building, QA und Review ab, samt Text und den letzten 20 Kommentaren. Die Planpunkte sind die Checkliste der Karte. „Läuft“ und „fehlgeschlagen“ stehen im Statuskommentar der Sitzung an der Karte (Frage 21). Diesen Kommentar erkennt der Harness an einer Kennung darin; steht er wegen vieler späterer Kommentare nicht unter den letzten 20, liest er ihn einzeln nach. Karten, an denen eine Sitzung auf diesem Rechner arbeitet, die aber in einer anderen Spalte liegen, liest er ebenso einzeln. Gelesen wird beim Öffnen, nach jeder eigenen Änderung und sonst jede Minute, solange das Fenster offen ist. Takt und Spalten sind einstellbar.
 **Warum:** Dein Wort vom 16.12.2026: „das Issue ist die Karte samt Plan“ und „es gibt nur eine warheit“. Gemessen am 21.12.2026 am Board von Rootwork mit 243 offenen Einträgen: Die Karten in Arbeit kommen mit Text und den letzten 20 Kommentaren in 1,1 Sekunden; eine solche Abfrage kostet 1 von 5000 Einheiten je Stunde, jede Minute also 60 je Board. Was das einzelne Nachlesen kostet, ist nicht gemessen; es wird beim Bau an einer Karte mit mehr als 20 Kommentaren gemessen. Von mir abgeleitet: der Takt von einer Minute.
 **Zurücknehmen:** Takt oder Spalten in der Einstellung ändern.
-**Prüfung:** ausstehend
+**Prüfung:** Trägt, in der dritten Fassung. Eingewandt wurde: Ein Board mit 247 Karten lässt sich nicht mit einer Abfrage lesen, und die Obergrenze je Abfrage fehlte. Jetzt liest er nur die Karten in Arbeit, die Grenze steht da.
 
 ## 21. Woher weiß der Harness, wer an welcher Karte arbeitet?
 
@@ -191,7 +191,7 @@ Schon von dir entschieden und darum nicht hier: die Karte in der Live-Anzeige ze
 **Entscheidung:** In einer Datei im Harness-Ordner (`.rootwork-harness/settings.json`), die nie auf GitHub landet. Je Ebene (Harness, Projekt, Sitzung) stehen darin der Arbeitsweg, das Profil und für jeden der fünf Agententypen Modell und Aufwand; was leer ist, kommt von der Ebene darüber. Die Profile, die Listen der Sperren und die übrigen Werte stehen einmal für den ganzen Harness. Fenster, Sperren und Befehle lesen dieselbe Datei. Einträge von Sitzungen räumt der Harness weg, wenn sie 30 Tage nicht benutzt wurden; die Zahl ist einstellbar, 0 schaltet es ab.
 **Warum:** Dein Wort vom 17.12.2026: „es wird immer aus der darüber Ebene gelesen“, und vom 24.11.2026: „Es darf nur in dem Harness-Ordner liegen.“ Der eigene Speicher der Mod-Schnittstelle scheidet aus, weil er im Ordner von Claude liegt, nicht im Harness-Ordner. Von mir abgeleitet: eine Datei und das Wegräumen nach 30 Tagen, damit sie nicht endlos wächst.
 **Zurücknehmen:** Der Ort steht an einer Stelle; die Datei lässt sich kopieren.
-**Prüfung:** ausstehend
+**Prüfung:** Trägt, in der zweiten Fassung. Eingewandt wurde: Die 30 Tage bis zum Aufräumen waren fest und nicht als meine Annahme genannt. Beides ist geändert.
 
 ## 23. Was passiert, wenn du einen Knopf drückst?
 
@@ -203,7 +203,7 @@ Schon von dir entschieden und darum nicht hier: die Karte in der Live-Anzeige ze
 Dieselben Befehle kann auch eine Sitzung benutzen, wenn du sie darum bittest; was nur du ändern darfst, lehnen sie dort ab (Frage 1).
 **Warum:** Gemessen am 21.12.2026 in der Desktop-App: Der Fensterteil eines Plugins startet dort ein Programm und bekommt seine Ausgabe, und er kann der Sitzung einen Auftrag geben. Aus den Typen gelesen: Startet das Programm nicht oder reißt die Frist, bekommt das Fenster einen Fehler statt einer Antwort; darum schreibt es den Satz dann selbst. Dein Wort vom 19.12.2026 zu den Knöpfen: „es gibt ja für so Buttons auch klare Sprache, die jeder kennt“.
 **Zurücknehmen:** Die Wartezeiten ändern. Der Rest betrifft nur den Unterbau.
-**Prüfung:** ausstehend
+**Prüfung:** Trägt, in der dritten Fassung. Eingewandt wurde: Der Weg war nur gelesen, nicht gemessen, und für die Desktop-App war er unklar. Danach in der App gemessen: Er geht.
 
 ## 24. Wie hängt ein Zugangs-Profil mit den Konten zusammen?
 
@@ -211,7 +211,7 @@ Dieselben Befehle kann auch eine Sitzung benutzen, wenn du sie darum bittest; wa
 **Entscheidung:** Ein Profil ist eine benannte Liste: je Dienst steht dort, welches Konto gilt. Die Anmeldungen bleiben, wo sie sind; niemand muss sich neu anmelden. Startet eine Sitzung, setzt der Harness die Konten ihres Profils; seine eigenen Befehle nehmen sie auch. Wechselst du das Profil einer laufenden Sitzung, gilt es für die Befehle des Harness sofort und für alles andere ab dem nächsten Start; das Fenster sagt das dazu.
 **Warum:** Dein Wort vom 16.12.2026: „ich will Zugangs-Profile“, und vom 24.11.2026: „Ich habe keinen Bock, mich da neu anzumelden.“ Gemessen am 21.12.2026: Ein Plugin kann beim Start Werte setzen, die in beiden Terminals der Sitzung ankommen. In der Desktop-App ist es genauso gemessen.
 **Zurücknehmen:** Ein Profil mit nur einem Konto verhält sich wie heute.
-**Prüfung:** ausstehend
+**Prüfung:** Trägt, in der zweiten Fassung. Eingewandt wurde: Gemessen war nur einer von zwei Wegen für Befehle. Danach sind beide in der App gemessen.
 
 ## 25. Wie läuft „Automatisch aktualisieren“?
 
@@ -219,7 +219,7 @@ Dieselben Befehle kann auch eine Sitzung benutzen, wenn du sie darum bittest; wa
 **Entscheidung:** Ist der Schalter an, sieht der Harness beim Start einer Sitzung nach, höchstens einmal am Tag, und holt eine neue Fassung im Hintergrund. Sie gilt ab der nächsten Sitzung; laufende Arbeit wird nie unterbrochen. Klappt es nicht, bleibt die alte Fassung, die Kachel „Harness“ nennt den Grund, und am nächsten Tag versucht er es wieder. Voreingestellt ist „Aus“; auch dann zeigt die Kachel eine neue Fassung an.
 **Warum:** Dein Wort vom 18.12.2026: „Das soll man an- oder ausstellen können.“ und „wenn der user es auswählt … ist es nicht still“. Der alte Harness prüft ebenfalls einmal am Tag. Von mir abgeleitet: „Aus“ als Vorgabe.
 **Zurücknehmen:** Den Schalter umlegen; die Vorgabe ist ein Wert.
-**Prüfung:** ausstehend
+**Prüfung:** Trägt, beim ersten Mal.
 
 ## 26. Wohin führt der Link einer Karte?
 
@@ -227,7 +227,7 @@ Dieselben Befehle kann auch eine Sitzung benutzen, wenn du sie darum bittest; wa
 **Entscheidung:** In Rootwork öffnet der Link genau diese Karte. Ohne Rootwork öffnet er die Roadmap-Seite und nennt ihr die Karte; die Seite öffnet dann das Projekt und die Karte. Findet sie die Karte nicht, zeigt sie das Board.
 **Warum:** Dein Wort: „Karte auf Roadmap öffnen“. Gemessen: Rootwork kennt solche Adressen schon (`…/#/projects?karte=<Organisation>/<Repo>/<Nummer>`). Die Roadmap-Seite kennt sie noch nicht; der Sprung wird in der Seite ergänzt.
 **Zurücknehmen:** Der Link lässt sich auf das Board umstellen, eine Stelle.
-**Prüfung:** ausstehend
+**Prüfung:** Trägt, beim ersten Mal.
 
 ## 27. Wann gilt Rootwork als verbunden?
 
@@ -235,7 +235,7 @@ Dieselben Befehle kann auch eine Sitzung benutzen, wenn du sie darum bittest; wa
 **Entscheidung:** Je Projekt, mit Vererbung: Nennt das geltende Zugangs-Profil den Zugang „Rootwork“ mit einer Adresse, ist Rootwork verbunden, und das Fenster öffnet Karten und Roadmap dort. Die Adresse der Instanz steht genau einmal, bei diesem Zugang im Profil. Bei der Einrichtung kommt sie aus dem Firmen-Block des alten Harness, sonst vom Installer, der selbst von dieser Adresse geladen wird; der neue Harness liest danach nur noch das Profil. Eine zweite Adresse, die Schnittstelle, über die der alte Harness Karten in Rootwork schrieb, braucht der neue nicht: Karten liegen nur noch auf GitHub, und Rootwork liest sie dort.
 **Warum:** Jede Instanz heißt nach deiner Regel `<name>-rootwork`, darum kann ein Projekt in einer anderen Instanz liegen als ein anderes; der alte Block kennt nur eine Instanz je Harness. Im Plan steht „Nur GitHub“ (Punkt 8). Von mir abgeleitet: der Ort der Adresse. Deine Umzugsregel vom 24.11.2026 („Dann schreib das da halt rein, als hätte ich das Onboarding so gemacht dann.“) gilt weiter: Du wirst nichts neu gefragt und meldest dich nicht neu an; nur der Platz, an dem die Werte stehen, ist im neuen Harness das Profil statt des Firmen-Blocks.
 **Zurücknehmen:** Ein Profil für den ganzen Harness reicht, wenn alles in einer Instanz liegt.
-**Prüfung:** ausstehend
+**Prüfung:** Trägt, in der dritten Fassung. Eingewandt wurde: Die Adresse hätte an zwei Stellen gestanden. Jetzt liest der neue Harness nur das Profil.
 
 ## 28. Welche Zugänge kann man einem Profil hinzufügen?
 
@@ -248,7 +248,7 @@ Dieselben Befehle kann auch eine Sitzung benutzen, wenn du sie darum bittest; wa
 Fehlt dir ein Dienst, sagst du es Claude, und er trägt ihn mit einem Befehl in das Register deines Harness ein; danach steht er in der Auswahl.
 **Warum:** Dein Wort vom 19.12.2026: „zum Beispiel Canva oder Versal, wenn ich Lust habe, oder da gibt es ja zig Sachen“. Ein Eingabefeld gibt es dafür nicht, weil zu einem Dienst mehr gehört als sein Name: wo die Anmeldung liegt und wie sie geht. Das sucht Claude heraus, nicht du. Am Register nachgelesen: Shopify und Anthropic haben keinen Schritt, bei Docker steht nur „bei Bedarf“, bei Netlify und Stripe ist der Weg nicht gemessen. Von mir abgeleitet: „verwaltet Claude“ für Verbindungen ohne eigenes Programm.
 **Zurücknehmen:** Ein Eingabefeld für eigene Zugänge ins Fenster setzen.
-**Prüfung:** ausstehend
+**Prüfung:** Trägt, in der fünften Fassung. Eingewandt wurde viermal, dass für einzelne Dienste kein Anmeldeweg geklärt war. Jetzt lässt sich nur wählen, was der Harness nachweislich anmelden kann oder Claude selbst verwaltet; beim Rest steht der Grund.
 
 ## 29. Woher kommt die Liste der Projekte zum Importieren?
 
@@ -256,7 +256,7 @@ Fehlt dir ein Dienst, sagst du es Claude, und er trägt ihn mit einem Befehl in 
 **Entscheidung:** Zur Wahl stehen die Ordner unter `user-projects`, die der Harness noch nicht kennt, dazu ein Feld für einen eigenen Pfad. Die Vorschau liest Arbeitspakete, Aufgabenlisten und die Projektdatei der Roadmap und zeigt je Karte Titel, Phase und Zahl der Planpunkte. Steht in der Quelle keine Phase, sortiert Claude die Karten nach dem Import nach ihrem Inhalt ein. Angelegt wird erst nach deinem Klick auf „Importieren“; doppelte Karten werden erkannt.
 **Warum:** Dein Wort vom 17.12.2026: „Es muss auf jeden Fall einen Import-Skill für Projekte geben … der das dann schön in der Roadmap und mit den ganzen Karten … anlegt und dann auch vernünftig einsortiert.“ Lesen und Doppelte erkennen kann der alte Importer schon; Phase und Projektdatei kommen neu dazu. Von mir abgeleitet: die Ordnerliste und das Pfadfeld.
 **Zurücknehmen:** Das Pfadfeld weglassen oder einen anderen Ordner eintragen.
-**Prüfung:** ausstehend
+**Prüfung:** Trägt, beim ersten Mal.
 
 ## 30. Was tut „Jetzt sichern“?
 
@@ -264,7 +264,7 @@ Fehlt dir ein Dienst, sagst du es Claude, und er trägt ihn mit einem Befehl in 
 **Entscheidung:** Der Knopf gibt der Sitzung den Auftrag, ihre Arbeit zu sichern. Claude sichert nur die Dateien, die zu dieser Sitzung gehören, und sagt danach, was liegen bleibt. Hochgeladen wird dabei nichts.
 **Warum:** In einem Ordner arbeiten oft mehrere Sitzungen; ein Befehl, der alles sichert, nähme fremde Arbeit mit. Welche Dateien zu ihr gehören, weiß nur die Sitzung selbst. Aus den Typen gelesen, noch nicht ausprobiert: Ein Knopf im Fenster kann der Sitzung einen Auftrag geben.
 **Zurücknehmen:** Den Knopf auf einen Befehl umstellen, der alles sichert.
-**Prüfung:** ausstehend
+**Prüfung:** Trägt, in der zweiten Fassung. Eingewandt wurde: Der Weg über den Knopf war nur gelesen, nicht gemessen. Danach in der App gemessen: Er geht.
 
 ## 31. Was heißt „Lokal (Ollama)“ in der Modellwahl?
 
@@ -272,7 +272,7 @@ Fehlt dir ein Dienst, sagst du es Claude, und er trägt ihn mit einem Befehl in 
 **Entscheidung:** Der Eintrag bleibt immer sichtbar. Sind Modelle installiert, stehen sie einzeln zur Wahl; sonst steht dort „Lokal (Ollama): kein Modell installiert“, und Auswählen ändert nichts, sondern sagt, was zu tun ist. Wählbar ist ein lokales Modell für Planer, Bauer und Tester. Beim Orchestrator gibt es ihn nicht, weil das deine eigene Sitzung in der App ist, und beim Prüfer nicht, weil Prüfungen nach deinem Wort nur mit Haiku laufen; das Fenster nennt den Grund. Ein Agent innerhalb einer Sitzung kann kein lokales Modell benutzen; der Harness startet ihn darum als eigenen Lauf im Hintergrund und prüft vorher den freien Arbeitsspeicher.
 **Warum:** Deine Worte vom 09.11.2026: „Das muss grundsätzlich offen bleiben“ und „Oder ich stelle Hintergrundprozesse über lokale Agenten ein.“, und vom 20.12.2026: „prüfungen nur mit haiku auf xhigh“. Der alte Harness zeigt den Eintrag ebenso mit Grund, wenn kein Modell da ist. Auf diesem Rechner ist Ollama installiert, aber kein Modell geladen (gemessen am 21.12.2026). Wie gut die Arbeit eines lokalen Modells ist, ist nicht gemessen; darum ist nirgends eines voreingestellt.
 **Zurücknehmen:** Ein Claude-Modell wählen; für den Prüfer lässt sich der Eintrag in der Einstellungsdatei freigeben.
-**Prüfung:** ausstehend
+**Prüfung:** Trägt, in der dritten Fassung. Eingewandt wurde: Lokale Modelle wären unsichtbar gewesen, solange keins da ist, und Prüfer wären gegen dein Wort lokal wählbar gewesen. Beides ist geändert.
 
 # Teil 3: Der Harness als Ganzes
 
@@ -296,7 +296,7 @@ Fehlt dir ein Dienst, sagst du es Claude, und er trägt ihn mit einem Befehl in 
 **Entscheidung:** Orchestrator Opus mittel, Planer Opus mittel, Bauer Sonnet extra hoch, Prüfer Haiku extra hoch, Tester Haiku mittel. Es gilt immer das neueste Modell der Familie.
 **Warum:** Deine Worte: „Du orchestrierst als Opus 5.5 Mittel“ (07.10.2026); „sonnet 5.5 auf xhigh zum bauen“ (07.11.2026); „prüfungen nur mit haiku auf xhigh“ (20.12.2026); zum Tester „Da würde zum Beispiel Haiku reichen“ (17.12.2026). Der Prototyp zeigt noch andere Beispielwerte, sie werden angepasst. Von mir abgeleitet: der Planer wie der Orchestrator, weil beide denken statt bauen, und „mittel“ beim Tester.
 **Zurücknehmen:** Jeder Wert ist im Fenster auf drei Ebenen einstellbar.
-**Prüfung:** ausstehend
+**Prüfung:** Trägt, beim ersten Mal.
 
 ## 34. Wie wirken Modell und Aufwand wirklich?
 
@@ -330,7 +330,7 @@ Ob das Repo später umbenannt wird, entscheidest du.
 **Entscheidung:** Seine Oberfläche und seine Fragen bleiben. Statt des alten Harness holt er das neue Repo und ruft dessen Einrichtung auf; die legt die Ordner an, trägt das Plugin bei Claude nur für den Harness-Ordner und seine Projekte ein (Frage 35) und prüft am Ende, dass es wirklich da ist. Der Installer wird dafür einmal geändert, auf einem eigenen Zweig von Rootwork, und erst auf dein Wort ausgeliefert. Danach braucht eine neue Fassung des Harness keinen neuen Installer mehr, weil er immer die neueste holt. Die Einrichtung läuft auch ohne Fenster, damit sie sich prüfen lässt.
 **Warum:** Dein Wort vom 16.12.2026: „dieser sollte dann aber regeln wie das plugin installiert wird und gleich alles mit einrichten“. Im Plan steht auch „Schlank“, ein Repo und eine Fassung (Punkt 2); dass das für den Harness selbst gilt und nicht für den Installer, der zu Rootwork gehört und mehr einrichtet, ist von mir abgeleitet. Gemessen: Eintragen, Aktualisieren und Entfernen eines Plugins gehen mit der Claude-Kommandozeile ohne Rückfrage, auch nur für einen Ordner.
 **Zurücknehmen:** Den Zweig nicht ausliefern; der heutige Installer bleibt unberührt.
-**Prüfung:** ausstehend
+**Prüfung:** Trägt, in der dritten Fassung. Eingewandt wurde: Es fehlte, dass zwei Repos betroffen sind und dass das Plugin nur für den eigenen Ordner eingetragen wird. Beides steht jetzt da.
 
 ## 37. Was passiert mit dem alten Harness auf deinem Rechner?
 
@@ -338,7 +338,7 @@ Ob das Repo später umbenannt wird, entscheidest du.
 **Entscheidung:** Solange der alte Harness im Ordner aktiv ist, hält sich das Plugin zurück: Fenster und Leiste laufen, seine Sperren und Regeln schweigen, und das Fenster sagt das. Umgestellt wird mit einem Befehl, den du auslöst. Er übernimmt deine Einstellungen, schaltet die Aufrufe des alten Harness ab und sichert sie vorher; ein zweiter Befehl macht es rückgängig. Gelöscht wird nichts.
 **Warum:** Im Plan steht: „Im alten Harness wird nichts gelöscht“ (Punkt 4). Ohne Rücksicht aufeinander käme jede Sperre doppelt. Von mir abgeleitet: der Umstellbefehl.
 **Zurücknehmen:** Der Befehl „zurück“ stellt die alten Aufrufe wieder her.
-**Prüfung:** ausstehend
+**Prüfung:** Trägt, beim ersten Mal.
 
 ## 38. Woran erkennt die Freigabe-Sperre dein Ja?
 
@@ -349,7 +349,7 @@ Ob das Repo später umbenannt wird, entscheidest du.
 Findet sie nichts, hält sie an und sagt Claude, dass er dich fragen soll.
 **Warum:** Im Plan steht: „die Freigabe-Sperre prüft das Ja des Owners direkt in seiner Nachricht, ohne Register und Deutungsblock“ (Punkt 14). Im Protokoll der Sitzung tragen deine Nachrichten die Herkunft „Mensch“; Einträge ohne Herkunft zählen nicht. Deine Wahl im Auswahlfenster steht dort an anderer Stelle, als Antwort des Fensters; wie man sie liest, wird aus der alten Arbeitsweg-Sperre übernommen. Von mir abgeleitet: Ein Ja gilt für einen Push.
 **Zurücknehmen:** Die Wörter und die Zahl der gelesenen Nachrichten sind einstellbar.
-**Prüfung:** ausstehend
+**Prüfung:** Trägt, in der zweiten Fassung. Eingewandt wurde: Deine Wahl in einem Auswahlfenster hätte nicht als Ja gezählt. Berichtigt.
 
 ## 39. Welche Regeln bekommt Claude bei jeder Nachricht?
 
@@ -373,7 +373,7 @@ Aus den 28 allgemeinen Regeln von heute wird so der Block:
 - Alte Karten ohne die vier Punkte werden nicht auf einmal umgeschrieben: Nimmt sich jemand eine vor, ergänzt der Planer sie zuerst.
 **Warum:** Im Plan steht: super-board ist die Grundlage, „kein eigenes Kartenformat“ daneben (Punkt 24). Gemessen: Rootwork liest beide Formen schon und zeigt die Checkliste; 233 von 242 umgezogenen Karten fehlen die vier Punkte. Dein Wort vom 16.12.2026 zum Anpassen der alten Karten: „Das wird ja erst später gemacht“. Von mir abgeleitet: beim Anfassen ergänzen.
 **Zurücknehmen:** Den Planer einmal alle alten Karten durchgehen lassen.
-**Prüfung:** ausstehend
+**Prüfung:** Trägt, in der dritten Fassung. Eingewandt wurde: Die Aufteilung in Spec und Tickets im Software-Weg wäre verloren gegangen. Sie bleibt jetzt.
 
 ## 41. Wie arbeitet der direkte Weg, und fragt noch ein Fenster?
 
@@ -383,7 +383,7 @@ Aus den 28 allgemeinen Regeln von heute wird so der Block:
 - Dein Harness hier behält bei der Umstellung den einfachen Weg, der jetzt „direkt“ heißt, weil du ihn für diese Werkbank gesetzt hast. Umstellen kannst du ihn im Fenster.
 **Warum:** Deine Worte zu dem Fenster: „weg 1 2 oder 3 als standard weg für die session damit er nicht bei jeden scheiss fragt“ (08.12.2026) und, statt es zu beantworten, „Einfacher bitte bitte IMMER“ (20.12.2026, zweimal). Für neue Harnesse steht im Plan der allgemeine Weg als Vorgabe (Punkt 29, dein Wort vom 18.12.2026); für diese Werkbank gilt dein Wort vom 04.12.2026: „AB JETZT NUR NOCH DEN EINFACHEN HARNESS WEG BENUTZEN“. Weil immer ein Weg eingestellt ist, gibt es den Fall nicht mehr, für den das Fenster da war. Der Weg bleibt deine Wahl: Kein Agent stellt ihn um. Der Ablauf steht im Plan (Punkt 25).
 **Zurücknehmen:** Eine Einstellung „bei neuer Aufgabe fragen“ lässt sich ergänzen.
-**Prüfung:** ausstehend
+**Prüfung:** Trägt, in der dritten Fassung. Eingewandt wurde zweimal: Die Begründung passte nicht zu deinen Worten. Sie ist neu geschrieben, die Entscheidung blieb.
 
 ## 42. Wie arbeitet der allgemeine Weg?
 
@@ -391,7 +391,7 @@ Aus den 28 allgemeinen Regeln von heute wird so der Block:
 **Entscheidung:** Eine Orchestrator-Sitzung nimmt Karten, die in „Ready“ liegen, und schickt sie durch dieselben Spalten wie super-board: In Building arbeitet ein Bauer, in QA ein Tester, in Review ein Prüfer. Der Planer arbeitet davor: Er macht aus einem Auftrag oder einer alten Karte eine fertige Karte im Backlog, mit den vier Punkten und dem Plan. Jeder schreibt sein Ergebnis an die Karte oder verlinkt es dort. Findet der Tester oder der Prüfer einen Fehler an der Arbeit, geht die Karte mit dem Befund zurück nach Ready, und der Bauer nimmt sie wieder; findet der Prüfer einen Fehler am Test, geht sie zurück nach QA. Nach drei Runden kommt sie nach Blocked, und du wirst gefragt. Für die Rückgabe gibt es einen eigenen Befehl (`karte zurueck`), der einen Befund verlangt. Er zählt nicht als „nach Ready ziehen“ im Sinn von Frage 4: Dort stellst du ein, wer eine Karte zum ersten Mal freigibt und aus welchen Spalten. Es laufen höchstens drei Karten gleichzeitig und nur, wenn genug Arbeitsspeicher frei ist. Beide Zahlen stehen im Abschnitt „Board“ (Frage 49).
 **Warum:** Im Plan steht: „Agenten (Orchestrator, Planer, Bauer, Tester, Prüfer) arbeiten ein Board ab“ (Punkt 25) und „Jede Spalte nutzt den vorhandenen super-board-Skill“ (Punkt 24). Die Rückgabe ist die von super-board: Seine Anleitungen schieben eine Karte bei einem Fehler an der Arbeit nach Ready und bei einem Fehler am Test nach QA, ohne die Einstellung zu fragen. Die drei Skills bekommen Fassungen ohne Code, die du verlangt hast: „ich denke, wir sollten eine No-Code-Fassung unabhängig davon schreiben“. Von mir abgeleitet: drei Karten, drei Runden und der Platz des Planers.
 **Zurücknehmen:** Beide Zahlen sind Einstellungen.
-**Prüfung:** ausstehend
+**Prüfung:** Trägt, in der vierten Fassung. Eingewandt wurde: Eine zurückgegebene Karte wäre nicht wieder nach Ready gekommen, und der Text widersprach Frage 4. Jetzt gibt es dafür einen eigenen Weg.
 
 ## 43. Was wird an den Prüfern repariert?
 
@@ -437,7 +437,7 @@ In den Fassungen ohne Code stehen die Regeln im Text. Im Software-Weg bleibt, wo
 **Entscheidung:** Beim Arbeiten hält sie nie etwas an, sie meldet nur Lücken: Ändert eine Sitzung Dateien ohne Karte, oder fehlen der Karte Plan, Problem, Intent, Goal oder Scope, steht das einmal je Sitzung als Hinweis bei Claude und in der Kachel „Hinweise“. Genauer prüft sie, wenn eine Karte fertig gesetzt oder geschlossen wird und wenn etwas ausgeliefert wird (Zusammenführen, Push auf `main`, Release, Veröffentlichen): Gibt es eine Karte, und ist jeder Planpunkt erledigt? Bei „Hinweis“ sagt sie, was fehlt, und lässt es durch; bei „Sperre“ hält sie an; bei „Aus“ sagt sie nichts.
 **Warum:** Im Plan steht: „Prüfungen melden Lücken und halten nur Abschließen und Ausliefern an, nicht die Arbeit“, Vorgabe „Hinweis“ (Punkt 28). Dein Wort vom 09.12.2026: „Ansonsten blockieren wir ja das komplette System, weil alles geblockt wird.“ Von mir abgeleitet: ein Hinweis je Sitzung statt bei jeder Nachricht.
 **Zurücknehmen:** Stufe im Fenster ändern.
-**Prüfung:** ausstehend
+**Prüfung:** Trägt, in der zweiten Fassung. Eingewandt wurde: Die Sperre hätte beim Arbeiten ganz geschwiegen, du wolltest einen Hinweis auf Lücken. Jetzt meldet sie einmal je Sitzung, was fehlt.
 
 ## 47. Woher kommt die Roadmap ohne Rootwork?
 
@@ -445,7 +445,7 @@ In den Fassungen ohne Code stehen die Regeln im Text. Im Software-Weg bleibt, wo
 **Entscheidung:** Ein importiertes Projekt kommt nur aus GitHub. Ein noch nicht importiertes zeigt die Seite bis dahin wie heute aus seiner Projektdatei, mit dem Hinweis „noch nicht importiert“. Mit dem Import ist die Projektdatei erledigt: Sie wird nicht mehr gelesen und nicht mehr gepflegt, bleibt aber liegen. Gebaut wird die Seite mit einem Befehl, veröffentlicht von Claude unter derselben Adresse wie heute.
 **Warum:** Dein Wort vom 16.12.2026 ist „Nur GitHub“, und im Plan steht dazu „keine Kopie in der Projektdatei“ (Punkt 8). Solange ein Projekt nicht importiert ist, gibt es seine Phasen und Abnahmen auf GitHub noch gar nicht; seine Projektdatei ist dann keine Kopie, sondern die einzige Stelle. Je Projekt gilt immer genau eine Quelle, nie zwei. Ohne die Übergangszeit verschwände am Tag der Umstellung alles, was du heute auf der Roadmap siehst, und das Umziehen alter Karten hast du auf später gelegt („Das wird ja erst später gemacht“).
 **Zurücknehmen:** Eine Einstellung schaltet die Übergangszeit ab; dann steht bei solchen Projekten nur „noch nicht importiert“.
-**Prüfung:** ausstehend
+**Prüfung:** Trägt, in der dritten Fassung. Eingewandt wurde: Die Abweichung von „nur GitHub“ war nicht genannt, und offen blieb, was nach dem Import mit der Projektdatei geschieht. Beides steht jetzt da.
 
 ## 48. Was tut der Harness, wenn der Arbeitsspeicher knapp ist?
 
