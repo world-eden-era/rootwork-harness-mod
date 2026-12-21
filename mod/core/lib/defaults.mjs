@@ -44,7 +44,7 @@ export const defaults = () => ({
   hinweise: { dateien: 8, minuten: 120, namen: 3 },
   anmeldungWarnTage: 30,
   zugaengeUebersicht: true,
-  board: { zustaendige: [], gleichzeitig: 3, runden: 3, titelMax: 70, spalten: {}, felder: {} },
+  board: { zustaendige: [], agentenkonto: "", gleichzeitig: 3, runden: 3, titelMax: 70, spalten: {}, felder: {} },
   live: { taktSekunden: 60, spalten: ["Building", "QA", "Review"], stillMinuten: 30 },
   speicher: {
     sitzungGb: 1,
@@ -99,6 +99,7 @@ export const HARNESS_FIELDS = {
   "hinweise.namen": { art: "zahl", min: 1, max: 20, text: "Wie viele Dateien der Hinweis beim Namen nennt." },
   anmeldungWarnTage: { art: "zahl", min: 1, max: 365, text: "Wie viele Tage vor dem Ablauf einer Anmeldung gewarnt wird." },
   zugaengeUebersicht: { art: "jaNein", text: "Ob am Anfang einer Sitzung die Zugänge des Harness genannt werden." },
+  "board.agentenkonto": { art: "text", text: "Das GitHub-Konto, das super-board auf diesem Rechner an seine Karten einträgt; es darf nicht das Konto des Zugangs-Profils sein. Leer heißt: das Konto aus der Board-Datei des Projekts." },
   "board.zustaendige": { art: "texte", text: "Wer an neue Karten als Zuständiger kommt; leer heißt: wer die Karte anlegt." },
   "board.gleichzeitig": { art: "zahl", min: 1, max: 20, text: "Wie viele Karten auf dem allgemeinen Weg gleichzeitig laufen." },
   "board.runden": { art: "zahl", min: 1, max: 20, text: "Nach wie vielen Runden mit Befund du gefragt wirst." },
