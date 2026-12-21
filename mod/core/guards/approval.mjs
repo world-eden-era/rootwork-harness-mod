@@ -7,10 +7,11 @@ import path from "node:path";
 import { isDirectory, isFile, readJson, writeJson } from "../lib/files.mjs";
 import { withLock } from "../lib/lock.mjs";
 import { runtimeDir } from "../lib/root.mjs";
+import { value } from "../lib/settings.mjs";
 
 /** Wortanfänge (auch als Muster), an denen die Sperre erkennt, worum es geht; einstellbar unter freigabe.woerter. */
 export const WORDS = {
-  hochladen: ["push", "hochlad", "hochzulad", "hochgeladen", "lad\\p{L}*\\s(?:[^.!?\\n]{0,40}\\s)?hoch(?!\\p{L})", "upload", "auf main"],
+  hochladen: ["push", "hochlad", "hochzulad", "hochgeladen", "lad\\p{L}*\\s(?:[^.!?\\n]{0,40}\\s)?hoch(?!\\p{L})", "upload"],
   veroeffentlichen: ["release", "veröffentlich", "ausliefer", "ausgeliefert", "auszuliefern", "liefer\\p{L}*\\s(?:[^.!?\\n]{0,40}\\s)?aus(?!\\p{L})"],
   loeschen: ["lösch", "loesch", "gelösch", "geloesch", "entfern", "delete", "force", "erzwing", "erzwung", "überschreib", "weg damit", "kann weg", "muss weg"],
   ja: ["ja", "jo", "jup", "jep", "jap", "jawohl", "yes", "ok", "okay", "genau", "klar", "gerne", "passt", "einverstanden", "weiter", "los", "go", "mach(?= (?:das|es|mal|einfach|so|weiter)(?!\\p{L}))"],
@@ -19,11 +20,28 @@ export const WORDS = {
 // Wer veröffentlichen sagt, meint das Hochladen mit; umgekehrt nicht.
 const KINDS = { push: ["hochladen", "veroeffentlichen"], release: ["veroeffentlichen"], delete: ["loeschen"] };
 
+/** Die Zweige, auf die Hochladen nur mit einem Ja geht und die vor dem Überschreiben geschützt sind (freigabe.zweige). */
+export function branchesOf(settings) {
+  const own = settings ? value(settings, "freigabe.zweige") : null;
+  // Eine leere Liste würde die Sperre still abschalten; dafür gibt es die Stufe „aus“.
+  return Array.isArray(own) && own.length ? own : ["main", "master"];
+}
+export const either = (names) => (names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} oder ${names.at(-1)}`);
+
+// „Bring das auf main“ und „ab auf main“ meinen Hochladen; „der Stand auf main ist alt“ nicht, darum zählt der Zweig nur mit einem Tun.
+function intoBranch(branches) {
+  const to = `auf\\s(?:${branches.map((name) => name.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&")).join("|")})(?![\\p{L}\\p{N}_/-])`;
+  const verb = "(?:bring|schieb|spiel|hau|stell|pack|zieh)";
+  return [`${verb}e?\\s(?:es|das|den|die|sie|ihn|alles)\\s(?:[^.!?\\n]{0,40}\\s)?${to}`, `${to}\\s(?:damit|${verb}en)`, `(?:ab|rauf)\\s${to}`,
+    `(?:kann|soll|darf)\\s(?:[^.!?\\n]{0,40}\\s)?${to}(?=\\s*[.!?;]*$)`];
+}
+
 function patterns(settings) {
-  const own = settings?.freigabe?.woerter ?? {};
+  const own = value(settings, "freigabe.woerter") ?? {};
   const list = (name) => (Array.isArray(own[name]) && own[name].length ? own[name] : WORDS[name]).join("|");
+  const into = intoBranch(branchesOf(settings));
   return {
-    about: (kind) => new RegExp(`(?<!\\p{L})(?:${KINDS[kind].map(list).join("|")})`, "iu"),
+    about: (kind) => new RegExp(`(?<!\\p{L})(?:${[...KINDS[kind].map(list), ...(kind === "push" ? into : [])].join("|")})`, "iu"),
     no: new RegExp(`(?<!\\p{L})(?:${list("nein")})(?!\\p{L})`, "iu"),
     yes: new RegExp(`^\\s*(?:${list("ja")})(?!\\p{L})`, "iu"),
   };
@@ -126,6 +144,8 @@ export function findTranscript(ctx, session) {
 
 const KEEP_MS = 30 * 24 * 60 * 60 * 1000;
 export const storeFile = (harness) => path.join(runtimeDir(harness), "freigaben.json");
+// Der Git-Hook sieht nur die Zweige, die sich wirklich ändern; ein Teil des freigegebenen Stands ist damit gedeckt. Ein Stand, der nicht feststeht, passt immer.
+const covered = (approved, wanted) => !approved || !wanted || wanted.split(" ").every((commit) => approved.split(" ").includes(commit));
 
 /**
  * Ob jede der Handlungen `{ kind: "push"|"release"|"delete", target, commit }` durch ein Wort der Person gedeckt ist; wenn ja, ist dieses Wort damit verbraucht.
@@ -146,8 +166,8 @@ export async function permit(ctx, actions, { transcript = null, session = ctx.se
       if (word !== "yes") return { ok: false, why: "none", kind };
       const key = `${decision.id} ${kind}`;
       const used = taken[key] ?? spent[key];
-      if (used && (used.target !== target || (used.commit && commit && used.commit !== commit))) return { ok: false, why: "spent", kind };
-      taken[key] = { target, commit: commit ?? used?.commit ?? null, at: used?.at ?? new Date().toISOString() };
+      if (used && (used.target !== target || !covered(used.commit, commit))) return { ok: false, why: "spent", kind };
+      taken[key] = { target, commit: used?.commit ?? commit, at: used?.at ?? new Date().toISOString() };
     }
     const fresh = Object.fromEntries(Object.entries(spent).filter(([, value]) => Date.now() - Date.parse(value.at) < KEEP_MS));
     writeJson(storeFile(ctx.harness), { ...fresh, ...taken });
@@ -156,9 +176,9 @@ export async function permit(ctx, actions, { transcript = null, session = ctx.se
 }
 
 const WHAT = {
-  push: "Angehalten: Auf main wird nur mit einem Ja im Chat hochgeladen",
-  release: "Angehalten: Ein Release geht nur mit einem Ja dazu im Chat",
-  delete: "Angehalten: Auf GitHub wird nur gelöscht oder überschrieben, wenn es im Chat verlangt ist",
+  push: (branches) => `Angehalten: Auf ${either(branches)} wird nur mit einem Ja im Chat hochgeladen`,
+  release: () => "Angehalten: Ein Release geht nur mit einem Ja dazu im Chat",
+  delete: () => "Angehalten: Auf GitHub wird nur gelöscht oder überschrieben, wenn es im Chat verlangt ist",
 };
 const MISSING = {
   none: "in den letzten Nachrichten steht keins, also erst im Chat danach fragen und den Befehl nach dem Ja noch einmal ausführen",
@@ -166,4 +186,4 @@ const MISSING = {
   unreadable: "das Protokoll dieser Sitzung ließ sich nicht lesen, darum führt den Befehl nur ein Mensch in seinem eigenen Terminal aus",
 };
 /** Der eine Satz zu einer Ablehnung. */
-export const refusal = ({ why, kind }) => `${WHAT[kind]}, und ${MISSING[why]}.`;
+export const refusal = ({ why, kind }, settings) => `${WHAT[kind](branchesOf(settings))}, und ${MISSING[why]}.`;

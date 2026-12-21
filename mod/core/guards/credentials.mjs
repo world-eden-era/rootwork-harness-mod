@@ -1,6 +1,7 @@
 // Zugangsdaten: keine Zugangsdatei lesen, keinen echten Schlüssel in eine Datei schreiben. Kopiert aus .claude/zugangsdaten-guard.js des alten Harness
 // (super-board guard-secrets.py und guard-key-literals.py, MIT, Eric Tech); die Muster für Schlüssel stehen in core/privacy/patterns.mjs.
 // Ein gefundener Wert wird nie ausgegeben, nur Zeilennummern. Windows: Dateinamen ohne Rücksicht auf Groß- und Kleinschreibung.
+import { value } from "../lib/settings.mjs";
 import { answer } from "./shell.mjs";
 
 const B = "(?:^|[^A-Za-z0-9._-])"; // Grenze vor einem Namen
@@ -27,10 +28,18 @@ const ACCOUNTS_PATH_SOURCE = B + "\\.accounts[\\\\/](?!accounts\\.json" + E + ")
 const ACCOUNTS_DIR_SOURCE = B + "\\.accounts[\\\\/]?(?=[\\s\"'`|;&]|$)";
 const ACCOUNTS_READ_SOURCE = "(?:^|[|;&(`]|\\n)\\s*(?:(?:sudo|env|command|xargs)\\s+)?(?:grep|egrep|fgrep|rg|findstr|Select-String|sls|cat|type|more|less|head|tail|Get-Content|gc)\\b[^\\n|;&]*" + ACCOUNTS_DIR_SOURCE;
 
-const rules = (platform) => {
+// Eigene Namen aus zugangsdaten.dateien kommen zur Grundliste dazu, nie an ihre Stelle: `*` steht für beliebige Zeichen, alles andere gilt wörtlich.
+function ownNames(settings) {
+  const own = value(settings, "zugangsdaten.dateien");
+  const piece = (text) => text.replace(/[.+?^${}()|[\]]/gu, "\\$&");
+  return (Array.isArray(own) ? own : []).map((name) => String(name).trim()).filter((name) => name.replace(/[*\\/]/gu, ""))
+    .map((name) => B + name.split("*").map((part) => part.split(/[\\/]/u).map(piece).join("[\\\\/]")).join("[^\\s\"'\\\\/]*") + E);
+}
+
+const rules = (platform, extra) => {
   const flags = platform === "win32" ? "iu" : "u";
   return {
-    secret: new RegExp(SECRET_SOURCE, flags),
+    secret: new RegExp([SECRET_SOURCE, ...extra].join("|"), flags),
     accounts: new RegExp(`${ACCOUNTS_PATH_SOURCE}|${ACCOUNTS_READ_SOURCE}`, flags),
     accountsDir: new RegExp(ACCOUNTS_DIR_SOURCE, flags),
   };
@@ -43,10 +52,10 @@ const SHELLS = new Set(["Bash", "PowerShell", "Monitor"]);
 const READ_TEXT = "Angehalten: Das liest eine Zugangsdatei; die Namen der Schlüssel stehen in der Beispieldatei (.env.example), den Wert sieht nur ein Mensch in seinem eigenen Terminal.";
 const ACCOUNTS_TEXT = "Angehalten: Das berührt einen Anmeldeordner des Harness (.accounts/), den Stand der Anmeldungen zeigt ohne jeden Wert der Befehl „konto status“.";
 
-export function readProblem({ tool_name: tool, tool_input: input = {} }, platform = process.platform) {
+export function readProblem({ tool_name: tool, tool_input: input = {} }, platform = process.platform, settings = {}) {
   const text = SHELLS.has(tool) ? String(input.command ?? "") : tool === "Read" ? String(input.file_path ?? "") : tool === "Grep" ? `${input.path ?? ""} ${input.glob ?? ""}` : "";
   if (!text.trim() || (SHELLS.has(tool) && ENV_CHECK.test(text))) return null;
-  const { secret, accounts, accountsDir } = rules(platform);
+  const { secret, accounts, accountsDir } = rules(platform, ownNames(settings));
   // Grep liest jede Datei unter dem genannten Ordner, darum ist schon der Anmeldeordner selbst gesperrt.
   if (accounts.test(text) || (tool === "Grep" && accountsDir.test(text))) return ACCOUNTS_TEXT;
   return secret.test(text) ? READ_TEXT : null;
@@ -63,7 +72,7 @@ function written({ tool_name: tool, tool_input: input = {} }) {
 export async function handle(input, ctx, { platform = process.platform, keyHits = null } = {}) {
   const level = ctx.settings.sperren.zugangsdaten;
   if (level === "aus") return null;
-  const reading = readProblem(input, platform);
+  const reading = readProblem(input, platform, ctx.settings);
   if (reading) return answer(level, reading);
   const text = written(input);
   if (!text) return null;

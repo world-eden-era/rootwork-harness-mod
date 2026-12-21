@@ -9,8 +9,8 @@ import { pathToFileURL } from "node:url";
 import { git, makeRepo, write } from "./helpers.mjs";
 import { protocol, said, setup } from "./guards-helpers.mjs";
 
-async function installed(t) {
-  const s = setup(t);
+async function installed(t, options) {
+  const s = setup(t, options);
   const load = (file) => import(pathToFileURL(path.join(s.plugin, "core", ...file)).href);
   const hooks = await load(["guards", "git-hooks.mjs"]);
   const enable = await load(["lib", "enable.mjs"]);
@@ -31,7 +31,7 @@ test("pre-push: aus einer Sitzung nur mit Ja, aus dem Terminal eines Menschen ni
   protocol(transcript, said("Schau dir das an."));
   const refused = s.push(session);
   assert.notEqual(refused.status, 0);
-  assert.match(refused.stderr, /Angehalten: Auf main wird nur mit einem Ja im Chat hochgeladen/u);
+  assert.match(refused.stderr, /Angehalten: Auf main oder master wird nur mit einem Ja im Chat hochgeladen/u);
   assert.equal(s.push(session, ["origin", "main:zweig"]).status, 0, "ein anderer Zweig ist frei");
   protocol(transcript, said("Push das auf main."));
   const allowed = s.push(session);
@@ -40,6 +40,39 @@ test("pre-push: aus einer Sitzung nur mit Ja, aus dem Terminal eines Menschen ni
   assert.equal(s.push().status, 0, "Terminal ohne Claude");
   git(s.dir, "commit", "-q", "--allow-empty", "-m", "Sitzung");
   assert.notEqual(s.push(session).status, 0, "das Ja ist verbraucht");
+});
+
+test("pre-push: main und master in einem Push brauchen nur ein Ja, vor dem Befehl und im Hook", async (t) => {
+  const s = await installed(t);
+  await s.hooks.installGitHooks(s.ctx, s.dir);
+  git(s.dir, "checkout", "-q", "-b", "master");
+  git(s.dir, "commit", "-q", "--allow-empty", "-m", "Anderer Stand");
+  const transcript = path.join(s.env.CLAUDE_CONFIG_DIR, "projects", "ordner", "abc-123.jsonl");
+  protocol(transcript, said("Schau dir das an."));
+  assert.notEqual(s.push(session, ["origin", "master"]).status, 0, "master ist geschützt");
+  protocol(transcript, said("Push beides."));
+  const release = await import(pathToFileURL(path.join(s.plugin, "core", "guards", "release.mjs")).href);
+  const command = { tool_name: "Bash", tool_input: { command: "git push origin main master" }, transcript_path: transcript };
+  assert.equal(await release.handle(command, { ...s.ctx, cwd: s.dir }), null);
+  const pushed = s.push(session, ["origin", "main", "master"]);
+  assert.equal(pushed.status, 0, pushed.stderr);
+  // Nur main ändert sich: Der Hook sieht master dann nicht mehr, dasselbe Ja deckt den Push trotzdem.
+  git(s.dir, "checkout", "-q", "main");
+  git(s.dir, "commit", "-q", "--allow-empty", "-m", "Weiter auf main");
+  protocol(transcript, said("Push beides."));
+  assert.equal(await release.handle(command, { ...s.ctx, cwd: s.dir }), null);
+  const again = s.push(session, ["origin", "main", "master"]);
+  assert.equal(again.status, 0, again.stderr);
+});
+
+test("pre-push: freigabe.zweige wirkt auch im Hook", async (t) => {
+  const s = await installed(t, { settings: { freigabe: { zweige: ["live"] } } });
+  await s.hooks.installGitHooks(s.ctx, s.dir);
+  protocol(path.join(s.env.CLAUDE_CONFIG_DIR, "projects", "ordner", "abc-123.jsonl"), said("Schau dir das an."));
+  const refused = s.push(session, ["origin", "main:live"]);
+  assert.notEqual(refused.status, 0);
+  assert.match(refused.stderr, /Angehalten: Auf live wird nur/u);
+  assert.equal(s.push(session).status, 0, "main steht hier nicht in der Liste");
 });
 
 test("pre-push: Ordner auf diesem Rechner sind frei; neben dem alten Harness schweigt der Hook", async (t) => {

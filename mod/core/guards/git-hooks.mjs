@@ -10,8 +10,8 @@ import { run } from "../lib/exec.mjs";
 import { isInside, readText } from "../lib/files.mjs";
 import { findHarness, harnessOfPlugin, oldHarnessActive } from "../lib/root.mjs";
 import { readSettings, withDefaults } from "../lib/settings.mjs";
-import { permit, refusal } from "./approval.mjs";
-import { isOutward, normalizeRemote } from "./release.mjs";
+import { branchesOf, permit, refusal } from "./approval.mjs";
+import { isOutward, normalizeRemote, stateOf } from "./release.mjs";
 
 export const HOOK_NAMES = ["post-checkout", "pre-push"];
 const MARK = "# rootwork-harness";
@@ -91,13 +91,15 @@ async function prePush(harness, [remote, url], env, input) {
   const local = !isOutward(address) && (address.startsWith("file:") || fs.existsSync(address));
   if (level === "aus" || local) return 0;
   // Je Zeile: <lokaler Ref> <lokaler Stand> <ferner Ref> <ferner Stand>. Löschen (lauter Nullen) gehört dem Löschschutz.
-  const actions = input().split("\n").map((line) => line.trim().split(/\s+/u)).filter(([, sha, ref]) => ref === "refs/heads/main" && !/^0+$/u.test(sha))
-    .map(([, sha]) => ({ kind: "push", target: `push ${normalizeRemote(address)}`, commit: sha }));
-  if (!actions.length) return 0;
-  if (level === "hinweis") { process.stderr.write("Dieser Push geht auf main.\n"); return 0; }
-  const result = await permit({ harness, env, settings }, actions, { session: env.CLAUDE_CODE_SESSION_ID });
+  const branches = branchesOf(settings);
+  const shas = input().split("\n").map((line) => line.trim().split(/\s+/u))
+    .filter(([, sha, ref]) => branches.includes(/^refs\/heads\/(.+)$/u.exec(ref ?? "")?.[1]) && !/^0+$/u.test(sha)).map(([, sha]) => sha);
+  if (!shas.length) return 0;
+  if (level === "hinweis") { process.stderr.write("Dieser Push geht auf einen geschützten Zweig.\n"); return 0; }
+  // Ein Push ist eine Handlung, auch wenn er mehrere geschützte Zweige trägt.
+  const result = await permit({ harness, env, settings }, [{ kind: "push", target: `push ${normalizeRemote(address)}`, commit: stateOf(shas) }], { session: env.CLAUDE_CODE_SESSION_ID });
   if (result.ok) return 0;
-  process.stderr.write(`${refusal(result)}\n`);
+  process.stderr.write(`${refusal(result, settings)}\n`);
   return 1;
 }
 

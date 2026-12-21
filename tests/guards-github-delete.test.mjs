@@ -61,6 +61,14 @@ test("verlangt die Person das Löschen im Chat, geht genau dieser Befehl durch",
   assert.ok((await handle(s.call("gh repo delete a/b --yes"), s.ctx)).block);
 });
 
+test("freigabe.zweige wirkt: genau diese Zweige sind vor dem Überschreiben geschützt", async (t) => {
+  const s = setup(t, { settings: { freigabe: { zweige: ["live"] } } });
+  assert.ok((await handle(s.call("git push -f origin live"), s.ctx))?.block);
+  assert.ok((await handle(s.call("git push origin +HEAD:live"), s.ctx))?.block);
+  assert.equal(await handle(s.call("git push -f origin main"), s.ctx), null);
+  assert.ok((await handle(s.call("git push origin --delete main"), s.ctx))?.block, "Löschen braucht immer ein Ja");
+});
+
 test("die Stufe entscheidet: hinweis sagt es nur, aus schweigt", async (t) => {
   const hint = setup(t, { settings: { sperren: { loeschschutz: "hinweis" } } });
   assert.ok((await handle(hint.call("gh repo delete a/b"), hint.ctx)).hint);

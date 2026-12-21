@@ -30,7 +30,7 @@ test("was nach main oder als Release hinausgeht", async (t) => {
     ["pwsh -Command \"git push origin main\"", main, "push"], ["eval \"git push origin main\"", main, "push"], ["& git push origin main", main, "push"],
     ["git push origin main 2>&1", main, "push"], [`cd "${main}" && git push origin main`, side, "push"], [`git -C "${main}" push`, side, "push"], [`Set-Location "${main}"; git push`, side, "push"],
     ["git push origin $BRANCH", side, "push"], ["git push $REMOTE main", side, "push"], [`git push ${URL} main`, side, "push"], ["git push git@github.com:example/produkt.git HEAD:main", side, "push"],
-    ["git push --repo=origin main", side, "push"],
+    ["git push --repo=origin main", side, "push"], ["git push origin master", side, "push"], ["git push origin HEAD:master", side, "push"],
     ["gh release create v1 --notes x", main, "release"], ["gh release upload v1 datei.zip", main, "release"], ["gh -R example/produkt release create v2", main, "release"],
     ["gh api -X POST repos/example/produkt/releases -f tag_name=v1", main, "release"], ["gh api repos/example/produkt/git/refs/heads/main -X PATCH -f sha=abc", main, "push"],
     ["gh api repos/example/produkt/contents/a.md -X PUT -f message=x", main, "push"],
@@ -52,7 +52,7 @@ test("ohne Ja angehalten, mit Ja genau einmal je Stand", async (t) => {
   const dir = withRepo(s, "projekt", URL);
   const ctx = { ...s.ctx, cwd: dir };
   const push = s.call("git push origin main");
-  assert.match((await handle(push, ctx)).block, /^Angehalten: Auf main wird nur mit einem Ja im Chat hochgeladen.*\.$/u);
+  assert.match((await handle(push, ctx)).block, /^Angehalten: Auf main oder master wird nur mit einem Ja im Chat hochgeladen.*\.$/u);
   s.say(said("Ja, push auf main."));
   assert.equal(await handle(push, ctx), null);
   assert.equal(await handle(push, ctx), null);
@@ -61,6 +61,16 @@ test("ohne Ja angehalten, mit Ja genau einmal je Stand", async (t) => {
   assert.match((await handle(s.call("gh release create v1"), ctx)).block, /Release/u);
   s.say(said("Ja, push auf main."), said("Und veröffentliche das Release."));
   assert.equal(await handle(s.call("git push origin main && gh release create v1"), ctx), null);
+});
+
+test("freigabe.zweige wirkt: nur die genannten Zweige brauchen ein Ja", async (t) => {
+  const s = setup(t, { settings: { freigabe: { zweige: ["live"] } } });
+  const dir = withRepo(s, "projekt", URL);
+  const ctx = { ...s.ctx, cwd: dir };
+  for (const command of ["git push origin main", "git push origin master", "gh api repos/a/b/git/refs/heads/main -X PATCH -f sha=abc"]) assert.equal(await handle(s.call(command), ctx), null, command);
+  for (const command of ["git push origin HEAD:live", "gh api repos/a/b/git/refs/heads/live -X PATCH -f sha=abc"]) assert.match((await handle(s.call(command), ctx))?.block ?? "", /^Angehalten: Auf live wird nur/u, command);
+  s.say(said("Ab auf live damit."));
+  assert.equal(await handle(s.call("git push origin HEAD:live"), ctx), null);
 });
 
 test("die Stufe entscheidet", async (t) => {

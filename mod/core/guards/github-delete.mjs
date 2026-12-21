@@ -1,14 +1,13 @@
 // Löschschutz für GitHub: Lokal ist alles frei, auf GitHub wird nur gelöscht oder überschrieben, was die Person im Chat verlangt hat.
 // Kopiert aus .claude/github-delete-guard.js des alten Harness; die Erlaubnis kommt jetzt aus dem Chat statt aus einer Umgebungsvariable.
-// Angehalten werden: Zweige oder Tags löschen (--delete, :ref, --mirror, --prune), geteilte Zweige erzwungen überschreiben,
+// Angehalten werden: Zweige oder Tags löschen (--delete, :ref, --mirror, --prune), geteilte Zweige (freigabe.zweige) erzwungen überschreiben,
 // `gh repo delete`, `gh release delete`, `gh api -X DELETE`. Grenze: Löschen über ein GitHub-MCP oder eigene Skripte sieht die Sperre nicht.
-import { permit, refusal } from "./approval.mjs";
+import { branchesOf, permit, refusal } from "./approval.mjs";
 import { answer, commands, currentBranch, readPush } from "./shell.mjs";
 
-const SHARED_BRANCHES = new Set(["main", "master"]);
 const GH_VALUE_FLAGS = new Set(["-R", "--repo", "--hostname"]);
 
-function pushDeletes(command) {
+function pushDeletes(command, branches) {
   const push = readPush(command);
   if (!push || push.dryRun) return false;
   if (push.deletes || push.refspecs.some((spec) => spec.startsWith(":") || spec.startsWith("+:"))) return true;
@@ -17,7 +16,7 @@ function pushDeletes(command) {
   const shared = (spec) => {
     let target = spec.includes(":") ? spec.split(":").pop() : spec;
     if (target === "HEAD" || target === "") target = currentBranch(push.dir);
-    return target === null || SHARED_BRANCHES.has(target.replace(/^refs\/heads\//u, ""));
+    return target === null || branches.includes(target.replace(/^refs\/heads\//u, ""));
   };
   if (forced.some(shared)) return true;
   if (!push.forces) return false;
@@ -41,10 +40,11 @@ export async function handle(input, ctx) {
   const level = ctx.settings.sperren.loeschschutz;
   const line = input.tool_input?.command;
   if (level === "aus" || typeof line !== "string") return null;
-  const actions = commands(line, ctx.cwd).filter((command) => pushDeletes(command) || ghDeletes(command))
+  const branches = branchesOf(ctx.settings);
+  const actions = commands(line, ctx.cwd).filter((command) => pushDeletes(command, branches) || ghDeletes(command))
     .map((command) => ({ kind: "delete", target: command.words.join(" ") }));
   if (!actions.length) return null;
   if (level === "hinweis") return answer(level, "Dieser Befehl löscht oder überschreibt etwas auf GitHub.");
   const result = await permit(ctx, actions, { transcript: input.transcript_path });
-  return result.ok ? null : answer(level, refusal(result));
+  return result.ok ? null : answer(level, refusal(result, ctx.settings));
 }

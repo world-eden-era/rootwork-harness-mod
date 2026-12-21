@@ -18,6 +18,13 @@ test("was als Ja zählt und was nicht", async (t) => {
   const table = [
     ["ein Satz, der das Hochladen nennt", [said("Bitte pushe das jetzt auf main.")], true],
     ["auch mit getrenntem Verb", [said("Lade den Stand bitte hoch.")], true],
+    ["der Zweig mit einem Tun", [said("Schieb den Stand auf master.")], true],
+    ["ab auf den Zweig", [said("Ab auf main damit.")], true],
+    ["es darf auf den Zweig", [said("Das kann auf main.")], true],
+    ["es darf noch nicht", [said("Das soll noch nicht auf main.")], false],
+    ["die Frage nennt Zweig und Tun", [claude("Soll ich das auf main bringen?"), said("Ja.")], true],
+    ["der Zweig allein ist kein Auftrag", [said("Der Stand auf main ist veraltet.")], false],
+    ["nachsehen ist kein Hochladen", [said("Schau auf master nach.")], false],
     ["veröffentlichen deckt das Hochladen", [said("Veröffentliche es.")], true],
     ["ein kurzes Ja auf die Frage davor", [claude("Soll ich auf main pushen?"), said("Ja.")], true],
     ["die Frage steht nur im Kasten", [tool("mcp__ccd_turn__wrap_up", { ask: "Soll ich pushen?" }), claude("Alles ist geprüft."), said("ja mach")], true],

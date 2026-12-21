@@ -51,6 +51,15 @@ test("ein Schlüssel wird vor dem Schreiben angehalten, der Wert nie genannt", a
   assert.equal(await handle({ tool_name: "Write", tool_input: { content: "x = process.env.KEY" } }, s.ctx, { keyHits }), null);
 });
 
+test("zugangsdaten.dateien wirkt: eigene Namen kommen dazu, die Grundliste bleibt", async (t) => {
+  const s = setup(t, { settings: { zugangsdaten: { dateien: ["geheim.txt", "*.kdbx", "config/zugang.json", "liste (alt).txt", "*", "  "] } } });
+  const blocked = async (tool_name, tool_input) => Boolean((await handle({ tool_name, tool_input }, s.ctx, { platform: "linux", keyHits: noKeys }))?.block);
+  for (const file_path of ["C:/p/geheim.txt", "C:/p/tresor.kdbx", "C:/p/config/zugang.json", "C:\\p\\config\\zugang.json", "C:/p/liste (alt).txt", "C:/p/.env"]) assert.equal(await blocked("Read", { file_path }), true, file_path);
+  for (const file_path of ["C:/p/nichtgeheim.txt", "C:/p/geheim.txt.md", "C:/p/kdbx.md", "C:/p/zugang.json", "C:/p/src/index.js"]) assert.equal(await blocked("Read", { file_path }), false, file_path);
+  assert.equal(await blocked("Bash", { command: "cat geheim.txt" }), true);
+  assert.equal(await blocked("Bash", { command: "ls src" }), false);
+});
+
 test("die Stufe entscheidet", async (t) => {
   const hint = setup(t, { settings: { sperren: { zugangsdaten: "hinweis" } } });
   assert.ok((await handle({ tool_name: "Read", tool_input: { file_path: ".env" } }, hint.ctx)).hint);

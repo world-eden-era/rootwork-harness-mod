@@ -4,6 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { isFile, isInside, writeText } from "../lib/files.mjs";
 import { runtimeDir } from "../lib/root.mjs";
+import { branchesOf } from "./approval.mjs";
 import { releaseActions } from "./release.mjs";
 import { commands, currentBranch } from "./shell.mjs";
 
@@ -13,10 +14,10 @@ const NAMES = { plan: "der Plan", problem: "Problem", intent: "Intent", goal: "G
 const listed = (words) => (words.length < 2 ? words.join("") : `${words.slice(0, -1).join(", ")} und ${words.at(-1)}`);
 
 // Ob ein Aufruf eine Karte fertig setzt oder etwas ausliefert.
-function closes({ program, words, cwd }) {
+function closes({ program, words, cwd }, branches) {
   const has = (...parts) => parts.every((part) => words.includes(part));
   if (program === "gh") return has("pr", "merge") || has("issue", "close");
-  if (program === "git") return words.includes("merge") && !words.some((word) => /^--(?:abort|quit)$/u.test(word)) && ["main", "master"].includes(currentBranch(cwd));
+  if (program === "git") return words.includes("merge") && !words.some((word) => /^--(?:abort|quit)$/u.test(word)) && branches.includes(currentBranch(cwd));
   if (program === "npm" || program === "pnpm" || program === "yarn") return words.includes("publish");
   if (program === "vercel") return words.includes("--prod");
   const cli = words.findIndex((word) => /(?:^|[\\/])(?:cli\.mjs|harness)$/u.test(word));
@@ -30,7 +31,8 @@ async function activeCard(ctx) {
 }
 
 async function atClosing(line, ctx, level) {
-  const delivers = commands(line, ctx.cwd).some(closes) || (await releaseActions(line, ctx.cwd, ctx.env)).length > 0;
+  const branches = branchesOf(ctx.settings);
+  const delivers = commands(line, ctx.cwd).some((command) => closes(command, branches)) || (await releaseActions(line, ctx.cwd, ctx.env, ctx.settings)).length > 0;
   if (!delivers) return null;
   const card = await activeCard(ctx);
   const open = card?.plan?.filter((step) => step.stand !== "erledigt").length ?? 0;
