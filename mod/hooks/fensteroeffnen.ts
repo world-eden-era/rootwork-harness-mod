@@ -4,7 +4,7 @@ import type { EngineInterface } from 'claude-code'
 import { W } from './woerter'
 
 /** Die Kennung des Fensters; register.tsx trägt dieselbe wörtlich (Test). */
-export const FENSTER_ID = 'rootwork-harness-mod'
+export const FENSTER_ID = 'rootwork-harness'
 
 /**
  * Öffnet das Fenster frisch; true, wenn es jetzt gezeichnet wird. Wirft nie.

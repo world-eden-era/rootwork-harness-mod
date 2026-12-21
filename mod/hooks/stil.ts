@@ -18,8 +18,8 @@ type Stil = { readonly symbol: string; readonly farbe: ThemeKey; readonly icon: 
 export const KNOPF_SYMBOL = { schliessen: '✕' } as const
 
 /**
- * Die Symbole: Größe in CSS-Pixeln, Strichstärke und die Strichfarben. Ein Symbol ist ein Bild, es kann die Schriftfarbe der App nicht erben, und der Mod kann nicht lesen, ob die App hell oder dunkel
- * ist; darum stehen die Farben fest. Das Grau ist das Grau der Nebentexte der App (gemessen am Bildschirmfoto des Owners vom 19.12.2026: #9e9e9e) und liest sich auf hell und dunkel; Gelb ist das Gelb
+ * Die Symbole: Größe in CSS-Pixeln, Strichstärke und die Strichfarben. Ein Symbol ist ein Bild, es kann die Schriftfarbe der App nicht erben, und ob die Einstellung `theme` dem
+ * entspricht, was die App zeigt, ist nicht geprüft; darum stehen die Farben fest. Das Grau ist das Grau der Nebentexte der App (gemessen am Bildschirmfoto des Owners vom 19.12.2026: #9e9e9e) und liest sich auf hell und dunkel; Gelb ist das Gelb
  * der Anzeige „Dein Verbrauch“ der App (gemessen: #fbb315). Grün und Rot sind gewählt, nicht gemessen. Ist ein Symbol zu blass oder zu grell, ändert man es nur hier.
  */
 export const SYMBOL = { groesse: 16, strich: 1.75, grau: '#9e9e9e', gruen: '#4caf6e', rot: '#e5534b', gelb: '#fbb315' } as const

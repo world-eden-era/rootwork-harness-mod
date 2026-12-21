@@ -1,4 +1,4 @@
-// Mod „rootwork-harness-mod“ 0.1.0: Prototyp des Rootwork Harness als Plugin. Eine schlanke Leiste über dem Eingabefeld (Name „Rootwork Harness“, die Version, ein Knopf, der das Fenster öffnet) und ein
+// Mod „rootwork-harness“: Prototyp des Rootwork Harness als Plugin. Eine schlanke Leiste über dem Eingabefeld (Name „Rootwork Harness“, die Version, ein Knopf, der das Fenster öffnet) und ein
 // Seitenfenster (öffnet nur auf Wunsch) mit den Abschnitten Live, Rechner, Hinweise, Einstellungen, Zugangs-Profile und Harness. Alle Daten sind Beispieldaten (beispieldaten.ts); der Mod schreibt nichts
 // außer in den Speicher der Sitzung ($.state), liest keine Datei und startet keinen Prozess. Was später das Backend an jeder Anzeige und jedem Knopf tun muss, steht in docs/liste-anzeigen-und-knoepfe.md.
 // Hooks: session.start (Befehl und Statuszeile), session.end (Takt anhalten), turn.complete (Takt sichern), command.run für /rootwork-harness, ui.render für Leiste und Fenster.
@@ -58,7 +58,7 @@ export const register: Register = (on, options) => {
   })
 
   // Die Kennung steht hier wörtlich, damit Prüfung und Leser sie sehen; fensteroeffnen.ts trägt dieselbe (Test).
-  on('ui.render', { component: 'Pane', requestId: 'rootwork-harness-mod' }, async ($, e, next) => {
+  on('ui.render', { component: 'Pane', requestId: 'rootwork-harness' }, async ($, e, next) => {
     try {
       return await baueFenster($, e)
     } catch {

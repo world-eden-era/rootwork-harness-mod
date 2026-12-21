@@ -10,14 +10,14 @@ import { AKTUELL, IMPORT_QUELLEN, START_WERTE } from './beispieldaten'
 
 // Ändert sich die Form eines Wertes, wird die Kennung hochgezählt: eine frühere Fassung gespeicherter Werte gilt dann als nicht vorhanden.
 // werte-2: Die Zugänge eines Profils sind ein offener Katalog (vorher genau vier), und das Projekt rootwork nimmt das Profil „Firma“.
-const werteAtom = atom({ plugin: 'rootwork-harness-mod', key: 'werte' } as const, START_WERTE, { shape: 'werte-2' })
-const wahlAtom = atom({ plugin: 'rootwork-harness-mod', key: 'wahl' } as const, { ebene: 'harness', projekt: AKTUELL.projekt, sitzung: AKTUELL.sitzung } as Wahl, { shape: 'wahl-1' })
+const werteAtom = atom({ plugin: 'rootwork-harness', key: 'werte' } as const, START_WERTE, { shape: 'werte-2' })
+const wahlAtom = atom({ plugin: 'rootwork-harness', key: 'wahl' } as const, { ebene: 'harness', projekt: AKTUELL.projekt, sitzung: AKTUELL.sitzung } as Wahl, { shape: 'wahl-1' })
 // Der Wechsel des Blinkens: true = die Farbe des Zustands, false = grau. Nur der Takt in puls.ts schreibt ihn.
-const pulsAtom = atom({ plugin: 'rootwork-harness-mod', key: 'puls' } as const, true)
-const reiterAtom = atom({ plugin: 'rootwork-harness-mod', key: 'reiter' } as const, 'live' as Reiter)
-const meldungAtom =atom({ plugin: 'rootwork-harness-mod', key: 'meldung' } as const, null as string | null, { shape: 'meldung-1' })
-const profilArbeitAtom = atom({ plugin: 'rootwork-harness-mod', key: 'profilArbeit' } as const, { modus: 'keiner', id: null } as ProfilArbeit, { shape: 'profilarbeit-1' })
-const importArbeitAtom = atom({ plugin: 'rootwork-harness-mod', key: 'importArbeit' } as const, { schritt: 'wahl', quelle: IMPORT_QUELLEN[0]?.id ?? '' } as ImportArbeit, { shape: 'importarbeit-1' })
+const pulsAtom = atom({ plugin: 'rootwork-harness', key: 'puls' } as const, true)
+const reiterAtom = atom({ plugin: 'rootwork-harness', key: 'reiter' } as const, 'live' as Reiter)
+const meldungAtom =atom({ plugin: 'rootwork-harness', key: 'meldung' } as const, null as string | null, { shape: 'meldung-1' })
+const profilArbeitAtom = atom({ plugin: 'rootwork-harness', key: 'profilArbeit' } as const, { modus: 'keiner', id: null } as ProfilArbeit, { shape: 'profilarbeit-1' })
+const importArbeitAtom = atom({ plugin: 'rootwork-harness', key: 'importArbeit' } as const, { schritt: 'wahl', quelle: IMPORT_QUELLEN[0]?.id ?? '' } as ImportArbeit, { shape: 'importarbeit-1' })
 
 export function leseWerte($: EngineInterface): Promise<Werte> {
   return read($, werteAtom)
