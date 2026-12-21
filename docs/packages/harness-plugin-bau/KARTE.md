@@ -14,13 +14,13 @@
 - [x] 1. Messen, was für die Entscheidungen fehlt: die Schnittstelle des Mods, den Installer und die Plugin-Installation ohne Bedienung, super-board samt seinen Prüfern, die alten Bausteine und die alten Einstellungen. Beleg: `messungen.md`.
 - [x] 2. Jede offene Frage einzeln entscheiden (docs/klaerung.md, Abschnitt 10 der Liste, offene Punkte der 35 Entscheidungen), jede von einem eigenen Agenten (Haiku, Aufwand xhigh) prüfen lassen, bei Einwand neu entscheiden und erneut prüfen; alles in docs/entscheidungen-orchestrator.md. Beleg: `docs/entscheidungen-orchestrator.md`: 50 Entscheidungen, alle geprüft.
 - [x] 3. Den Bauplan aus Liste und Entscheidungen schreiben: Teile, Dateien, Reihenfolge, wer baut. Beleg: `bauplan.md` und `auftraege/`.
-- [ ] 4. Den Kern bauen: Speicher der Einstellungen über drei Ebenen, Zugangs-Profile, Arbeitsspeicher, Karten, Hinweise, Aktualisierung, Import, je Knopf ein Befehl mit einem Satz als Ergebnis.
-- [ ] 5. Die Hooks bauen: die vier Sperren, der Arbeitsweg-Hinweis, die Regeln, die Helfer der Sitzungen und die Rollentabelle.
-- [ ] 6. Die Agententypen und die Arbeitswege bauen: fünf Agenten, die Fassungen ohne Code von super-build, super-qa und super-review, der direkte Weg.
-- [ ] 7. Das Fenster an die echten Daten und Befehle anschließen, nach dem Umbau der Frontend-Sitzung.
-- [ ] 8. Die Einrichtung über den Installer bauen, auf einem eigenen Zweig.
-- [ ] 9. Einen Gesamtlauf über alles Gebaute ausführen und das Plugin in einem Wegwerf-Ordner frisch installieren und messen.
-- [ ] 10. Am Ende jeden Schritt und Problem, Intent, Goal und Scope mit Beleg prüfen, lokal committen, dem Owner berichten.
+- [x] 4. Den Kern bauen: Speicher der Einstellungen über drei Ebenen, Zugangs-Profile, Arbeitsspeicher, Karten, Hinweise, Aktualisierung, Import, je Knopf ein Befehl mit einem Satz als Ergebnis. Beleg: `mod/core/` mit 16 Bereichen (`harness --hilfe`); `npm test` am 21.12.2026: 197 Tests, 197 grün.
+- [x] 5. Die Hooks bauen: die vier Sperren, der Arbeitsweg-Hinweis, die Regeln, die Helfer der Sitzungen und die Rollentabelle. Beleg: `mod/core/guards/`, `rules/`, `repo/`, `sessions/`; in sechs echten Sitzungen am frisch installierten Endstand gemessen: Regeln kommen an, Löschen auf GitHub und Hochladen auf main werden angehalten, kein Hook meldet einen Fehler.
+- [x] 6. Die Agententypen und die Arbeitswege bauen: fünf Agenten, die Fassungen ohne Code von super-build, super-qa und super-review, der direkte Weg. Beleg: `mod/agents/` (fünf Typen), `mod/skills/` (neun Anleitungen: Arbeitsweg, Planen, Karten schneiden, Bauen, Testen, Prüfen, Board abarbeiten, Software-Weg, Import); der Bauer lief in der Probe mit seinem eingestellten Modell.
+- [x] 7. Das Fenster an die echten Daten und Befehle anschließen, nach dem Umbau der Frontend-Sitzung. Beleg: 17 verschiedene Befehle ruft das Fenster auf, jeder ist im Kern vorhanden (Suche in `mod/hooks` gegen `mod/core/*/commands.mjs`); Beispieldaten gibt es nur noch in den Tests (`mod/tests/beispiel.ts`); `claude plugin test mod`: 38 von 38 grün.
+- [x] 8. Die Einrichtung über den Installer bauen, auf einem eigenen Zweig. Beleg: Zweig `claude/harness-plugin-installer` in `rootwork`, lokal gesichert; Windows 318 grün und 1 übersprungen, Mac-Skript in Git Bash 149 grün und 2 übersprungen.
+- [x] 9. Einen Gesamtlauf über alles Gebaute ausführen und das Plugin in einem Wegwerf-Ordner frisch installieren und messen. Beleg: Gesamtlauf wie bei Schritt 4 und 7; Endstand in einem Wegwerf-Ordner mit eigenem Benutzerordner installiert (zwei Harnesse nebeneinander, zweiter Lauf ändert nichts, Selbstprüfung „Alles in Ordnung“), sechs Sitzungen, wieder entfernt; Messung in der Claude-App in `messungen.md`, Abschnitt 5.
+- [x] 10. Am Ende jeden Schritt und Problem, Intent, Goal und Scope mit Beleg prüfen, lokal committen, dem Owner berichten. Beleg: Abschnitt „Prüfung am Ende“.
 
 ## Planprüfung vor Beginn
 
