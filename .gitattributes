@@ -1,0 +1,6 @@
+# Skripte brauchen auf jedem Rechner ihre eigenen Zeilenenden.
+* text=auto
+*.mjs text eol=lf
+*.sh text eol=lf
+mod/bin/harness text eol=lf
+*.cmd text eol=crlf

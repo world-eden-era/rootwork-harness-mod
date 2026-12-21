@@ -1,0 +1,3 @@
+#!/bin/sh
+# Der Befehl des Harness im Terminal einer Sitzung (Bash).
+exec node "$(dirname "$0")/../core/cli.mjs" "$@"

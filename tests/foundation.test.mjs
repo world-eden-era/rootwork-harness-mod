@@ -1,0 +1,173 @@
+// Das Fundament: Einstellungen mit Vorgaben und Vererbung, Sperre gegen gleichzeitiges Schreiben, Ort des Harness, Einschalten je Ordner, der eine Befehl und der eine Hook-Einstieg.
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import { test } from "node:test";
+import { pathToFileURL } from "node:url";
+import { defaults, HARNESS_FIELDS } from "../mod/core/lib/defaults.mjs";
+import { effective, effectiveAgent, fieldOf, readOwn, readSettings, setField, settingsFile, updateOwn, value } from "../mod/core/lib/settings.mjs";
+import { withLock } from "../mod/core/lib/lock.mjs";
+import { parseArgs } from "../mod/core/cli.mjs";
+import { git, makeHarness, makeRepo, read, tempDir, write } from "./helpers.mjs";
+
+test("Einstellungen: ohne Datei gelten die Vorgaben, geschrieben wird nur, was jemand gesetzt hat", async (t) => {
+  const harness = tempDir(t);
+  assert.deepEqual(readSettings(harness), defaults());
+  const now = await setField(harness, { ebene: "harness", feld: "untergrenzeGb", wert: "6" });
+  assert.equal(now.untergrenzeGb, 6);
+  assert.deepEqual(read(settingsFile(harness)), { untergrenzeGb: 6, version: 1 });
+  await setField(harness, { ebene: "harness", feld: "untergrenzeGb", wert: null });
+  assert.equal(readSettings(harness).untergrenzeGb, 4);
+});
+
+test("Vererbung: Sitzung, dann Projekt, dann Harness; Modell und Aufwand einzeln", async (t) => {
+  const harness = tempDir(t);
+  await setField(harness, { ebene: "projekt", id: "rootwork", feld: "arbeitsweg", wert: "software" });
+  await setField(harness, { ebene: "projekt", id: "rootwork", feld: "agenten.bauer.aufwand", wert: "high" });
+  await updateOwn(harness, (own) => { own.sitzungen = { s1: { projekt: "rootwork" } }; });
+  let settings = await setField(harness, { ebene: "sitzung", id: "s1", feld: "agenten.bauer.modell", wert: "claude-opus" });
+  assert.deepEqual(effective(settings, { sitzung: "s1" }, "arbeitsweg"), { wert: "software", ebene: "projekt", id: "rootwork" });
+  assert.deepEqual(effectiveAgent(settings, { sitzung: "s1" }, "bauer"), { modell: "claude-opus", aufwand: "high" });
+  assert.deepEqual(effectiveAgent(settings, { sitzung: "unbekannt" }, "bauer"), { modell: "claude-sonnet", aufwand: "xhigh" });
+  settings = await setField(harness, { ebene: "sitzung", id: "s1", feld: "arbeitsweg", wert: "direkt" });
+  assert.equal(effective(settings, { sitzung: "s1" }, "arbeitsweg").ebene, "sitzung");
+  settings = await setField(harness, { ebene: "sitzung", id: "s1", feld: "arbeitsweg", wert: null });
+  assert.equal(effective(settings, { sitzung: "s1" }, "arbeitsweg").ebene, "projekt");
+});
+
+test("Einstellungen: ein falscher Wert und ein unbekanntes Feld werden mit einem Satz abgelehnt, die Datei bleibt", async (t) => {
+  const harness = tempDir(t);
+  await assert.rejects(setField(harness, { ebene: "harness", feld: "arbeitsweg", wert: "schnell" }), /Möglich ist: direkt, allgemein, software/u);
+  await assert.rejects(setField(harness, { ebene: "harness", feld: "untergrenzeGb", wert: "viel" }), /Zahl von 1 bis 64/u);
+  await assert.rejects(setField(harness, { ebene: "projekt", id: "a", feld: "untergrenzeGb", wert: "5" }), /gibt es auf der Ebene projekt nicht/u);
+  await assert.rejects(setField(harness, { ebene: "harness", feld: "profil", wert: "firma" }), /Dieses Zugangs-Profil gibt es nicht/u);
+  await assert.rejects(setField(harness, { ebene: "harness", feld: "sperren.freigabe", wert: "manchmal" }), /Möglich ist: aus, hinweis, sperre/u);
+  assert.equal(fs.existsSync(settingsFile(harness)), false);
+});
+
+test("Einstellungen: eine kaputte Datei wird gemeldet und nie überschrieben; fremde Felder bleiben erhalten", async (t) => {
+  const harness = tempDir(t);
+  write(settingsFile(harness), "{ kaputt");
+  await assert.rejects(setField(harness, { ebene: "harness", feld: "untergrenzeGb", wert: "5" }), /lassen sich nicht lesen/u);
+  assert.equal(fs.readFileSync(settingsFile(harness), "utf8"), "{ kaputt");
+  write(settingsFile(harness), { spaeter: { neu: 1 } });
+  await setField(harness, { ebene: "harness", feld: "untergrenzeGb", wert: "5" });
+  assert.deepEqual(readOwn(harness).spaeter, { neu: 1 });
+});
+
+test("Jede Einstellung des Harness hat eine Vorgabe und eine Erklärung", () => {
+  const all = defaults();
+  for (const [dotted, field] of Object.entries(HARNESS_FIELDS)) {
+    assert.notEqual(value(all, dotted), undefined, dotted);
+    assert.ok(field.text.length > 15, dotted);
+    assert.ok(field.werte || field.art, dotted);
+  }
+  assert.equal(fieldOf("agenten.niemand.modell", "harness"), null);
+});
+
+test("Sperre: zwanzig gleichzeitige Änderungen gehen alle durch, keine geht verloren", async (t) => {
+  const harness = tempDir(t);
+  await Promise.all(Array.from({ length: 20 }, (_, i) => updateOwn(harness, (own) => { own.projekte ??= {}; own.projekte[`p${i}`] = {}; })));
+  assert.equal(Object.keys(readOwn(harness).projekte).length, 20);
+});
+
+test("Sperre: eine liegen gebliebene wird übernommen, eine frische hält an", async (t) => {
+  const dir = tempDir(t);
+  await withLock(dir, "a", async () => { await assert.rejects(withLock(dir, "a", () => 1, { waitMs: 80 }), /Ein anderer Vorgang/u); });
+  const { lockPath } = await import("../mod/core/lib/lock.mjs");
+  fs.mkdirSync(lockPath(dir, "b"));
+  fs.utimesSync(lockPath(dir, "b"), new Date(0), new Date(0));
+  assert.equal(await withLock(dir, "b", () => 7), 7);
+});
+
+test("Schalter: Werte mit Leerzeichen, Gleichheitszeichen, Rest nach zwei Strichen", () => {
+  assert.deepEqual(parseArgs(["konto", "run", "--konto", "firma", "--json", "--", "gh", "--version"]), { _: ["konto", "run"], konto: "firma", json: true, rest: ["gh", "--version"] });
+  assert.deepEqual(parseArgs(["--text=a=b", "--leer="]), { _: [], rest: [], text: "a=b", leer: "" });
+});
+
+test("Befehl: eine JSON-Zeile, Fehler als Satz mit Ausgang 1, außerhalb eines Harness gilt der eigene", (t) => {
+  const { cli, base } = makeHarness(t);
+  const list = cli(["einstellung", "zeigen"], { cwd: base });
+  assert.equal(list.ok, true);
+  assert.equal(list.ausgang, 0);
+  const wrong = cli(["quatsch", "machen"]);
+  assert.equal(wrong.ok, false);
+  assert.equal(wrong.ausgang, 1);
+  assert.match(wrong.satz, /Den Bereich „quatsch“ gibt es nicht/u);
+  assert.match(cli(["einstellung", "quatsch"]).satz, /„einstellung quatsch“ gibt es nicht/u);
+});
+
+test("Befehl: eine Sitzung darf keine Sperre und keinen Arbeitsweg umstellen, das Fenster schon", (t) => {
+  const { cli, harness } = makeHarness(t);
+  for (const feld of ["sperren.freigabe", "arbeitsweg"]) {
+    const refused = cli(["einstellung", "setzen", "--feld", feld, "--wert", feld === "arbeitsweg" ? "direkt" : "aus"], { session: true });
+    assert.equal(refused.ok, false, feld);
+    assert.match(refused.satz, /nur ein Mensch/u);
+  }
+  assert.equal(cli(["einstellung", "setzen", "--feld", "sperren.freigabe", "--wert", "aus"]).ok, true);
+  assert.equal(readSettings(harness).sperren.freigabe, "aus");
+  assert.equal(cli(["einstellung", "setzen", "--feld", "live.taktSekunden", "--wert", "30"], { session: true }).ok, true);
+});
+
+test("Projekt: anlegen schaltet das Plugin in Projekt und Arbeitskopie ein, ohne dass Git es sieht; entfernen nimmt nur die eigene Zeile weg", async (t) => {
+  const { cli, harness } = makeHarness(t);
+  const project = makeRepo(path.join(harness, "user-projects", "laden"));
+  write(path.join(project, ".claude", "settings.local.json"), { env: { A: "1" } });
+  git(project, "worktree", "add", "-q", path.join(harness, "user-projects", "laden-kopie"), "-b", "karte-7");
+  const added = cli(["projekt", "eintragen", "--projekt", "laden"]);
+  assert.equal(added.ok, true, added.satz);
+  for (const dir of [project, path.join(harness, "user-projects", "laden-kopie")]) {
+    const local = read(path.join(dir, ".claude", "settings.local.json"));
+    assert.deepEqual(Object.values(local.enabledPlugins), [true]);
+    assert.equal(git(dir, "status", "--short"), "", "Git sieht die lokale Einstellung nicht");
+  }
+  assert.equal(read(path.join(project, ".claude", "settings.local.json")).env.A, "1");
+  assert.equal(cli(["projekt", "liste"]).daten.projekte[0].id, "laden");
+  const { disableFolder } = await import("../mod/core/lib/enable.mjs");
+  assert.equal(disableFolder(harness, project), true);
+  assert.deepEqual(read(path.join(project, ".claude", "settings.local.json")), { env: { A: "1" } });
+});
+
+test("Projekt: eine Arbeitskopie gehört zu dem Repo, aus dem sie stammt", async (t) => {
+  const { harness } = makeHarness(t);
+  const { projectOf } = await import("../mod/core/lib/root.mjs");
+  const project = makeRepo(path.join(harness, "user-projects", "laden"));
+  const copy = path.join(harness, "irgendwo", "kopie");
+  git(project, "worktree", "add", "-q", copy, "-b", "karte-9");
+  assert.equal(projectOf(harness, copy), "laden");
+  assert.equal(projectOf(harness, path.join(project)), "laden");
+  assert.equal(projectOf(harness, harness), null);
+  fs.mkdirSync(path.join(harness, "user-projects", "Ohne Git", "tief"), { recursive: true });
+  assert.equal(projectOf(harness, path.join(harness, "user-projects", "Ohne Git", "tief")), "Ohne Git");
+});
+
+test("Hook: außerhalb des Harness still; eine kaputte Schutzprüfung hält an, eine andere nicht", async (t) => {
+  const { harness, plugin, base } = makeHarness(t);
+  const { handle } = await import(pathToFileURL(path.join(plugin, "core", "hook.mjs")).href);
+  const input = { hook_event_name: "PreToolUse", tool_name: "Bash", tool_input: { command: "x" }, cwd: harness, session_id: "s" };
+  write(path.join(plugin, "core", "guards", "kaputt.mjs"), "export function handle() { throw new Error('kaputt'); }\n");
+  write(path.join(plugin, "core", "guards", "sagt.mjs"), "export const handle = (e, ctx) => ({ hint: `Hinweis ${ctx.session}`, updatedInput: { ...e.tool_input, model: 'haiku' } });\n");
+  write(path.join(plugin, "core", "guards", "liest.mjs"), "export const handle = (e) => ({ context: `Modell ${e.tool_input.model}` });\n");
+  const handlers = (...list) => ({ PreToolUse: list });
+  assert.equal(await handle({ ...input, cwd: base }, { handlers: handlers({ file: "guards/sagt.mjs" }) }), null);
+  const both = await handle(input, { handlers: handlers({ file: "guards/kaputt.mjs" }, { file: "guards/sagt.mjs" }, { file: "guards/liest.mjs" }) });
+  assert.match(both.hookSpecificOutput.additionalContext, /Modell haiku[\s\S]*Hinweis s/u);
+  assert.equal(both.hookSpecificOutput.updatedInput.model, "haiku");
+  const stopped = await handle(input, { handlers: handlers({ file: "guards/kaputt.mjs", outward: true }) });
+  assert.equal(stopped.hookSpecificOutput.permissionDecision, "deny");
+  const missing = await handle(input, { handlers: handlers({ file: "guards/fehlt.mjs", outward: true }), env: {} });
+  assert.equal(missing.hookSpecificOutput.permissionDecision, "deny");
+  assert.match(fs.readFileSync(path.join(harness, "runtime", "harness", "log", "hooks.log"), "utf8"), /kaputt/u);
+});
+
+test("Hook: laufen im Ordner noch die Hooks des alten Harness, schweigen Sperren und Regeln des Plugins", async (t) => {
+  const { harness, plugin } = makeHarness(t);
+  const { handle } = await import(pathToFileURL(path.join(plugin, "core", "hook.mjs")).href);
+  write(path.join(plugin, "core", "guards", "sagt.mjs"), "export const handle = () => ({ hint: 'da' });\n");
+  const input = { hook_event_name: "PreToolUse", tool_name: "Bash", tool_input: {}, cwd: harness };
+  const run = (beside) => handle(input, { handlers: { PreToolUse: [{ file: "guards/sagt.mjs", beside }] } });
+  assert.ok(await run(false));
+  write(path.join(harness, ".claude", "settings.json"), { hooks: { PreToolUse: [{ hooks: [{ type: "command", command: "node \"$CLAUDE_PROJECT_DIR/.claude/arbeitsweg-sperre.js\"" }] }] } });
+  assert.equal(await run(false), null);
+  assert.ok(await run(true));
+});

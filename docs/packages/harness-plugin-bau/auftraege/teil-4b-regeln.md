@@ -1,0 +1,13 @@
+# Teil 4b: Regeln, Repo, Rechner, Modelle
+
+**Dateien:** `mod/core/rules/`, `mod/core/repo/`, `mod/core/system/`, `mod/core/models/`, `tests/rules-*.test.mjs`, `tests/repo-*.test.mjs`, `tests/system-*.test.mjs`, `tests/models-*.test.mjs`
+**Fragen:** 3, 30, 31, 33, 34, 37, 39, 43 (drei Regeln), 45 (ponytail-Regel), 48, 49; aus dem Plan (`W/docs/packages/neubau-funktionsliste/entscheidungen.md`) die Punkte 15, 17, 19, 20, 33, 34, 35
+
+**Vorlagen:** `W/.claude/{repo-status,uncommitted-warn,pollution-warn,session-roles}.js` und was sie laden, `W/harness-core/tools/measure.mjs`, `W/harness-core/system/ram-floor.mjs`, `W/harness-core/process-models/registry.mjs`; für die Texte der Regeln `W/AGENTS.md`, `W/.claude/rules/rootwork-harness/` und der Skill `W/.claude/skills/i-have-adhd/`.
+
+1. `core/rules/`: `block.md` (höchstens 15 Regeln, je Regel ein Satz, ohne Zitate, Inhalt nach Frage 39 und Punkt 15), `prompt.mjs` (bei jeder Nachricht), `subagent-start.mjs` (der Regelblock für Agenten; im Projekt mit Software-Weg dazu die drei Regeln für Tester und Prüfer aus `checkers.md`, auch bei `agent_type` „workflow-subagent“, Frage 43), `session-start.mjs` (Rollentabelle `docs/08-sessions-rollen.md` des Harness, wenn es sie gibt, und der geltende Arbeitsweg in einem Satz). Wird der Block länger als `regeln.hoechstens`, meldet er das einmal beim Start, statt etwas wegzulassen.
+2. `core/repo/`: Git-Stand der eigenen Sitzung (Repo und Arbeitskopie, nie andere), Hinweise bei ungesicherter Arbeit (`hinweise.*`, mit Dateinamen) und Fremdmaterial im Benutzerordner; `session-start.mjs`, `stop.mjs`, Bereich `repo` (stand, hinweise, sichern: nur der Auftragstext, den das Fenster der Sitzung gibt, Frage 30).
+3. `core/system/`: `memory.mjs` mit `freeGb()`, `totalGb()`, `hasRoomFor({ needGb, floorGb })` für Windows, Mac und Linux; Bereich `rechner` (speicher).
+4. `core/models/`: Modelle für die Wahl (`claude-opus`, `claude-sonnet`, `claude-haiku` als Neueste; installierte Ollama-Modelle über `ollama list`, mit Grund, wenn keins da ist), Bereich `modell` (liste). `pre-tool.mjs` setzt vor `Agent`, `Task` und `mcp__ccd_session__start_session` Modell und Aufwand des Agententyps ein (Frage 34), außer `modellEinsetzen` steht auf „aus“. Der Typ kommt aus `subagent_type` (die Agententypen des Plugins heißen `rootwork-harness:bauer` und so weiter) oder aus der Zeile „Agententyp: …“; andere Agenten bleiben unberührt; bei Untersitzungen ohne Zeile wird sie ergänzt. Gemessen: `Agent` nimmt `model` (`haiku`, `sonnet`, `opus`) und `effort`.
+
+**Fertig**, wenn die Tests grün sind und der Regelblock, laut vorgelesen, für jemanden ohne Fachwissen verständlich ist.

@@ -1,13 +1,13 @@
 {
-  "name": "rootwork-harness-mod",
-  "version": "0.1.0",
-  "description": "Prototyp des Rootwork Harness als Plugin: eine Leiste über dem Eingabefeld und ein Seitenfenster mit Live-Anzeige der Karten, Rechner, Einstellungen über Harness, Projekt und Sitzung, Zugangs-Profilen und Harness-Aktualisierung. Läuft mit Beispieldaten und ändert nichts am echten Harness.",
+  "name": "rootwork-harness",
+  "version": "1.0.0-alpha.1",
+  "description": "Der Rootwork Harness für Claude: Arbeitswege mit Karten auf GitHub, Agententypen mit eigenem Modell, Zugangs-Profile, Schutz für alles, was nach außen geht, Roadmap, und ein Fenster, in dem man alles sieht und einstellt.",
   "types": "./types/index.d.ts",
   "userConfig": {
     "aktiv": {
       "type": "boolean",
       "title": "Rootwork Harness anzeigen",
-      "description": "Schaltet den Mod ein oder aus. Aus: keine Leiste, kein Fenster.",
+      "description": "Schaltet Leiste und Fenster ein oder aus. Sperren, Regeln und Befehle laufen weiter.",
       "default": true
     }
   }
