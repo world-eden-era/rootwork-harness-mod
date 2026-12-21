@@ -42,6 +42,7 @@ test("Einstellungen: ein falscher Wert und ein unbekanntes Feld werden mit einem
   await assert.rejects(setField(harness, { ebene: "projekt", id: "a", feld: "untergrenzeGb", wert: "5" }), /gibt es auf der Ebene projekt nicht/u);
   await assert.rejects(setField(harness, { ebene: "harness", feld: "profil", wert: "firma" }), /Dieses Zugangs-Profil gibt es nicht/u);
   await assert.rejects(setField(harness, { ebene: "harness", feld: "sperren.freigabe", wert: "manchmal" }), /Möglich ist: aus, hinweis, sperre/u);
+  await assert.rejects(setField(harness, { ebene: "harness", feld: "agenten.pruefer.modell", wert: "ollama:probe" }), /nur für Planer, Bauer, Tester/u);
   assert.equal(fs.existsSync(settingsFile(harness)), false);
 });
 

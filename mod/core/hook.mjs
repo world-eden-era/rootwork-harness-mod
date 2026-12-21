@@ -77,10 +77,11 @@ export async function handle(input, { env = process.env, handlers = HANDLERS, lo
     if (answer.context) contexts.push(answer.context);
     if (answer.updatedInput) { updatedInput = answer.updatedInput; toolInput = answer.updatedInput; }
   }
+  // Eine geänderte Eingabe gilt auch ohne „allow“ (gemessen am 21.12.2026 mit claude -p); mit „allow“ entfiele die Rückfrage der App.
   const text = [...contexts, ...hints].join("\n\n");
   if (!text && !updatedInput) return null;
   if (event === "Stop" || event === "SessionEnd") return text ? { systemMessage: text } : null;
-  return { hookSpecificOutput: { hookEventName: event, ...(text ? { additionalContext: text } : {}), ...(updatedInput ? { permissionDecision: "allow", updatedInput } : {}) } };
+  return { hookSpecificOutput: { hookEventName: event, ...(text ? { additionalContext: text } : {}), ...(updatedInput ? { updatedInput } : {}) } };
 }
 
 function deny(event, reason) {

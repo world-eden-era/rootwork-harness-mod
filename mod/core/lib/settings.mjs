@@ -1,7 +1,7 @@
 // Der eine Speicher der Einstellungen: <Harness>/.rootwork-harness/settings.json. Die Datei trägt nur, was jemand gesetzt hat; alles andere kommt aus defaults.mjs.
 // Vererbung wie im Fenster (mod/hooks/erbe.ts): Sitzung, dann Projekt, dann Harness; leer (null) heißt von oben. Unbekannte Felder bleiben erhalten; eine kaputte Datei wird nie überschrieben.
 import path from "node:path";
-import { defaults, emptyLevel, HARNESS_FIELDS, LEVEL_FIELDS, TYPES } from "./defaults.mjs";
+import { AGENT_NAMES, defaults, emptyLevel, HARNESS_FIELDS, LEVEL_FIELDS, TYPES } from "./defaults.mjs";
 import { readJson, writeJson } from "./files.mjs";
 import { withLock } from "./lock.mjs";
 import { HarnessError } from "./result.mjs";
@@ -101,6 +101,10 @@ export function checkValue(dotted, field, raw, settings) {
       return raw;
     case "modell":
       if (!/^(claude-(opus|sonnet|haiku)|ollama:.+)$/u.test(String(raw))) throw wrong("Möglich sind claude-opus, claude-sonnet, claude-haiku oder ollama:<Name>.");
+      if (String(raw).startsWith("ollama:")) {
+        const type = dotted.split(".")[1]; const allowed = settings.lokal?.typen ?? [];
+        if (!allowed.includes(type)) throw wrong(`Ein lokales Modell gibt es nur für ${allowed.map((name) => AGENT_NAMES[name] ?? name).join(", ") || "keinen Agententyp"}; ändern lässt sich das mit „lokal.typen“.`);
+      }
       return raw;
     case "zuordnung":
     case "daten": {
