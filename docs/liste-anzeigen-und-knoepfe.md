@@ -152,8 +152,10 @@ Owner 21.12.2026: „ja aber der öffnet den artefakt im browser extern nicht in
 
 | Fall | Was beim Klick passiert | Stand |
 | --- | --- | --- |
-| Ohne Rootwork (Karte, Abschnitt „Roadmap“, Import-Ergebnis) | Der Mod schreibt { projekt, am } in `data/users/<Kennung>/projektwahl` der Roadmap-Seite und öffnet sie in der Artefakt-Ansicht der App. Die Seite wählt das Projekt, auch wenn sie schon offen ist (Zusatz `PROJEKT_WAHL` in `roadmap-vorlage/sammeln.mjs`). Aus Browser und kopiertem Link geht dasselbe mit `…#<Projekt>` | gebaut; die Seite ist am 21.12.2026 in der App gemessen (Moby Glass, danach Rootwork-Harness bei offener Ansicht), der Klick im Mod noch nicht |
+| Ohne Rootwork (Karte, Abschnitt „Roadmap“, Import-Ergebnis) | Der Mod schreibt { projekt, am } in `data/users/<Kennung>/projektwahl` der Roadmap-Seite und öffnet sie in der Artefakt-Ansicht der App. Die Seite wählt das Projekt, auch wenn sie schon offen ist (Zusatz `PROJEKT_WAHL` in `roadmap-vorlage/sammeln.mjs`). Aus Browser und kopiertem Link geht dasselbe mit `…#<Projekt>` | gebaut; die Seite ist am 21.12.2026 in der App gemessen (Moby Glass, danach Rootwork-Harness bei offener Ansicht), der Klick im Mod erreicht die Datenbank der Seite (gemessen), dass die Ansicht danach vorne liegt, ist noch ungeprüft |
 | Karte mit Rootwork | `<Rootwork>#/projects?karte=<id>` im Browser-Fenster der App: genau diese Karte in ihrem Projekt | gebaut; mit einer echten Rootwork-Adresse ungeprüft, im Beispiel ist sie ausgedacht |
 | Projekt mit Rootwork, ohne Karte | `<Rootwork>#/projects?projekt=<Name>` im Browser-Fenster | **Lücke:** Rootwork liest `projekt` noch nicht und zeigt die Seite Projekte |
 
 Die Artefakt-Ansicht der App streicht `#…` aus der Adresse (gemessen am 21.12.2026); darum der Weg über die Datenbank der Seite. In der Roadmap heißt das Projekt dieses Mods „rootwork-harness“ (Feld `roadmap` des Projekts).
+
+Die App schiebt eine neu geöffnete Ansicht nicht vor den Reiter, in dem gerade geklickt wurde (gemessen am 21.12.2026: Die Roadmap lag hinter dem Mod-Fenster, Owner: „da kommt gar nix mehr“). Darum schließt der Mod nach dem Öffnen sein Fenster und holt die Ansicht nach vorne; der Knopf „Mod“ über dem Chat bringt es zurück. Schlägt das Öffnen fehl, bleibt das Fenster stehen.

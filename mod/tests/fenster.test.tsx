@@ -19,6 +19,7 @@ const roadmapRufe = (projekt: string, nummer: number) => [
   expect.objectContaining({ tool: 'ArtifactData', action: 'get', url: ROADMAP_ADRESSE, collection: 'data/users/me', doc_id: 'projektwahl' }),
   expect.objectContaining({ tool: 'ArtifactData', action: 'set', data: { projekt, am: ZEIT }, ...(nummer === 0 ? {} : { if_version: nummer }) }),
   expect.objectContaining({ tool: 'Artifact', action: 'open', url: ROADMAP_ADRESSE }),
+  expect.objectContaining({ tool: 'mcp__ccd_view__show_pane', pane: 'artifact' }),
 ]
 const rootworkRufe = (adresse: string) => [expect.objectContaining({ tool: 'mcp__Claude_Browser__preview_start', url: adresse }), expect.objectContaining({ tool: 'mcp__ccd_view__show_pane', pane: 'preview' })]
 
@@ -251,6 +252,8 @@ test('Live: die Karten in Arbeit kurz plus öffnen: Titel, Weg, Agententyp, Käs
   // Mit Rootwork: genau diese Karte, im Browser-Fenster der App.
   await ui.press({ key: 'karte-66-oeffnen' })
   expect(rufe(w.log)).toEqual(rootworkRufe('https://rootwork.example/#/projects?karte=karte-66'))
+  // Das Mod-Fenster macht Platz, sonst läge die Ansicht dahinter.
+  expect(w.log.geschlossen).toEqual(['rootwork-harness'])
   // Ohne Rootwork: die Roadmap in der Artefakt-Ansicht, vorher der Wunsch nach dem Projekt; in der Roadmap heißt das Projekt „rootwork-harness“.
   await ui.press({ key: 'karte-12-oeffnen' })
   expect(rufe(w.log)).toEqual(roadmapRufe('rootwork-harness', 0))
@@ -265,7 +268,7 @@ test('Live: lässt sich das Projekt nicht vorwählen, öffnet die Roadmap trotzd
   const w = await starte($, on, { ablehnen: null, datenbankAus: true })
   const ui = await mountFenster($, 'desktop')
   await ui.press({ key: 'karte-12-oeffnen' })
-  expect(rufe(w.log).at(-1)).toEqual(expect.objectContaining({ tool: 'Artifact', action: 'open', url: ROADMAP_ADRESSE }))
+  expect(rufe(w.log).slice(-2)).toEqual(roadmapRufe('', 0).slice(2))
   expect(w.log.meldungen).toEqual([W.oeffnen.ohneProjekt])
   await ui.unmount()
 })

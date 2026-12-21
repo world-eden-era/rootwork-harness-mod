@@ -6,6 +6,7 @@
 import type { EngineInterface } from 'claude-code'
 
 import { PROJEKTE, ROADMAP_ADRESSE, ROOTWORK_ADRESSE } from './beispieldaten'
+import { FENSTER_ID } from './fensteroeffnen'
 import { W } from './woerter'
 
 const WUNSCH = { url: ROADMAP_ADRESSE, collection: 'data/users/me', doc_id: 'projektwahl' } as const
@@ -17,6 +18,19 @@ export const roadmapKennung = (projekt: string): string => PROJEKTE.find(p => p.
 export const rootworkProjekt = (projekt: string): string => `${ROOTWORK_ADRESSE}#/projects?projekt=${encodeURIComponent(projekt)}`
 
 const abgelehnt = (antwort: { deny?: string; isError?: boolean }): boolean => antwort.deny !== undefined || antwort.isError === true
+
+/**
+ * Holt die eben geöffnete Ansicht nach vorne. Die App schiebt nichts vor den Reiter, in dem gerade geklickt wurde: Die Ansicht lag hinter dem Mod-Fenster, und es sah aus, als
+ * passiere nichts (Owner 21.12.2026: „da kommt gar nix mehr“). Darum macht das Fenster Platz; der Knopf „Mod“ über dem Chat holt es zurück. Wirft nie.
+ */
+async function nachVorne($: EngineInterface, ansicht: 'artifact' | 'preview'): Promise<void> {
+  try {
+    await $.ui.close({ id: FENSTER_ID })
+    await $.tool.call({ tool: 'mcp__ccd_view__show_pane', pane: ansicht })
+  } catch {
+    // Die Ansicht ist offen; bleibt sie hinten, zeigt ihr Reiter sie.
+  }
+}
 
 async function merkeProjekt($: EngineInterface, projekt: string): Promise<void> {
   // Ein vorhandener Eintrag lässt sich nur mit seiner Nummer überschreiben.
@@ -35,6 +49,7 @@ export async function oeffneRoadmap($: EngineInterface, projekt: string): Promis
   }
   try {
     if (abgelehnt(await $.tool.call({ tool: 'Artifact', action: 'open', url: ROADMAP_ADRESSE }))) $.ui.toast(W.oeffnen.nicht(ROADMAP_ADRESSE))
+    else await nachVorne($, 'artifact')
   } catch {
     $.ui.toast(W.oeffnen.nicht(ROADMAP_ADRESSE))
   }
@@ -47,7 +62,7 @@ export async function oeffneRootwork($: EngineInterface, adresse: string): Promi
       $.ui.toast(W.oeffnen.nicht(adresse))
       return
     }
-    await $.tool.call({ tool: 'mcp__ccd_view__show_pane', pane: 'preview' })
+    await nachVorne($, 'preview')
   } catch {
     $.ui.toast(W.oeffnen.nicht(adresse))
   }
