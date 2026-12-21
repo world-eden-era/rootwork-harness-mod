@@ -1,15 +1,17 @@
-// Beim Start einer Sitzung: die Konten ihres Zugangs-Profils setzen (über CLAUDE_ENV_FILE, wirkt in Bash und PowerShell), auf Wunsch die Zugänge
+// Beim Start einer Sitzung: die Konten ihres Zugangs-Profils setzen (in Bash über CLAUDE_ENV_FILE, in PowerShell über pre-tool.mjs), auf Wunsch die Zugänge
 // nennen und vor einem ablaufenden oder fehlenden Zugang warnen. Nur Namen und Pfade, nie ein Wert. Neben dem alten Harness nur die Konten.
 import fs from "node:fs";
+import { update } from "../sessions/store.mjs";
 import { loggedIn, profileFor, profileVariables, state } from "./index.mjs";
 
 const quote = (value) => `'${String(value).replaceAll("'", "'\\''")}'`;
 
-/** Die Konten des Profils als Zeilen für CLAUDE_ENV_FILE. */
-function exportAccounts(ctx, profile) {
-  const file = ctx.env.CLAUDE_ENV_FILE;
-  if (!file || !profile) return;
+/** Die Konten des Profils: für Bash als Zeilen in CLAUDE_ENV_FILE, für PowerShell in der Datei der Sitzung. */
+async function exportAccounts(ctx, profile) {
   const { set } = profileVariables(ctx, profile, "settings");
+  if (ctx.session) await update(ctx.harness, ctx.session, (entry) => { entry.konten = set; });
+  const file = ctx.env.CLAUDE_ENV_FILE;
+  if (!file) return;
   const lines = Object.entries(set).map(([name, value]) => `export ${name}=${quote(value)}\n`);
   if (lines.length) fs.appendFileSync(file, lines.join(""));
 }
@@ -41,7 +43,7 @@ function warnings(ctx, profile) {
 
 export async function handle(input, ctx) {
   const profile = profileFor(ctx);
-  exportAccounts(ctx, profile);
+  await exportAccounts(ctx, profile);
   if (ctx.oldHarness) return null;
   const parts = [...warnings(ctx, profile)];
   if (ctx.settings.zugaengeUebersicht !== false) {

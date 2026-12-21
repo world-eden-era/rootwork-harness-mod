@@ -31,6 +31,7 @@ export const HANDLERS = {
     { file: "guards/way.mjs", tools: /^(Bash|PowerShell|Edit|MultiEdit|Write|NotebookEdit)$/u },
     { file: "guards/memory.mjs", tools: /^(Bash|PowerShell|Monitor|mcp__ccd_session__start_session|mcp__Claude_Browser__preview_start)$/u },
     { file: "models/pre-tool.mjs", tools: START, beside: true },
+    { file: "profiles/pre-tool.mjs", tools: /^PowerShell$/u, beside: true },
   ],
   Stop: [{ file: "repo/stop.mjs" }],
   SessionEnd: [{ file: "sessions/session-end.mjs", beside: true }],

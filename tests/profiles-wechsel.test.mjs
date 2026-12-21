@@ -75,6 +75,25 @@ test("ein Profilwechsel ändert die Umgebung für den nächsten Befehl und die n
   assert.equal(run.daten.konto, "firma", "die Anmeldungen bleiben, nur die Wahl ändert sich");
 });
 
+test("PowerShell bekommt die Pfade der Konten vor den Befehl, und zwar die vom Start der Sitzung", (t) => {
+  const h = twoProfiles(t);
+  choose(h, "buero-firma");
+  const powershell = (command) => h.hook({ hook_event_name: "PreToolUse", tool_name: "PowerShell", tool_input: { command, description: "x" }, session_id: "s1" })?.hookSpecificOutput;
+  assert.equal(powershell("gh auth status"), undefined, "vor dem Start der Sitzung ist nichts bekannt");
+  h.hook({ hook_event_name: "SessionStart", source: "startup", session_id: "s1" });
+  const first = powershell("gh auth status").updatedInput;
+  assert.ok(first.command.includes(`$env:GH_CONFIG_DIR = '${ghDir(h, "firma")}'; `));
+  assert.ok(first.command.endsWith("; gh auth status"));
+  assert.equal(first.description, "x");
+  assert.equal(/CLAUDE_CONFIG_DIR/u.test(first.command), false);
+  choose(h, "privat");
+  assert.ok(powershell("gh auth status").updatedInput.command.includes(ghDir(h, "firma")), "ein Wechsel gilt wie in Bash ab dem nächsten Start");
+  h.hook({ hook_event_name: "SessionStart", source: "resume", session_id: "s1" });
+  assert.ok(powershell("gh auth status").updatedInput.command.includes(ghDir(h, "privat")));
+  assert.match(powershell("param($x) gh").additionalContext, /gilt das Zugangs-Profil nicht/u);
+  assert.equal(h.hook({ hook_event_name: "PreToolUse", tool_name: "Bash", tool_input: { command: "ls" }, session_id: "s1" }), null);
+});
+
 test("fehlt im Profil eine Anmeldung, sagt es der Sitzungsstart; neben dem alten Harness nur die Konten", async (t) => {
   const h = twoProfiles(t);
   h.cli(["profil", "dienst", "privat", "vercel", "--konto", "privat"]);
