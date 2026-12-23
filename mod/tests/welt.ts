@@ -54,6 +54,8 @@ export type Welt = {
   /** Lässt das Fenster sich nicht öffnen: die Antwort `{ isPlaced: false, reason }`. */
   ablehnen?: string
   datenbankAus?: boolean
+  /** Eine App ohne die eingebauten Artefakt-Werkzeuge: `Artifact` und `ArtifactData` werden abgewiesen. */
+  artefaktAus?: boolean
   /** Was `fenster lokal` und `fenster karten` liefern; ohne Angabe die Beispieldaten. */
   lokal?: Lokal
   karten?: Karte[]
@@ -123,6 +125,7 @@ export async function starte($: Engine, on: On, welt: Welt = {}) {
   on('tool.call', (_, e) => {
     const ruf = e as unknown as Record<string, unknown>
     log.werkzeuge.push(ruf)
+    if (welt.artefaktAus && (ruf.tool === 'Artifact' || ruf.tool === 'ArtifactData')) return { deny: 'Werkzeug fehlt' }
     if (ruf.tool === 'ArtifactData') {
       if (welt.datenbankAus) return { deny: 'Datenbank aus' }
       if (ruf.action === 'get') return { result: {} as never, text: nummer === 0 ? 'No document' : `{"id":"projektwahl","version":${nummer}}` }

@@ -177,6 +177,16 @@ test('Live: lässt sich das Projekt nicht vorwählen, öffnet die Roadmap trotzd
   await ui.unmount()
 })
 
+test('Live: hat die App die Artefakt-Ansicht nicht, öffnet die Roadmap im Browser-Fenster beim Projekt und bei der Karte', async ($, on) => {
+  const w = await starte($, on, { artefaktAus: true })
+  const ui = await oeffne($, w)
+  rufe(w.log)
+  await ui.press({ key: 'karte-rootwork-harness-mod-12-oeffnen' })
+  expect(rufe(w.log).slice(-2)).toEqual(rootworkRufe(`${ROADMAP}#rootwork-harness-mod/12`))
+  expect(w.log.meldungen).toEqual([])
+  await ui.unmount()
+})
+
 test('Live: schweigt die Sitzung einer Karte länger als eingestellt, steht „keine Meldung seit“; lassen sich die Karten nicht lesen, steht der Satz', async ($, on) => {
   const alt = KARTEN.map(k => (k.nummer === 66 ? { ...k, zuletzt: ZEIT - 45 * 60_000 } : k))
   let kaputt = false

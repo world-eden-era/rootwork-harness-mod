@@ -35,28 +35,37 @@ async function merkeWunsch($: EngineInterface, adresse: string, wunsch: { projek
   if (abgelehnt(antwort)) throw new Error('abgelehnt')
 }
 
-/** Die Roadmap in der Artefakt-Ansicht der App, beim Projekt und bei der Karte. Scheitert die Vorwahl, öffnet sie trotzdem und sagt es. Wirft nie. */
+/**
+ * Die Roadmap in der Artefakt-Ansicht der App, beim Projekt und bei der Karte. Bietet die App diese Ansicht nicht an (Claude Code 2.1.355 hat das Werkzeug nicht mehr), öffnet die
+ * Seite im Browser-Fenster der App; Projekt und Karte stehen dann hinter „#“, die Seite liest sie dort. Scheitert nur die Vorwahl, öffnet die Ansicht trotzdem und sagt es. Wirft nie.
+ */
 export async function oeffneRoadmap($: EngineInterface, adresse: string, projekt: string | null, karte?: number): Promise<void> {
   if (adresse === '') {
     $.ui.toast(W.harness.keineRoadmap)
     return
   }
+  let vorgewaehlt = true
   if (projekt !== null) {
     try {
       await merkeWunsch($, adresse, { projekt, ...(karte === undefined ? {} : { karte }) })
     } catch {
-      $.ui.toast(W.oeffnen.ohneProjekt)
+      vorgewaehlt = false
     }
   }
   try {
-    if (abgelehnt(await $.tool.call({ tool: 'Artifact', action: 'open', url: adresse }))) $.ui.toast(W.oeffnen.nicht(adresse))
-    else await nachVorne($, 'artifact')
+    if (!abgelehnt(await $.tool.call({ tool: 'Artifact', action: 'open', url: adresse }))) {
+      if (!vorgewaehlt) $.ui.toast(W.oeffnen.ohneProjekt)
+      await nachVorne($, 'artifact')
+      return
+    }
   } catch {
-    $.ui.toast(W.oeffnen.nicht(adresse))
+    // Die App kennt das Werkzeug nicht: weiter zum Browser-Fenster.
   }
+  const stelle = projekt === null ? '' : `#${projekt}${karte === undefined ? '' : `/${karte}`}`
+  await oeffneRootwork($, `${adresse}${stelle}`)
 }
 
-/** Rootwork im Browser-Fenster der App. Wirft nie. */
+/** Rootwork, und als Ersatz die Roadmap, im Browser-Fenster der App. Wirft nie. */
 export async function oeffneRootwork($: EngineInterface, adresse: string): Promise<void> {
   try {
     if (abgelehnt(await $.tool.call({ tool: 'mcp__Claude_Browser__preview_start', url: adresse }))) {
