@@ -3,10 +3,11 @@
 // Sitzung im Ordner des Harness läuft. „Direkt“ heißt, dass sie Arbeit an einer Karte erledigt, die es schon gibt; darum gilt dann für diese eine Sitzung der direkte Weg.
 import fs from "node:fs";
 import { KINDS } from "../lib/defaults.mjs";
-import { isDirectory, isInside } from "../lib/files.mjs";
+import { comparable, isDirectory, isInside } from "../lib/files.mjs";
 import { HarnessError } from "../lib/result.mjs";
-import { projectDir, projectOf, projectsDir } from "../lib/root.mjs";
+import { projectDir, projectOf, projectsDir, repoRoot } from "../lib/root.mjs";
 import { updateOwn } from "../lib/settings.mjs";
+import { readRecord } from "../update/record.mjs";
 import * as store from "./store.mjs";
 
 /** Was für die Sitzung gewählt ist: { art, projekt }, je null, solange nichts gewählt ist. */
@@ -66,10 +67,21 @@ export function projectOfSession(ctx, id = ctx.session) {
   return (cwd && isInside(cwd, ctx.harness) ? projectOf(ctx.harness, cwd) : null) ?? ctx.settings.sitzungen[id]?.projekt ?? null;
 }
 
+/** Ob der Harness ein Projekt von selbst anbietet: eine Arbeitskopie eines anderen Repos ist kein eigenes Projekt, und ein ausgetragenes hat jemand mit Absicht herausgenommen. */
+function offered(ctx) {
+  let known = [];
+  try { known = readRecord(ctx.harness)?.projekte ?? []; } catch { /* Die Selbstprüfung meldet die kaputte Datei; die Frage kommt trotzdem. */ }
+  return (id) => {
+    if (ctx.settings.projekte[id]) return true;
+    const dir = projectDir(ctx.harness, ctx.settings, id);
+    return !known.includes(id) && comparable(repoRoot(dir, dir) ?? dir) === comparable(dir);
+  };
+}
+
 /** Die Projekte für die Startfrage: das des Ordners zuerst, dann die zuletzt benutzten, dann der Rest. */
 export function recentProjects(ctx) {
   const used = store.all(ctx.harness).sort((a, b) => (b.benutzt ?? 0) - (a.benutzt ?? 0)).flatMap((record) => [store.cardOf(record)?.projekt, record.projekt]);
-  const all = projects(ctx);
+  const all = projects(ctx).filter(offered(ctx));
   return [...new Set([ctx.project, ...used, ...all])].filter((id) => all.includes(id));
 }
 

@@ -91,6 +91,8 @@ test("Das Plugin wird auch beim Claude-Konto des Agenten eingetragen, sonst lief
   const market = marketName(r.h.harness);
   write(record, { version: "1", claude: ["C:\\anderswo\\.claude"] });
   write(r.at(".rootwork-harness", "plugin", ".claude-plugin", "marketplace.json"), { name: market });
+  // Claude soll genau die Fassung führen, die im Harness liegt; dazu muss sie dort vollständig sein.
+  write(r.at(".rootwork-harness", "plugin", "rootwork-harness", "hooks", "hooks.json"), {});
   const own = r.at(".accounts", "agent", "claude");
 
   const without = await r.ask(SET_UP, { extra: { ROOTWORK_CLAUDE: path.join(r.h.base, "gibt-es-nicht.exe") } });
@@ -100,7 +102,7 @@ test("Das Plugin wird auch beim Claude-Konto des Agenten eingetragen, sonst lief
   const result = await r.harness(SET_UP, { extra: { ROOTWORK_CLAUDE: claude } });
   assert.equal(statuses(result).pruefung, "ok");
   assert.deepEqual(read(path.join(own, "fake-claude.json")).installed.map(({ projectPath }) => projectPath), [r.h.harness]);
-  assert.deepEqual(read(record), { version: "1", claude: ["C:\\anderswo\\.claude", own] });
+  assert.deepEqual([read(record).version, read(record).claude], ["1", ["C:\\anderswo\\.claude", own]]);
   await r.harness(SET_UP, { extra: { ROOTWORK_CLAUDE: claude } });
   assert.equal(read(record).claude.length, 2);
 });

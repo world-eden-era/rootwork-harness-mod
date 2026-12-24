@@ -5,7 +5,8 @@ import path from "node:path";
 import test from "node:test";
 import { readSettings } from "../mod/core/lib/settings.mjs";
 import { compareVersions, gitEnvironment } from "../mod/core/update/latest.mjs";
-import { command, installer, pluginOf, sandbox } from "./install-helpers.mjs";
+import { logins } from "./accounts-helpers.mjs";
+import { command, fakeGh, installer, pluginOf, sandbox } from "./install-helpers.mjs";
 import { makeRepo, read, write } from "./helpers.mjs";
 import { claudeKnows, claudeRefuses, copyText, eingerichtet, installed, longAgo, manifest, release, sessionStart, state, stateFile, until } from "./update-helpers.mjs";
 
@@ -230,7 +231,13 @@ test("Auch ein Fehlschlag vor dem Holen, ein abgebrochener Versuch und ein ableh
 });
 
 test("Der ganze Weg von einer Fassung zur nächsten, aus einem Ordner und aus der Quelle: Dateien, Claude, Sicherung, Einstellungen", (t) => {
-  const box = eingerichtet(t, { vorher: (b) => makeRepo(path.join(b.harness, "user-projects", "alpha")) });
+  // Mit Mensch und Agent angemeldet: Sonst nennt die Selbstprüfung zu Recht die fehlende Anmeldung.
+  const box = eingerichtet(t, { vorher: (b) => {
+    makeRepo(path.join(b.harness, "user-projects", "alpha"));
+    logins(b.harness, "person", { gh: "probe-konto" });
+    logins(b.harness, "agent", { gh: "agent-konto" });
+    write(b.env.ROOTWORK_GH, fakeGh({ "probe-konto": { id: 11, name: "Erika Muster" }, "agent-konto": { id: 77, name: "Der Agent" } }));
+  } });
   assert.equal(command(box, ["einstellung", "setzen", "--feld", "arbeitsweg", "--wert", "software"]).ok, true);
   const settings = () => fs.readFileSync(path.join(box.harness, ".rootwork-harness", "settings.json"), "utf8");
   const before = settings();
@@ -243,7 +250,8 @@ test("Der ganze Weg von einer Fassung zur nächsten, aus einem Ordner und aus de
     assert.equal(settings(), before, "Die Einstellungen sind unverändert");
     assert.match(fs.readFileSync(path.join(box.harness, "user-projects", "alpha", ".git", "hooks", "pre-push"), "utf8"), /# rootwork-harness pre-push/u);
     assert.equal(read(path.join(box.harness, ".rootwork-harness", "install.json")).version, version);
-    assert.equal(installer(box, ["doctor"]).ok, true);
+    const checked = installer(box, ["doctor"]);
+    assert.equal(checked.ok, true, checked.satz);
   };
 
   release(box, "1.0.0-alpha.2", "export const neu = 2;\n");

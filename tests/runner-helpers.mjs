@@ -6,6 +6,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { execute } from "../mod/core/cli.mjs";
 import { run as realRun } from "../mod/core/lib/exec.mjs";
+import { NEEDED } from "../mod/core/software/helpers.mjs";
 import { logins } from "./accounts-helpers.mjs";
 import { git, makeHarness, makeRepo, write } from "./helpers.mjs";
 
@@ -74,6 +75,8 @@ export function makeRunner(t, { settings = {}, board = boardConfig(), programs =
   const origin = makeRepo(path.join(h.base, "remote", "acme", "shop.git"));
   const files = { VERSION: [".claude/skills/super-board/VERSION", "3.3.0\n"], run: [".claude/bin/super-board-run.sh", "exit 0\n"], stop: [".claude/bin/super-board-stop.sh", "exit 0\n"] };
   for (const program of programs) write(path.join(origin, files[program][0]), files[program][1]);
+  // Die Zusatz-Skills, die super-board verlangt, sind im Repo eingecheckt: Fehlten sie, holte das Einrichten sie aus dem Netz.
+  for (const name of NEEDED) write(path.join(origin, ".claude", "skills", name, "SKILL.md"), `---\nname: ${name}\n---\n`);
   if (board) write(path.join(origin, ".claude", "super-board", "configs", "shop.json"), board);
   write(path.join(origin, "README.md"), "# Laden\n");
   const push = (message) => { git(origin, "add", "-A"); git(origin, "commit", "-q", "-m", message); };

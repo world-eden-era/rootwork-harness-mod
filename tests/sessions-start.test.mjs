@@ -180,7 +180,7 @@ test("Hat der Harness „Bauer“ nur eingesetzt, sagt er dazu, dass der Auftrag
   assert.ok(has(said, role("bauer")));
 });
 
-test("Agenten erfahren Weg, Projekt und Karte; ein allgemeiner Agent bekommt seine Rolle in den Auftrag, ein Agent des Harness hat sie schon, einer, der nur liest, bekommt nur die Regeln dafür", async (t) => {
+test("Agenten erfahren Weg, Projekt und Karte; ein allgemeiner Agent wird zum Agenten seiner Rolle, einer, der nur liest, bekommt nur die Regeln dafür", async (t) => {
   const s = setup(t, { settings: { projekte: { alpha: { arbeitsweg: "software" } } } });
   await s.run(s.karte());
   await s.frei();
@@ -191,11 +191,16 @@ test("Agenten erfahren Weg, Projekt und Karte; ein allgemeiner Agent bekommt sei
   assert.ok(!has(own, role("bauer")));
   for (const kind of ["Explore", "Plan", "web-fetch"]) assert.equal(s.agent({ agent_id: "a-2", agent_type: kind }), `${rules("readers.md")}\n\n${place}`);
 
-  const launch = (tool_input) => s.hook({ hook_event_name: "PreToolUse", tool_name: "Agent", tool_input })?.hookSpecificOutput?.updatedInput?.prompt ?? tool_input.prompt;
-  const prompt = launch({ subagent_type: "general-purpose", prompt: "Teste Karte 1.\nAgententyp: Tester" });
-  assert.ok(prompt.startsWith("Teste Karte 1.\nAgententyp: Tester\n\n") && has(prompt, role("tester")), prompt);
-  assert.ok(!has(launch({ subagent_type: "rootwork-harness:tester", prompt: "Teste Karte 1.\nAgententyp: Tester" }), role("tester")));
-  assert.ok(!has(launch({ subagent_type: "Explore", prompt: "Sieh nach.\nAgententyp: Tester" }), role("tester")));
+  // Der Agent des Harness bringt den Text seiner Rolle selbst mit; darum steht er nicht noch einmal im Auftrag.
+  const launch = (subagent_type, prompt) => { const given = { subagent_type, prompt }; const next = s.hook({ hook_event_name: "PreToolUse", tool_name: "Agent", tool_input: given })?.hookSpecificOutput?.updatedInput ?? given; return [next.subagent_type, next.prompt]; };
+  const task = "Teste Karte 1.\nAgententyp: Tester";
+  assert.deepEqual(launch("general-purpose", task), ["rootwork-harness:tester", task]);
+  assert.deepEqual(launch("rootwork-harness:tester", task), ["rootwork-harness:tester", task]);
+  assert.deepEqual(launch("Explore", "Sieh nach.\nAgententyp: Tester"), ["Explore", "Sieh nach.\nAgententyp: Tester"]);
+  // Für die Rolle „Sitzung“ gibt es keinen eigenen Agenten: Dort kommt der Text in den Auftrag.
+  const [kind, prompt] = launch("general-purpose", "Antworte.\nAgententyp: Sitzung");
+  assert.equal(kind, "general-purpose");
+  assert.ok(prompt.startsWith("Antworte.\nAgententyp: Sitzung\n\n") && has(prompt, roleText("sitzung")), prompt);
 });
 
 test("Ein Agent, den ein Workflow startet, bekommt seine Rolle vor seinem ersten Werkzeug, und nur einmal", (t) => {
