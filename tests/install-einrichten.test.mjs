@@ -37,7 +37,10 @@ test("Einrichten legt alles an, ein zweiter Lauf ändert nichts, Entfernen nimmt
   for (const dir of [path.join(box.home, ".claude"), path.join(harness, ".accounts", "person", "claude")]) {
     assert.equal(claudeState(dir).installed[0]?.id, key, `Eingetragen in ${dir}`);
   }
-  assert.equal(installer(box, ["doctor"]).ok, true);
+  // Eingerichtet, aber niemand ist angemeldet: Das ist nicht in Ordnung, und die Selbstprüfung sagt es.
+  const checked = installer(box, ["doctor"]);
+  assert.equal(checked.ok, false);
+  assert.ok(checked.daten.punkte.some((entry) => entry.id === "anmeldung-fehlt" && entry.stufe === "fehler"), checked.satz);
   assert.equal(command(box, ["einstellung", "zeigen", "--feld", "arbeitsweg"]).ok, true);
 
   const before = snapshot(box.base);
@@ -89,7 +92,8 @@ test("Zwei Harnesse nebeneinander laden je ihr eigenes Plugin, Entfernen des ein
   assert.deepEqual(read(local(one)), { env: { A: "1" } });
   const left = claudeState(path.join(box.home, ".claude"));
   assert.deepEqual(left.installed.map((entry) => entry.id), [pluginKey(two)]);
-  assert.equal(installer(box, ["doctor"], { harness: two }).ok, true);
+  const other = installer(box, ["doctor"], { harness: two }).daten.punkte.map((entry) => entry.id);
+  assert.deepEqual(other.filter((id) => ["plugin", "claude-eintrag", "eingeschaltet", "git-schutz"].includes(id)), [], "Dem anderen fehlt dadurch nichts");
 });
 
 test("Ohne claude wird nichts angelegt", (t) => {

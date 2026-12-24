@@ -1,31 +1,57 @@
-// Was der alte Harness in einem Harness-Ordner eingetragen hat: seine Aufrufe in .claude/settings.json und settings.local.json, seine Einstellungen in .rootwork-harness.json und
-// .rootwork-harness.local.json und sein Git-Hook pre-push. Fremde Aufrufe und Hooks bleiben.
+// Der alte Harness: wo er liegt (im selben Ordner, seit dem Umstellen in der Sicherung, im Nachbarordner „<Name>-alt“ oder in einem genannten Ordner), was er in einem Harness-Ordner eingetragen hat
+// (Aufrufe in .claude/settings.json und settings.local.json, sein Git-Hook pre-push) und welche seiner Einstellungen der neue übernimmt. Fremde Aufrufe und Hooks bleiben. Gelesen wird nur.
 import fs from "node:fs";
 import path from "node:path";
-import { COLUMNS } from "../lib/defaults.mjs";
-import { isFile, readJson, readText } from "../lib/files.mjs";
+import { liesKontenRegister } from "../accounts/einstellungen.mjs";
+import { ghBenutzerLesen } from "../accounts/env.mjs";
+import { COLUMNS, READY as READY_VALUES } from "../lib/defaults.mjs";
+import { comparable, isDirectory, isFile, readJson, readText } from "../lib/files.mjs";
 import { HarnessError } from "../lib/result.mjs";
-import { value } from "../lib/settings.mjs";
+import { readOwn, settingsFile, value } from "../lib/settings.mjs";
 import { hooksDir } from "../update/repos.mjs";
+import { backupOf } from "./record.mjs";
 
 const OLD_HOOKS = ["accounts-start", "arbeitsweg-sperre", "credential-scan-warn", "dashboard-ensure", "datenschutz-guard", "dod-guard", "freigabe-erfassen", "freigabe-sperre", "github-delete-guard",
-  "onboarding-start", "ontologie-check", "owner-rules-start", "pollution-warn", "pretool-regeln", "project-context", "prompt-form", "session-roles", "statusline", "uncommitted-warn", "unlazy-stop", "zugangsdaten-guard"];
+  "onboarding-start", "ontologie-check", "owner-rules-start", "package-context", "pollution-warn", "pretool-regeln", "project-context", "prompt-form", "repo-status", "session-roles", "statusline", "uncommitted-warn", "unlazy-stop", "zugangsdaten-guard"];
 export const PRE_PUSH_MARK = "# rootwork-freigabe pre-push";
 export const SETTINGS_FILES = [path.join(".claude", "settings.json"), path.join(".claude", "settings.local.json")];
 
 const pattern = (settings) => new RegExp(`[\\\\/]\\.claude[\\\\/](${[...OLD_HOOKS, ...value(settings, "umstellung.alteHooks")].join("|")})\\.js(?![\\w-])`, "u");
+const isPlain = (own) => own !== null && typeof own === "object" && !Array.isArray(own);
 
-function parse(file) {
-  try { return readJson(file); }
-  catch (error) { throw new HarnessError(`${file} lässt sich nicht lesen: ${error.message}. Es wurde nichts geändert.`, "ALTE_EINSTELLUNG_KAPUTT"); }
+// Zwei Dateien und ein Ordner, die es nur beim alten Harness gibt. Der Ordner .rootwork-harness zählt nicht: Den teilt er sich mit dem neuen.
+export const OLD_FILES = [".rootwork-harness.json", ".rootwork-harness.local.json"];
+export const isOldHarness = (dir) => OLD_FILES.some((name) => isFile(path.join(dir, name))) || isDirectory(path.join(dir, "harness-core"));
+
+/** Der alte Harness zu diesem Ordner: { ordner, ort } mit ort „hier“, „sicherung“, „daneben“ oder „genannt“; null, wenn es keinen gibt. `from` ist ein genannter Ordner. */
+export function findOld(harness, from = null) {
+  if (from) {
+    const dir = path.resolve(from);
+    if (!isDirectory(dir)) throw new HarnessError(`Den genannten Ordner des alten Harness (${dir}) gibt es nicht.`, "ALT_FEHLT");
+    if (!isOldHarness(dir)) throw new HarnessError(`In ${dir} liegt kein alter Harness. Dort müsste eine der Dateien ${OLD_FILES.join(" oder ")} liegen.`, "ALT_FEHLT");
+    if (comparable(dir) !== comparable(harness)) return { ordner: dir, ort: "genannt" };
+  }
+  if (isOldHarness(harness)) return { ordner: harness, ort: "hier" };
+  const backup = backupOf(harness);
+  if (backup) return { ordner: backup, ort: "sicherung" };
+  const beside = `${path.resolve(harness)}-alt`;
+  return isOldHarness(beside) ? { ordner: beside, ort: "daneben" } : null;
 }
 
-/** Die Datei ohne die alten Aufrufe: { next, removed: [{event, matcher, hook}], statusLine }. null, wenn nichts Altes drinsteht. */
-export function strip(file, settings) {
+function parse(file) {
+  let own;
+  try { own = readJson(file); }
+  catch (error) { throw new HarnessError(`${file} lässt sich nicht lesen: ${error.message}. Repariere die Datei oder benenn sie um; bis dahin wird nichts aus ihr übernommen.`, "ALTE_EINSTELLUNG_KAPUTT"); }
+  if (own !== null && !isPlain(own)) throw new HarnessError(`${file} ist kein JSON-Objekt. Repariere die Datei oder benenn sie um; bis dahin wird nichts aus ihr übernommen.`, "ALTE_EINSTELLUNG_KAPUTT");
+  return own;
+}
+
+/** Die Datei ohne die alten Aufrufe: { next, removed: [{event, matcher, hook}], statusLine }. null, wenn nichts Altes drinsteht. `moved(command)` sagt, ob ein Aufruf etwas startet, das beim Umstellen wegzieht. */
+export function strip(file, settings, moved = () => false) {
   const own = parse(file);
   if (!own) return null;
   const old = pattern(settings);
-  const isOld = (entry) => old.test(String(entry?.command ?? ""));
+  const isOld = (entry) => { const command = String(entry?.command ?? ""); return old.test(command) || moved(command); };
   const removed = [];
   const hooks = {};
   for (const [event, groups] of Object.entries(own.hooks ?? {})) {
@@ -60,30 +86,98 @@ export function restore(file, removed, statusLine) {
 }
 
 const COLUMN_OF_STATE = { geplant: "Backlog", aktiv: "Building", pruefung: "Review", fertig: "Done", blockiert: "Blocked" };
-const READY = { herkunft: "herkunft", agenten: "jeder", mensch: "person" };
+const READY = { herkunft: "herkunft", agenten: "jeder", mensch: "person", ...Object.fromEntries(READY_VALUES.map((name) => [name, name])) };
+// „direkt“ hieß in der ersten Fassung der Weg, der jetzt „einfach“ heißt, „allgemein“ der erweiterte; „superboard“ ist der Name aus dem alten Harness.
+const WAY = { direkt: "einfach", einfach: "einfach", allgemein: "erweitert", superboard: "erweitert", erweitert: "erweitert", software: "software" };
+const ADDRESS = /^https?:\/\/[^\s/?#@]+(?:[/?#]\S*)?$/u;
+// Was hier steht, wird gelesen oder ist nur die Kennung der Datei; jedes andere gesetzte Feld wird als nicht übernommen genannt.
+const KNOWN = new Set(["schemaVersion", "packageContract", "karten.ready", "karten.readyVon", "karten.spalten", "karten.felder", "karten.titelMax", "karten.zustaendigeVorgabe", "accounts.uebersicht",
+  "accounts.jahreszugangWarnTage", "accounts.standard", "accounts.modus", "accounts.jahreszugang", "accounts.anmeldepruefung", "accounts.bind", "accounts.behalte", "accounts.mcp", "accounts.alle", "arbeitsweg.sperre", "arbeitsweg.standard", "agentenkonto.login", "firm.rootworkUrl", "roadmap.adresse"]);
+// Ein Abschnitt, von dem hier nichts bekannt ist, wird nur einmal genannt, nicht mit jedem Feld.
+const keysOf = (own) => Object.entries(own).flatMap(([key, inner]) => (isPlain(inner) && [...KNOWN].some((name) => name.startsWith(`${key}.`)) ? Object.keys(inner).map((name) => `${key}.${name}`) : [key]));
+const onOff = (entry) => (entry === undefined ? undefined : entry !== "aus" && entry !== false);
+const text = (entry) => (typeof entry === "string" && entry.trim() !== "" ? entry.trim() : undefined);
 
-/** Die Einstellungen des alten Harness als Felder des neuen: [{ feld, wert }]. Nur, was dort wirklich gesetzt war. */
-export function oldSettings(harness) {
-  const read = (name) => { try { return readJson(path.join(harness, name)) ?? {}; } catch { return {}; } };
+/**
+ * Was im alten Harness eingestellt ist: { felder: [{ feld, wert }], rootwork, fremd: [Name] }. `felder` sind Einstellungen des neuen Harness, `rootwork` ist die Adresse für das Zugangs-Profil,
+ * `fremd` nennt, was gesetzt ist und hier keinen Platz hat. Eine beschädigte Datei wirft mit ihrem Namen. `harness` ist der neue Harness: Liegt der alte in dessen Sicherung, sind seine Laufzeitdaten dort geblieben.
+ */
+export function readOld({ ordner, ort }, harness = ordner) {
+  const runtime = ort === "sicherung" ? harness : ordner;
+  const read = (...parts) => parse(path.join(ordner, ...parts)) ?? {};
   const shared = read(".rootwork-harness.json"); const local = read(".rootwork-harness.local.json");
-  const karten = { ...shared.karten, ...local.karten };
-  const accounts = { ...shared.accounts, ...local.accounts };
+  const both = (name) => ({ ...(isPlain(shared[name]) ? shared[name] : {}), ...(isPlain(local[name]) ? local[name] : {}) });
+  const karten = both("karten"); const accounts = both("accounts"); const firm = both("firm"); const arbeitsweg = both("arbeitsweg");
+  // Stand im alten Ordner schon einmal das Plugin, gehören seine Einstellungen dazu; im eigenen Ordner sind das die, die ohnehin gelten.
+  const plugin = ["daneben", "genannt"].includes(ort) && isFile(settingsFile(ordner)) ? readOwn(ordner) : {};
   const assignees = typeof karten.zustaendigeVorgabe === "string" ? [karten.zustaendigeVorgabe] : Array.isArray(karten.zustaendigeVorgabe) ? karten.zustaendigeVorgabe : undefined;
   const columns = Object.fromEntries(Object.entries(karten.spalten ?? {}).filter(([state, name]) => COLUMN_OF_STATE[state] && name !== COLUMN_OF_STATE[state]).map(([state, name]) => [COLUMN_OF_STATE[state], name]));
   const readyFrom = Array.isArray(karten.readyVon) ? karten.readyVon.filter((name) => COLUMNS.includes(name)) : [];
-  const ram = read(path.join("runtime", "voice", "system-profile.json")).overrides?.freeRamFloorGb;
-  return [
+  const ram = (parse(path.join(runtime, "runtime", "voice", "system-profile.json")) ?? {}).overrides?.freeRamFloorGb;
+  const page = readText(path.join(runtime, "runtime", "roadmap", "artefakt.txt"))?.split(/\r?\n/u).map((line) => line.trim()).find((line) => ADDRESS.test(line));
+  // Der alte Harness fragte je Sitzung nach dem Weg; eine feste Vorgabe gab es nur manchmal. Ohne sie zählt, was der Mensch zuletzt gewählt hat.
+  const way = plugin.harness?.arbeitsweg ?? arbeitsweg.standard ?? lastWay(ordner);
+  const felder = [
+    ["arbeitsweg", WAY[way]],
     ["ready", READY[karten.ready]],
     ["readyAus", readyFrom.length ? readyFrom : undefined],
     ["board.spalten", Object.keys(columns).length ? columns : undefined],
     ["board.felder", karten.felder?.namen],
     ["board.titelMax", karten.titelMax],
     ["board.zustaendige", assignees],
-    ["zugaengeUebersicht", accounts.uebersicht === undefined ? undefined : accounts.uebersicht !== "aus"],
+    ["board.agentenkonto", text(both("agentenkonto").login) ?? text(plugin.board?.agentenkonto)],
+    ["zugaengeUebersicht", onOff(accounts.uebersicht)],
+    ["konten.standard", text(accounts.standard)],
+    ["konten.modus", accounts.modus],
+    ["konten.jahreszugang", onOff(accounts.jahreszugang)],
+    ["konten.anmeldepruefung", onOff(accounts.anmeldepruefung)],
+    ["konten.bindung", accounts.bind],
+    ["konten.behalte", accounts.behalte],
+    ["konten.mcp", accounts.mcp],
+    ["konten.alle", accounts.alle],
     ["anmeldungWarnTage", accounts.jahreszugangWarnTage],
     ["untergrenzeGb", ram],
-    ["sperren.arbeitsweg", { ...shared.arbeitsweg, ...local.arbeitsweg }.sperre === false ? "aus" : undefined],
+    ["sperren.arbeitsweg", arbeitsweg.sperre === false ? "aus" : undefined],
+    ["roadmap.adresse", [both("roadmap").adresse, plugin.roadmap?.adresse, page].find((entry) => ADDRESS.test(entry ?? ""))],
+    // Ob dieser Harness einer Firma gehört, las die Roadmap bisher aus der alten Datei; die zieht beim Umstellen weg.
+    ["roadmap.art", Object.keys(firm).length ? "firma" : undefined],
   ].filter(([, wert]) => wert !== undefined).map(([feld, wert]) => ({ feld, wert }));
+  const dropped = [
+    ...(way !== undefined && !WAY[way] ? [`der Arbeitsweg „${way}“`] : []),
+    ...(karten.ready !== undefined && !READY[karten.ready] ? [`karten.ready („${karten.ready}“)`] : []),
+    ...(Array.isArray(karten.readyVon) ? karten.readyVon.filter((name) => !COLUMNS.includes(name)).map((name) => `karten.readyVon („${name}“)`) : []),
+  ];
+  const strange = [...new Set([shared, local].flatMap(keysOf))].filter((name) => !KNOWN.has(name) && !/^[$_]/u.test(name));
+  // Diese Liste schützt Daten der Firma; sie wird nie still übergangen.
+  const privacy = ["daneben", "genannt"].includes(ort) && isFile(path.join(ordner, ".rootwork-datenschutz.json")) ? ["die Liste der geschützten Daten (.rootwork-datenschutz.json)"] : [];
+  return { felder, rootwork: [text(firm.rootworkUrl), text(both("rootwork").adresse)].find((entry) => ADDRESS.test(entry ?? "")) ?? null, fremd: [...dropped, ...strange, ...privacy] };
+}
+/** Nur die Einstellungen als Felder des neuen Harness. */
+export const oldSettings = (harness) => readOld({ ordner: harness, ort: "hier" }).felder;
+
+/** Der Name des Wegs, den der Mensch im alten Harness zuletzt für eine Sitzung gewählt hat, oder undefined. */
+function lastWay(dir) {
+  const folder = path.join(dir, ".claude", "state", "arbeitsweg");
+  let names = [];
+  try { names = fs.readdirSync(folder).filter((name) => name.endsWith(".json")); } catch { return undefined; }
+  let last = null;
+  for (const name of names) {
+    let choice;
+    // Der Zustand einer einzelnen alten Sitzung, keine Einstellung: Ein unlesbarer zählt nicht.
+    try { choice = readJson(path.join(folder, name))?.choice; } catch { continue; }
+    const at = Date.parse(choice?.at ?? "");
+    if (choice?.source === "fenster" && at > (last?.at ?? 0)) last = { at, name: choice.way };
+  }
+  return last?.name;
+}
+
+/** Name und E-Mail für Git, die der alte Harness für dieses Konto hatte ({} ohne Eintrag): nach dem Namen des Kontos, sonst nach seinem Anmeldenamen bei GitHub. */
+export function oldIdentity(old, slug, login) {
+  if (!old || !["daneben", "genannt"].includes(old.ort)) return {};
+  const accounts = path.join(old.ordner, ".accounts");
+  const { konten } = liesKontenRegister(accounts);
+  const same = Object.keys(konten).find((name) => login && ghBenutzerLesen(path.join(accounts, name, "gh"))?.toLowerCase() === login.toLowerCase());
+  return konten[slug]?.git ?? konten[same]?.git ?? {};
 }
 
 /** Die Git-Hooks pre-push des alten Harness in diesen Repos. */

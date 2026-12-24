@@ -48,3 +48,28 @@ test("eine vorhandene gh-Anmeldung wird übernommen: Quelle unberührt, nichts �
   h.cli(args);
   assert.equal(fs.readFileSync(path.join(target, "hosts.yml"), "utf8"), before);
 });
+
+test("konto check: eine nicht angeschlossene Anmeldung und fehlende Git-Angaben sind Fehler, jeder mit dem Befehl, der ihn behebt", (t) => {
+  const h = makeHarness(t);
+  logins(h.harness, "person", { gh: "probe-konto" });
+  const before = h.cli(["konto", "check"]);
+  assert.equal(before.ausgang, 1, before.satz);
+  const found = Object.fromEntries(before.daten.befunde.filter((entry) => entry.stufe === "fehler").map((entry) => [entry.code, entry.text]));
+  assert.match(found.NICHT_GEBUNDEN, /nicht angeschlossen .*GH_CONFIG_DIR.*konto bind --konto person$/u);
+  assert.match(found.GIT_ANGABEN, /Name und E-Mail.*Anmeldefenster.*rechner anschliessen --git-name .* --git-email /u);
+  assert.equal(containsSecret(JSON.stringify(before)), false);
+
+  // Auch wenn das angemeldete Konto anders heißt als das Standardkonto.
+  const other = makeHarness(t);
+  logins(other.harness, "firma", { gh: "firmen-konto" });
+  const named = other.cli(["konto", "check"]);
+  assert.equal(named.ausgang, 1);
+  assert.ok(named.daten.befunde.some((entry) => entry.code === "NICHT_GEBUNDEN" && entry.stufe === "fehler" && entry.text.includes("Konto firma")), named.satz);
+
+  h.env.ROOTWORK_GH = write(path.join(h.base, "gh.mjs"), "process.exit(1);");
+  const fixed = h.cli(["rechner", "anschliessen", "--git-name", "Erika Muster", "--git-email", "erika@example.invalid"]);
+  assert.equal(fixed.ok, true, fixed.satz);
+  const after = h.cli(["konto", "check"]);
+  assert.equal(after.ausgang, 0, JSON.stringify(after.daten?.befunde));
+  assert.deepEqual(after.daten.befunde.filter((entry) => entry.stufe === "fehler"), []);
+});
