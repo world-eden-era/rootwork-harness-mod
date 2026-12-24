@@ -9,13 +9,14 @@ import { missingFolders } from "../lib/enable.mjs";
 import { comparable, isDirectory, isFile, readJson, writeJson } from "../lib/files.mjs";
 import { projectsDir, runtimeDir } from "../lib/root.mjs";
 import { readSettings, settingsFile, value, withDefaults } from "../lib/settings.mjs";
+import { newRepos } from "../projects/index.mjs";
 import { onlyHere, work } from "../switch/only-here.mjs";
 import { isOldHarness } from "../switch/old.mjs";
 import { readRecord } from "../switch/record.mjs";
 import { steering, steeringWords } from "../switch/switch.mjs";
 import { configDirs, state } from "../update/claude.mjs";
 import { checkPlugin, installFile, pluginDir } from "../update/place.mjs";
-import { guardState, repoFolders, reposOf } from "../update/repos.mjs";
+import { guardState, reposOf } from "../update/repos.mjs";
 import { accountsOf, missingLogins } from "./accounts.mjs";
 import { gitPoint, loginPoint, missingIdentity, pendingOld } from "./connect.mjs";
 import { isError, ownCommand, point, repairCommand } from "./words.mjs";
@@ -100,11 +101,23 @@ function previous({ harness, settings }) {
   return [...points, ...pendingOld(harness).punkte];
 }
 
+/** Repos unter user-projects, die nicht eingetragen sind: Dort lädt keine Sitzung den Harness, und keine seiner Sperren gilt. */
+function unregistered({ harness }) {
+  // Frisch gelesen: Der Sitzungsstart hat neue Repos eben erst eingetragen.
+  return newRepos(harness, readSettings(harness), readJson(installFile(harness))).map((name) => {
+    const file = path.join(projectsDir(harness), name, ".claude", "settings.local.json");
+    try { readJson(file); }
+    catch (error) { return point(`projekt-${name}`, "fehler", `Das Projekt ${name} ist nicht eingetragen: ${file} lässt sich nicht lesen (${error.message}).`, `Repariere die Datei und richte noch einmal ein: ${repairCommand(harness)}`); }
+    return point(`projekt-${name}`, "fehler", `Das Projekt ${name} liegt unter user-projects, ist aber nicht eingetragen. Sitzungen dort laden den Harness nicht, und seine Sperren gelten dort nicht.`, ownCommand(harness, ["projekt", "eintragen", "--projekt", name]));
+  });
+}
+
 /** Liest nur Dateien und startet kein Programm (gemessen rund 50 Millisekunden): Das rechnet auch der Start einer Sitzung neu. */
 export function quickCheck(ctx) {
   const broken = files(ctx);
   // Ohne lesbare Einstellungen wäre jeder weitere Punkt geraten.
-  return broken.some((entry) => entry.id === "einstellungen") ? broken : [...broken, ...access(ctx), ...previous(ctx)];
+  if (broken.some((entry) => entry.id === "einstellungen")) return broken;
+  return [...broken, ...access(ctx), ...(broken.some((entry) => entry.id === "einrichtung") ? [] : unregistered(ctx)), ...previous(ctx)];
 }
 
 /** Bei Claude eingetragen, in der richtigen Fassung und in jedem Konfigurationsordner. */
@@ -131,12 +144,6 @@ async function projects(ctx) {
   const points = [];
   const missing = await missingFolders(harness, settings);
   if (missing.length) points.push(point("eingeschaltet", "fehler", `Das Plugin ist hier nicht eingeschaltet: ${missing.join(", ")}.`, ownCommand(harness, ["projekt", "nachziehen"])));
-  // Ein Projekt, das die Einrichtung überspringen musste: Seine eigene Einstellungsdatei ist kaputt.
-  for (const name of repoFolders(harness).filter((entry) => !settings.projekte[entry])) {
-    const file = path.join(projectsDir(harness), name, ".claude", "settings.local.json");
-    try { readJson(file); }
-    catch (error) { points.push(point(`projekt-${name}`, "fehler", `Das Projekt ${name} ist nicht eingetragen: ${file} lässt sich nicht lesen (${error.message}).`, `Repariere die Datei und richte noch einmal ein: ${repairCommand(harness)}`)); }
-  }
   const guards = await Promise.all(reposOf(harness, settings).map(async (repo) => ({ repo, ...(await guardState(ctx, repo)) })));
   const open = guards.filter((entry) => entry.fehlt.length);
   if (open.length) points.push(point("git-schutz", "fehler", `Der Git-Schutz fehlt in: ${open.map((entry) => `${entry.repo} (${entry.fehlt.join(", ")})`).join("; ")}.`, repairCommand(harness)));

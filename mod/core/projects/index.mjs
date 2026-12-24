@@ -85,8 +85,8 @@ export async function catchUp(ctx) {
 // Ohne git zu starten: Nur die üblichen Hook-Ordner werden angesehen. Liegen sie woanders, sieht das Einsetzen selbst nach.
 const complete = (harness, dir) => isEnabled(harness, dir) && (!hasGit(dir) || HOOKS.every((name) => readText(path.join(dir, ".git", "hooks", name))?.includes("# rootwork-harness")));
 
-/** Die Repos unter user-projects, die noch nie eingetragen waren. */
-const newRepos = (harness, settings, record) => repoNames(harness).filter((name) => !settings.projekte[name] && !record.projekte?.includes(name));
+/** Die Repos unter user-projects, die noch nie eingetragen waren; ein absichtlich ausgetragenes gehört nicht dazu. */
+export const newRepos = (harness, settings, record) => repoNames(harness).filter((name) => !settings.projekte[name] && !record.projekte?.includes(name));
 
 /** Beim Start einer Sitzung: neue Repos eintragen, neu geklonte wieder schützen, Reste ausgetragener wegnehmen. Gibt Sätze für den Menschen zurück; meist keinen. */
 export async function onSessionStart(ctx) {
