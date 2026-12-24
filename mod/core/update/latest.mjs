@@ -63,6 +63,12 @@ export function noteFailure(harness, reason, code = null) {
   return next;
 }
 
+/** Nach einem Einsetzen, das geklappt hat, gilt ein früherer Fehlschlag nicht mehr. */
+export function forgetFailure(harness) {
+  const { fehler, code, ...rest } = readState(harness);
+  if (fehler) writeJson(stateFile(harness), rest);
+}
+
 /** Die Umgebung für git und gh mit den Konten des Profils (`accounts`) oder nur ohne fremde Zugänge, für alles andere, was hier gestartet wird. */
 export async function childEnv(ctx, { accounts = false } = {}) {
   try {
@@ -77,6 +83,9 @@ export async function childEnv(ctx, { accounts = false } = {}) {
     return env;
   }
 }
+
+/** Warum git gescheitert ist: seine Zeile „fatal: …“; danach kommen oft noch Ratschläge. */
+const gitReason = (stderr) => /^(?:fatal|error): *(.+?)\.?\s*$/mu.exec(stderr)?.[1] ?? stderr.trim().split("\n")[0];
 
 /** Der Zugang der GitHub-Anmeldung geht nur als Kopfzeile über die Umgebung an git, nie als Argument und nie in eine Datei. */
 export async function gitEnvironment(ctx, repo) {
@@ -129,7 +138,8 @@ async function place(harness, clone, env) {
   const placed = await run(process.execPath, [path.join(clone, "install.mjs"), "update", "--target", harness, "--json"], { cwd: harness, env, timeoutMs: 300000 });
   let answer = null;
   try { answer = JSON.parse(placed.stdout.trim().split("\n").pop()); } catch { /* gleich gemeldet */ }
-  if (!answer?.ok) throw new HarnessError(answer?.satz ?? "Die neue Fassung ließ sich nicht einspielen.", "EINSPIELEN");
+  // Lehnt nur Claude ab, liegen die Dateien schon; was Claude führt, fragt der Aufrufer gleich selbst noch einmal nach.
+  if (!answer?.ok && answer?.code !== NOT_TAKEN) throw new HarnessError(answer?.satz ?? "Die neue Fassung ließ sich nicht einspielen.", "EINSPIELEN");
 }
 
 /** Sieht nach und setzt die neue Fassung ein, wenn `apply`. Gibt { vorher, fassung, neuer, aktualisiert, aelter } zurück; gelungen ist es erst, wenn auch Claude die Fassung übernommen hat. */
@@ -148,7 +158,7 @@ export function update(ctx, { apply }) {
       const git = await gitEnvironment(ctx, from.repo);
       secrets = git.secrets;
       const cloned = await run("git", ["clone", "--quiet", "--depth", "1", "--branch", from.zweig, from.repo, clone], { env: git.env, timeoutMs: 180000 });
-      if (cloned.code !== 0) throw new HarnessError(`Die neueste Fassung ließ sich nicht holen: ${cloned.missing ? "git fehlt" : cloned.stderr.trim().split("\n").pop()}`, "HOLEN");
+      if (cloned.code !== 0) throw new HarnessError(`Die neueste Fassung ließ sich nicht holen: ${cloned.missing ? "Git fehlt auf diesem Rechner." : `Git meldet „${gitReason(cloned.stderr)}“.`}`, "HOLEN");
       const version = await verify(clone, env);
       const before = installedVersion(harness);
       const newer = isNewer(harness, clone, version, before);

@@ -4,11 +4,21 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { run } from "../lib/exec.mjs";
 import { comparable, isDirectory, isFile, isInside, readText } from "../lib/files.mjs";
-import { projectDir, projectsDir } from "../lib/root.mjs";
+import { projectDir, projectsDir, repoRoot } from "../lib/root.mjs";
 
-/** Die Namen der Git-Repos unter user-projects, eingetragen oder nicht. */
+/** Ob hier ein Repo liegt oder eine Arbeitskopie, deren Repo es noch gibt. */
+export function hasGit(dir) {
+  const git = path.join(dir, ".git");
+  if (!isFile(git)) return isDirectory(git);
+  const pointer = /^gitdir:\s*(.+)$/mu.exec(readText(git) ?? "")?.[1]?.trim();
+  return Boolean(pointer) && isDirectory(path.resolve(dir, pointer));
+}
+
+/** Die Namen der Git-Repos unter user-projects, eingetragen oder nicht. Eine Arbeitskopie eines anderen Repos ist kein eigenes Projekt. */
 export const repoFolders = (harness) => (isDirectory(projectsDir(harness)) ? fs.readdirSync(projectsDir(harness), { withFileTypes: true }) : [])
-  .filter((entry) => entry.isDirectory() && !entry.name.startsWith(".") && fs.existsSync(path.join(projectsDir(harness), entry.name, ".git"))).map((entry) => entry.name);
+  .filter((entry) => entry.isDirectory() && !entry.name.startsWith("."))
+  .map((entry) => path.join(projectsDir(harness), entry.name))
+  .filter((dir) => hasGit(dir) && comparable(repoRoot(dir)) === comparable(dir)).map((dir) => path.basename(dir));
 
 /** Der Harness-Ordner und jedes eingetragene Projekt, soweit es ein eigenes Git-Repo ist. */
 export const reposOf = (harness, settings) => [harness, ...Object.keys(settings.projekte).map((id) => projectDir(harness, settings, id))]

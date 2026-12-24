@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import test from "node:test";
+import { uninstall } from "../mod/core/update/install.mjs";
 import { containsSecret, SECRETS } from "./accounts-helpers.mjs";
 import { git, read, write } from "./helpers.mjs";
 import { ACCOUNT, AGENT, boardConfig, LIMITS_URL, makeRunner, READ_TOKEN, SET_UP, statuses, windows } from "./runner-helpers.mjs";
@@ -108,6 +109,27 @@ test("Die geplante Aufgabe startet verborgen, nie doppelt, im Takt des Boards un
   const other = makeRunner(t);
   await other.harness(SET_UP);
   assert.notEqual(other.task().TaskName, task.TaskName);
+});
+
+test("Den Harness zu entfernen, nimmt vorher die geplanten Aufgaben weg und hält an, solange ein Agent arbeitet", { skip }, async (t) => {
+  const r = makeRunner(t);
+  await r.harness(SET_UP);
+  await r.harness(["runner", "einschalten", "--board", "shop"]);
+  const record = write(r.at(".rootwork-harness", "install.json"), { schema: 1 });
+  const away = () => uninstall({ harness: r.h.harness, env: r.env, runner: r.outer });
+
+  r.world.alive = [555];
+  write(path.join(r.runnerDir, "lauf.lock"), { board: "shop", pid: 555, seit: "2026-12-24T09:50:00Z" });
+  await assert.rejects(away(), (error) => error.code === "LAEUFT" && /arbeitet gerade am Board shop.*Der Harness ist noch da/u.test(error.message));
+  assert.ok(r.task() && fs.existsSync(record), "Bis dahin bleibt alles, wie es ist");
+
+  r.world.alive = [];
+  const gone = await away();
+  assert.equal(gone.daten.entfernt, true, gone.satz);
+  assert.match(gone.satz, /Der Agent für das Board shop ist von diesem Rechner entfernt/u);
+  assert.equal(r.task(), null);
+  assert.equal(fs.existsSync(path.join(r.runnerDir, "shop.json")), false);
+  assert.equal(fs.existsSync(record), false);
 });
 
 test("Ausschalten und Entfernen nehmen nur weg, was der Runner angelegt hat", { skip }, async (t) => {

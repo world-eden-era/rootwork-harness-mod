@@ -58,6 +58,21 @@ test("Der Import trägt ein Projekt mit Git-Schutz ein; was nicht ging, steht im
   assert.equal(fs.readFileSync(path.join(eigen, ".git", "hooks", "pre-push"), "utf8"), "#!/bin/sh\nexit 0\n");
 });
 
+test("Liegt ein Projekt jetzt unter user-projects, gilt sein früherer Ordner nicht weiter", (t) => {
+  const box = eingerichtet(t);
+  const frueher = makeRepo(path.join(box.base, "daneben", "umzug"));
+  const eintrag = () => read(path.join(box.harness, ".rootwork-harness", "settings.json")).projekte.umzug;
+  assert.equal(command(box, ["projekt", "eintragen", "--projekt", "umzug", "--ordner", frueher]).ok, true);
+  assert.equal(eintrag().ordner, frueher);
+  assert.equal(command(box, ["einstellung", "setzen", "--projekt", "umzug", "--feld", "zweigeHochladen", "--wert", "ja"]).ok, true);
+  const jetzt = makeRepo(projekt(box, "umzug"));
+  const answer = command(box, ["projekt", "eintragen", "--projekt", "umzug"]);
+  assert.equal(answer.ok, true, answer.satz);
+  assert.deepEqual(eintrag(), { zweigeHochladen: true }, "Der alte Ordner ist weg, die übrigen Einstellungen bleiben");
+  assert.equal(command(box, ["projekt", "liste"]).daten.projekte.find((row) => row.id === "umzug").ordner, jetzt);
+  assert.deepEqual(hooksOf(jetzt), HOOKS);
+});
+
 test("Ein Ordner ohne eigenes Git wird eingetragen, ohne das Repo des Harness anzufassen", (t) => {
   const box = eingerichtet(t, { vorher: (b) => { fs.mkdirSync(b.harness, { recursive: true }); makeRepo(b.harness); } });
   const kopie = path.join(box.base, "harness-kopie");

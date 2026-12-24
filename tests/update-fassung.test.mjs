@@ -8,7 +8,7 @@ import { compareVersions, gitEnvironment } from "../mod/core/update/latest.mjs";
 import { logins } from "./accounts-helpers.mjs";
 import { command, fakeGh, installer, pluginOf, sandbox } from "./install-helpers.mjs";
 import { makeRepo, read, write } from "./helpers.mjs";
-import { claudeKnows, claudeRefuses, copyText, eingerichtet, installed, longAgo, manifest, release, sessionStart, state, stateFile, until } from "./update-helpers.mjs";
+import { claudeKnows, claudeRefuses, copyText, eingerichtet, installed, longAgo, manifest, record, release, sessionStart, state, stateFile, until } from "./update-helpers.mjs";
 
 const stand = (box) => command(box, ["aktualisierung", "stand"]);
 const jetzt = (box) => command(box, ["aktualisierung", "jetzt"]);
@@ -97,7 +97,7 @@ test("„Du hast die neueste Version“ steht nur da, wenn erfolgreich nachgeseh
   assert.equal(jetzt(box).ok, false);
   const failed = stand(box);
   assert.equal(/neueste Version/u.test(failed.satz), false, failed.satz);
-  assert.match(failed.satz, /nicht holen/u);
+  assert.match(failed.satz, /nicht holen: Git meldet .*quelle/u, "der Grund, nicht der letzte Rat von Git");
   assert.equal(failed.daten.geprueft, null);
   zurueck();
 
@@ -146,6 +146,38 @@ test("Lehnt Claude die neue Fassung ab, ist das ein Fehler mit Grund, bis Claude
   assert.equal(claudeKnows(box).installed[0].version, "1.0.0-alpha.2");
   assert.equal(copyText(box, "core/lib/neu.mjs"), "export const neu = 2;\n");
   assert.match(stand(box).satz, /neueste Version/u);
+});
+
+test("Auch der direkte Aufruf der Einrichtung meldet es als Fehler, wenn Claude ablehnt; klappt er danach, ist der alte Fehler weg", (t) => {
+  const box = eingerichtet(t);
+  const refusal = { update: "Plugin-Stand gesperrt", uninstall: "Plugin-Stand gesperrt", install: "Plugin-Stand gesperrt" };
+  release(box, "1.0.0-alpha.2", "export const neu = 2;\n");
+  claudeRefuses(box, refusal);
+  const refused = installer(box, ["update"]);
+  assert.deepEqual([refused.ok, refused.code], [false, "CLAUDE_NICHT_UEBERNOMMEN"], refused.satz);
+  assert.match(refused.satz, /Die Dateien von Version 1\.0\.0-alpha\.2 liegen an ihrem Platz\..*Plugin-Stand gesperrt.*install --target/u);
+  assert.deepEqual([installed(box), record(box).version], ["1.0.0-alpha.2", "1.0.0-alpha.2"], "Die Dateien liegen schon");
+  assert.equal(jetzt(box).ok, false);
+  assert.match(state(box).fehler, /Plugin-Stand gesperrt/u);
+  write(path.join(box.harness, ".rootwork-harness", "install.json"), { ...record(box), claudeFehler: { firma: "Plugin-Stand gesperrt" } });
+
+  // Der Befehl, den der Satz nennt, behebt es, sobald Claude wieder annimmt.
+  claudeRefuses(box);
+  const healed = installer(box, ["install"], { script: path.join(pluginOf(box.harness), "core", "update", "install.mjs") });
+  assert.equal(healed.ok, true, healed.satz);
+  assert.equal(claudeKnows(box).installed[0].version, "1.0.0-alpha.2");
+  assert.equal(state(box).fehler ?? null, null);
+  assert.equal(stand(box).daten.fehler, null);
+  assert.equal(record(box).claudeFehler, undefined);
+
+  // Beim Einrichten zählt jeder Ordner, in dem Claude den Harness schon kennt, auch einer, der diesmal nicht genannt ist.
+  const second = path.join(box.base, "zweites-claude");
+  assert.equal(installer(box, ["install", "--claude-ordner", second]).ok, true);
+  release(box, "1.0.0-alpha.3", "export const neu = 3;\n");
+  claudeRefuses(box, refusal, second);
+  const again = installer(box, ["install"]);
+  assert.equal(again.ok, false, again.satz);
+  assert.ok(again.satz.includes(second) && again.satz.includes("Plugin-Stand gesperrt"), again.satz);
 });
 
 test("Scheitert nur das schlichte Erneuern, hilft das saubere Neu-Eintragen", (t) => {
