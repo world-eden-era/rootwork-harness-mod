@@ -19,8 +19,8 @@ export type Rolle = Agententyp | 'sitzung'
 /** Wofür eine Sitzung da ist; das fragt der Harness einmal am Anfang. */
 export type Sitzungsart = 'neu' | 'bestehend' | 'recherche' | 'direkt'
 
-/** Die Frage am Anfang einer Sitzung. `fragen`: sie ist noch offen; `art` und `projekt`: die Antwort (`harness sitzung art <Art> --projekt <Name>`). */
-export type Start = { fragen: boolean; art: Sitzungsart | null; projekt: string | null }
+/** Die Frage am Anfang einer Sitzung. `fragen`: sie ist noch offen; `art` und `projekt`: die Antwort (`harness sitzung art <Art> --projekt <Name>`); `projekte`: was zur Wahl steht. */
+export type Start = { fragen: boolean; art: Sitzungsart | null; projekt: string | null; projekte: readonly string[] }
 
 export type Aufwand = 'low' | 'medium' | 'high' | 'xhigh' | 'max'
 
@@ -64,6 +64,8 @@ export type Karte = {
   weg: Weg
   /** Nach welchem Weg sie getestet, geprüft und abgeschlossen wird; beim direkten Weg der der Auftragskarte. */
   danach?: Weg
+  /** Die Spalte auf dem Board; fehlt: das Projekt hat keines. */
+  spalte?: Spalte | null
   /** Der Agententyp, der gerade daran arbeitet; null: die Sitzung selbst. */
   agententyp: Agententyp | null
   plan: Schritt[]
@@ -75,8 +77,11 @@ export type Karte = {
 }
 
 export type Projekt = { id: string; name: string }
-/** Eine Sitzung des Harness mit der Rolle, in der sie arbeitet. */
-export type Sitzung = { id: string; name: string; projekt: string | null; agententyp: Rolle }
+/** Eine Sitzung des Harness mit der Rolle, in der sie arbeitet. `name`: ihr Titel in der App, sonst ihre Karte; `karte`: deren Nummer; `seit`: ihr Beginn (Millisekunden seit 1970). */
+export type Sitzung = { id: string; name: string; projekt: string | null; agententyp: Rolle; karte?: number | null; seit?: number | null }
+
+/** Ein Konto, das irgendwo angemeldet ist, ob ein Profil es benutzt oder nicht; `text` ist der Dienst mit dem Namen dort, zum Beispiel „GitHub (beispiel)“. */
+export type Anmeldung = { konto: string; dienste: readonly { id: Dienst | null; text: string }[] }
 
 /** `grund`: ein Satz, warum die letzte Anmeldung nicht geklappt hat; fehlt: es gibt nichts zu sagen. */
 export type ProfilDienst = { konto: string | null; zustand: DienstZustand; anmelden?: Anmeldeweg | null; grund?: string | null }
@@ -144,7 +149,10 @@ export type Lokal = {
   profile: Profil[]
   zugaenge: Zugang[]
   nichtWaehlbar: NichtWaehlbar[]
+  anmeldungen: Anmeldung[]
   projekte: Projekt[]
+  /** Ordner unter user-projects, die noch nicht zum Harness gehören. */
+  nichtEingetragen: { id: string; ordner: string }[]
   sitzungen: Sitzung[]
   karte: number | { nummer: number; titel?: string } | null
   start: Start

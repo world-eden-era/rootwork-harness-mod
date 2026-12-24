@@ -5,6 +5,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { cards, commands, hasBoard, local, showForeign, uploadSentence } from "../mod/core/window/commands.mjs";
 import { withDefaults } from "../mod/core/lib/settings.mjs";
+import * as store from "../mod/core/sessions/store.mjs";
 import { makeHarness, makeRepo, tempDir } from "./helpers.mjs";
 
 const ctx = (extra = {}) => ({ session: "s-1", project: "shop", settings: withDefaults({ projekte: { shop: {}, blog: {} } }), ...extra });
@@ -14,7 +15,8 @@ test("fenster lokal setzt die Angaben der Teile zusammen", async () => {
   const daten = await local(ctx(), {
     speicher: ["Arbeitsspeicher", async () => ({ freeGb: 7, totalGb: 32 })],
     sitzungen: ["Sitzungen", async () => ({ alle: [{ id: "s-1", projekt: "shop" }, { sitzung: "abcdefgh-2", projekt: "blog", typ: "bauer" }], eigene: { typ: "planer", karte: { nummer: 4, titel: "Kasse" } } })],
-    profile: ["Zugangs-Profile", async () => ({ profile: [{ id: "privat", name: "Privat", dienste: {} }], zugaenge: [{ id: "github", name: "GitHub", konten: ["a"] }] })],
+    profile: ["Zugangs-Profile", async () => ({ profile: [{ id: "privat", name: "Privat", dienste: {} }], zugaenge: [{ id: "github", name: "GitHub", konten: ["a"] }], angemeldet: [{ slug: "a", dienste: ["GitHub (anna)", "Anderes"] }] })],
+    selbstpruefung: ["Selbstprüfung", async () => [{ id: "profil", stufe: "fehler", satz: "Kein Profil gewählt.", tun: null }]],
     umstellung: ["Umstellung", async () => ({ alterHarnessAktiv: true, befehl: "node cli.mjs umstellung einschalten" })],
   });
   assert.deepEqual(daten.speicher, { freeGb: 7, totalGb: 32 });
@@ -23,6 +25,8 @@ test("fenster lokal setzt die Angaben der Teile zusammen", async () => {
   assert.equal(daten.karte.nummer, 4);
   assert.equal(daten.profile[0].name, "Privat");
   assert.equal(daten.zugaenge[0].id, "github");
+  assert.deepEqual(daten.anmeldungen, [{ konto: "a", dienste: [{ id: "github", text: "GitHub (anna)" }, { id: null, text: "Anderes" }] }]);
+  assert.deepEqual(daten.selbstpruefung.map((punkt) => punkt.id), ["profil"]);
   assert.equal(daten.quellen, null);
   assert.equal(daten.alterHarness, true);
   assert.equal(daten.umstellen, "node cli.mjs umstellung einschalten");
@@ -43,10 +47,40 @@ test("ein fehlender oder kaputter Teil wird zu einem Satz, der Rest kommt trotzd
   assert.deepEqual(daten.modelle, []);
 });
 
-test("fenster karten nimmt die Liste des Kartenteils und sagt, wenn er fehlt", async () => {
-  assert.deepEqual(await cards(ctx(), async () => [{ nummer: 1 }]), { karten: [{ nummer: 1 }], meldungen: [] });
-  assert.deepEqual((await cards(ctx(), async () => ({ karten: [], meldungen: ["Kein Board."] }))).meldungen, ["Kein Board."]);
-  await assert.rejects(cards(ctx(), gone), /fehlt in dieser Fassung/u);
+test("fenster karten nimmt die Liste des Kartenteils und sagt, wenn er fehlt", async (t) => {
+  const real = ctx({ harness: tempDir(t), cwd: "." });
+  assert.deepEqual(await cards(real, async () => ({ karten: [{ nummer: 1, projekt: "shop" }], meldungen: ["Kein Board."] })), { karten: [{ nummer: 1, projekt: "shop" }], meldungen: ["Kein Board."] });
+  await assert.rejects(cards(real, gone), /fehlt in dieser Fassung/u);
+});
+
+test("fenster karten zeigt an der Karte den Weg der Sitzung, die daran arbeitet; ein Etikett geht vor", async (t) => {
+  const harness = tempDir(t);
+  const settings = withDefaults({ harness: { arbeitsweg: "einfach" }, projekte: { shop: {} }, sitzungen: { "s-1": { arbeitsweg: "software" }, "s-2": { arbeitsweg: "erweitert" } } });
+  await store.update(harness, "s-1", (record) => store.openCard(record, { projekt: "shop", repo: "konto/shop", nummer: 1, titel: "Eins", agent: null }));
+  await store.update(harness, "s-2", (record) => store.openCard(record, { projekt: "shop", repo: "konto/shop", nummer: 2, titel: "Zwei", agent: null }));
+  const card = (nummer, labels = []) => ({ nummer, projekt: "shop", repo: "Konto/shop", labels, eltern: null, weg: "einfach", danach: "einfach" });
+  const { karten } = await cards(ctx({ harness, settings, cwd: harness }), async () => ({ karten: [card(1), card(2), card(3), card(1, ["weg:einfach"])], meldungen: [] }));
+  assert.deepEqual(karten.map((k) => [k.weg, k.danach]), [["software", "software"], ["erweitert", "erweitert"], ["einfach", "einfach"], ["einfach", "einfach"]]);
+});
+
+test("andere Sitzungen heißen nach ihrem Titel in der App, sonst nach ihrer Karte oder ihrem Auftrag, und nennen ihren Beginn", async (t) => {
+  const { harness, cli } = makeHarness(t, { settings: { projekte: { shop: {} } } });
+  fs.mkdirSync(path.join(harness, "user-projects", "blog"), { recursive: true });
+  const protokoll = (id, ...lines) => { const file = path.join(harness, "runtime", `${id}.jsonl`); fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, lines.map((line) => JSON.stringify(line)).join("\n")); return file; };
+  const say = (text) => ({ type: "user", message: { content: text } });
+  const add = (id, transcript, card) => store.update(harness, id, (record) => { record.projekt = "shop"; record.transcript = transcript; if (card) { store.openCard(record, card); record.typ = card.typ; } });
+  await add("titel-1", protokoll("titel-1", { type: "custom-title", customTitle: "Alter Titel" }, say("Hallo"), { type: "custom-title", customTitle: "Kasse umbauen" }), { projekt: "shop", nummer: 7, titel: "Kasse", agent: null, typ: "bauer" });
+  await add("auftrag-1", protokoll("auftrag-1", say("<hinweis>\nBitte die Anfahrt neu schreiben, und zwar mit allen Haltestellen, die es im Umkreis gibt, samt Fahrplan")));
+  await add("karte-1", null, { projekt: "shop", nummer: 9, titel: "Versand", agent: null });
+  const { daten } = cli(["fenster", "lokal", "--sitzung", "s-9"]);
+  const rows = Object.fromEntries(daten.sitzungen.map((row) => [row.id, row]));
+  assert.deepEqual([rows["titel-1"].name, rows["titel-1"].karte, rows["titel-1"].projekt, rows["titel-1"].agententyp], ["Kasse umbauen", 7, "shop", "bauer"]);
+  assert.ok(Math.abs(Date.now() - rows["titel-1"].seit) < 120000);
+  assert.match(rows["auftrag-1"].name, /^Bitte die Anfahrt neu schreiben.{10,}…$/u);
+  assert.ok(rows["auftrag-1"].name.length <= 60);
+  assert.equal(rows["karte-1"].name, "#9 Versand");
+  assert.deepEqual(daten.nichtEingetragen.map((row) => row.id), ["blog"]);
+  assert.deepEqual(daten.start.projekte, ["blog", "shop"]);
 });
 
 test("fenster ordner zeigt den Ordner mit den Funden, bei mehreren den darüber, und ohne Fund nichts", async () => {
