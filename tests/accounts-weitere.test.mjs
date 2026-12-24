@@ -5,7 +5,8 @@ import fs from "node:fs";
 import path from "node:path";
 import test from "node:test";
 import { programmFinden } from "../mod/core/accounts/commands.mjs";
-import { kontoUmgebung } from "../mod/core/accounts/env.mjs";
+import { ausAltemHarness } from "../mod/core/accounts/alter-harness.mjs";
+import { belegPruefen, kontoUmgebung } from "../mod/core/accounts/env.mjs";
 import { gitconfigErzeugen } from "../mod/core/accounts/git.mjs";
 import { googleAnmelden } from "../mod/core/accounts/google-anmeldung.mjs";
 import { liesRegister, registerProbleme } from "../mod/core/accounts/register.mjs";
@@ -18,6 +19,25 @@ test("das Register ist gültig und enthält weder ein Geheimnis noch einen Pfad 
   assert.deepEqual(registerProbleme(register), []);
   const text = JSON.stringify(register);
   assert.equal(/gh[opsu]_[A-Za-z0-9]{20}|sk-ant-|sbp_[a-f0-9]{20}|[A-Za-z]:\\\\Users/u.test(text), false);
+});
+
+test("Unter macOS liegt die Anmeldung von Claude im Schlüsselbund: Der Harness erkennt sie am Konto im Ordner, und bei der Übernahme sagt er, dass sie neu nötig ist", (t) => {
+  const { harness, base } = makeHarness(t);
+  const place = (root, content) => { const dir = path.join(root, ".accounts", "person", "claude"); write(path.join(dir, ".claude.json"), content); return dir; };
+  const found = (dir) => belegPruefen("claude", dir).angemeldet;
+  const old = place(path.join(base, "alt"), { userID: "x", oauthAccount: { accountUuid: "erfunden" } });
+  const nobody = place(path.join(base, "leer"), { userID: "x" });
+  const platform = Object.getOwnPropertyDescriptor(process, "platform");
+  t.after(() => Object.defineProperty(process, "platform", platform));
+  Object.defineProperty(process, "platform", { ...platform, value: "linux" });
+  assert.equal(found(old), false, "anderswo liegt sie als Datei im Ordner");
+  Object.defineProperty(process, "platform", { ...platform, value: "darwin" });
+  assert.equal(found(old), true);
+  assert.equal(found(nobody), false, "ohne Konto ist niemand angemeldet");
+  const [row] = ausAltemHarness(harness, path.join(base, "alt")).flatMap((report) => report.ergebnisse).filter((entry) => entry.cli === "claude");
+  assert.equal(row.status, "offen");
+  assert.match(row.grund, /Schlüsselbund.*hier neu anmelden: harness konto run --konto person --anmelden -- claude auth login/u);
+  assert.equal(found(path.join(harness, ".accounts", "person", "claude")), false, "nichts kopiert, also hier noch nicht angemeldet");
 });
 
 test("Programmsuche: unter Windows gilt die .cmd, nicht die endungslose Datei daneben", (t) => {

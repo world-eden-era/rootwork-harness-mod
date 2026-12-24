@@ -43,6 +43,7 @@
       "standardAn": true,
       "env": { "CLAUDE_CONFIG_DIR": "{ordner}" },
       "beleg": { "art": "datei", "dateien": [".credentials.json"] },
+      "belegMac": { "art": "muster", "datei": ".claude.json", "muster": ["\"oauthAccount\"\\s*:\\s*\\{"] },
       "ablauf": [{ "datei": ".credentials.json", "feld": "claudeAiOauth.refreshTokenExpiresAt", "warnTage": 7 }, { "datei": ".credentials.json", "feld": "claudeAiOauth.expiresAt", "ohne": "claudeAiOauth.refreshToken" }],
       "tokendatei": { "datei": "token.env", "variable": "CLAUDE_CODE_OAUTH_TOKEN", "nurOhneBedienung": true, "laeuftTage": 365 },
       "anmelden": {

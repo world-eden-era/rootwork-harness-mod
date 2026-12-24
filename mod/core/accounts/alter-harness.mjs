@@ -39,7 +39,9 @@ function programmUebernehmen(id, cli, quelle, ziel, { register, dryRun, kontext 
   const eintrag = { cli: id, status: "offen", quelle: { ordner: quelle, benutzer: id === "gh" ? ghBenutzerLesen(quelle) : null, dateien }, ziel, kopiert: [], vorhanden: [], grund: null, kandidaten: [] };
   if (angemeldet(ziel, id, cli, register)) return { ...eintrag, status: "vorhanden", grund: "hier ist schon jemand angemeldet, das bleibt" };
   if (NIE_KOPIEREN.has(id)) return { ...eintrag, grund: textAufloesen(cli.anmelden.zeilen[0], { ...kontext, ordner: ziel }) };
-  if (!angemeldet(quelle, id, cli, register)) return { ...eintrag, grund: `im alten Harness liegt keine gültige Anmeldung (${belegPruefen(id, quelle, { register }).grund}); hier neu anmelden` };
+  const datei = belegPruefen(id, quelle, { register, kopierbar: true });
+  if (datei.angemeldet === false && belegPruefen(id, quelle, { register }).angemeldet) return { ...eintrag, grund: `die Anmeldung liegt im Schlüsselbund und lässt sich nicht kopieren; hier neu anmelden: ${textAufloesen(cli.anmelden.zeilen[0], { ...kontext, ordner: ziel })}` };
+  if (!angemeldet(quelle, id, cli, register)) return { ...eintrag, grund: `im alten Harness liegt keine gültige Anmeldung (${datei.grund}); hier neu anmelden` };
   const { kopiert, vorhanden, fehler } = dateienKopieren(quelle, ziel, dateien, { dryRun });
   if (id === "gh" && !dryRun) ghOrdnerSichern(ziel, { immer: true });
   return { ...eintrag, kopiert, vorhanden, ...(fehler.length ? { status: "fehler", grund: `nicht kopiert: ${fehler.join("; ")}` } : { status: dryRun ? "geplant" : "uebernommen" }) };

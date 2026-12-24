@@ -242,7 +242,7 @@ function tokenSchreiben(ziel, cli, wert, { dryRun, plattform }) {
 // Nach dem Schritt: Trägt der Zielordner die Anmeldung wirklich? Sonst bleibt das CLI offen, mit Klartext. Eine vorhandene Datei wird dabei nie ersetzt.
 function belegNachher(eintrag, cliId, ziel, { register, dryRun }) {
   if (dryRun || (eintrag.status !== "uebernommen" && eintrag.status !== "vorhanden")) return;
-  const beleg = belegPruefen(cliId, ziel, { register });
+  const beleg = belegPruefen(cliId, ziel, { register, kopierbar: true });
   if (beleg.angemeldet === true) return;
   eintrag.status = "offen";
   eintrag.grund = `im Konten-Ordner liegt danach keine Anmeldung (${beleg.grund ?? "der Beleg fehlt"}). Vorhandene Dateien wurden nicht überschrieben; ob sie ersetzt werden, entscheidet der Owner`;

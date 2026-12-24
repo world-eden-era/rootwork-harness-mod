@@ -115,10 +115,17 @@ function liesBegrenzt(pfad) {
  * Hat das CLI im Ordner `ordner` (dem Ordner des CLI, zum Beispiel <Konto>/gh) eine Anmeldung? Geprüft wird nur der Beleg aus dem Register
  * (eine Datei mit Inhalt, ein Muster in einer Datei, die Host-Zeile mit `oauth_token` in hosts.yml), nie ein Zugang gelesen oder gezeigt.
  * Rückgabe { angemeldet: true | false | null, art, datei, grund }; null heißt: für dieses CLI gibt es keinen Beleg.
+ * Unter macOS liegt manche Anmeldung im Schlüsselbund, gebunden an diesen Ordner; im Ordner steht dann nur, wer angemeldet ist (`belegMac`). Mitnehmen lässt sie sich nicht: `kopierbar` fragt nur nach dem Beleg, der als Datei da ist.
  */
-export function belegPruefen(cliId, ordner, { register = liesRegister() } = {}) {
+export function belegPruefen(cliId, ordner, { register = liesRegister(), kopierbar = false } = {}) {
   const cli = cliEintrag(register, cliId);
-  const beleg = cli.beleg;
+  const gefunden = belegLesen(cli.beleg, ordner);
+  if (gefunden.angemeldet !== false || !cli.belegMac || kopierbar || process.platform !== "darwin") return gefunden;
+  const imSchluesselbund = belegLesen(cli.belegMac, ordner);
+  return imSchluesselbund.angemeldet ? imSchluesselbund : gefunden;
+}
+
+function belegLesen(beleg, ordner) {
   if (beleg.art === "keine") return { angemeldet: null, art: beleg.art, datei: null, grund: "für dieses CLI gibt es keinen Beleg" };
   if (!fs.existsSync(ordner)) return { angemeldet: false, art: beleg.art, datei: null, grund: `der Ordner ${ordner} fehlt` };
   if (beleg.art === "datei") {
