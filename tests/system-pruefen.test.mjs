@@ -125,6 +125,10 @@ test("Steuert der alte Harness noch mit, ist das ein Fehler mit dem Befehl zum U
   assert.equal(found.stufe, "fehler");
   assert.match(found.satz, /steuert hier noch mit: 1 Aufruf, 1 Anweisungsdatei, 1 Skill\./u);
   assert.match(found.tun, /umstellung einschalten$/u);
+  assert.doesNotMatch(found.satz, /Kartensperre/u, "dieser alte Hook prüft keine Karten");
+  write(path.join(box.harness, ".claude", "arbeitsweg-sperre.js"), "");
+  write(path.join(box.harness, ".claude", "settings.json"), { hooks: { PreToolUse: [{ hooks: [{ type: "command", command: "node \"$CLAUDE_PROJECT_DIR/.claude/arbeitsweg-sperre.js\"" }] }] } });
+  assert.match(byId(installer(box, ["doctor"]).daten.punkte)["alter-harness"].satz, /Seine Arbeitsweg-Sperre läuft noch, darum ruht die Kartensperre in Sitzungen, die im Ordner des Harness beginnen\.$/u);
 });
 
 test("Der Sitzungsstart nennt Fehler einmal je Sitzung mit dem Weg zur Lösung; die lange Prüfung läuft im Hintergrund", async (t) => {

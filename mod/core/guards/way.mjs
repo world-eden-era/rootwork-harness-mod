@@ -1,20 +1,28 @@
-// Arbeitsweg-Sperre: Jede Arbeit steht auf einer Karte. Angehalten wird, wer eine Datei ändert, ohne an einer Karte zu arbeiten, wer eine Karte an den Kartenbefehlen vorbei schließt, wer
-// ausliefert, solange an der Karte noch etwas offen ist, und wer Test oder Prüfung in der Form von super-board bescheinigt, ohne es zu dürfen (board-reports.mjs). Fragen, Planen,
-// Kartenpflege und Aufräumen in Git bleiben frei. Helfer und Unterpunkte laufen auf der Karte der Sitzung weiter: Aus der Arbeit an einer Karte entsteht keine zweite.
+// Arbeitsweg-Sperre: Jede Arbeit steht auf einer Karte. Angehalten wird, wer eine Datei ändert, löscht oder festhält (Commit), ohne an einer Karte zu arbeiten, wer eine Karte an den
+// Kartenbefehlen vorbei schließt oder verschiebt (board-writes.mjs), wer ausliefert, solange an der Karte noch etwas offen ist, und wer Test oder Prüfung bescheinigt, ohne es zu dürfen
+// (board-reports.mjs). Auf den Wegen von super-board baut nicht die Sitzung, in der der Mensch schreibt, sondern ein Bauer. Fragen, Planen, Kartenpflege und Aufräumen in Git bleiben frei.
+// Helfer und Unterpunkte laufen auf der Karte der Sitzung weiter: Aus der Arbeit an einer Karte entsteht keine zweite.
 // Sie darf nur dort anhalten, wo eine Karte möglich ist. Ist GitHub nicht zu lesen oder hat das Projekt dort kein Repo, sagt sie das und lässt weiterarbeiten; sonst stünde alles still.
-// Grenze: Was ein eigenes Skript schreibt, sieht sie nicht.
+// Was ein eigenes Skript schreibt, sieht sie vorher nicht; das zeigt sich beim Commit und am Ende der Antwort (unseen.mjs).
 import path from "node:path";
-import { comparable, isInside } from "../lib/files.mjs";
+import { WAY_NAMES } from "../lib/defaults.mjs";
+import { comparable, isDirectory, isInside } from "../lib/files.mjs";
 import { projectOf } from "../lib/root.mjs";
 import * as store from "../sessions/store.mjs";
 import { branchesOf } from "./approval.mjs";
-import { wrongReport } from "./board-reports.mjs";
+import { forgedMark, wrongReport } from "./board-reports.mjs";
+import { boardRefusal } from "./board-writes.mjs";
+import { changedFiles, commits, ignored } from "./changed-files.mjs";
 import { deliveries, readPullOf } from "./release.mjs";
-import { answer, commands, currentBranch, gitFolder, readGh, writtenFiles } from "./shell.mjs";
+import { answer, commands, currentBranch, gitFolder, writtenFiles } from "./shell.mjs";
+import { before } from "./unseen.mjs";
 
 const NAMES = { plan: "der Plan", problem: "Problem", intent: "Intent", goal: "Goal", scope: "Scope" };
-// Laufzeitdaten, Pläne und die eigenen Dateien von super-board gehören zur Kartenpflege; Einstellungen und Zugänge haben eigene Sperren.
-const FREE = /^(?:runtime|\.rootwork-harness|\.accounts|\.secrets)(?:\/|$)|(?:^|\/)\.claude\/(?:plans|super-board|state)(?:\/|$)/u;
+// Laufzeitdaten, Pläne und was super-board in der Hauptsitzung selbst schreibt (Zustände, Laufberichte, Beschreibungen, Entscheidungen, Wörterliste) gehören zur Kartenpflege, das Innere von .git
+// zum Aufräumen in Git; Einstellungen und Zugänge haben eigene Sperren.
+const FREE = /^(?:runtime|\.rootwork-harness|\.accounts|\.secrets)(?:\/|$)|(?:^|\/)(?:\.claude\/(?:plans|super-board|state)|docs\/(?:super-board|super-qa|agents|adr)|\.scratch|\.out-of-scope)(?:\/|$)|(?:^|\/)\.git\/.|(?:^|\/)(?:glossary|context)(?:-map)?\.md$/iu;
+// Beim Einrichten trägt super-board sich dort ein.
+const SET_UP = /(?:^|\/)(?:agents\.md|claude\.md|\.gitignore|\.claude\/settings\.json)$/iu;
 const RETRY_MS = 10 * 60 * 1000;
 const REREAD_MS = 30 * 60 * 1000;
 
@@ -60,18 +68,75 @@ async function withoutCard(ctx, level, projekt, text) {
 
 // ---------- Beim Arbeiten ----------
 
+const within = (ctx, file) => path.relative(comparable(ctx.harness), comparable(file)).replaceAll("\\", "/");
+/** Ob eine Datei keine Karte braucht: außerhalb des Harness oder Kartenpflege. */
+export const isFree = (ctx, file) => !isInside(file, ctx.harness) || FREE.test(within(ctx, file));
+/** Ob eine dieser Dateien zum Projekt gehört; was Git übergeht (node_modules, dist), tut es nicht. */
+async function anyKept(files) {
+  for (const file of files) if (!await ignored(file)) return true;
+  return false;
+}
+
 async function whileWorking(files, ctx, level) {
-  const inside = (file) => isInside(file, ctx.harness) && !FREE.test(path.relative(comparable(ctx.harness), comparable(file)).replaceAll("\\", "/"));
-  const file = files.find(inside);
-  if (!file) return null;
+  const mine = files.filter((file) => !isFree(ctx, file));
+  if (!mine.length) return null;
   const { cardRef, promptCard } = await load("../sessions/index.mjs");
-  const folder = path.dirname(file);
+  const folder = isDirectory(mine[0]) ? mine[0] : path.dirname(mine[0]);
+  const projekt = projectOf(ctx.harness, folder);
   const card = cardRef(ctx, { folder });
-  if (card) return gaps(ctx, level, card, folder);
+  if (card) return (await notItself(mine.filter((file) => !SET_UP.test(within(ctx, file))), ctx, level, card)) ?? gaps(ctx, level, card, folder);
   // Ein Helfer im Lauf von super-board: Die Karten dazu sind beansprucht (software/launch.mjs).
-  if (ctx.agent && session(ctx)?.lauf?.projekt === projectOf(ctx.harness, folder)) return null;
+  if (ctx.agent && session(ctx)?.lauf?.projekt === projekt) return null;
+  if (!await anyKept(mine)) return null;
   const named = promptCard(ctx);
-  return withoutCard(ctx, level, projectOf(ctx.harness, folder), named ? `Diese Sitzung hat Karte ${named} noch nicht begonnen. Beginne sie mit „harness karte beginnen ${named}“ und führ den Schritt danach noch einmal aus.` : `${NO_CARD} ${HOW}`);
+  const { weg } = await wayFor(ctx, projekt);
+  const next = byHuman(ctx) && weg ? ` Gebaut wird sie danach von einem Bauer, nicht von dieser Sitzung (${WAY_NAMES[weg]}).` : "";
+  return withoutCard(ctx, level, projekt, named ? `Diese Sitzung hat Karte ${named} noch nicht begonnen. Beginne sie mit „harness karte beginnen ${named}“ und führ den Schritt danach noch einmal aus.${next}` : `${NO_CARD} ${HOW}${next}`);
+}
+
+/** Ob in dieser Sitzung der Mensch schreibt: kein Agent, kein eigener Lauf ohne Menschen davor und nicht als Bauer, Tester, Planer oder Helfer gestartet. Sich selbst so zu nennen zählt nicht. */
+function byHuman(ctx) {
+  const record = session(ctx);
+  const typ = store.pluginType(ctx.agentType) ?? store.startedAs(record) ?? store.givenType(record);
+  return !ctx.agent && record?.bedient !== false && [null, "orchestrator"].includes(typ);
+}
+
+/** Der Weg von super-board, der hier gilt ({ weg, etikett }), sonst { weg: null }. `card`: die Karte mit ihren Etiketten. */
+async function wayFor(ctx, projekt, card = {}) {
+  const [{ cardWay }, { onBoard }] = await Promise.all([load("../sessions/index.mjs"), load("../cards/way.mjs")]);
+  const { weg, etikett } = cardWay(ctx, { labels: card.labels, eltern: card.eltern?.labels, projekt });
+  return { weg: onBoard(weg) ? weg : null, etikett };
+}
+
+/** Auf den Wegen von super-board steuert die Sitzung des Menschen nur; gebaut wird von einem Bauer. */
+async function notItself(files, ctx, level, { projekt, nummer }) {
+  if (!files.length || !byHuman(ctx)) return null;
+  const { stand, gesagt, unlesbar } = session(ctx) ?? {};
+  const key = `selbst:${projekt ?? ""}#${nummer}`;
+  if ((level !== "sperre" && gesagt?.[key]) || Date.now() - (unlesbar ?? 0) < RETRY_MS) return null;
+  if (stand?.nummer === nummer && stand.projekt === projekt && !(await wayFor(ctx, projekt, stand.karte)).weg) return null;
+  // Vor dem Anhalten zählt, was jetzt an der Karte steht; ist sie nicht zu lesen, geht die Arbeit weiter.
+  const card = await (await load("../cards/index.mjs")).readCard(ctx, { projekt, nummer }).catch(() => null);
+  if (!card) await store.update(ctx.harness, ctx.session, (record) => { record.unlesbar = Date.now(); });
+  const { weg, etikett } = card?.offen ? await wayFor(ctx, projekt, card) : {};
+  if (!weg || !await anyKept(files)) return null;
+  const text = `Hier gilt „${WAY_NAMES[weg]}“, und dabei baut diese Sitzung nicht selbst: Starte den Lauf mit „/super-board run“ (Skill board-abarbeiten) oder gib Karte ${nummer} einem Bauer (Agent „rootwork-harness:bauer“). `
+    + `Soll diese Sitzung sie selbst bauen, entscheidet das der Mensch: Er stellt sie im Fenster auf „${WAY_NAMES.direkt}“${etikett ? "" : ` oder „${WAY_NAMES.einfach}“`}, oder du gibst nach seinem Wort „harness sitzung art direkt${projekt ? ` --projekt ${projekt}` : ""}“ ein.`;
+  return level === "sperre" ? say(level, text) : once(ctx, key, text);
+}
+
+/** Ein Commit ohne Karte ist Arbeit ohne Karte: Dort zeigt sich auch, was ein eigenes Skript geschrieben hat. */
+async function atCommit(list, ctx, level) {
+  for (const { dir, files } of await commits(list)) {
+    const projekt = projectOf(ctx.harness, dir);
+    if (!projekt || !ctx.settings.projekte[projekt] || files.every((file) => isFree(ctx, file))) continue;
+    const { cardRef } = await load("../sessions/index.mjs");
+    const record = session(ctx);
+    // Festgehalten wird oft erst nach dem Abschluss; und im Lauf von super-board stehen die Karten schon fest.
+    if (cardRef(ctx, { folder: dir }) || [...(record?.fertig ?? []), ...store.runsOf(record)].some((entry) => entry.projekt === projekt)) continue;
+    return withoutCard(ctx, level, projekt, `${NO_CARD} Auch dieser Commit gehört zu einer. ${HOW}`);
+  }
+  return null;
 }
 
 /** Was an der Karte fehlt, einmal je Karte. Alle halbe Stunde wird sie neu gelesen: Ist sie inzwischen zu, geht die Arbeit nicht auf ihr weiter. */
@@ -95,52 +160,6 @@ async function gaps(ctx, level, card, folder) {
   const { punkte, plan } = (await load("../cards/text.mjs")).missing(full.text ?? "");
   const gaps = [...(plan && !full.unterkarten?.gesamt ? ["plan"] : []), ...(full.eltern ? [] : punkte)];
   return gaps.length ? once(ctx, `fehlt:${key}`, `An der Karte ${card.nummer} fehlt noch: ${listed(gaps.map((name) => NAMES[name]))}. Trage das mit „harness karte ergaenzen ${card.nummer}“ nach.`) : null;
-}
-
-// ---------- Eine Karte an den Kartenbefehlen vorbei schließen ----------
-
-/** Welche Karte ein Aufruf von gh schließt: { nummer, repo, ohneErgebnis } oder null; `nummer` ist null, wenn sie nicht dasteht. */
-function closing(command) {
-  const call = readGh(command, ["-c", "--comment", "-r", "--reason", "--duplicate-of", "-f", "-F", "--field", "--raw-field", "-X", "--method", "-H", "--header", "-q", "--jq", "--input"]);
-  if (!call) return null;
-  const [area, verb, target] = call.verbs;
-  if (area === "issue" && verb === "close") {
-    const link = /github\.com\/([^/]+\/[^/]+)\/issues\/(\d+)/iu.exec(target ?? "");
-    const reason = call.flag("-r", "--reason") ?? (call.flag("--duplicate-of") ? "duplicate" : "");
-    return { nummer: Number(link?.[2] ?? /^#?(\d+)$/u.exec(target ?? "")?.[1]) || null, repo: link?.[1] ?? call.flag("-R", "--repo"), ohneErgebnis: /not.planned|duplicate/iu.test(reason) };
-  }
-  if (area !== "api") return null;
-  const text = command.words.join(" ");
-  if (/\bcloseIssue\b/u.test(text)) return { nummer: null, repo: null, ohneErgebnis: false };
-  const found = /repos\/([^/\s]+\/[^/\s]+)\/issues\/(\d+)$/u.exec(verb ?? "");
-  return found && /\bstate=["']?closed/iu.test(text) ? { nummer: Number(found[2]), repo: found[1], ohneErgebnis: /state_reason=["']?(?:not_planned|duplicate)/iu.test(text) } : null;
-}
-
-async function atClosing(list, ctx, level) {
-  for (const command of list) {
-    const found = closing(command);
-    if (!found) continue;
-    const { nummer } = found;
-    if (!nummer) return say(level, "Karten schließt der Befehl „harness karte abschliessen <Nummer>“; er prüft, ob alles erledigt, getestet und geprüft ist.");
-    const github = await load("../cards/github.mjs");
-    const own = await github.githubRepo(command.cwd);
-    const repo = found.repo ?? own;
-    // Ein Repo, das kein Projekt dieses Harness ist, hat hier keine Karten.
-    const projekt = await github.projectOfRepo(ctx, repo);
-    if (!repo || projekt === undefined) continue;
-    if (found.ohneErgebnis) {
-      const { namesCard } = await load("../cards/owner.mjs");
-      if (namesCard(ctx, nummer)) continue;
-      return say(level, `Karte ${nummer} ohne Ergebnis zu schließen entscheidet der Mensch: Frag ihn im Chat danach und nenn die Kartennummer.`);
-    }
-    try {
-      const raw = await github.readIssue(ctx, repo, nummer, { projekt });
-      if (raw.offen) await (await load("../cards/index.mjs")).demandDone(ctx, { projekt, raw });
-    } catch (error) {
-      return say(level, `${error.message} Danach schließt „harness karte abschliessen ${nummer}“ die Karte.`);
-    }
-  }
-  return null;
 }
 
 // ---------- Ausliefern ----------
@@ -193,7 +212,10 @@ export async function handle(input, ctx) {
   // Auch wenn die Sperre aus ist: Wer einen Bericht schrieb, muss beim Abschließen noch feststehen.
   const report = await wrongReport(command, list, ctx, level);
   if (level === "aus") return null;
-  if (report) return say(level, report);
-  const files = typeof command === "string" ? list.flatMap(writtenFiles) : [file ?? notebook].filter((name) => typeof name === "string").map((name) => path.resolve(ctx.cwd, name));
-  return (await atClosing(list, ctx, level)) ?? (await atDelivery(input, list, ctx, level)) ?? whileWorking(files, ctx, level);
+  const refused = report ?? await forgedMark(ctx, { line: command, list, tool: input.tool_name, input: input.tool_input }) ?? await boardRefusal(ctx, { line: command, list, input: input.tool_input });
+  if (refused) return say(level, refused);
+  const files = typeof command === "string" ? list.flatMap((entry) => [...writtenFiles(entry), ...changedFiles(entry)]) : [file ?? notebook].filter((name) => typeof name === "string").map((name) => path.resolve(ctx.cwd, name));
+  const stopped = (await atDelivery(input, list, ctx, level)) ?? (await atCommit(list, ctx, level)) ?? await whileWorking(files, ctx, level);
+  if (typeof command === "string" && !stopped?.block) await before(ctx, command, list);
+  return stopped;
 }

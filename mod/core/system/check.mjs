@@ -7,7 +7,7 @@ import { pruefen } from "../accounts/pruefen.mjs";
 import { BOARD_WAYS } from "../lib/defaults.mjs";
 import { missingFolders } from "../lib/enable.mjs";
 import { comparable, isDirectory, isFile, readJson, writeJson } from "../lib/files.mjs";
-import { projectsDir, runtimeDir } from "../lib/root.mjs";
+import { OLD_CARD_LOCK, oldHarnessActive, projectsDir, runtimeDir } from "../lib/root.mjs";
 import { readSettings, settingsFile, value, withDefaults } from "../lib/settings.mjs";
 import { newRepos } from "../projects/index.mjs";
 import { onlyHere, work } from "../switch/only-here.mjs";
@@ -93,7 +93,9 @@ function previous({ harness, settings }) {
   try {
     const words = steeringWords(steering(harness, { settings, record }));
     const here = isOldHarness(harness);
-    if (words) points.push(point("alter-harness", "fehler", `Der alte Harness steuert hier noch mit: ${words}.`, ownCommand(harness, ["umstellung", "einschalten"])));
+    // Zwei Kartensperren nebeneinander widersprächen sich; darum ruht die neue, solange die alte läuft (hook.mjs).
+    const rests = oldHarnessActive(harness, OLD_CARD_LOCK) ? " Seine Arbeitsweg-Sperre läuft noch, darum ruht die Kartensperre in Sitzungen, die im Ordner des Harness beginnen." : "";
+    if (words) points.push(point("alter-harness", "fehler", `Der alte Harness steuert hier noch mit: ${words}.${rests}`, ownCommand(harness, ["umstellung", "einschalten"])));
     else if (here) points.push(point("alter-harness", "hinweis", "Der alte Harness liegt noch in diesem Ordner, steuert aber nichts mehr.", ownCommand(harness, ["umstellung", "einschalten"])));
     const left = here || !record?.aktiv ? [] : record.geblieben.filter(there);
     if (left.length) points.push(point("umstellung-rest", "hinweis", `Beim Umstellen blieb stehen, was nicht zum alten Harness gehörte; Claude liest es weiter mit: ${left.join(", ")}.`, `Sieh es dir an und nimm heraus, was du nicht mehr brauchst: ${harness}`));
