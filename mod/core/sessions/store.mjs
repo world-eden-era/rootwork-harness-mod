@@ -3,11 +3,12 @@
 import fs from "node:fs";
 import path from "node:path";
 import { lineIsGuess, lineType } from "../models/pre-tool.mjs";
-import { AGENT_NAMES, defaults, TYPES } from "../lib/defaults.mjs";
+import { defaults, ROLE_NAMES, TYPES } from "../lib/defaults.mjs";
 import { readJson, writeJson } from "../lib/files.mjs";
 import { withLock } from "../lib/lock.mjs";
 import { PLUGIN_NAME, runtimeDir } from "../lib/root.mjs";
 import { readSettings } from "../lib/settings.mjs";
+import { processGone, stillThere } from "./process.mjs";
 
 const folder = (harness) => path.join(runtimeDir(harness), "sessions");
 export const fileOf = (harness, id) => path.join(folder(harness), `${String(id).replace(/[^\w.-]/gu, "_")}.json`);
@@ -27,29 +28,42 @@ export function update(harness, id, change) {
   });
 }
 
-/** Ob es den Prozess nicht mehr gibt. Signal 0 fragt nur nach und beendet nichts; darf man ihn nicht ansehen, gibt es ihn. */
-const processGone = (pid) => { if (!pid) return false; try { process.kill(pid, 0); return false; } catch (error) { return error.code === "ESRCH"; } };
 const quietAfter = (harness) => { let minutes = defaults().live.stillMinuten; try { minutes = readSettings(harness).live.stillMinuten; } catch { /* kaputte Einstellungen melden sich dort, wo sie gebraucht werden */ } return minutes * 60000; };
 
-/**
- * Alle Sitzungen dieses Harness. Eine abgestürzte meldet ihr Ende nie selbst: Gibt es ihren Prozess nicht mehr oder hat sie sich länger als `live.stillMinuten` nicht gemeldet, steht hier
- * als ihr Ende die letzte Meldung. So zählt sie nirgends mehr als laufend; meldet sie sich doch wieder, läuft sie weiter.
- */
-export function all(harness) {
+/** Alles, was sich der Harness über Sitzungen gemerkt hat, ohne nachzusehen, ob sie noch laufen. */
+export function remembered(harness) {
   let names = [];
   try { names = fs.readdirSync(folder(harness)); } catch { return []; }
-  const records = names.filter((name) => name.endsWith(".json")).map((name) => read(harness, name.slice(0, -5))).filter((record) => record?.id);
-  const since = Date.now() - quietAfter(harness);
-  return records.map((record) => (record.ende || ((record.benutzt ?? 0) >= since && !processGone(record.prozess)) ? record : { ...record, ende: record.benutzt || 1 }));
+  return names.filter((name) => name.endsWith(".json")).map((name) => read(harness, name.slice(0, -5))).filter((record) => record?.id);
 }
 
-/** Was jeder Hook über seine Sitzung weiß; damit gilt sie als gemeldet. Die Nummer des Prozesses von Claude nennt Claude selbst (gemessen am 24.12.2026: CLAUDE_PID). */
+/**
+ * Alle Sitzungen dieses Harness, oder nur die, die `wanted` nennt. Eine abgestürzte meldet ihr Ende nie selbst: Gibt es ihren Prozess nicht mehr, steht hier als ihr Ende die letzte Meldung. Hat sie sich
+ * länger als `live.stillMinuten` nicht gemeldet, zählt sie nur noch als laufend, wenn ihr Prozess nachweislich noch da ist. Meldet sie sich doch wieder, läuft sie weiter.
+ */
+export function all(harness, wanted = () => true) {
+  const everyone = remembered(harness);
+  const records = everyone.filter(wanted);
+  const since = Date.now() - quietAfter(harness);
+  const open = records.filter((record) => !record.ende && !processGone(record.prozess));
+  const quiet = open.filter((record) => (record.benutzt ?? 0) < since);
+  const there = stillThere(quiet, everyone);
+  return records.map((record) => (record.ende || (open.includes(record) && (!quiet.includes(record) || there.includes(record))) ? record : { ...record, ende: record.benutzt || 1 }));
+}
+
+/** Aus welchem Prozess von Claude sich die Sitzung gerade meldet. Die Nummer nennt Claude selbst (gemessen am 24.12.2026: CLAUDE_PID). */
+export function seeProcess(record, env) {
+  record.prozess = Number(env.CLAUDE_PID) || null;
+  record.prozessGesehen = record.prozess ? Date.now() : null;
+}
+
+/** Was jeder Hook über seine Sitzung weiß; damit gilt sie als gemeldet. */
 export function describe(record, input, ctx) {
   record.projekt = ctx.project;
   record.cwd = ctx.cwd;
   record.transcript = input.transcript_path ?? record.transcript;
   record.bedient = ctx.env.CLAUDE_CODE_SESSION_ATTENDED !== "0";
-  record.prozess = Number(ctx.env.CLAUDE_PID) || null;
+  seeProcess(record, ctx.env);
   record.ende = null;
 }
 
@@ -116,7 +130,7 @@ const first = (record) => record?.auftrag ?? startPrompt(record?.transcript);
 export function rememberStart(record, prompt) {
   if (record.auftrag !== undefined || startPrompt(record.transcript)) return;
   const type = lineType(prompt);
-  record.auftrag = type ? `Agententyp: ${AGENT_NAMES[type]}${lineIsGuess(prompt) ? " (vom Harness gesetzt)" : ""}` : "";
+  record.auftrag = type ? `Agententyp: ${ROLE_NAMES[type]}${lineIsGuess(prompt) ? " (vom Harness gesetzt)" : ""}` : "";
 }
 /** Als was die Sitzung wirklich gestartet ist: als Agent des Harness oder mit der Zeile „Agententyp: …“ im Startauftrag; null: ein Mensch hat sie geöffnet, oder es steht nirgends. */
 export function startedAs(record) {
@@ -131,3 +145,5 @@ const saidType = (record) => (record?.typ === "orchestrator" && givenType(record
 export const typeOf = (record) => startedAs(record) ?? saidType(record) ?? givenType(record);
 /** Ob dieser Typ nur die Vorgabe des Harness ist. */
 export const isGuess = (record) => givenType(record) !== null && saidType(record) === null;
+/** Ob eine andere Sitzung diese hier nur zum Lesen oder Recherchieren gestartet hat: Dann ist sie Helfer für genau diesen Auftrag, nicht die Sitzung des Menschen. */
+export const isHelper = (record) => isGuess(record) && givenType(record) === "sitzung";

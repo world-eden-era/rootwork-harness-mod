@@ -11,13 +11,14 @@ export type Einsatz = { model?: string; effort?: Aufwand }
 /** Der Kurzname, den die App annimmt („claude-haiku“ → „haiku“), sonst null. */
 const kurzname = (wert: string | null): string | null => /^claude-(opus|sonnet|haiku)$/.exec(wert ?? '')?.[1] ?? null
 
+/** Bei welchem Typ Modell und Aufwand einer Sitzung stehen: Auf dem einfachen und dem direkten Weg hat sie keinen eigenen; dort gilt wie auf den anderen Wegen, was beim Orchestrator steht. */
+const modellTyp = (typ: Sitzung['agententyp']): Agententyp => (typ === 'sitzung' ? 'orchestrator' : typ)
+
 /** Was in die nächste Anfrage der Sitzung eingesetzt wird; leer: nichts. */
 export async function sitzungsEinsatz($: EngineInterface): Promise<Einsatz> {
   const lokal = await leseLokal($)
   if (lokal === null || lokal.sitzung === null || lokal.werte.modellEinsetzen === 'aus') return {}
-  const typ = lokal.sitzungen.find(s => s.id === lokal.sitzung)?.agententyp ?? 'orchestrator'
-  // Auf dem einfachen und dem direkten Weg gilt das Modell, das der Mensch in der App gewählt hat.
-  if (typ === 'sitzung') return {}
+  const typ = modellTyp(lokal.sitzungen.find(s => s.id === lokal.sitzung)?.agententyp ?? 'orchestrator')
   const ziel = { ebene: 'sitzung', projekt: lokal.projekt ?? '', sitzung: lokal.sitzung } as const
   const alle = lokal.werte.modellEinsetzen === 'alle'
   const geltend = geltendAgent(lokal, ziel, typ)
@@ -34,7 +35,7 @@ export async function sitzungsEinsatz($: EngineInterface): Promise<Einsatz> {
 export function andereSitzung(lokal: Lokal, ziel: Ziel, typ: Agententyp, wahl: { modell?: string | null }): Sitzung | null {
   if (ziel.ebene !== 'sitzung' || ziel.sitzung === lokal.sitzung || lokal.werte.modellEinsetzen === 'aus') return null
   if (wahl.modell != null && kurzname(wahl.modell) === null) return null
-  return lokal.sitzungen.find(s => s.id === ziel.sitzung && s.agententyp === typ) ?? null
+  return lokal.sitzungen.find(s => s.id === ziel.sitzung && modellTyp(s.agententyp) === typ) ?? null
 }
 
 /** Vor der ersten Antwort: das Modell, das in der App gewählt ist. Ohne diese Auskunft sagt die Leiste, dass es noch keines gibt, statt eines zu nennen, das hier nicht gilt. */

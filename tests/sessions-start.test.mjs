@@ -35,19 +35,20 @@ function setup(t, options) {
 
 // ---------- Die Startfrage ----------
 
-test("Start und erste Nachricht sagen Claude, dass er zuerst fragt; ab der zweiten nur noch, dass die Antwort fehlt; danach nichts mehr", async (t) => {
+test("Die erste Nachricht sagt Claude, dass er zuerst fragt; ab der zweiten nur noch, dass die Antwort fehlt; danach nichts mehr", async (t) => {
   const s = setup(t);
-  for (const said of [s.start({}, s.dir), s.say({ prompt: "Hallo" }, s.dir)]) {
-    assert.match(said, /Noch bevor du etwas anderes tust, frag den Menschen einmal mit AskUserQuestion/u);
-    for (const name of ["Neues Projekt", "Bestehendes Projekt", "Recherche", "Direkt"]) assert.match(said, new RegExp(`^- ${name}: .+\\.\\r?$`, "mu"));
-    assert.match(said, /Biete zuerst an: alpha \(Empfehlung: der Ordner dieser Sitzung\), beta\./u);
-    assert.match(said, /harness sitzung art <neu\|bestehend\|recherche\|direkt> --projekt <Name>.*harness karte beginnen <Nummer>/u);
-    assert.match(said, /Nennt die erste Nachricht Art oder Projekt schon wörtlich, speichere das, ohne zu fragen/u);
-    assert.match(said, /Nach dem Arbeitsweg fragst du nie/u);
-  }
-  for (const said of [s.say({ prompt: "Weiter" }, s.dir), s.start({ source: "compact" }, s.dir)]) {
-    assert.match(said, /Es fehlt noch die Antwort, was für eine Sitzung das ist/u);
-    assert.doesNotMatch(said, /AskUserQuestion/u);
+  // Beim Start weiß noch niemand, ob ein Mensch die erste Nachricht schreibt oder eine andere Sitzung.
+  assert.doesNotMatch(s.start({}, s.dir), /was für eine Sitzung|AskUserQuestion/u);
+  const said = s.say({ prompt: "Hallo" }, s.dir);
+  assert.match(said, /Noch bevor du etwas anderes tust, frag den Menschen einmal mit AskUserQuestion/u);
+  for (const name of ["Neues Projekt", "Bestehendes Projekt", "Recherche", "Direkt"]) assert.match(said, new RegExp(`^- ${name}: .+\\.\\r?$`, "mu"));
+  assert.match(said, /Biete zuerst an: alpha \(Empfehlung: der Ordner dieser Sitzung\), beta\./u);
+  assert.match(said, /harness sitzung art <neu\|bestehend\|recherche\|direkt> --projekt <Name>.*harness karte beginnen <Nummer>/u);
+  assert.match(said, /Nennt die erste Nachricht Art oder Projekt schon wörtlich, speichere das, ohne zu fragen/u);
+  assert.match(said, /Nach dem Arbeitsweg fragst du nie/u);
+  for (const again of [s.say({ prompt: "Weiter" }, s.dir), s.start({ source: "compact" }, s.dir)]) {
+    assert.match(again, /Es fehlt noch die Antwort, was für eine Sitzung das ist/u);
+    assert.doesNotMatch(again, /AskUserQuestion/u);
   }
   await s.run(["sitzung", "art", "bestehend", "--projekt", "alpha"]);
   assert.doesNotMatch(s.say({ prompt: "Weiter" }, s.dir) + s.start({ source: "compact" }, s.dir), /was für eine Sitzung|AskUserQuestion/u);
@@ -56,7 +57,7 @@ test("Start und erste Nachricht sagen Claude, dass er zuerst fragt; ab der zweit
 test("Im Ordner des Harness stehen die zuletzt benutzten Projekte vorne", async (t) => {
   const s = setup(t);
   await store.update(s.harness, "s-frueher", (record) => { record.projekt = "beta"; });
-  assert.match(s.start(), /Biete zuerst an: beta, alpha\./u);
+  assert.match(s.say({ prompt: "Hallo" }), /Biete zuerst an: beta, alpha\./u);
 });
 
 test("Nicht gefragt wird in Untersitzungen, Agenten, Läufen ohne Bedienung und mit abgeschalteter Frage", async (t) => {
@@ -140,15 +141,16 @@ test("Beantwortet Claude die Frage selbst, sagt ihm der Befehl gleich, was jetzt
 
 // ---------- Die Rolle ----------
 
-test("Eine Sitzung des Menschen erfährt beim Start und nach dem Zusammenfassen ihre Rolle: Orchestrator auf dem Board, sonst die Sitzung", async (t) => {
+test("Eine Sitzung des Menschen erfährt mit der ersten Nachricht und nach dem Zusammenfassen ihre Rolle: Orchestrator auf dem Board, sonst die Sitzung", async (t) => {
   const s = setup(t, { settings: { startfrage: false } });
-  for (const from of ["startup", "compact"]) {
-    const said = s.start({ source: from });
-    assert.ok(has(said, role("orchestrator")), from);
+  assert.ok(!has(s.start(), role("orchestrator")), "beim Start ist die Rolle noch offen");
+  for (const said of [s.say({ prompt: "Hallo" }), s.start({ source: "compact" })]) {
+    assert.ok(has(said, role("orchestrator")));
     assert.doesNotMatch(said, /^name: orchestrator/mu, "ohne den Kopf der Datei");
   }
   await setField(s.harness, { ebene: "harness", feld: "arbeitsweg", wert: "einfach" });
-  for (const from of ["startup", "compact"]) assert.ok(has(s.start({ source: from }), roleText("sitzung")), from);
+  s.start({ session_id: "s-2" });
+  for (const said of [s.say({ session_id: "s-2", prompt: "Hallo" }), s.start({ source: "compact" })]) assert.ok(has(said, roleText("sitzung")));
   assert.match(roleText("sitzung"), /Karte zuerst.*einfachen Weg.*direkten Weg/su);
 });
 
@@ -162,9 +164,9 @@ test("Ein Lauf ohne Bedienung ist kein Orchestrator: Er tut, was sein Auftrag sa
 
 test("Eine Untersitzung bekommt mit der ersten Nachricht den Text ihrer Rolle, auch nach dem Zusammenfassen", (t) => {
   const s = setup(t);
-  assert.match(s.start(), /Nennt die erste Nachricht einen Agententyp .*gilt der statt dieser Rolle/u);
+  assert.ok(!has(s.start(), role("orchestrator")), "eine falsche Rolle hört sie auch vorher nicht");
   const first = s.say({ prompt: "Prüf Karte 3.\n\nAgententyp: Prüfer" });
-  assert.match(first, /deine Rolle ist Prüfer statt Orchestrator/u);
+  assert.match(first, /deine Rolle ist Prüfer\./u);
   assert.ok(has(first, role("pruefer")));
   assert.equal(store.read(s.harness, "s-1").auftrag, "Agententyp: Prüfer", "gemerkt wird nur die Zeile, nicht der Auftrag");
   assert.equal(s.say({ prompt: "Weiter" }), rules("block.md"));
@@ -173,12 +175,47 @@ test("Eine Untersitzung bekommt mit der ersten Nachricht den Text ihrer Rolle, a
   assert.ok(!has(again, role("orchestrator")));
 });
 
-test("Hat der Harness „Bauer“ nur eingesetzt, sagt er dazu, dass der Auftrag zählt: Wer nur lesen soll, ändert nichts", (t) => {
+test("Hat der Harness eine Rolle nur eingesetzt, nennt er sie und sagt dazu, dass der Auftrag zählt: Wer nur lesen soll, ändert nichts", (t) => {
   const s = setup(t);
+  for (const [type, name] of [["bauer", "Bauer"], ["pruefer", "Prüfer"], ["tester", "Tester"]]) {
+    const said = s.say({ session_id: `s-${type}`, prompt: `Sieh dir das an.\n\nAgententyp: ${name} (vom Harness gesetzt)` });
+    assert.match(said, new RegExp(`In deinem Auftrag stand keine Rolle; „${name}“ hat der Harness nur eingesetzt.*Sollst du lesen, antworten oder prüfen, änderst du nichts.*Passt „${name}“, gilt:`, "su"));
+    assert.ok(has(said, role(type)));
+    if (type !== "bauer") assert.doesNotMatch(said, /„Bauer“/u, "eine zweite Rolle verwirrt nur");
+  }
+});
+
+test("Eine Untersitzung, die nur lesen oder recherchieren soll, ist Helfer für genau diesen Auftrag: keine Startfrage, kein Orchestrator, auch nach dem Zusammenfassen", async (t) => {
+  const s = setup(t);
+  for (const [id, prompt] of [["s-lesen", "Lies die Datei README.md und nenn mir die Überschrift."], ["s-suche", "Recherchiere, welche Bibliotheken es dafür gibt."]]) {
+    // Der Auftrag geht den echten Weg: Der Harness setzt die Rolle ein, wenn eine Sitzung die Untersitzung startet.
+    const given = s.hook({ hook_event_name: "PreToolUse", tool_name: "mcp__ccd_session__start_session", tool_input: { prompt } }).hookSpecificOutput.updatedInput.prompt;
+    const said = s.start({ session_id: id }) + s.say({ session_id: id, prompt: given }) + s.start({ session_id: id, source: "compact" });
+    assert.match(said, /Du bist Helfer für genau einen Auftrag.*Ändere nichts, was dort nicht ausdrücklich verlangt ist/su);
+    assert.match(said, /deine Rolle ist Helfer für diesen Auftrag\./u);
+    assert.doesNotMatch(said, /was für eine Sitzung|AskUserQuestion/u);
+    assert.ok(!has(said, role("orchestrator")) && !has(said, roleText("sitzung")));
+    assert.equal(store.read(s.harness, id).auftrag, "Agententyp: Sitzung (vom Harness gesetzt)");
+    assert.equal(s.say({ session_id: id, prompt: "Weiter" }), rules("block.md"), "einmal gesagt genügt");
+  }
+});
+
+test("Auf „Direkt“ hört eine Sitzung nur einen Weg: Sie erledigt auch eine Karte mit einem anderen Etikett selbst, und das Etikett sagt nur, wie getestet und geprüft wird", async (t) => {
+  const s = setup(t);
+  await s.run(s.karte(["--weg", "software"]));
+  await s.frei();
   s.start();
-  const said = s.say({ prompt: "Sieh dir das an.\n\nAgententyp: Bauer (vom Harness gesetzt)" });
-  assert.match(said, /In deinem Auftrag stand keine Rolle.*Sollst du lesen, antworten oder prüfen, änderst du nichts.*Sollst du etwas umsetzen, gilt:/su);
-  assert.ok(has(said, role("bauer")));
+  const chosen = await s.run(["sitzung", "art", "direkt", "--projekt", "alpha"], { cwd: s.harness });
+  assert.match(chosen.text, /es gilt der direkte Weg.*Das gilt auch für eine Karte mit einem Etikett weg:…/u);
+  const started = await s.run(["karte", "beginnen", "1", "--projekt", "alpha"], { cwd: s.harness });
+  assert.match(started.satz, /\. Direkter Weg, getestet und geprüft nach: Software-Weg\./u);
+  const said = s.start({ source: "compact" });
+  assert.match(said, /Hier gilt der direkte Weg .*Das gilt auch für eine Karte mit einem Etikett weg:…; das Etikett sagt dann nur, wie sie getestet und geprüft wird/u);
+  assert.doesNotMatch(said, /gilt für sie das Etikett/u);
+  // Ohne diese Wahl geht das Etikett vor, wie bisher; wer sie zurücknimmt, erfährt auch das.
+  await setField(s.harness, { ebene: "sitzung", id: "s-1", feld: "arbeitsweg", wert: null });
+  assert.match(s.say({ prompt: "Weiter" }), /Trägt eine Karte ein Etikett weg:…, gilt für sie das Etikett/u);
+  assert.match(s.start({ session_id: "s-2" }), /Trägt eine Karte ein Etikett weg:…, gilt für sie das Etikett/u);
 });
 
 test("Agenten erfahren Weg, Projekt und Karte; ein allgemeiner Agent wird zum Agenten seiner Rolle, einer, der nur liest, bekommt nur die Regeln dafür", async (t) => {
@@ -233,7 +270,8 @@ test("Fasst Claude den Verlauf eines allgemeinen Agenten zusammen, bekommt der s
 test("Ein umgestellter Weg kommt mit der nächsten Nachricht an, mit dem Text der neuen Rolle", async (t) => {
   const s = setup(t, { settings: { startfrage: false } });
   s.start({}, s.dir);
-  assert.equal(s.say({ prompt: "Hallo" }, s.dir), rules("block.md"));
+  s.say({ prompt: "Hallo" }, s.dir);
+  assert.equal(s.say({ prompt: "Weiter" }, s.dir), rules("block.md"));
   await setField(s.harness, { ebene: "projekt", id: "alpha", feld: "arbeitsweg", wert: "software" });
   const same = s.say({ prompt: "Weiter" }, s.dir);
   assert.match(same, /Ab jetzt in dieser Sitzung: es gilt der Software-Weg \(eingestellt für das Projekt alpha\), super-board baut den Code[^;]*\.$/mu);
@@ -312,6 +350,67 @@ test("Beim Start steht da, dass andere etwas an die eigene Karte geschrieben hab
   assert.doesNotMatch(await start(), /neue Notiz/u);
   await s.run(["karte", "notiz", "1", "Noch eine", "--typ", "tester"], { sitzung: "s-2" });
   assert.match(await start(), /An Karte 1 steht eine neue Notiz von anderen, die letzte vom .+ \(Tester\)/u);
+});
+
+test("Wer eine Karte beginnt, erfährt in der Antwort die Notizen, die schon daran stehen, höchstens „board.notizen“; der nächste Start wiederholt sie nicht", async (t) => {
+  const s = setup(t, { settings: { startfrage: false } });
+  await s.run(s.karte());
+  await s.frei();
+  assert.doesNotMatch((await s.run(["karte", "beginnen", "1"], { sitzung: "s-9" })).text ?? "", /Notiz/u, "ohne Notizen steht da nichts");
+  await s.run(["karte", "notiz", "1", "Der Farbwert ist blau, bitte nicht ändern.", "--typ", "tester"], { sitzung: "s-2" });
+  s.github.comment(1, "Bitte denk an den Rand.", "mensch");
+  const text = (await s.run(["karte", "beginnen", "1"])).text;
+  assert.match(text, /^An Karte 1 stehen schon 2 Notizen, die neueste zuletzt:\n— Tester, .+: Der Farbwert ist blau, bitte nicht ändern\.\n— mensch, .+: Bitte denk an den Rand\.$/mu);
+  await store.update(s.harness, "s-1", (record) => { record.karten[0].seit = Date.now(); });
+  assert.doesNotMatch((await sessionStart({ source: "resume" }, s.ctx())).context, /neue Notiz/u);
+  await s.run(["einstellung", "setzen", "--feld", "board.notizen", "--wert", "1"]);
+  const short = (await s.run(["sitzung", "art", "direkt", "--projekt", "alpha", "--karte", "1"], { sitzung: "s-3" })).text;
+  assert.match(short, /An Karte 1 stehen schon mehrere Notizen; hier ist die neueste, die übrigen stehen unter https:\/\/github\.com\/acme\/alpha\/issues\/1:\n— mensch, /u);
+  assert.doesNotMatch(short, /Farbwert/u);
+});
+
+test("Arbeiten zwei laufende Sitzungen an derselben Karte, erfährt es die zweite beim Beginnen und die erste mit ihrer nächsten Nachricht; angehalten wird keine", async (t) => {
+  const s = setup(t, { settings: { startfrage: false } });
+  await s.run(s.karte());
+  await s.frei();
+  const begin = (sitzung) => s.run(["karte", "beginnen", "1", "--projekt", "alpha", "--typ", "bauer"], { sitzung });
+  const say = async (sitzung) => (await message({}, s.ctx({ sitzung })))?.context ?? "";
+  const both = /An Karte 1 arbeitet noch eine andere laufende Sitzung: .+ \(Bauer, seit .+\)\. Gehört ihr nicht zum selben Auftrag, frag den Menschen, welche Sitzung weitermacht, bevor du etwas änderst/u;
+  write(path.join(s.base, "bau1.jsonl"), `${JSON.stringify({ type: "custom-title", customTitle: "Liste bauen" })}\n`);
+  await store.update(s.harness, "s-bau1", (record) => { record.transcript = path.join(s.base, "bau1.jsonl"); });
+  assert.doesNotMatch((await begin("s-bau1")).text ?? "", /andere laufende Sitzung/u);
+  await say("s-bau1");
+  const second = await begin("s-bau2");
+  assert.match(second.text, both);
+  assert.match(second.text, /„Liste bauen“/u, "beim Titel, den der Mensch in der App sieht");
+  assert.doesNotMatch(await say("s-bau2"), /andere laufende Sitzung/u, "das weiß sie schon");
+  const told = await say("s-bau1");
+  assert.match(told, both);
+  assert.match(told, /: Sitzung s-bau2 \(/u);
+  assert.doesNotMatch(await say("s-bau1"), /andere laufende Sitzung/u, "einmal gesagt genügt");
+  const rows = (await s.run(["sitzung", "liste"], { sitzung: "s-bau2" })).text.split("\n");
+  assert.deepEqual([...rows].sort(), ["Bauer: #1 Liste sortieren (Bauer, alpha), „Liste bauen“", "Bauer: #1 Liste sortieren (Bauer, alpha), diese Sitzung"].sort());
+  // Ist die andere zu Ende, wird sie nicht mehr genannt; beginnt sie die Karte neu, schon.
+  s.hook({ hook_event_name: "SessionEnd", session_id: "s-bau2" });
+  assert.doesNotMatch(await say("s-bau1") + ((await begin("s-bau1")).text ?? ""), /andere laufende Sitzung/u);
+  await begin("s-bau2");
+  assert.match(await say("s-bau1"), both);
+});
+
+test("Ein Projekt in anderer Großschreibung ist dasselbe: Die Antwort nennt seine Einstellungen, und eine Karte wird unter seinem richtigen Namen begonnen", async (t) => {
+  const s = setup(t, { settings: { projekte: { alpha: { arbeitsweg: "einfach", agenten: { bauer: { modell: "claude-haiku" } } } } } });
+  s.start();
+  s.say({ prompt: "Hallo" });
+  const done = await s.run(["sitzung", "art", "bestehend", "--projekt", "ALPHA"], { cwd: s.harness });
+  assert.match(done.satz, /^Bestehendes Projekt: alpha\./u);
+  assert.match(done.text, /gewählt ist „Bestehendes Projekt“, alpha; es gilt der einfache Weg \(eingestellt für das Projekt alpha\)/u);
+  assert.match(done.text, /Für das Projekt alpha ist außerdem eingestellt: agenten\.bauer\.modell claude-haiku/u);
+  assert.equal(s.say({ prompt: "Weiter" }), rules("block.md"), "die nächste Nachricht hat nichts zu berichtigen");
+  await s.run(s.karte());
+  await s.frei();
+  await s.run(["karte", "beginnen", "1", "--projekt", "Alpha"], { cwd: s.harness, sitzung: "s-2" });
+  assert.equal(store.ownCard(store.read(s.harness, "s-2")).projekt, "alpha");
+  assert.equal(kindOf(s.ctx({ cwd: s.harness, sitzung: "s-2" })).projekt, "alpha");
 });
 
 test("Das Konzept des Projekts wird genannt, wenn es eins gibt, auch nach der Wahl des Projekts; wo es liegen kann, ist einstellbar", async (t) => {

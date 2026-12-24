@@ -163,8 +163,8 @@ export const W = {
     einsetzen: 'Diese Modelle gelten',
     einsatz: { gestartete: 'nur in Sitzungen, die der Harness startet', alle: 'auch in Sitzungen, die du öffnest', aus: 'nirgends' } satisfies Record<ModellEinsetzen, string>,
     einsatzSatz: {
-      gestartete: 'Öffnest du eine Sitzung selbst, gilt das Modell, das du in Claude wählst. Für eine einzelne Sitzung stellst du es auf der Ebene Sitzung ein.',
-      alle: 'Der Harness setzt das Modell ihres Sitzungstyps auch in Sitzungen ein, die du selbst öffnest. Auf dem einfachen und dem direkten Weg bleibt deine Wahl in Claude.',
+      gestartete: 'Öffnest du eine Sitzung selbst, gilt das Modell, das du in Claude wählst. Für eine einzelne Sitzung stellst du es auf der Ebene Sitzung bei ihrem Typ ein; auf dem einfachen und dem direkten Weg ist das der Orchestrator.',
+      alle: 'Der Harness setzt das Modell ihres Sitzungstyps auch in Sitzungen ein, die du selbst öffnest; auf dem einfachen und dem direkten Weg ist das der Orchestrator.',
       aus: 'Der Harness setzt keines dieser Modelle ein; überall gilt die Wahl in Claude.',
     } satisfies Record<ModellEinsetzen, string>,
     modellSchwere: { leicht: 'Modell für leichte Karten', schwer: 'Modell für schwere Karten' },

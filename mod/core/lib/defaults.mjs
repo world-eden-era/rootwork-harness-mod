@@ -59,7 +59,7 @@ export const defaults = () => ({
   selbstpruefung: { minuten: 60, nennen: 5 },
   anmeldungWarnTage: 30,
   zugaengeUebersicht: true,
-  board: { zustaendige: [], agentenkonto: "", gleichzeitig: 3, runden: 3, titelMax: 70, listeMax: 200, statuskommentar: true, gewaehlt: {}, spalten: {}, felder: {} },
+  board: { zustaendige: [], agentenkonto: "", gleichzeitig: 3, runden: 3, titelMax: 70, listeMax: 200, notizen: 5, statuskommentar: true, gewaehlt: {}, spalten: {}, felder: {} },
   live: { taktSekunden: 60, spalten: ["Building", "QA", "Review"], stillMinuten: 30, hoechstens: 12 },
   speicher: {
     sitzungGb: 1,
@@ -137,6 +137,7 @@ export const HARNESS_FIELDS = {
   "board.runden": { art: "zahl", min: 1, max: 20, text: "Nach wie vielen Runden mit Befund du gefragt wirst." },
   "board.titelMax": { art: "zahl", min: 20, max: 200, text: "Die Länge eines Kartentitels." },
   "board.listeMax": { art: "zahl", min: 10, max: 2000, text: "Wie viele Karten einer Spalte höchstens gelesen werden; bleibt etwas ungelesen, sagt der Harness es." },
+  "board.notizen": { art: "zahl", min: 1, max: 20, text: "Wie viele der neuesten Notizen einer Karte eine Sitzung in der Antwort bekommt, wenn sie die Karte beginnt." },
   "board.gewaehlt": { art: "zuordnung", person: true, text: "Welches Board gilt, wenn ein Repo mehrere hat: Repo und Nummer. Setzt der Knopf „Board verbinden“." },
   "board.statuskommentar": { art: "jaNein", text: "Ob jede Sitzung ihren Stand als einen Kommentar an der Karte hält; ohne ihn sieht man „läuft“ nur auf dem eigenen Rechner." },
   "board.spalten": { art: "zuordnung", text: "Eigene Namen der Spalten, zum Beispiel Building = In Arbeit; leer heißt wie auf dem Board." },
