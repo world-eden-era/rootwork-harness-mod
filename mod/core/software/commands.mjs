@@ -12,7 +12,7 @@ import { addPonytail, addShortcuts, correct } from "./apply.mjs";
 import { CONFLICTS, connect, gap, installedVersion, verifyCommands } from "./config.mjs";
 import { addHelpers, helpersMissing } from "./helpers.mjs";
 import { agentAccount, sharedAccount } from "./identity.mjs";
-import { applyLocal, boardFile, removeLocal, unexclude } from "./local.mjs";
+import { applyLocal, boardFile, exclude, removeLocal, unexclude } from "./local.mjs";
 import { original } from "./originals.mjs";
 import { emptyRecord, note, snapshot, undo } from "./record.mjs";
 import { install, missingTools, pinOf } from "./super-board.mjs";
@@ -95,7 +95,13 @@ async function setUp(ctx, args) {
       throw error;
     }
     record.installed = version;
-  } else if (helpersMissing(ctx, dir).length) notes.push(`Nachgeholt sind die Zusatz-Skills ${(await addHelpers(ctx, dir)).join(", ")}.`);
+  } else if (helpersMissing(ctx, dir).length) {
+    const added = await addHelpers(ctx, dir);
+    // In einer fremden Einrichtung gelten sie nur auf diesem Rechner: Versioniertes ändert der Harness dort nicht, und mit neuen Dateien im Git begänne super-board keinen Lauf.
+    const own = record.installed === version;
+    if (!own) record.excluded = [...new Set([...record.excluded, ...await exclude(dir, [...added.map((name) => `.claude/skills/${name}/`), ".claude/super-board/lizenzen/"])])];
+    notes.push(`Nachgeholt sind die Zusatz-Skills ${added.join(", ")}${own ? "" : ", nur auf diesem Rechner"}.`);
+  }
 
   if (record.installed === version) {
     for (const step of correct(dir)) if (step.art === "abweichend" || step.art === "fehlt") notes.push(`Nicht korrigiert: ${step.name} (${step.file} sieht anders aus als erwartet).`);

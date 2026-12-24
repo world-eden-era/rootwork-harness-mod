@@ -201,12 +201,15 @@ test("Eine vorhandene Einrichtung wird nicht überschrieben, nur was ihr fehlt, 
   write(path.join(dir, ".claude/skills/super-board/VERSION"), "3.1.2\n");
   fs.copyFileSync(path.join(FIXTURES, "guard-worktree-path.py"), write(path.join(dir, ".claude/hooks/guard-worktree-path.py"), ""));
   const before = files(dir);
+  const inGit = () => git(dir, "status", "--porcelain", "--untracked-files=all").split("\n").sort();
+  const gitBefore = inGit();
   const status = await run("stand");
   assert.match(status.satz, /Nicht gesetzt sind:/u);
   assert.match(status.satz, /Zusatz-Skills fehlen: .*testing-strategy/u);
   const result = await run("einrichten");
   assert.match(result.satz, /schon eingerichtet \(Fassung 3\.1\.2\)/u);
-  assert.match(result.satz, /Nachgeholt sind die Zusatz-Skills .*testing-strategy/u);
+  assert.match(result.satz, /Nachgeholt sind die Zusatz-Skills .*testing-strategy.*, nur auf diesem Rechner/u);
+  assert.deepEqual(inGit(), gitBefore, "in der Versionsgeschichte des Projekts taucht nichts Neues auf");
   const after = files(dir);
   for (const [name, content] of Object.entries(before)) assert.equal(after[name], content, name);
   assert.deepEqual(Object.keys(after).filter((name) => !(name in before) && !/^\.claude\/(?:skills|super-board\/lizenzen)\//u.test(name)), []);
