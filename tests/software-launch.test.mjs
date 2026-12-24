@@ -44,9 +44,9 @@ async function ready(t, { settings = {}, bodies = [GOOD(), GOOD(), GOOD()], ...r
 
 test("Ist alles da, läuft der Start weiter; der Auftrag darf auch als Text kommen", async (t) => {
   const s = await ready(t);
-  assert.deepEqual(await s.go(cards(1, 2)), { extra: {} });
+  assert.deepEqual(Object.keys((await s.go(cards(1, 2))).extra), ["1", "2"]);
   const asText = JSON.stringify({ configPath: "x", cards: cards(1) });
-  assert.deepEqual(await check(s.ctx, { args: asText, dir: s.dir }, ROOMY), { extra: {} });
+  assert.deepEqual(Object.keys((await check(s.ctx, { args: asText, dir: s.dir }, ROOMY)).extra), ["1"]);
   assert.equal(await check(s.ctx, { args: { cards: [] }, dir: s.dir }, ROOMY), null, "ohne Karten erklärt es das Skript von super-board selbst");
 });
 
@@ -146,7 +146,7 @@ test("Im Lauf hat jeder Agent seine Karte von selbst, obwohl sie für das Agente
   const all = () => store.cardsOf(store.read(s.h.harness, "s-1")).map(({ nummer, agent, typ }) => [nummer, agent, typ]);
   for (const nummer of [1, 2]) s.github.issues.get(nummer).zustaendige = ["my-agent"];
   await assert.rejects(startCard({ ...s.ctx, agent: "a-1", agentType: "rootwork-harness:bauer" }, { card: { projekt: "demo", nummer: 1 } }), { code: "FREMDE_KARTE" }, "ohne Lauf bleibt sie fremd");
-  assert.deepEqual(await s.go(cards(1, 2)), { extra: {} });
+  assert.deepEqual(Object.keys((await s.go(cards(1, 2))).extra), ["1", "2"]);
 
   // Wie ihn die Hülle startet (models/workflow.mjs): Die erste Zeile nennt Karte und Rolle; gelesen wird sie beim ersten Werkzeug.
   const transcript = path.join(s.h.base, "protokoll", "s-1.jsonl");
@@ -177,4 +177,23 @@ test("Eine Karte außerhalb des Laufs bleibt fremd, auch wenn sie dasselbe Agent
   await s.go(cards(1));
   await assert.rejects(startCard({ ...s.ctx, agent: "a-1", agentType: "rootwork-harness:bauer" }, { card: { projekt: "demo", nummer: 3 } }), { code: "FREMDE_KARTE" });
   await assert.rejects(tickStep({ ...s.ctx, agent: "a-1" }, { projekt: "demo", nummer: 3, schritt: 1 }), { code: "FREMDE_KARTE" });
+});
+
+test("Karten ohne Code: keine Code-Kopie und kein Pull Request; Karten mit Code bekommen den Zusatz nicht", async (t) => {
+  const s = await ready(t, { settings: { projekte: { demo: { zweigeHochladen: true } } } });
+  s.github.issues.get(2).labels = ["weg:software"];
+  const { extra } = await s.go(cards(1, 2));
+  assert.deepEqual(Object.keys(extra), ["1"]);
+  assert.deepEqual(Object.keys(extra[1]), ["bauer", "tester", "pruefer"]);
+  assert.match(extra[1].bauer, /Keine Code-Kopie, kein Zweig, kein Pull Request/u);
+  assert.match(extra[1].pruefer, /harness karte abschliessen/u);
+});
+
+test("Eine Karte auf dem Software-Weg startet nicht, solange ihr Zweig nicht hochgeladen werden darf; sonst läge sie danach in Blocked", async (t) => {
+  const s = await ready(t);
+  s.github.issues.get(2).labels = ["weg:software"];
+  const { block } = await s.go(cards(1, 2));
+  assert.match(block, /^Angehalten: Karte 2 läuft auf dem Software-Weg, und dort lädt jede Karte ihren eigenen Zweig hoch \(nie main\)/u);
+  assert.match(block, /Erlauben kann es nur der Mensch.*zweigeHochladen.*--projekt demo/u);
+  assert.deepEqual(Object.keys((await s.go(cards(1))).extra), ["1"], "ohne sie läuft der Rest");
 });

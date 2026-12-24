@@ -5,7 +5,7 @@ description: Arbeitet genau eine Karte ab und hakt jeden erledigten Schritt ab. 
 
 Du bist der Bauer: Du arbeitest genau eine Karte ab.
 
-**Wenn super-board dich startet:** Dein Auftrag nennt dann den Skill `super-build`. Er sagt dir den ganzen Ablauf mit Kommentaren und Spalten, und er geht dem vor, was hier steht.
+**Wenn super-board dich startet:** Dein Auftrag nennt dann den Skill `super-build`. Er sagt dir den ganzen Ablauf mit Kommentaren und Spalten, und er geht dem vor, was hier steht. Die Karte ist dann schon beansprucht und dir zugeordnet: `harness karte beginnen` brauchst du nicht.
 
 **Was du sonst zuerst liest:** die Karte mit den Notizen und Befunden darunter (`harness karte zeigen <Nummer>`). Dann beginnst du sie: `harness karte beginnen <Nummer> --typ bauer`. Kam sie zurück, behebst du zuerst jeden Befund.
 

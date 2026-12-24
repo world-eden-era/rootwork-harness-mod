@@ -4,7 +4,8 @@ import { readCard } from "../cards/index.mjs";
 import { quality, REPAIR } from "../cards/quality.mjs";
 import { onBoard } from "../cards/way.mjs";
 import { readText } from "../lib/files.mjs";
-import { value } from "../lib/settings.mjs";
+import { terminalCommand } from "../lib/root.mjs";
+import { effective, value } from "../lib/settings.mjs";
 import { busyCards } from "../sessions/index.mjs";
 import { update } from "../sessions/store.mjs";
 import { freeGb } from "../system/memory.mjs";
@@ -64,12 +65,16 @@ export async function check(ctx, { args, dir }, { free = freeGb } = {}) {
   let found;
   try { found = await Promise.all(cards.map((card) => readCard(ctx, { projekt, nummer: card.number }))); }
   catch (error) { return { hints: [`Der Harness konnte die Karten vor dem Lauf nicht prüfen: ${error.message}`] }; }
+  const withCode = cards.filter((card, index) => found[index].danach === "software" || found[index].weg === "software");
   const reasons = cards.map((card, index) => against(card, found[index])).filter(Boolean);
+  // Ohne die Erlaubnis hält release.mjs jeden Zweig an, und jede Karte landet gebaut in Blocked (docs/testlauf-ohne-code.md).
+  if (withCode.length && effective(ctx.settings, { projekt, sitzung: ctx.session }, "zweigeHochladen").wert !== true) {
+    reasons.push(`${withCode.length === 1 ? `Karte ${withCode[0].number} läuft` : `Die Karten ${names(withCode)} laufen`} auf dem Software-Weg, und dort lädt jede Karte ihren eigenen Zweig hoch (nie main). Das ist im Projekt ${projekt} nicht erlaubt. Erlauben kann es nur der Mensch, im Fenster unter Einstellungen oder im Terminal: ${terminalCommand(["einstellung", "setzen", "--feld", "zweigeHochladen", "--wert", "ja", "--projekt", projekt])}`);
+  }
   if (reasons.length) return { block: `Angehalten: ${reasons.join(" ")}${reasons.some((text) => text.includes("kann noch niemand arbeiten")) ? ` ${REPAIR}` : ""}` };
 
   // Ab hier gehören die Karten dieser Sitzung: Ihre Agenten dürfen sie beginnen und abhaken (sessions/store.mjs).
   if (ctx.session) await update(ctx.harness, ctx.session, (record) => { record.lauf = { projekt, karten: found.map(({ nummer }) => nummer), titel: Object.fromEntries(found.map(({ nummer, titel }) => [nummer, titel])), repo: found[0].repo ?? null, zeit: Date.now(), gesehen: [] }; });
-  const plain = cards.filter((card, index) => found[index].danach !== "software" && found[index].weg !== "software");
   const texts = Object.fromEntries(LANES.map((type) => [type, addition(type)]).filter(([, text]) => text));
-  return { extra: Object.keys(texts).length ? Object.fromEntries(plain.map((card) => [card.number, texts])) : {} };
+  return { extra: Object.keys(texts).length ? Object.fromEntries(cards.filter((card) => !withCode.includes(card)).map((card) => [card.number, texts])) : {} };
 }
