@@ -9,12 +9,11 @@ import { WAY_NAMES } from "../lib/defaults.mjs";
 import { comparable, isDirectory, isInside } from "../lib/files.mjs";
 import { projectOf } from "../lib/root.mjs";
 import * as store from "../sessions/store.mjs";
-import { branchesOf } from "./approval.mjs";
 import { forgedMark, wrongReport } from "./board-reports.mjs";
 import { boardRefusal } from "./board-writes.mjs";
 import { changedFiles, commits, ignored } from "./changed-files.mjs";
 import { deliveries, readPullOf } from "./release.mjs";
-import { answer, commands, currentBranch, gitFolder, writtenFiles } from "./shell.mjs";
+import { answer, commands, writtenFiles } from "./shell.mjs";
 import { before } from "./unseen.mjs";
 
 const NAMES = { plan: "der Plan", problem: "Problem", intent: "Intent", goal: "Goal", scope: "Scope" };
@@ -121,7 +120,7 @@ async function notItself(files, ctx, level, { projekt, nummer }) {
   const { weg, etikett } = card?.offen ? await wayFor(ctx, projekt, card) : {};
   if (!weg || !await anyKept(files)) return null;
   const text = `Hier gilt „${WAY_NAMES[weg]}“, und dabei baut diese Sitzung nicht selbst: Starte den Lauf mit „/super-board run“ (Skill board-abarbeiten) oder gib Karte ${nummer} einem Bauer (Agent „rootwork-harness:bauer“). `
-    + `Soll diese Sitzung sie selbst bauen, entscheidet das der Mensch: Er stellt sie im Fenster auf „${WAY_NAMES.direkt}“${etikett ? "" : ` oder „${WAY_NAMES.einfach}“`}, oder du gibst nach seinem Wort „harness sitzung art direkt${projekt ? ` --projekt ${projekt}` : ""}“ ein.`;
+    + `Soll diese Sitzung sie selbst bauen, entscheidet das der Mensch: Er stellt sie im Fenster auf „${WAY_NAMES.direkt}“${etikett ? "" : ` oder „${WAY_NAMES.einfach}“`}, oder er sagt „Direkt“ im Chat, und du gibst danach „harness sitzung art direkt${projekt ? ` --projekt ${projekt}` : ""}“ ein.`;
   return level === "sperre" ? say(level, text) : once(ctx, key, text);
 }
 
@@ -164,23 +163,10 @@ async function gaps(ctx, level, card, folder) {
 
 // ---------- Ausliefern ----------
 
-// Den eigenen Stand von GitHub nachzuziehen liefert nichts aus.
-const FROM_REMOTE = /^(?:(?:origin|upstream)\/.+|FETCH_HEAD|@\{u(?:pstream)?\})$/u;
-/** Ob ein Aufruf auf diesem Rechner in einen geschützten Zweig zusammenführt; dann der Ordner. */
-function mergesInto(command, branches) {
-  const at = command.program === "git" ? command.words.indexOf("merge") : -1;
-  const sources = at < 0 ? [] : command.words.slice(at + 1).filter((word) => !word.startsWith("-"));
-  if (!sources.length || sources.every((word) => FROM_REMOTE.test(word))) return null;
-  const dir = gitFolder(command);
-  return branches.includes(currentBranch(dir)) ? dir : null;
-}
-
-async function atDelivery(input, list, ctx, level) {
-  const branches = branchesOf(ctx.settings);
-  const merged = list.map((command) => mergesInto(command, branches)).find(Boolean);
+async function atDelivery(input, ctx, level) {
   const actions = await deliveries(input, ctx);
-  if (!merged && !actions.length) return null;
-  const folder = merged ?? actions[0].dir ?? ctx.cwd;
+  if (!actions.length) return null;
+  const folder = actions[0].dir ?? ctx.cwd;
   const projekt = projectOf(ctx.harness, folder);
   const { cardRef, current } = await load("../sessions/index.mjs");
   const pull = actions.find((action) => action.pull);
@@ -215,7 +201,8 @@ export async function handle(input, ctx) {
   const refused = report ?? await forgedMark(ctx, { line: command, list, tool: input.tool_name, input: input.tool_input }) ?? await boardRefusal(ctx, { line: command, list, input: input.tool_input });
   if (refused) return say(level, refused);
   const files = typeof command === "string" ? list.flatMap((entry) => [...writtenFiles(entry), ...changedFiles(entry)]) : [file ?? notebook].filter((name) => typeof name === "string").map((name) => path.resolve(ctx.cwd, name));
-  const stopped = (await atDelivery(input, list, ctx, level)) ?? (await atCommit(list, ctx, level)) ?? await whileWorking(files, ctx, level);
+  const wrong = await (await load("./card-work.mjs")).wrongWork(ctx, { input, list, files, free: FREE }); if (wrong) return say(level, wrong);
+  const stopped = (await atDelivery(input, ctx, level)) ?? (await atCommit(list, ctx, level)) ?? await whileWorking(files, ctx, level);
   if (typeof command === "string" && !stopped?.block) await before(ctx, command, list);
   return stopped;
 }

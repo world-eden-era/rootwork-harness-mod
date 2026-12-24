@@ -1,6 +1,8 @@
 // Welche Sitzung an welcher Karte arbeitet (Frage 21). Die Sitzung sagt es selbst, wenn sie eine Karte beginnt; hat sie es nicht, raten Zweig und Startauftrag
 // (Rückfall nach harness-core/kontext/aktive-karte.mjs). Der Stand selbst steht an der Karte; hier wird er nur für die Dauer eines Takts gemerkt.
+import path from "node:path";
 import { ROLE_NAMES } from "../lib/defaults.mjs";
+import { withLock } from "../lib/lock.mjs";
 import { HarnessError } from "../lib/result.mjs";
 import { effective } from "../lib/settings.mjs";
 import { account, gh, repoOf } from "../cards/github.mjs";
@@ -9,7 +11,7 @@ import { quality, REPAIR } from "../cards/quality.mjs";
 import { onBoard, wayOf } from "../cards/way.mjs";
 import { currentBranch } from "../guards/shell.mjs";
 import { spelled } from "../lib/projects.mjs";
-import { projectDir, projectOf } from "../lib/root.mjs";
+import { projectDir, projectOf, runtimeDir } from "../lib/root.mjs";
 import { gap } from "../software/config.mjs";
 import { describe } from "../window/names.mjs";
 import { settle } from "./kind.mjs";
@@ -96,14 +98,14 @@ export async function startCard(ctx, { card, type }) {
   const repo = found.repo ?? (await repoOf(ctx, projekt));
   const others = ctx.session ? sharedWith(ctx, [{ repo, nummer: found.nummer }]) : [];
   const mehr = [sharedWords(others), notesWords(found, ctx.settings.board.notizen)].filter(Boolean).join("\n\n");
+  // Eine Auftragskarte baut niemand selbst, und wer nur plant, hat sie noch nicht in Arbeit.
+  const zaehlt = onBoard(danach) && typ !== "planer" && !found.unterkarten.gesamt;
+  const nichtFrei = [null, "Backlog"].includes(found.spalte) && !released(ctx, { projekt, card: found, column: found.spalte }, builds);
   const open = (record) => {
-    store.openCard(record, { projekt, repo, nummer: found.nummer, titel: found.titel, agent: ctx.agent ?? null, typ, seit: Date.now() });
+    store.openCard(record, { projekt, repo, nummer: found.nummer, titel: found.titel, agent: ctx.agent ?? null, typ, seit: Date.now(), weg, zaehlt, ...(nichtFrei ? { nichtFrei } : {}) });
     record.geteilt = [...new Set([...(record.geteilt ?? []), ...others.map((entry) => entry.schluessel)])];
   };
-  // Aus dem Backlog beginnt ein Agent nur, was er auch nach Ready ziehen dürfte.
-  if (builds && [null, "Backlog"].includes(found.spalte)) demandRelease(ctx, { projekt, card: found, column: found.spalte });
-  if (builds && onBoard(found.danach)) roomFor(ctx, found);
-  // Im Lauf merkt sich der Harness nur, wer woran arbeitet; Spalten und Kommentare schreibt super-board selbst.
+  // Im Lauf merkt sich der Harness nur, wer woran arbeitet; Spalten und Kommentare schreibt super-board selbst, und den Platz für seine Karten hat der Start des Laufs geprüft.
   if (ctx.agent && store.inRun(store.read(ctx.harness, ctx.session), { projekt, nummer: found.nummer })) {
     await store.update(ctx.harness, ctx.session, open);
     return { nummer: found.nummer, titel: found.titel, spalte: found.spalte, typ, weg: found.weg, danach: found.danach, hinweise: [], mehr };
@@ -114,9 +116,12 @@ export async function startCard(ctx, { card, type }) {
   }
   // Eine Karte, die schon in Arbeit ist, läuft weiter.
   const hinweise = builds && [null, "Backlog", "Ready"].includes(found.spalte) ? demandPlan(ctx, projekt, found) : [];
-  if (!found.zustaendige.length) await gh(ctx, ["issue", "edit", String(found.nummer), "-R", repo, "--add-assignee", "@me"], { projekt });
+  const place = zaehlt ? await takePlace(ctx, { repo, nummer: found.nummer }, open) : { hinweise: [], free: () => {} };
   let spalte = found.spalte;
-  if (builds && [null, "Backlog", "Ready"].includes(spalte)) spalte = (await move(ctx, { projekt, nummer: found.nummer, spalte: "Building", intern: true })).spalte;
+  try {
+    if (!found.zustaendige.length) await gh(ctx, ["issue", "edit", String(found.nummer), "-R", repo, "--add-assignee", "@me"], { projekt });
+    if (builds && [null, "Backlog", "Ready"].includes(spalte)) spalte = (await move(ctx, { projekt, nummer: found.nummer, spalte: "Building", intern: true })).spalte;
+  } catch (error) { await place.free(); throw error; }
   const next = found.plan.findIndex((step) => step.stand !== "erledigt");
   if (ctx.session) {
     const record = await store.update(ctx.harness, ctx.session, (record) => {
@@ -130,7 +135,33 @@ export async function startCard(ctx, { card, type }) {
     if (builds) await remember(ctx, `${repo}#${found.nummer}`);
   }
   await setStatus(ctx, { projekt, nummer: found.nummer, typ, stand: "laeuft", schritt: next < 0 ? null : next + 1, text: next < 0 ? "" : found.plan[next].text });
-  return { nummer: found.nummer, titel: found.titel, spalte, typ, weg: found.weg, danach: found.danach, hinweise, mehr };
+  return { nummer: found.nummer, titel: found.titel, spalte, typ, weg: found.weg, danach: found.danach, hinweise: [...(nichtFrei ? ["Sie ist noch nicht freigegeben: Du schreibst und liest nur an ihr, Projektdateien änderst du nicht."] : []), ...place.hinweise, ...hinweise], mehr };
+}
+
+/** Ob die Karte freigegeben ist. Aus dem Backlog baut ein Agent nur, was er auch nach Ready ziehen dürfte; wer nicht baut, darf an jede, ändert dort aber keine Projektdatei (guards/card-work.mjs). */
+function released(ctx, card, builds) {
+  try { demandRelease(ctx, card); return true; }
+  catch (error) { if (builds || !(error instanceof HarnessError)) throw error; return false; }
+}
+
+const NO_CARDS = ["bauer", "tester", "pruefer"];
+/**
+ * Warum aus dieser Arbeit keine neue Karte entsteht, mit dem Weg, der bleibt, oder null: Bauer, Tester und Prüfer legen nie eine an, und auf dem direkten Weg gehört alles an die eine Karte, gleich ob
+ * ihn das Etikett oder die Sitzung vorgibt. Ein Helfer arbeitet auf der Karte seiner Sitzung. Gefragt wird vor „harness karte anlegen“ und vor allem, was auf GitHub dasselbe tut (guards/card-work.mjs).
+ */
+export function noNewCard(ctx) {
+  if (ctx.person || !ctx.session) return null;
+  const record = store.read(ctx.harness, ctx.session);
+  const own = ctx.agent ? store.cardsOf(record).find((entry) => entry.agent === ctx.agent) : null;
+  const card = own ?? store.ownCard(record);
+  const typ = store.pluginType(ctx.agentType) ?? own?.typ ?? store.startedAs(record) ?? card?.typ;
+  const set = effective(ctx.settings, { sitzung: ctx.session, projekt: card?.projekt ?? ctx.project }, "arbeitsweg");
+  const direct = chosenDirect(set) || (card && (card.weg ?? sessionWay(ctx, record).wert) === "direkt");
+  if (!NO_CARDS.includes(typ) && !direct) return null;
+  const why = NO_CARDS.includes(typ) ? `Ein ${ROLE_NAMES[typ]} legt nie eine Karte an.` : "Auf dem direkten Weg entsteht keine neue Karte.";
+  if (!card) return `${why} Beginne die Karte, um die es geht, mit „harness karte beginnen <Nummer>“; was dazukommt, wird mit „harness karte unterpunkte <Nummer> -- <Unterpunkt>“ ein Unterpunkt an ihr.`;
+  const back = ["tester", "pruefer"].includes(typ) ? ` Einen Fehler an der Arbeit gibst du zurück: „harness karte zurueck ${card.nummer} --typ ${typ} --befund <Was ist falsch>“.` : "";
+  return `${why} Was zu Karte ${card.nummer} gehört, wird ein Unterpunkt an ihr: „harness karte unterpunkte ${card.nummer} --unter <Schritt> -- <Unterpunkt>“.${back} Was nicht zu ihr gehört, schreibst du als Notiz an sie: „harness karte notiz ${card.nummer} <Was dir auffiel>“; ob daraus eine eigene Karte wird, entscheidet der Mensch oder der Orchestrator.`;
 }
 
 /** Auf den Wegen von super-board beginnt keine Karte, nach der niemand arbeiten kann, und keine Code-Karte ohne super-board. Sonst steht im Ergebnis, was besser ginge. */
@@ -146,27 +177,47 @@ function demandPlan(ctx, projekt, card) {
 }
 
 /**
- * Die Karten, an denen auf diesem Rechner gerade gebaut wird, als „repo#nummer“. Die Karten eines Laufs von super-board zählen ab seinem Start (software/launch.mjs), nicht erst, wenn sich ihre
- * Agenten melden. Sein Ende meldet niemand; darum zählt danach nur, woran noch ein Agent arbeitet: nach `live.stillMinuten` hat jede Karte ihren gehabt.
+ * Die Karten, die auf diesem Rechner nach dem erweiterten Weg oder dem Software-Weg gerade in Arbeit sind, als „repo#nummer“, gleich wer sie begonnen hat. Die Karten eines Laufs von
+ * super-board zählen ab seinem Start (software/launch.mjs), nicht erst, wenn sich ihre Agenten melden. Sein Ende meldet niemand; darum zählt danach nur, woran noch ein Agent arbeitet: nach `live.stillMinuten` hat jede Karte ihren gehabt.
  * `abgeloest`: das Projekt, in dem diese Sitzung gerade die nächste Runde startet; ihre vorige dort ist vorbei.
  */
 export function busyCards(ctx, { abgeloest = null } = {}) {
   const since = Date.now() - ctx.settings.live.stillMinuten * 60000;
   const same = (a, b) => a?.toLowerCase() === b?.toLowerCase();
   const ofRun = (record, { repo, karten, zeit }) => karten.filter((nummer) => !(record.fertig ?? []).some((card) => card.nummer === nummer && same(card.repo, repo) && card.zeit >= zeit)).map((nummer) => ({ repo, nummer }));
-  const running = store.all(ctx.harness).filter((record) => !record.ende).flatMap((record) => [
-    ...store.cardsOf(record).filter((entry) => ["bauer", "tester", "pruefer"].includes(entry.typ)),
+  const records = store.all(ctx.harness);
+  const finished = records.flatMap((record) => record.fertig ?? []);
+  // Abgeschlossen hat sie vielleicht eine andere Sitzung. Was super-board in einem Lauf begonnen hat, trägt kein `zaehlt` (sessions/alive.mjs).
+  const busy = (entry) => (entry.zaehlt ?? ["bauer", "tester", "pruefer"].includes(entry.typ)) && !finished.some((card) => card.nummer === entry.nummer && same(card.repo, entry.repo) && card.zeit >= (entry.seit ?? 0));
+  const running = records.filter((record) => !record.ende).flatMap((record) => [
+    ...store.cardsOf(record).filter(busy),
     ...[record.lauf, ...(record.laeufe ?? [])].filter((lauf) => lauf?.zeit >= since && !(record.id === ctx.session && lauf.projekt === abgeloest)).flatMap((lauf) => ofRun(record, lauf)),
   ]);
   return new Set(running.map(({ repo, nummer }) => `${repo}#${nummer}`.toLowerCase()));
 }
 
-/** Auf den Wegen von super-board laufen höchstens `board.gleichzeitig` Karten zugleich; gezählt werden die Bauten der Sitzungen, die noch laufen. */
-function roomFor(ctx, card) {
-  const { settings } = ctx;
-  const count = [...busyCards(ctx)].filter((key) => key !== `${card.repo}#${card.nummer}`.toLowerCase()).length;
-  if (count >= settings.board.gleichzeitig) throw new HarnessError(`Es laufen schon ${count} Karten gleichzeitig, mehr sind nicht erlaubt (Einstellung „board.gleichzeitig“). Warte, bis eine davon weiter ist.`, "VOLL");
-}
+/** Ob hier ein Mensch schreibt: das Fenster, sein Terminal oder die Sitzung, die er selbst geöffnet hat, nicht ihre Agenten und keine, die eine andere Sitzung oder ein Lauf gestartet hat. */
+const attended = (ctx, record) => ctx.person || (!ctx.agent && record?.bedient !== false && store.startedAs(record) === null && store.givenType(record) === null);
+
+/**
+ * Nimmt einer Karte einen der `board.gleichzeitig` Plätze: zählen und merken in einem Zug, mit derselben Sperre wie der Start eines Laufs (software/launch.mjs), sonst kämen alle durch, die im selben
+ * Augenblick beginnen. Agenten und gestartete Sitzungen hält es an; wo ein Mensch schreibt, steht nur im Hinweis, was schon läuft. `free` gibt den Platz zurück, wenn das Beginnen danach scheitert.
+ */
+const takePlace = (ctx, { repo, nummer }, open) => withLock(path.join(runtimeDir(ctx.harness), "locks"), "laufstart", async () => {
+  const others = [...busyCards(ctx)].filter((key) => key !== `${repo}#${nummer}`.toLowerCase());
+  const record = ctx.session ? store.read(ctx.harness, ctx.session) : null;
+  const hinweise = [];
+  if (others.length >= ctx.settings.board.gleichzeitig) {
+    const full = `Es ${others.length === 1 ? "läuft schon eine Karte" : `laufen schon ${others.length} Karten gleichzeitig`} (${others.join(", ")}), mehr sollen es nicht sein (Einstellung „board.gleichzeitig“).`;
+    if (!attended(ctx, record)) throw new HarnessError(`${full} Warte, bis eine davon fertig ist oder wieder wartet, und versuch es dann noch einmal: „harness karte beginnen ${nummer}“.`, "VOLL");
+    hinweise.push(`${full} Sag dem Menschen, welche laufen; anhalten musst du hier nicht.`);
+  }
+  const mine = (entry) => entry.nummer === nummer && entry.repo === repo && entry.agent === (ctx.agent ?? null);
+  const before = store.cardsOf(record).filter(mine);
+  if (ctx.session) await store.update(ctx.harness, ctx.session, open);
+  const free = () => (ctx.session ? store.update(ctx.harness, ctx.session, (now) => { now.karten = [...before, ...store.cardsOf(now).filter((entry) => !mine(entry))]; }) : null);
+  return { hinweise, free };
+});
 
 /** Die Karte, die der Zweig eines Ordners nennt (loop/issue-12 bei super-board, issue-12-…, karte-12), oder null. */
 function branchCard(ctx, folder) {

@@ -31,13 +31,13 @@ test("Eine Sitzung, deren Prozess es nicht mehr gibt, läuft nicht mehr: nicht i
   await store.update(s.harness, "s-weg", (record) => { record.prozess = process.pid; });
   assert.deepEqual(list(s.ctx()).map((row) => row.id), ["s-weg"]);
   assert.equal(await plan(s), "laeuft");
-  await assert.rejects(s.run(["karte", "beginnen", "2", "--typ", "bauer"]), /laufen schon 1 Karten/u);
+  await assert.rejects(s.run(["karte", "beginnen", "2"], { agent: "a-1", typ: "bauer" }), /läuft schon eine Karte/u);
   await store.update(s.harness, "s-weg", (record) => { record.prozess = deadPid(); });
   assert.deepEqual(list(s.ctx()), []);
   assert.equal(await plan(s), "offen");
   s.github.issues.get(1).spalte = "Backlog";
   assert.deepEqual((await listInWork(s.ctx())).karten, [], "ihre Karte steht nicht mehr als Arbeit da");
-  await s.run(["karte", "beginnen", "2", "--typ", "bauer"]);
+  await s.run(["karte", "beginnen", "2"], { agent: "a-1", typ: "bauer" });
 });
 
 test("Auch wer sich länger als „live.stillMinuten“ nicht gemeldet hat, läuft nicht mehr; die Zahl ist einstellbar", async (t) => {

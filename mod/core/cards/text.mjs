@@ -2,6 +2,7 @@
 // von Rootwork (eigene Abschnitte, „Checkliste“); geschrieben wird das Ticketformat mit dem Abschnitt „Auftrag“ davor. Beim Abhaken ändert sich genau eine Zeile,
 // beim Ergänzen kommen nur Zeilen dazu.
 // Übernommen aus harness-core/karten/ticket.mjs (Abschnitte, ticketBauen) und card-model.mjs (Checklisten-Zeile).
+import { isOrder } from "./order.mjs";
 
 const HEADING = /^##[ \t]+(.+?)[ \t#]*$/u;
 const FENCE = /^ {0,3}(`{3,}|~{3,})/u;
@@ -56,8 +57,8 @@ const clean = (text) => (text && !PLACEHOLDER.test(text) ? text.trim() : "");
 
 const isRootwork = (body) => /^<!-- rootwork-karte:\d+ -->/u.test(String(body ?? ""));
 const SPEC = /Spec mit ## Auftrag:/u;
-/** Steht im Auftrag, wenn der Wortlaut nicht vom Menschen selbst kommt oder sich in keinem Protokoll findet. */
-const ADDED = "<!-- harness-nachgetragen -->";
+/** Steht im Auftrag hinter einem Wortlaut, der nicht vom Menschen selbst kommt oder sich in keinem Protokoll findet. */
+export const ADDED = "<!-- harness-nachgetragen -->";
 
 /** Einer der vier Punkte: als Zeile oder Unterabschnitt im Auftrag, sonst sein eigener Abschnitt; leer, wenn er fehlt. */
 function point(body, order, name) {
@@ -82,19 +83,19 @@ export function missing(body) {
 }
 
 /**
- * Ob die Karte aus einem Auftrag des Owners stammt (Regel „Nach Herkunft“ für Ready): Sein Wortlaut steht im Auftrag. Problem, Intent, Goal und Scope allein genügen nicht, die
- * leitet eine Sitzung selbst ab. Trägt der Text die Kennung für ungeprüften Wortlaut, zählt er nicht.
+ * Ob die Karte aus einem Auftrag des Owners stammt (Regel „Nach Herkunft“ für Ready): Sein Wortlaut steht im Auftrag und verlangt etwas (order.mjs). Problem, Intent, Goal und Scope
+ * allein genügen nicht, die leitet eine Sitzung selbst ab. Was vor der Kennung für ungeprüften Wortlaut steht, zählt nicht; was danach kam, ist nachgesehen.
  */
 export function fromOwner(body, labels = []) {
-  const order = section(body, "auftrag");
-  return labels.includes("herkunft:owner") || Boolean(order && !/die Quelle nennt keinen Auftrag/u.test(order) && !order.includes(ADDED) && !missing(body).wortlaut);
+  const order = section(body, "auftrag") ?? "";
+  const told = order.slice(order.includes(ADDED) ? order.lastIndexOf(ADDED) + ADDED.length : 0);
+  return labels.includes("herkunft:owner") || SPEC.test(told) || isOrder(wordsIn(told).join("\n"));
 }
 
+const wordsIn = (order) => order.split("\n").filter((line) => !/^\s*(?:[-*]\s+)?\*\*(?:problem|intent|goal|scope):?\*\*|^\s*<!--/iu.test(line) && !PLACEHOLDER.test(line))
+  .map((line) => line.replace(/^\s*(?:[-*]\s+)?\*\*wortlaut:?\*\*:?/iu, "").replace(/^\s*>\s?/u, "").trim()).join("\n").split(/\n{2,}/u).map((part) => part.trim()).filter(Boolean);
 /** Der Wortlaut im Auftrag, absatzweise und ohne Zitatzeichen. */
-export function ownerWords(body) {
-  const lines = (section(body, "auftrag") ?? "").split("\n").filter((line) => !/^\s*(?:[-*]\s+)?\*\*(?:problem|intent|goal|scope|wortlaut):?\*\*|^\s*<!--/iu.test(line)).map((line) => line.replace(/^\s*>\s?/u, "").trim());
-  return lines.join("\n").split(/\n{2,}/u).map((part) => part.trim()).filter(Boolean);
-}
+export const ownerWords = (body) => wordsIn(section(body, "auftrag") ?? "");
 
 /** Schreibt an den Auftrag, dass sein Wortlaut nicht belegt ist: Die Karte zählt dann nicht als Auftrag des Menschen. */
 export function unproven(body) {
@@ -174,7 +175,9 @@ export function supplement(body, { werte = {}, zitat = "", plan = [], labels = [
   const gaps = missing(body);
   const fill = gaps.punkte.filter((name) => oneLine(werte[name]));
   const steps = gaps.plan ? plan.map(oneLine).filter(Boolean) : [];
-  const words = gaps.wortlaut && zitat.trim() ? [`**Wortlaut:**`, "", ...quote(zitat).split("\n")] : [];
+  // Steht dort ein Wortlaut, der nicht zählt, kommt der belegte dahinter; sonst käme die Karte nie frei.
+  const wanted = gaps.wortlaut || (belegt && !gaps.inSpec && !fromOwner(body, labels) && isOrder(zitat));
+  const words = wanted && zitat.trim() ? [`**Wortlaut:**`, "", ...quote(zitat).split("\n")] : [];
   const spaced = (blocks) => blocks.flatMap((block, index) => (index ? ["", ...block] : block));
   const inOrder = [];
   for (const name of fill) {

@@ -2,14 +2,14 @@
 import fs from "node:fs";
 import path from "node:path";
 import { done, HarnessError } from "../lib/result.mjs";
-import { startCard } from "../sessions/index.mjs";
+import { noNewCard, startCard } from "../sessions/index.mjs";
 import { connectBoard } from "./board.mjs";
 import { WAY_NAMES, WAYS } from "../lib/defaults.mjs";
-import { addSubSteps, columnName, comment, completeCard, createCard, findStep, finish, listColumn, listInWork, move, readCard, report, sendBack, setStatus, setWay, tickStep } from "./index.mjs";
+import { addSubSteps, columnName, comment, completeCard, createCard, demandColumn, demandSelf, findStep, finish, listColumn, listInWork, move, readCard, report, sendBack, setStatus, setWay, tickStep } from "./index.mjs";
 import { KINDS } from "./github.mjs";
-import { saidByOwner } from "./owner.mjs";
+import { howToQuote, saidByOwner } from "./owner.mjs";
 import { quality } from "./quality.mjs";
-import { buildText, checklist, fromOwner, ownerWords, points, section, unproven } from "./text.mjs";
+import { ADDED, buildText, checklist, fromOwner, ownerWords, points, section, unproven } from "./text.mjs";
 import { onBoard, wayOf } from "./way.mjs";
 
 const PROJECT = "[--projekt <Name>]";
@@ -67,6 +67,11 @@ function before(value) {
   return nach;
 }
 
+/** Warum der Wortlaut an einer Karte sie nicht freigibt. */
+const noOrder = (belegt) => `Der Wortlaut ${belegt ? "ist kein Auftrag, nur ein Gruß, ein Dank oder eine Frage" : "steht in keiner Sitzung dieses Harness"}; darum gilt die Karte noch nicht als Auftrag des Menschen.`;
+/** Damit hält „nach Ready“ nur an, weil dafür jemand anderes zuständig ist oder etwas nachkommt: Die Karte selbst ist in Ordnung. */
+const WAITS = ["NUR_PERSON", "HERKUNFT", "READY_AUS"];
+
 const upper = (name) => name[0].toUpperCase() + name.slice(1);
 
 /** Was an der Karte nicht reicht, ohne das, was in der Zeile schon steht (Auftrag und Plan). */
@@ -88,6 +93,9 @@ export const commands = {
   anlegen: {
     hilfe: `--titel <Titel> --problem … --intent … --goal … --scope … [--zitat <Wortlaut>] [--kontext …] [--fix …] [--spec <Datei mit dem Text aus /to-spec>] [--risiko …] [--weg ${WAY}] [--unter <Nummer der Auftragskarte>] [--nach <Nummern, die vorher fertig sein müssen>] [--art bug|feature|qa] [--spalte Ready] ${PROJECT} (oder --datei <Text>) -- <Schritt> <Schritt>`,
     async run(ctx, args) {
+      demandSelf(ctx);
+      const no = noNewCard(ctx);
+      if (no) throw new HarnessError(no, "NEUE_KARTE");
       const titel = text(args.titel);
       if (!titel) throw new HarnessError("Es fehlt der Titel (--titel).", "TITEL_FEHLT");
       const max = ctx.settings.board.titelMax;
@@ -96,12 +104,21 @@ export const commands = {
       const unter = text(args.unter) || null;
       const art = text(args.art).toLowerCase() || null;
       if (art && !KINDS[art]) throw new HarnessError(`Die Art „${art}“ gibt es nicht. Es gibt: ${Object.keys(KINDS).join(", ")}.`, "ART_UNBEKANNT");
+      const spalte = text(args.spalte) ? demandColumn(ctx, text(args.spalte)) : "Backlog";
       // Der Weg hängt an der Karte: Eine spätere Änderung der Einstellung ändert vorhandene Karten nicht.
       const made = await createCard(ctx, { projekt: ctx.project, titel, text: body, unter, art, weg: text(args.weg).toLowerCase() || wayOf(ctx).weg });
-      // Eine andere Spalte als Backlog läuft über dieselben Regeln wie das Verschieben.
-      const spalte = text(args.spalte);
-      if (spalte && spalte.toLowerCase() !== columnName(ctx, "Backlog").toLowerCase()) await move(ctx, { projekt: ctx.project, nummer: made.nummer, spalte });
-      const quoted = body.includes("<!-- harness-nachgetragen -->") ? " Der Wortlaut steht in keiner Sitzung dieses Harness; darum gilt sie noch nicht als Auftrag des Menschen." : "";
+      // Eine andere Spalte als Backlog läuft über dieselben Regeln wie das Verschieben. Die Karte gibt es dann schon: Darf sie noch nicht dorthin, ist das kein Fehler, sie wartet.
+      const lies = made.spalte ? `liegt im ${columnName(ctx, "Backlog")}` : "liegt in keiner Spalte, weil das Projekt kein Board hat";
+      let waits = null;
+      if (spalte !== "Backlog") {
+        try { made.spalte = (await move(ctx, { projekt: ctx.project, nummer: made.nummer, spalte })).spalte; }
+        catch (error) {
+          if (!WAITS.includes(error.code)) throw new HarnessError(`Karte ${made.nummer} ist angelegt und ${lies}, aber nicht in ${columnName(ctx, spalte)}: ${error.message}`, error.code ?? "SPALTE_FEHLER", { nummer: made.nummer, url: made.url });
+          waits = error;
+        }
+      }
+      const unclear = !ctx.person && !fromOwner(body) && ownerWords(body).length ? ` ${noOrder(!body.includes(ADDED))}${waits?.code === "HERKUNFT" ? "" : ` ${howToQuote(ctx, made.nummer)}`}` : "";
+      const quoted = `${waits ? ` Sie ${lies}. ${waits.message}` : ""}${unclear}`;
       const weak = quality(body, { board: onBoard(made.danach) });
       const improve = [...weak.fehler, ...weak.hinweise];
       return done(`Karte ${made.nummer} ist angelegt (${WAY_NAMES[made.weg]}): ${titel}${quoted}${improve.length ? ` Bessere sie nach: ${improve.join(" ")}` : ""}`, { ...made, guete: weak });
@@ -136,13 +153,16 @@ export const commands = {
       const added = made.dazu.map((name) => (/Schritte?$/u.test(name) ? "Plan" : name));
       const own = ["Plan", "Reihenfolge"];
       const inSpec = made.fehlt.inSpec && given.some((name) => !own.includes(name));
-      const kept = given.filter((name) => !added.includes(name) && !(inSpec && !own.includes(name)));
+      // Der Wortlaut steht da oder nicht: Gibt er die Karte nicht frei, ist das kein „Schon da“.
+      const unclear = zitat && !inSpec && !made.auftrag;
+      const kept = given.filter((name) => !added.includes(name) && !(inSpec && !own.includes(name)) && !(unclear && name === "Wortlaut"));
       const open = [...made.fehlt.punkte.map(upper), ...(made.fehlt.plan ? ["Plan"] : [])];
       return done([
         made.dazu.length ? `Nachgetragen an Karte ${made.nummer}: ${made.dazu.join(", ")}.` : `An Karte ${made.nummer} ist nichts geändert.`,
         ...(kept.length ? [`Schon da und unverändert: ${kept.join(", ")}.`] : []),
         ...(inSpec ? ["Der Auftrag dieser Karte steht in der Spec, dort gehört er hin."] : []),
         ...(open.length ? [`Es fehlt noch: ${open.join(", ")}.`] : []),
+        ...(unclear ? [noOrder(made.belegt), howToQuote(ctx, made.nummer)] : []),
       ].join(" "), made);
     },
   },
