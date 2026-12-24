@@ -49,6 +49,14 @@ async function anlegen(ctx, target, ende) {
   const { repo } = plan;
   if (!repo) throw new HarnessError(`Das Projekt ${target.id} hat noch kein Repo auf GitHub. Der Harness legt keins an; lege es an und starte den Import dann noch einmal.`, "REPO_FEHLT");
   if (plan.hindernisse.length) throw plan.hindernisse[0];
+  const save = (stand) => writeJson(stateFile(ctx.harness, target.id), { ...stand, am: new Date().toISOString() });
+  // Zuerst steht fest, was dieser Lauf vorhat: Auch wer hart beendet wird, lässt seine Quelle zurück, und das Projekt bleibt zur Wahl.
+  const halb = {
+    pfad: target.eigenerPfad ? target.quelle : null, eintraege: plan.eintraege.map((e) => e.kennung), grund: "Der Import läuft noch oder ist abgebrochen worden, ohne sich zu melden.", weiter: weiterBefehl(target),
+  };
+  const andere = plan.stand.unterbrochen.filter((e) => comparable(e.pfad ?? target.ordner) !== comparable(target.quelle));
+  save({ ...plan.stand, unterbrochen: [halb, ...andere] });
+
   const teil = await github.kartenTeil(pctx);
   await registerProject(ctx, target.id, target.ordner);
   ctx.reload();
@@ -59,14 +67,13 @@ async function anlegen(ctx, target, ende) {
   }
 
   const { stand, board } = plan;
-  const save = () => writeJson(stateFile(ctx.harness, target.id), { ...stand, am: new Date().toISOString() });
+  stand.unterbrochen = [halb, ...andere];
   if (target.eigenerPfad) stand.quellen = [...new Set([...stand.quellen, comparable(target.quelle)])];
-  stand.ergebnis = { fertig: false, grund: "Der Import läuft noch oder ist abgebrochen worden, ohne sich zu melden.", weiter: weiterBefehl(target) };
-  save();
+  save(stand);
 
   const result = {
-    projekt: target.id, repo, angelegt: { karten: 0, phasen: 0, abnahmen: 0 }, ergaenzt: 0, schonDa: plan.nurGithub.length, fehler: [], ausgelassen: plan.ausgelassen, hinweise: hinweiseVon(plan),
-    ohnePhase: [], unterbrochen: null, fertig: {}, fehlt: [], weiter: null, softwareWeg: null,
+    projekt: target.id, repo, angelegt: { karten: 0, phasen: 0, abnahmen: 0 }, ergaenzt: 0, schonDa: plan.nurGithub.length, fehler: [], ausgelassen: plan.ausgelassen, hinweise: hinweiseVon(ctx, plan),
+    phasen: 0, ohnePhase: [], unterbrochen: null, fertig: {}, fehlt: [], weiter: null, softwareWeg: null,
   };
   const liste = plan.eintraege;
   const ids = new Map(plan.daten.issues.map((i) => [i.nummer, i.id]));
@@ -119,7 +126,7 @@ async function anlegen(ctx, target, ende) {
     let schritte = e.nummer ? e.schritte : await neu(e);
     if (e.art === "karte" && e.vorhanden && !e.eigen) stand.erkannt[key] = e.nummer;
     else stand[ort][key] = e.nummer;
-    const merken = () => { stand.offen[e.kennung] = schritte; save(); };
+    const merken = () => { stand.offen[e.kennung] = schritte; save(stand); };
     merken();
     if (e.vorhanden && schritte.length) result.ergaenzt += 1;
     for (const schritt of schritte) {
@@ -154,11 +161,18 @@ async function anlegen(ctx, target, ende) {
   result.schonDa += liste.filter((e) => e.art === "karte" && e.vorhanden).length;
   result.ohnePhase = liste.filter((e) => e.art === "karte" && !e.soll.eltern && !e.soll.zu && e.nummer && (e.vorhanden ? e.eigen && e.vorhanden.offen && !e.vorhanden.eltern : true)).map((e) => ({ nummer: e.nummer, titel: e.name }));
 
-  const ganz = !result.unterbrochen && !result.fehler.length && !result.fehlt.length;
-  if (!ganz) result.weiter = weiterBefehl(target);
-  stand.ergebnis = { fertig: ganz, ...(ganz ? {} : { grund: result.unterbrochen ?? result.fehler.map((f) => `${f.titel}: ${f.grund}`).slice(0, 3).join(" "), fertigeKarten: result.fertig.karten, weiter: result.weiter }) };
-  save();
-  if (ganz) {
+  result.phasen = plan.daten.issues.filter((i) => i.art === "projektphase").length + result.angelegt.phasen;
+
+  if (result.unterbrochen || result.fehler.length || result.fehlt.length) {
+    Object.assign(halb, { grund: result.unterbrochen ?? result.fehler.map((f) => `${f.titel}: ${f.grund}`).slice(0, 3).join(" "), fertigeKarten: result.fertig.karten });
+  } else {
+    // Diese Quelle ist da. Ein früherer Import aus einer anderen ist es erst, wenn auch von ihr nichts mehr fehlt, etwa weil dieselben Karten jetzt aus einem neuen Export kamen.
+    stand.unterbrochen = andere.filter((e) => !e.eintraege.every((kennung) => stand.offen[kennung]?.length === 0));
+    if (stand.unterbrochen.length) result.unterbrochen = `Aus dieser Quelle ist alles da, ein früherer Import aus ${stand.unterbrochen[0].pfad ?? target.ordner} aber noch nicht.`;
+  }
+  result.weiter = stand.unterbrochen[0]?.weiter ?? null;
+  save(stand);
+  if (!result.weiter) {
     await updateOwn(ctx.harness, (own) => { own.projekte[target.id].importiert = new Date().toISOString().slice(0, 10); });
     ctx.reload();
     result.softwareWeg = await softwareWeg(ctx, target.id);

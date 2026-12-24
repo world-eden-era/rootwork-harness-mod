@@ -5,7 +5,7 @@ import { test } from "node:test";
 import { commands } from "../mod/core/importer/commands.mjs";
 import { einsortieren, planen, stand, ziel } from "../mod/core/importer/index.mjs";
 import { HarnessError } from "../mod/core/lib/result.mjs";
-import { beispiel, fakeGitHub, mit } from "./importer-helpers.mjs";
+import { beispiel, fakeGitHub, harnessImport, leererHarness, mit, projekt } from "./importer-helpers.mjs";
 import { read, write } from "./helpers.mjs";
 
 const lauf = async (ctx, args = { projekt: "beispiel" }) => (await commands.ausfuehren.run(ctx, args)).daten;
@@ -185,4 +185,21 @@ test("Anlegen darf nur ein Mensch; die Vorschau darf auch eine Sitzung", (t) => 
   const nein = h.cli(["import", "ausfuehren", "--projekt", "beispiel"], { session: true });
   assert.equal(nein.ok, false);
   assert.match(nein.satz, /nur ein Mensch/u);
+});
+
+test("Der Satz zum Einsortieren stimmt überall: Er verspricht nichts, und im Terminal steht darunter, was du sagen kannst", async (t) => {
+  const h = beispiel(t);
+  const mitPhasen = await harnessImport(h, fakeGitHub(), ["ausfuehren", "--projekt", "beispiel"]);
+  assert.match(mitPhasen.satz, /1 Karte hat noch keine Projektphase\./u);
+  assert.doesNotMatch(mitPhasen.satz, /Claude|sortiert/u);
+  // `text` druckt nur das Terminal; im Fenster geht der Auftrag von selbst an die Sitzung (mod/tests/harness.test.ts).
+  assert.match(mitPhasen.text, /^Einsortieren kann sie Claude: Sag in einer Sitzung „Sortiere die Karten von beispiel ein\.“$/mu);
+  assert.equal(mitPhasen.daten.phasen, 2);
+
+  const ohne = leererHarness(t);
+  write(path.join(projekt(ohne, "shop"), "TODO.md"), "- [ ] Impressum\n- [ ] Logo\n");
+  const answer = await harnessImport(ohne, fakeGitHub({ repo: "test/shop" }), ["ausfuehren", "--projekt", "shop"]);
+  assert.match(answer.satz, /2 Karten haben keine Projektphase, denn das Projekt hat noch keine\. Auf der Roadmap stehen sie unter „Ohne Projektphase“\./u);
+  assert.doesNotMatch(`${answer.satz} ${answer.text}`, /Claude/u);
+  assert.equal(answer.daten.phasen, 0);
 });

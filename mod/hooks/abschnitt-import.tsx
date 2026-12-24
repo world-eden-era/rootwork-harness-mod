@@ -1,10 +1,10 @@
 // Das Importieren eines Projekts, in drei Schritten: ein Projekt wählen oder einen Ordner oder eine Datei nennen, die Vorschau ansehen, bestätigen und das Ergebnis lesen (Owner 19.12.2026:
 // „Projekte importieren würde ich mal gerne dann sehen, was passiert.“). Alles kommt aus `harness import quellen | vorschau | ausfuehren`; angelegt wird erst nach „Importieren“.
-// Steht in der Quelle keine Projektphase, sortiert Claude die Karten nach dem Import nach ihrem Inhalt ein; darum geht danach ein Auftrag an die Sitzung.
+// Steht in der Quelle keine Projektphase, sortiert Claude die Karten nach dem Import nach ihrem Inhalt ein; darum geht danach ein Auftrag an die Sitzung, sobald das Projekt Phasen hat.
 // Die Karten der Vorschau stehen als graue Felder im Raster (raster.tsx): je nach Breite zu zweit nebeneinander, statt als lange Liste untereinander.
 import type { EngineInterface, RenderInput } from 'claude-code'
 
-import type { ImportArbeit, ImportKarte, Lokal } from '../types'
+import type { ImportArbeit, ImportKarte, ImportQuelle, Lokal } from '../types'
 import { fensterBreite, imAbschnitt } from './breite'
 import { getippterPfad, getippterText, leereFeld, tippe } from './eingaben'
 import { verbindungFuer } from './erbe'
@@ -19,6 +19,11 @@ import { aendereImportArbeit, leseImportArbeit, setzeMeldung } from './zustand'
 /** Der Wert der Auswahl „Projekt wählen …“, solange nichts gewählt ist. */
 const KEINES = '__keines__'
 const FELD = 'import-pfad'
+/** Steht nur da, wenn der Auftrag wirklich an die Sitzung geht; der Satz des Befehls verspricht es nicht, weil er auch im Terminal steht. */
+const SORTIERT = 'Claude sortiert sie jetzt nach ihrem Inhalt ein.'
+
+/** Die Vorschau samt der Quelle, die sie gelesen hat: ein eigener Pfad, auch der gemerkte eines unterbrochenen Imports. Er bleibt so auch erhalten, wenn der Mod neu geladen wird. */
+type Vorschau = ImportQuelle & { pfad?: string | null }
 
 const zaehle = (karten: readonly ImportKarte[], status: ImportKarte['status']): number => karten.filter(k => k.status === status).length
 
@@ -37,7 +42,7 @@ export async function zeigeVorschau($: EngineInterface): Promise<void> {
   await setzeMeldung($, W.laeuft)
   const antwort = await befehl($, ['import', 'vorschau', ...worum], 'langSek')
   await setzeMeldung($, antwort.satz)
-  if (antwort.ok) await aendereImportArbeit($, { schritt: 'vorschau', vorschau: antwort.daten as NonNullable<ImportArbeit['vorschau']> })
+  if (antwort.ok) await aendereImportArbeit($, { schritt: 'vorschau', vorschau: antwort.daten as Vorschau })
 }
 
 async function vorschauMit($: EngineInterface, pfad: string): Promise<void> {
@@ -45,19 +50,21 @@ async function vorschauMit($: EngineInterface, pfad: string): Promise<void> {
   await zeigeVorschau($)
 }
 
-export async function importiere($: EngineInterface): Promise<void> {
-  const arbeit = await leseImportArbeit($)
-  const vorschau = arbeit.vorschau
+/** Importiert, was die Vorschau gelesen hat. Beim Weitermachen nennt das Fenster keinen Pfad: Der Harness hat sich gemerkt, welche Quelle offen ist, auch wenn es eine andere als die der Vorschau ist. */
+export async function importiere($: EngineInterface, weitermachen = false): Promise<void> {
+  const vorschau: Vorschau | null = (await leseImportArbeit($)).vorschau
   if (vorschau === null) return
-  const antwort = await aendern($, ['import', 'ausfuehren', ...ziel(arbeit)], 'langSek')
-  const daten = (antwort.daten ?? {}) as { angelegt?: unknown; fehler?: { titel: string; grund: string }[]; ohnePhase?: unknown[]; weiter?: string | null }
+  const pfad = weitermachen ? null : vorschau.pfad
+  const antwort = await aendern($, ['import', 'ausfuehren', '--projekt', vorschau.id, ...(pfad ? ['--pfad', pfad] : [])], 'langSek')
+  const daten = (antwort.daten ?? {}) as { angelegt?: unknown; fehler?: { titel: string; grund: string }[]; phasen?: number; ohnePhase?: unknown[]; weiter?: string | null }
   // Auch ein halber Import ist ein Fehler, hat aber schon Karten angelegt; ohne sein Ergebnis fehlte der Knopf zum Weitermachen.
   if (!antwort.ok && daten.angelegt === undefined) return
   const weiter = daten.weiter != null
   const zeilen = (daten.fehler ?? []).map(f => W.import.fehlerZeile(f.titel, f.grund))
-  await aendereImportArbeit($, { schritt: 'fertig', ergebnis: { projekt: vorschau.id, satz: antwort.satz, zeilen, weiter } })
-  const offen = daten.ohnePhase?.length ?? 0
-  if (!weiter && offen > 0) gibAuftrag($, W.import.sortierAuftrag(vorschau.id, offen))
+  // Ohne eine Projektphase im Projekt gibt es nichts, worunter Claude die Karten hängen könnte.
+  const offen = weiter || daten.phasen === 0 ? 0 : (daten.ohnePhase?.length ?? 0)
+  await aendereImportArbeit($, { schritt: 'fertig', ergebnis: { projekt: vorschau.id, satz: antwort.satz, zeilen: offen > 0 ? [...zeilen, SORTIERT] : zeilen, weiter } })
+  if (offen > 0) gibAuftrag($, W.import.sortierAuftrag(vorschau.id, offen))
 }
 
 export async function zeichneImport($: EngineInterface, e: RenderInput<'Pane'>, lokal: Lokal) {
@@ -135,7 +142,7 @@ export async function zeichneImport($: EngineInterface, e: RenderInput<'Pane'>, 
             </Text>
           ))}
           <Box key="import-ende" columnGap={ABSTAND.knoepfe} alignItems="center" flexWrap="wrap">
-            {ergebnis.weiter && knopf($, e, 'import-weiter', 'import', W.import.weitermachen, () => importiere($), { platz: innen, variant: 'primary' })}
+            {ergebnis.weiter && knopf($, e, 'import-weiter', 'import', W.import.weitermachen, () => importiere($, true), { platz: innen, variant: 'primary' })}
             {knopf($, e, 'import-oeffnen', 'external-link', W.oeffnen.wo(verbindungFuer(lokal, ergebnis.projekt).verbunden), () => oeffne($, lokal, { projekt: ergebnis.projekt }), { platz: innen })}
             {knopf($, e, 'import-nochmal', 'plus', W.import.nochEins, vonVorne, { platz: innen })}
           </Box>

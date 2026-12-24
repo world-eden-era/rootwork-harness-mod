@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Vier Arbeitswege</title>
+<meta name="claude:search" content="Festlegung der vier Arbeitswege auf Grundlage von super-board: direkt, einfach, erweitert und spezialisiert (zuerst Software). Vier Boards übereinander mit den Spalten Backlog bis Done, je Spalte wer arbeitet und welcher Skill gilt. Darunter, wie ein Etikett an der Karte den Weg steuert, ein Beispiel und die Agententypen.">
+<meta name="claude:viewport-fit-sides" content="cover">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fafaf9,#1c1a17);--fg:light-dark(#292524,#e7e5e4);--card:light-dark(#fff,#24221e);--muted:light-dark(#78716c,#a8a29e);--soft:light-dark(#f5f5f4,#2a2824);--border:light-dark(#e7e5e4,#2c2a26);--primary:light-dark(#047857,#34d399);--accent:light-dark(#ecfdf5,#12302a);
+--c1:#489ffa;--c2:#4dbe95;--c3:#e8b45a;--c4:#b58bf3;--c5:#f08083;--r:.75rem}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{background:var(--bg);color:var(--fg);font:14px/1.5 Inter,ui-sans-serif,system-ui,sans-serif;margin:0;padding:24px max(3vw,16px,env(safe-area-inset-left,0px)) 48px max(3vw,16px,env(safe-area-inset-right,0px))}
+h1{font-size:28px;font-weight:600;margin:0 0 10px}
+h2{font-size:17px;font-weight:600;margin:0}
+.lead{color:var(--muted);margin:0 0 14px;max-width:90ch}
+.rule{background:var(--accent);border:1px solid var(--primary);border-radius:var(--r);padding:14px 16px;margin:0 0 18px;max-width:1100px}
+.rule b{color:var(--primary)}
+.rule ol{margin:8px 0 0;padding-left:20px}.rule li{margin-bottom:4px}
+.scroll{overflow-x:auto}
+.g{display:grid;grid-template-columns:170px repeat(7,minmax(150px,1fr));gap:10px;min-width:1280px}
+.colh{font-weight:600;font-size:13px;padding:0 4px 6px;border-bottom:2px solid var(--border)}
+.colh small{display:block;font-weight:400;color:var(--muted)}
+.way{background:var(--card);border:1px solid var(--border);border-radius:var(--r);padding:12px}
+.way p{margin:6px 0 0;color:var(--muted);font-size:12.5px}
+.k{background:var(--card);border:1px solid var(--border);border-radius:var(--r);padding:10px;display:flex;flex-direction:column;gap:6px}
+.who{display:flex;align-items:center;gap:6px;font-weight:500;font-size:13px}
+.what{font-size:13px;flex:1}
+.with{display:flex;flex-wrap:wrap;gap:4px}
+.neu{font-size:11.5px;color:var(--primary);font-weight:600}
+.sym{display:inline-grid;place-items:center;width:20px;height:20px;border-radius:50%;font-size:11px;font-weight:600;color:#fff;flex:none}
+.o{background:var(--c4)}.p{background:var(--c1)}.b{background:var(--c3)}.te{background:var(--c2)}.r{background:var(--c5)}.s{background:var(--muted)}.u{background:var(--fg);color:var(--bg)}
+.e{font-size:11.5px;padding:1px 7px;border-radius:999px;white-space:nowrap;background:var(--soft);border:1px solid var(--border);font-family:ui-monospace,Consolas,monospace;box-shadow:inset 3px 0 0 var(--c4)}
+.e.ok{font-family:inherit;box-shadow:none;border-color:var(--fg);font-weight:500}
+.sep{grid-column:1/-1;height:6px}
+.roles{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px;margin-top:12px}
+.role{background:var(--card);border:1px solid var(--border);border-radius:var(--r);padding:12px}
+.role h3{margin:0 0 6px;font-size:14px;font-weight:600;display:flex;align-items:center;gap:8px}
+.role p{margin:0;font-size:13px}
+.role small{display:block;color:var(--muted);margin-top:6px;font-size:12px}
+.e.lab{box-shadow:inset 3px 0 0 var(--primary);color:var(--primary);font-weight:600}
+.t{border-collapse:collapse;width:100%;min-width:820px;font-size:13px}.t th{text-align:left;font-weight:600;padding:6px 10px;border-bottom:2px solid var(--border)}.t td{padding:10px;border-bottom:1px solid var(--border);vertical-align:top}
+.ex{display:grid;gap:10px;margin-top:12px;max-width:1100px}.kids{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:10px;padding-left:20px;border-left:2px solid var(--border)}
+.ex .k b{font-weight:600;font-size:14px}
+</style>
+</head><body>
+<h1>Vier Arbeitswege</h1>
+<div class="rule"><b>Festlegung: super-board ist die Grundlage aller vier Wege.</b>
+<ol>
+<li>Jede Spalte nutzt den vorhandenen super-board-Skill (lila Etikett). Wir bauen keinen eigenen Prüfprozess, kein eigenes Kartenformat, keinen eigenen Ablauf.</li>
+<li>Angepasst wird nur, wo ein Testlauf zeigt, dass ein Skill bei Arbeit ohne Code scheitert, und dann als kurzer Zusatz zum Skill, nie als Neubau.</li>
+<li>Weg 2, 3 und 4 legen Karten an und bringen sie durch die Spalten. Sie unterscheiden sich darin, wer das tut (deine Sitzung allein oder Agenten im Lauf) und ob mit Code.</li>
+<li>Der Weg hängt als Etikett an der Karte (grünes Etikett) und steuert, wie sie abgearbeitet wird.</li>
+<li>Weg 1 erledigt die Arbeit an diesen Karten. Er legt nie neue Karten an, darum dreht sich nichts im Kreis.</li>
+</ol></div>
+<p class="lead">Jede Arbeit ist eine Karte auf GitHub. Grün steht über einer Karte, was sich gegenüber dem Weg darüber ändert („statt“ = ersetzt, „zusätzlich“ = kommt dazu).</p>
+<div class="scroll"><div class="g">
+<div></div>
+<div class="colh">Backlog<small>geplant</small></div><div class="colh">Ready<small>freigegeben</small></div><div class="colh">Building<small>in Arbeit</small></div><div class="colh">QA<small>Test</small></div><div class="colh">Review<small>Prüfung</small></div><div class="colh">Blocked<small>wartet auf dich</small></div><div class="colh">Done<small>fertig</small></div>
+
+<div class="way"><h2>1. Direkter Weg</h2><p>Erledigt die Arbeit an einer Karte, die es schon gibt. Die KI macht alles selbst.</p><p><span class="e lab">weg:direkt</span></p></div>
+<div class="k" style="grid-column:span 2"><div class="who">Die Karte ist schon da</div><div class="what">Sie kommt aus Weg 2, 3 oder 4 und ist freigegeben. Kein /grill-me, keine neue Karte.</div><div class="with"></div></div>
+<div class="k" style="grid-column:span 1"><div class="who"><span class="sym s">S</span><span class="sym b">B</span>Sitzung oder Bauer</div><div class="what">Plant selbst, arbeitet alle Unterpunkte selbst aus und hakt sie an dieser Karte ab. Kein Unterpunkt wird zu einer neuen Karte.</div><div class="with"><span class="e" style="box-shadow:none">/plan</span></div></div>
+<div class="k" style="grid-column:span 4"><div class="who">Danach geht die Karte ihren Weg weiter</div><div class="what">Test, Prüfung und Abschluss laufen so, wie es Weg 2, 3 oder 4 vorgibt. Der direkte Weg selbst hat keinen eigenen Abschluss.</div><div class="with"></div></div>
+
+<div class="sep"></div>
+<div class="way"><h2>2. Einfacher Weg</h2><p>Du und eine Sitzung. Die Sitzung wendet die super-board-Skills selbst an, im Kleinen, ohne Lauf.</p><p><span class="e lab">weg:einfach</span></p></div>
+<div class="k"><div class="who"><span class="sym s">S</span>Sitzung</div><div class="what">Fragt nach, wo unklar, und legt eine Karte im Ticketformat an, Plan als Checkliste.</div><div class="with"><span class="e">/grill-me</span><span class="e">Ticketformat</span></div></div>
+<div class="k"><div class="who"><span class="sym u">D</span>Du</div><div class="what">Dein Auftrag im Chat ist die Freigabe.</div><div class="with"><span class="e ok">dein Wort</span></div></div>
+<div class="k"><div class="who"><span class="sym s">S</span>Sitzung</div><div class="what">Arbeitet die Karte direkt ab (Weg 1).</div><div class="with"></div></div>
+<div class="k"><div class="who"><span class="sym s">S</span>Sitzung</div><div class="what">Geht die Kriterien der Karte selbst durch, mit Beleg.</div><div class="with"><span class="e">/super-qa Methode</span></div></div>
+<div class="k"><div class="who"><span class="sym s">S</span>Sitzung</div><div class="what">Prüft sich mit den Befundarten von super-review; Bericht an die Karte.</div><div class="with"><span class="e">/super-review Methode</span></div></div>
+<div class="k"><div class="who"><span class="sym u">D</span>Du</div><div class="what">Fragen an dich an der Karte und im Chat.</div><div class="with"><span class="e ok">dein Wort</span></div></div>
+<div class="k"><div class="who"><span class="sym s">S</span>Sitzung</div><div class="what">Schließt die Karte; Push und Release nur auf dein Wort.</div><div class="with"><span class="e ok">dein Wort</span></div></div>
+
+<div class="sep"></div>
+<div class="way"><h2>3. Erweiterter Weg</h2><p>super-board allgemein: Agenten arbeiten ein Board ab, gleichzeitig. Jede Arbeit, jedes Board, auch Bens Boards.</p><p><span class="e lab">weg:erweitert</span></p><p><span class="sym o" style="display:inline-grid;vertical-align:middle">O</span> <span class="e">/super-board run</span></p></div>
+<div class="k"><span class="neu">statt eine Karte: jeder Unterpunkt eine Unterkarte</span><div class="who"><span class="sym p">P</span>Planer</div><div class="what">Auftragskarte mit deinem Zitat, Teilschritte als eigene Karten, jede mit ihrem Etikett.</div><div class="with"><span class="e">/grill-me</span><span class="e">/to-spec</span><span class="e">/to-tickets</span></div></div>
+<div class="k"><span class="neu">statt Chat: du ziehst auf dem Board</span><div class="who"><span class="sym u">D</span>Du</div><div class="what">Nur Karten in Ready werden bearbeitet; Vorprüfung vorher.</div><div class="with"><span class="e ok">dein Wort</span></div></div>
+<div class="k"><span class="neu">statt Sitzung: Agent je Karte, ohne dich</span><div class="who"><span class="sym b">B</span>Bauer</div><div class="what">Arbeitet seine Karte direkt ab (Weg 1), Ergebnis an die Karte.</div><div class="with"><span class="e">/super-build</span></div></div>
+<div class="k"><span class="neu">statt Selbsttest: eigener günstiger Agent</span><div class="who"><span class="sym te">T</span>Tester</div><div class="what">Geht die Kriterien durch, sammelt Belege.</div><div class="with"><span class="e">/super-qa</span></div></div>
+<div class="k"><span class="neu">statt Selbstprüfung: zweiter Agent</span><div class="who"><span class="sym r">Ü</span>Prüfer</div><div class="what">Eigene Annahmen vor dem Bericht, Befundarten; zurück oder frei.</div><div class="with"><span class="e">/super-review</span></div></div>
+<div class="k"><div class="who"><span class="sym u">D</span>Du</div><div class="what">Geld, Zugänge, etwas nach außen senden wartet auf dich.</div><div class="with"><span class="e ok">dein Wort</span></div></div>
+<div class="k"><span class="neu">statt Sitzung schließt der Prüfer</span><div class="who"><span class="sym r">Ü</span>Prüfer</div><div class="what">Schließt die Karte; Externes erst nach dir.</div><div class="with"><span class="e ok">dein Wort</span></div></div>
+
+<div class="sep"></div>
+<div class="way"><h2>4. Spezialisierte Wege: zuerst Software</h2><p>Dasselbe Board, spezialisiert; der erste spezialisierte Weg ist Software, später kommen weitere wie Social Media, Mediendesign oder Game Design. Bei Software gilt: die Skills arbeiten mit Repo, Tests und Pull Request.</p><p><span class="e lab">weg:software</span></p><p><span class="sym o" style="display:inline-grid;vertical-align:middle">O</span> <span class="e">/super-board run</span></p></div>
+<div class="k"><span class="neu">zusätzlich: 1 bis 5 Karten direkt umsetzen</span><div class="who"><span class="sym p">P</span>Planer</div><div class="what">Wie darüber; kleine Pläne ohne Board.</div><div class="with"><span class="e">/to-spec</span><span class="e">/to-tickets</span><span class="e">/implement-spec</span></div></div>
+<div class="k"><div class="who"><span class="sym u">D</span>Du</div><div class="what">Wie darüber.</div><div class="with"><span class="e ok">dein Wort</span></div></div>
+<div class="k"><span class="neu">zusätzlich: Code-Kopie, Tests zuerst, Pull Request</span><div class="who"><span class="sym b">B</span>Bauer</div><div class="what">Baut den Code.</div><div class="with"><span class="e">/super-build</span></div></div>
+<div class="k"><span class="neu">zusätzlich: Browser gegen Staging, Tests</span><div class="who"><span class="sym te">T</span>Tester</div><div class="what">Klickt die App durch.</div><div class="with"><span class="e">/super-qa</span></div></div>
+<div class="k"><span class="neu">zusätzlich: liest den Code, Prüfgate</span><div class="who"><span class="sym r">Ü</span>Prüfer</div><div class="what">Prüft Zeile für Zeile, führt zusammen.</div><div class="with"><span class="e">/super-review</span></div></div>
+<div class="k"><span class="neu">zusätzlich: Prüfgate wartet bei Geld, Anmeldung, Datenbank</span><div class="who"><span class="sym u">D</span>Du</div><div class="what">Zusammenführen erst nach dir.</div><div class="with"><span class="e ok">dein Wort</span></div></div>
+<div class="k"><span class="neu">zusätzlich: Code zusammengeführt</span><div class="who"><span class="sym r">Ü</span>Prüfer</div><div class="what">Karte geschlossen.</div><div class="with"></div></div>
+</div></div>
+
+<h2 style="margin-top:32px">Das Etikett steuert den Weg</h2>
+<p class="lead" style="margin-top:4px">Ohne Etikett gilt die Einstellung von Sitzung, Projekt oder Harness. Ein Etikett an der Karte geht vor.</p>
+<div class="scroll"><table class="t"><thead><tr><th>Etikett</th><th>Karte</th><th>Unterpunkte</th><th>Wer arbeitet</th><th>Abschluss</th></tr></thead><tbody><tr><td><span class="e lab">weg:direkt</span></td><td>Die vorhandene</td><td>Die KI erledigt sie selbst und hakt sie an der Karte ab</td><td>Die Sitzung oder der Bauer, der die Karte hat</td><td>Wie im Weg, aus dem die Karte kommt</td></tr>
+<tr><td><span class="e lab">weg:einfach</span></td><td>Eine</td><td>Checkliste an der Karte</td><td>Du und eine Sitzung</td><td>Die Sitzung schließt die Karte</td></tr>
+<tr><td><span class="e lab">weg:erweitert</span></td><td>Auftragskarte</td><td>Jeder ist eine Unterkarte mit eigenem Etikett</td><td>Planer, Bauer, Tester, Prüfer</td><td>Der Prüfer schließt die Karten</td></tr>
+<tr><td><span class="e lab">weg:software</span></td><td>Auftragskarte</td><td>Jeder ist eine Unterkarte mit eigenem Etikett</td><td>Dieselben Agenten, mit Code und Pull Request</td><td>Der Prüfer führt zusammen und schließt</td></tr></tbody></table></div>
+<h2 style="margin-top:32px">Beispiel: eine Auftragskarte, verschiedene Wege</h2>
+<p class="lead" style="margin-top:4px">Das Etikett der Auftragskarte bestimmt den Lauf mit Test und Prüfung. Das Etikett der Unterkarte bestimmt, wie sie erledigt wird.</p>
+<div class="ex"><div class="k"><b>Neue Webseite</b><div class="what">Der Planer teilt den Auftrag in Unterkarten.</div><div class="with"><span class="e lab">weg:erweitert</span></div></div>
+<div class="kids"><div class="k"><b>Texte schreiben</b><div class="what">Der Bauer plant, schreibt alle Texte selbst und hakt sie an dieser Karte ab.</div><div class="with"><span class="e lab">weg:direkt</span></div></div>
+<div class="k"><b>Bilder einsetzen</b><div class="what">Der Bauer setzt alle Bilder selbst ein und hakt sie an dieser Karte ab.</div><div class="with"><span class="e lab">weg:direkt</span></div></div>
+<div class="k"><b>Kontaktformular bauen</b><div class="what">Mit Code-Kopie, Tests und Pull Request.</div><div class="with"><span class="e lab">weg:software</span></div></div></div></div>
+
+<h2 style="margin-top:32px">Agententypen</h2>
+<p class="lead" style="margin-top:4px">Modell und Aufwand je Typ, einstellbar für Harness, Projekt oder Sitzung.</p>
+<div class="roles">
+<div class="role"><h3><span class="sym o">O</span>Orchestrator</h3><p>Startet den Lauf, verteilt die Karten, hält den Stand.</p><small>Modell mit viel Überblick</small></div>
+<div class="role"><h3><span class="sym p">P</span>Planer</h3><p>Macht aus deinem Auftrag Karten mit Plan und Kriterien.</p><small>Modell mit Reasoning</small></div>
+<div class="role"><h3><span class="sym b">B</span>Bauer</h3><p>Erledigt die Arbeit einer Karte.</p><small>Modell nach Schwere der Karte</small></div>
+<div class="role"><h3><span class="sym te">T</span>Tester</h3><p>Geht die Kriterien durch, klickt durch, meldet Fehler.</p><small>Günstiges Modell, etwa Haiku</small></div>
+<div class="role"><h3><span class="sym r">Ü</span>Prüfer</h3><p>Prüft gegen deine Worte, mit Belegen.</p><small>Modell mit Reasoning</small></div>
+<div class="role"><h3><span class="sym s">S</span>Sitzung</h3><p>Einfacher Weg: legt die Karte an, arbeitet sie direkt ab und prüft selbst.</p><small>Modell deiner Sitzung</small></div>
+<div class="role"><h3><span class="sym u">D</span>Du</h3><p>Kein Agent: du gibst frei und entscheidest.</p></div>
+</div>
+
+
+</body></html>

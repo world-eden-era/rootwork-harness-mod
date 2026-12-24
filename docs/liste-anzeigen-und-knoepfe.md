@@ -102,8 +102,8 @@ Die Zugänge zur Wahl, ihre Konten und die nicht wählbaren mit Grund liefert `f
 | Knopf oder Feld | Befehl |
 | --- | --- |
 | „Vorschau“ | `import vorschau --projekt <Name>` oder `--pfad <Pfad>`; legt nichts an |
-| „Importieren“ | `import ausfuehren …`; Karten ohne Phase gibt der Mod der Sitzung zum Einsortieren (`import stand`, `import einsortieren`) |
-| „Weitermachen“, nur nach einem unterbrochenen Import | noch einmal `import ausfuehren …`; nichts wird doppelt angelegt |
+| „Importieren“ | `import ausfuehren …` mit genau der Quelle der Vorschau; Karten ohne Phase gibt der Mod der Sitzung zum Einsortieren (`import stand`, `import einsortieren`), wenn das Projekt Projektphasen hat |
+| „Weitermachen“, nur nach einem unterbrochenen Import | noch einmal `import ausfuehren --projekt <Name>`; die offene Quelle hat sich der Harness gemerkt, nichts wird doppelt angelegt. Auch nach dem Schließen des Fensters steht das Projekt weiter zur Wahl |
 | Knopf im Ergebnis | öffnet das importierte Projekt |
 
 ## 9. Öffnen in der App, direkt beim Projekt

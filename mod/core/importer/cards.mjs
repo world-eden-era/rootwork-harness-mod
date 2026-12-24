@@ -6,6 +6,7 @@ import { columnName, createCard } from "../cards/index.mjs";
 import { HarnessError } from "../lib/result.mjs";
 import { value } from "../lib/settings.mjs";
 import { gh, graphql } from "../roadmap/github.mjs";
+import { ohneRuf } from "./text.mjs";
 
 /** { createCard({ projekt, titel, text, spalte }) → Nummer, board(projekt) }. Ist die Karte da und nur nicht auf dem Board, steht ihre Nummer in `error.daten.nummer`. */
 export async function kartenTeil(ctx) {
@@ -62,5 +63,5 @@ export const schliessen = (ctx, repo, nummer, grund = "completed") => gh(ctx, ["
 
 /** Problem, Intent, Goal, Scope und Name des Projekts an das Board; die Roadmap liest sie von dort. */
 export const boardText = (ctx, id, { titel, beschreibung }) => graphql(ctx, "mutation($i:UpdateProjectV2Input!){updateProjectV2(input:$i){clientMutationId}}", {
-  i: { projectId: id, ...(titel ? { title: titel } : {}), readme: beschreibung.map((punkt) => `## ${punkt.titel}\n\n${punkt.text}`).join("\n\n") },
+  i: { projectId: id, ...(titel ? { title: titel } : {}), readme: beschreibung.map((punkt) => `## ${punkt.titel}\n\n${ohneRuf(punkt.text)}`).join("\n\n") },
 });

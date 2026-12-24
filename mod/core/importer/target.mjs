@@ -9,6 +9,10 @@ export const folder = (harness) => path.join(runtimeDir(harness), "import");
 export const stateFile = (harness, id) => path.join(folder(harness), `${id}.json`);
 /** Was frühere Läufe notiert haben, oder null. */
 export const stateOf = (harness, id) => readJson(stateFile(harness, id));
+/** Ob ein Import dieses Projekts angefangen hat und nicht fertig ist. Eine unlesbare Notiz zählt mit: Dann steht das Projekt mit ihrem Fehler zur Wahl, statt zu verschwinden. */
+export function istUnterbrochen(harness, id) {
+  try { return Boolean(stateOf(harness, id)?.unterbrochen?.length); } catch { return true; }
+}
 
 const gleich = (a, b) => comparable(a) === comparable(b);
 const falsch = (satz) => new HarnessError(satz, "ORDNER_FALSCH");
@@ -57,6 +61,18 @@ export function ziel(ctx, { projekt, pfad } = {}) {
     if (anderer) throw falsch(`Die Datei ${quelle} liegt im Projekt ${anderer.name} (${anderer.ordner}), die Karten kämen aber nach ${id} (${ordner}). Nimm --projekt ${anderer.name}, oder leg eine Kopie der Datei in den Ordner von ${id}.`);
   }
   return { id, ordner, quelle: quelle ?? ordner, eigenerPfad: Boolean(quelle) };
+}
+
+/**
+ * Ohne genannten Pfad geht ein unterbrochener Import dort weiter, wo er aufgehört hat: mit der Quelle aus seiner Notiz (`unterbrochen`, der jüngste zuerst). Sonst läse er nur den Ordner des
+ * Projekts, fände dort nichts und hielte sich für fertig. Gibt es die Quelle nicht mehr, hält er an.
+ */
+export function fortsetzen(target, unterbrochen) {
+  const [halb] = target.eigenerPfad ? [] : unterbrochen;
+  if (!halb?.pfad) return { ...target, fortgesetzt: Boolean(halb) };
+  // Aufgabenlisten erkennt der Import an ihrem Platz wieder; an einem neuen Platz kämen ihre Karten doppelt.
+  if (!fs.existsSync(halb.pfad)) throw new HarnessError(`Der Import von ${target.id} ist noch nicht fertig, und seine Quelle fehlt: ${halb.pfad}. Leg sie wieder dorthin${/\.md$/iu.test(halb.pfad) ? "" : " oder nenne den Pfad, unter dem sie jetzt liegt"}; dann macht der Import weiter.`, "QUELLE_FEHLT");
+  return { ...target, quelle: halb.pfad, eigenerPfad: true, fortgesetzt: true };
 }
 
 /** Hält an, wenn diese Karten schon aus derselben Quelle in ein anderes Projekt gekommen sind. */
