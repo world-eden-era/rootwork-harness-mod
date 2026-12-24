@@ -1,6 +1,6 @@
-// Arbeitsweg-Sperre: Jede Arbeit steht auf einer Karte. Angehalten wird, wer eine Datei ändert, ohne an einer Karte zu arbeiten, wer eine Karte an den Kartenbefehlen vorbei schließt und wer
-// ausliefert, solange an der Karte noch etwas offen ist. Fragen, Planen, Kartenpflege und Aufräumen in Git bleiben frei. Helfer und Unterpunkte laufen auf der Karte der Sitzung weiter:
-// Aus der Arbeit an einer Karte entsteht keine zweite.
+// Arbeitsweg-Sperre: Jede Arbeit steht auf einer Karte. Angehalten wird, wer eine Datei ändert, ohne an einer Karte zu arbeiten, wer eine Karte an den Kartenbefehlen vorbei schließt, wer
+// ausliefert, solange an der Karte noch etwas offen ist, und wer Test oder Prüfung in der Form von super-board bescheinigt, ohne es zu dürfen (board-reports.mjs). Fragen, Planen,
+// Kartenpflege und Aufräumen in Git bleiben frei. Helfer und Unterpunkte laufen auf der Karte der Sitzung weiter: Aus der Arbeit an einer Karte entsteht keine zweite.
 // Sie darf nur dort anhalten, wo eine Karte möglich ist. Ist GitHub nicht zu lesen oder hat das Projekt dort kein Repo, sagt sie das und lässt weiterarbeiten; sonst stünde alles still.
 // Grenze: Was ein eigenes Skript schreibt, sieht sie nicht.
 import path from "node:path";
@@ -8,6 +8,7 @@ import { comparable, isInside } from "../lib/files.mjs";
 import { projectOf } from "../lib/root.mjs";
 import * as store from "../sessions/store.mjs";
 import { branchesOf } from "./approval.mjs";
+import { wrongReport } from "./board-reports.mjs";
 import { deliveries, readPullOf } from "./release.mjs";
 import { answer, commands, currentBranch, gitFolder, readGh, writtenFiles } from "./shell.mjs";
 
@@ -186,9 +187,13 @@ async function cardOfPull(ctx, action, projekt) {
 
 export async function handle(input, ctx) {
   const level = ctx.settings.sperren.arbeitsweg;
-  if (level === "aus" || !ctx.session) return null;
+  if (!ctx.session) return null;
   const { command, file_path: file, notebook_path: notebook } = input.tool_input ?? {};
   const list = typeof command === "string" ? commands(command, ctx.cwd) : [];
+  // Auch wenn die Sperre aus ist: Wer einen Bericht schrieb, muss beim Abschließen noch feststehen.
+  const report = await wrongReport(command, list, ctx, level);
+  if (level === "aus") return null;
+  if (report) return say(level, report);
   const files = typeof command === "string" ? list.flatMap(writtenFiles) : [file ?? notebook].filter((name) => typeof name === "string").map((name) => path.resolve(ctx.cwd, name));
   return (await atClosing(list, ctx, level)) ?? (await atDelivery(input, list, ctx, level)) ?? whileWorking(files, ctx, level);
 }
