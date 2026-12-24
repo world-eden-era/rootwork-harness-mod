@@ -4,8 +4,17 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
-import { installer, pluginOf, sandbox } from "./install-helpers.mjs";
+import { command, installer, pluginOf, sandbox } from "./install-helpers.mjs";
 import { git, read, write } from "./helpers.mjs";
+
+export const stand = (box) => command(box, ["aktualisierung", "stand"]);
+export const jetzt = (box) => command(box, ["aktualisierung", "jetzt"]);
+export const automatisch = (box) => assert.equal(command(box, ["einstellung", "setzen", "--feld", "aktualisierung", "--wert", "automatisch"]).ok, true);
+/** Die Quelle ist weg, als wäre GitHub nicht zu erreichen; der Aufruf bringt sie zurück. */
+export function ohneQuelle(box) {
+  fs.renameSync(box.source, `${box.source}-weg`);
+  return () => fs.renameSync(`${box.source}-weg`, box.source);
+}
 
 export const manifest = (dir) => path.join(dir, ".claude-plugin", "plugin.json");
 export const installed = (box) => read(manifest(pluginOf(box.harness))).version;
