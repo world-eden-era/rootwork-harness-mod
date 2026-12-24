@@ -60,6 +60,7 @@ export function registerProbleme(register) {
       }
     }
     if (!istObjekt(cli.anmelden) || !ANMELDE_ARTEN.includes(cli.anmelden.art) || !Array.isArray(cli.anmelden.zeilen)) p.push(`${wo}.anmelden braucht art (${ANMELDE_ARTEN.join(", ")}) und zeilen`);
+    if (cli.ablauf !== undefined && (!Array.isArray(cli.ablauf) || cli.ablauf.some((regel) => !istText(regel?.datei) || !istText(regel.feld)))) p.push(`${wo}.ablauf muss eine Liste mit datei und feld sein`);
     if (cli.belegVon !== undefined && !register.clis[cli.belegVon]) p.push(`${wo}.belegVon nennt ein unbekanntes CLI`);
     if (cli.entfernen !== undefined && (!Array.isArray(cli.entfernen) || cli.entfernen.some((name) => !/^[A-Za-z_][A-Za-z0-9_]*$/u.test(name)))) p.push(`${wo}.entfernen muss eine Liste von Variablennamen sein`);
     if (cli.sichern !== undefined && !(istObjekt(cli.sichern) && istText(cli.sichern.wenn) && istText(cli.sichern.fehlt) && typeof cli.sichern.inhalt === "string")) p.push(`${wo}.sichern braucht wenn, fehlt und inhalt`);

@@ -43,6 +43,7 @@
       "standardAn": true,
       "env": { "CLAUDE_CONFIG_DIR": "{ordner}" },
       "beleg": { "art": "datei", "dateien": [".credentials.json"] },
+      "ablauf": [{ "datei": ".credentials.json", "feld": "claudeAiOauth.refreshTokenExpiresAt", "warnTage": 7 }, { "datei": ".credentials.json", "feld": "claudeAiOauth.expiresAt", "ohne": "claudeAiOauth.refreshToken" }],
       "tokendatei": { "datei": "token.env", "variable": "CLAUDE_CODE_OAUTH_TOKEN", "nurOhneBedienung": true, "laeuftTage": 365 },
       "anmelden": {
         "art": "anleitung",
@@ -70,7 +71,8 @@
       "fuer": ["kind"],
       "standardAn": true,
       "schalter": { "name": "--global-config", "wert": "{ordner}" },
-      "beleg": { "art": "datei", "dateien": ["auth.json"] },
+      "beleg": { "art": "muster", "datei": "auth.json", "muster": ["\"token\"\\s*:\\s*\"[^\"\\s]"] },
+      "ablauf": [{ "datei": "auth.json", "feld": "expiresAt", "ohne": "refreshToken" }],
       "anmelden": {
         "art": "anleitung",
         "zeilen": ["Gibt es auf diesem Rechner schon eine Anmeldung: harness konto uebernehmen --konto {slug} --clis vercel --von vercel=<Konfigurationsordner> (ohne --von nennt der Befehl nur die früheren Orte; danach die Anmeldung nur noch in diesem Konto benutzen)", "Sonst: harness konto run --konto {slug} --anmelden -- vercel login", "(harness konto run setzt --global-config {ordner}; VERCEL_TOKEN gehört nie in den env-Block)"]

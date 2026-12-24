@@ -14,7 +14,7 @@ export const GESCHUETZTE_ORTE = Object.freeze([".accounts/", ".secrets/", ".mcp.
 
 // Vorgaben des Blocks `konten`; die Warnfrist und die Übersicht stehen als `anmeldungWarnTage` und `zugaengeUebersicht` in defaults.mjs.
 export const KONTEN_VORGABEN = Object.freeze({
-  ordner: KONTEN_ORDNER_NAME, standard: null, modus: "uebergang", bindung: {}, behalte: [], jahreszugang: true, anmeldepruefung: true,
+  ordner: KONTEN_ORDNER_NAME, standard: null, modus: "uebergang", bindung: {}, behalte: [], jahreszugang: true, anmeldepruefung: true, anmeldefristMin: 10,
   mcp: { port: 8001, pakete: {} }, alle: { wurzeln: ["user-projects"], tiefe: 3 },
 });
 
@@ -39,6 +39,23 @@ export function kontoSlug(konto) {
     throw new KontenFehler([`Konto ${JSON.stringify(String(konto ?? ""))}: erlaubt sind 1 bis 40 Zeichen aus Kleinbuchstaben, Ziffern, - und _ (nicht am Anfang oder Ende - oder _), zum Beispiel person oder wee`], "KONTO_NAME");
   }
   return text;
+}
+
+// Unter Windows sind das Geräte, keine Ordnernamen.
+const GERAETENAME = /^(?:con|prn|aux|nul|com\d|lpt\d)$/u;
+
+/** Eine Kennung aus normaler Eingabe: „Zweites GitHub“ wird zu zweites-github. `sonst` gilt, wenn vom Namen nichts übrig bleibt. */
+export function kennungAus(name, sonst, laenge = 40) {
+  const klein = String(name ?? "").toLowerCase().replaceAll("ä", "ae").replaceAll("ö", "oe").replaceAll("ü", "ue").replaceAll("ß", "ss").normalize("NFKD").replace(/\p{M}/gu, "");
+  const kennung = klein.replace(/[^a-z0-9]+/gu, "-").slice(0, laenge).replace(/^-|-$/gu, "") || sonst;
+  return GERAETENAME.test(kennung) ? `${kennung}-${sonst}` : kennung;
+}
+
+/** Welches Konto ein Mensch meint: die Kennung selbst oder der Name, unter dem er es angelegt hat. Wirft KontenFehler, wenn es keines von beiden ist. */
+export function kontoNennen(kontenRegister, eingabe) {
+  const gesucht = String(eingabe ?? "").trim().toLowerCase();
+  if (SLUG.test(gesucht)) return gesucht;
+  return Object.entries(kontenRegister.konten ?? {}).find(([, konto]) => konto.name?.toLowerCase() === gesucht)?.[0] ?? kontoSlug(eingabe);
 }
 
 export function lesJsonDatei(datei) {
@@ -66,6 +83,7 @@ export function kontenEinstellungen(wurzel) {
     alle: wert.alle,
     jahreszugang: anAus(wert.jahreszugang),
     jahreszugangWarnTage: alle.anmeldungWarnTage ?? 30,
+    anmeldefristMin: wert.anmeldefristMin,
     anmeldepruefung: anAus(wert.anmeldepruefung),
     uebersicht: anAus(alle.zugaengeUebersicht),
   };
@@ -93,6 +111,7 @@ export function kontenRegisterProbleme(register) {
   for (const [name, konto] of Object.entries(register.konten)) {
     try { kontoSlug(name); } catch (fehler) { probleme.push(fehler.probleme[0]); continue; }
     if (!istObjekt(konto)) { probleme.push(`konten.${name} muss ein Objekt sein`); continue; }
+    if (konto.name !== undefined && !istText(konto.name)) probleme.push(`konten.${name}.name muss ein Text sein`);
     if (konto.art !== undefined && !istText(konto.art)) probleme.push(`konten.${name}.art muss ein Text sein`);
     if (konto.ordner !== undefined && !istText(konto.ordner)) probleme.push(`konten.${name}.ordner muss ein Text sein`);
     if (konto.benutzt !== undefined && (!Array.isArray(konto.benutzt) || konto.benutzt.some((cli) => !istText(cli)))) probleme.push(`konten.${name}.benutzt muss eine Liste von CLI-Namen sein`);
@@ -149,11 +168,11 @@ export function schreibeKontenRegister(kontenWurzel, register) {
   return datei;
 }
 
-/** Eine Kopie des Registers mit einem Eintrag für das Konto `slug` (ein vorhandener Eintrag bleibt); Standardkonto und Modus werden nur gesetzt, wenn sie noch fehlen. */
-export function kontoEintragSichern(kontenRegister, slug) {
+/** Eine Kopie des Registers mit einem Eintrag für das Konto `slug` (ein vorhandener Eintrag bleibt); Standardkonto (`standard`) und Modus werden nur gesetzt, wenn sie noch fehlen. */
+export function kontoEintragSichern(kontenRegister, slug, standard = slug) {
   const neu = kontenRegister.schemaVersion ? { ...kontenRegister } : leeresKontenRegister();
   neu.konten = { ...neu.konten, [slug]: { ...(neu.konten?.[slug] ?? {}) } };
-  neu.standard ??= slug;
+  neu.standard ??= standard;
   neu.modus ??= null;
   return neu;
 }

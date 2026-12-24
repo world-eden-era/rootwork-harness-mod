@@ -36,19 +36,22 @@ export function cliAsync(h, args) {
   });
 }
 
-/** Ein Ersatz für GitHub auf 127.0.0.1: Gerätecode, Token und Kontoname. */
-export async function fakeGithub(t, { login = "probe-konto" } = {}) {
+/** Ein Ersatz für GitHub auf 127.0.0.1: Gerätecode, Token und Kontoname. `answers`: was GitHub auf die Fragen nach dem Token der Reihe nach antwortet, bevor es das Token gibt. */
+export async function fakeGithub(t, { login = "probe-konto", interval = 5, answers = [], extra = {} } = {}) {
   const server = http.createServer((request, response) => {
     request.resume();
     request.on("end", () => {
       const json = (status, value) => { response.writeHead(status, { "Content-Type": "application/json" }); response.end(JSON.stringify(value)); };
-      if (request.url === "/login/device/code") return json(200, { device_code: "GERAET-9876", user_code: "ABCD-1234", verification_uri: `http://127.0.0.1:${server.address().port}/login/device`, expires_in: 900, interval: 5 });
-      if (request.url === "/login/oauth/access_token") return json(200, { access_token: SECRETS.gh, token_type: "bearer", scope: "repo,read:org,workflow,project,gist" });
+      if (request.url === "/login/device/code") return json(200, { device_code: "GERAET-9876", user_code: "ABCD-1234", verification_uri: `http://127.0.0.1:${server.address().port}/login/device`, expires_in: 900, interval });
+      if (request.url === "/login/oauth/access_token" && answers.length) return json(200, { error: answers.shift() });
+      if (request.url === "/login/oauth/access_token") return json(200, { access_token: SECRETS.gh, token_type: "bearer", scope: "repo,read:org,workflow,project,gist", ...extra });
       if (request.url === "/user") return json(200, { login, id: 4711 });
       return json(404, {});
     });
   });
   await new Promise((done) => server.listen(0, "127.0.0.1", done));
+  // Scheitert ein Test, hält der Ersatzserver den Testlauf nicht fest.
+  server.unref();
   t.after(() => server.close());
   return `http://127.0.0.1:${server.address().port}`;
 }

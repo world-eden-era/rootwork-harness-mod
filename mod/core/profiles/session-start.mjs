@@ -1,22 +1,21 @@
 // Beim Start einer Sitzung: die Konten ihres Zugangs-Profils setzen (in Bash über CLAUDE_ENV_FILE, in PowerShell über pre-tool.mjs), auf Wunsch die Zugänge
 // nennen und vor einem ablaufenden oder fehlenden Zugang warnen. Nur Namen und Pfade, nie ein Wert. Neben dem alten Harness nur die Konten.
 import fs from "node:fs";
+import { ablaufSatz } from "../accounts/ablauf.mjs";
 import { update } from "../sessions/store.mjs";
 import { loggedIn, profileFor, profileVariables, state } from "./index.mjs";
 
 const quote = (value) => `'${String(value).replaceAll("'", "'\\''")}'`;
 
-/** Die Konten des Profils: für Bash als Zeilen in CLAUDE_ENV_FILE, für PowerShell in der Datei der Sitzung. */
+/** Die Konten des Profils: für Bash als Zeilen in CLAUDE_ENV_FILE, für PowerShell in der Datei der Sitzung. Fremde Zugänge aus der Umgebung fallen dabei weg. */
 async function exportAccounts(ctx, profile) {
-  const { set } = profileVariables(ctx, profile, "settings");
-  if (ctx.session) await update(ctx.harness, ctx.session, (entry) => { entry.konten = set; });
+  const { set, unset } = profileVariables(ctx, profile, "settings");
+  if (ctx.session) await update(ctx.harness, ctx.session, (entry) => { entry.konten = set; entry.ohne = unset; });
   const file = ctx.env.CLAUDE_ENV_FILE;
   if (!file) return;
-  const lines = Object.entries(set).map(([name, value]) => `export ${name}=${quote(value)}\n`);
+  const lines = [...(unset.length ? [`unset ${unset.join(" ")}\n`] : []), ...Object.entries(set).map(([name, value]) => `export ${name}=${quote(value)}\n`)];
   if (lines.length) fs.appendFileSync(file, lines.join(""));
 }
-
-const WORTE = { angemeldet: "angemeldet", laeuftAb: "läuft bald ab", fehlt: "nicht angemeldet" };
 
 function overview(ctx, profile) {
   const shown = profile ? state(ctx).profile.find((entry) => entry.id === profile.id) : null;
@@ -36,9 +35,11 @@ function warnings(ctx, profile) {
   if (!shown) return [];
   return Object.entries(shown.dienste)
     .filter(([, value]) => value.zustand !== "angemeldet" && value.anmelden !== "claude")
-    .map(([service, value]) => (value.zustand === "fehlt" && value.anmelden === "adresse"
-      ? `Im Zugangs-Profil „${shown.name}“ fehlt die Adresse für ${service}.`
-      : `Im Zugangs-Profil „${shown.name}“ ist ${service} (${value.konto ?? "kein Konto"}) ${WORTE[value.zustand]}. Anmelden: harness konto login ${service} --profil ${shown.id}. Sag dem Menschen Bescheid.`));
+    .map(([service, value]) => {
+      if (value.anmelden === "adresse") return `Im Zugangs-Profil „${shown.name}“ fehlt die Adresse für ${service}.`;
+      const what = value.zustand === "laeuftAb" ? `: Die Anmeldung bei ${service} (${value.konto}) ${ablaufSatz(value.tage)}. Neu anmelden` : ` ist ${service} (${value.konto ?? "kein Konto"}) nicht angemeldet. Anmelden`;
+      return `Im Zugangs-Profil „${shown.name}“${what}: harness konto login ${service} --profil ${shown.id}. Sag dem Menschen Bescheid.`;
+    });
 }
 
 export async function handle(input, ctx) {
