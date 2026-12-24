@@ -87,13 +87,33 @@ test("pre-push: Ordner auf diesem Rechner sind frei; neben dem alten Harness pr�
 });
 
 test("post-checkout schaltet das Plugin in einer neuen Arbeitskopie ein, sonst nicht", async (t) => {
-  const s = await installed(t);
+  const s = await installed(t, { settings: { projekte: { projekt: {} } } });
   await s.hooks.installGitHooks(s.ctx, s.dir);
   const copy = path.join(s.base, "kopie");
   git(s.dir, "worktree", "add", "-q", "--detach", copy);
   assert.equal(s.enable.isEnabled(s.harness, copy), true);
   git(s.dir, "checkout", "-q", "-b", "anderer");
   assert.equal(s.enable.isEnabled(s.harness, s.dir), false);
+});
+
+test("post-checkout lässt ein ausgetragenes Projekt in Ruhe, auch wenn sein Hook noch liegt", async (t) => {
+  const s = await installed(t);
+  await s.hooks.installGitHooks(s.ctx, s.dir);
+  const copy = path.join(s.base, "kopie");
+  git(s.dir, "worktree", "add", "-q", "--detach", copy);
+  assert.equal(s.enable.isEnabled(s.harness, copy), false);
+});
+
+test("Hooks kommen und gehen nur im genannten Repo: Ein Ordner ohne brauchbares Git meint nie das Repo darüber", async (t) => {
+  const s = await installed(t);
+  await s.hooks.installGitHooks(s.ctx, s.dir);
+  const inner = path.join(s.dir, "innen");
+  fs.mkdirSync(path.join(inner, ".git"), { recursive: true });
+  assert.match((await s.hooks.installGitHooks(s.ctx, inner)).problem, /kein Git-Repo/u);
+  const removed = await s.hooks.removeGitHooks(s.ctx, inner);
+  assert.deepEqual(removed.removed, []);
+  assert.match(removed.problem, /Git sagt nicht/u);
+  assert.equal(fs.existsSync(path.join(s.dir, ".git", "hooks", "pre-push")), true);
 });
 
 test("fremde Hooks bleiben, eigene werden entfernt, zweimal einrichten ändert nichts", async (t) => {

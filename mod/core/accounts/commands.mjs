@@ -8,6 +8,7 @@ import { done, HarnessError } from "../lib/result.mjs";
 import { forTerminal } from "../lib/root.mjs";
 import { assignAccount } from "../profiles/assign.mjs";
 import { profileFor } from "../profiles/index.mjs";
+import { registerAccount } from "../update/claude-accounts.mjs";
 import { ablaufSatz, baldigerAblauf } from "./ablauf.mjs";
 import { anmeldungen, anmeldungFuerProfil, aufErgebnisWarten, standSchreiben, standZeigen } from "./anmeldestand.mjs";
 import { anmeldungStarten } from "./anmeldung.mjs";
@@ -123,7 +124,8 @@ async function claudeJahr(ctx, s, slug) {
   // Ohne Terminal hat niemand etwas versucht: Das ist kein Fehlschlag, den das Fenster zeigen müsste.
   if (ergebnis.ok || amTerminal()) ergebnisFesthalten(ctx, "claude", slug, ergebnis.grund);
   if (!ergebnis.ok) throw new HarnessError(ergebnis.grund, "JAHRESZUGANG");
-  return done("Der Claude-Jahres-Zugang ist abgelegt. Läufe ohne Bedienung benutzen ihn; harness konto check warnt vor dem Ablauf.", { konto: slug });
+  const offen = await registerAccount(ctx, slug);
+  return done(["Der Claude-Jahres-Zugang ist abgelegt. Läufe ohne Bedienung benutzen ihn; harness konto check warnt vor dem Ablauf.", offen].filter(Boolean).join(" "), { konto: slug });
 }
 
 async function login(ctx, args) {
@@ -229,7 +231,7 @@ export function verbotenerBefehl(programm, argumente) {
   return null;
 }
 
-function run(ctx, args) {
+async function run(ctx, args) {
   const befehl = args.rest;
   if (!befehl.length) throw new HarnessError("Der Befehl fehlt. Zum Beispiel: harness konto run --konto wee -- gh api user.", "AUFRUF");
   const verboten = verbotenerBefehl(befehl[0], befehl.slice(1));
@@ -267,12 +269,17 @@ function run(ctx, args) {
   if (!gefunden) throw new HarnessError(`Das Programm ${befehl[0]} ist nicht installiert oder nicht im Suchpfad.`, "PROGRAMM_FEHLT");
   const lauf = spawnSync(...aufruf(gefunden, argumente), { env: umgebung, cwd: ctx.cwd, stdio: "inherit", windowsHide: true, shell: gefunden.ueberShell });
   if (lauf.error) throw new HarnessError(`${befehl[0]} ließ sich nicht starten (${lauf.error.code ?? lauf.error.message}).`, "PROGRAMM_FEHLT");
+  let offen = null;
   if (args.anmelden && dienst) {
     const geklappt = lauf.status === 0;
     if (!geklappt) ergebnisFesthalten(ctx, dienst, slug, `Die Anmeldung mit ${path.parse(befehl[0]).name} wurde nicht abgeschlossen.`);
-    else if (belegPruefen(clis[0], cliOrdner(kontoDir, s.register.clis[clis[0]]), { register: s.register }).angemeldet === true) ergebnisFesthalten(ctx, dienst, slug, null);
+    else if (belegPruefen(clis[0], cliOrdner(kontoDir, s.register.clis[clis[0]]), { register: s.register }).angemeldet === true) {
+      ergebnisFesthalten(ctx, dienst, slug, null);
+      // Ein neues Claude-Konto braucht das Plugin, sonst liefen seine Sitzungen ohne den Harness.
+      if (clis[0] === "claude") offen = await registerAccount(ctx, slug);
+    }
   }
-  return { ok: true, satz: "", ausgang: lauf.status ?? (lauf.signal ? 1 : 0) };
+  return { ok: true, satz: offen ?? "", ausgang: lauf.status ?? (lauf.signal ? 1 : 0) };
 }
 
 // ---- bind, env, Konten ---------------------------------------------------------------------------------------------------------------

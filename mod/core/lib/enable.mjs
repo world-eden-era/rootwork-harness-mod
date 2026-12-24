@@ -55,15 +55,19 @@ export function disableFolder(harness, dir) {
   return true;
 }
 
-async function worktreesOf(dir) {
+const unique = (dirs) => [...new Map(dirs.map((dir) => [comparable(dir), dir])).values()];
+
+/** Der Ordner selbst und, wenn er ein eigenes Git hat, seine Arbeitskopien, soweit es sie gibt. Ohne eigenes Git nennte git die Arbeitskopien des Repos darüber. */
+export async function repoFolders(dir) {
+  if (!fs.existsSync(path.join(dir, ".git"))) return [dir];
   const list = await run("git", ["-C", dir, "worktree", "list", "--porcelain"], { timeoutMs: 15000 });
-  return list.code === 0 ? [...list.stdout.matchAll(/^worktree (.+)$/gmu)].map((match) => path.resolve(match[1].trim())) : [];
+  const copies = list.code === 0 ? [...list.stdout.matchAll(/^worktree (.+)$/gmu)].map((match) => path.resolve(match[1].trim())) : [];
+  return unique([dir, ...copies.filter(isDirectory)]);
 }
 
 /** Alle Ordner, in denen das Plugin eingeschaltet sein soll und die es gibt: Harness, bekannte Projekte, ihre Arbeitskopien. */
 export async function foldersOf(harness, settings) {
   const roots = [harness, ...Object.keys(settings.projekte).map((id) => projectDir(harness, settings, id))].filter(isDirectory);
-  const all = [...roots, ...(await Promise.all(roots.map(worktreesOf))).flat()].filter(isDirectory);
-  return [...new Map(all.map((dir) => [comparable(dir), dir])).values()];
+  return unique((await Promise.all(roots.map(repoFolders))).flat());
 }
 export const missingFolders = async (harness, settings) => (await foldersOf(harness, settings)).filter((dir) => !isEnabled(harness, dir));

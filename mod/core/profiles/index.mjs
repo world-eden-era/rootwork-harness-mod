@@ -64,6 +64,13 @@ export function environment(ctx, profile = profileFor(ctx)) {
   return env;
 }
 
+/** Die eigene Umgebung ohne die fremden Zugänge, die ein Konto des Profils schlügen: für Hilfsprogramme des Harness, die selbst keine Anmeldung brauchen. */
+export function ownEnvironment(ctx, profile = profileFor(ctx)) {
+  const env = { ...ctx.env };
+  for (const name of profileVariables(ctx, profile, "kind").unset) variableEntfernen(env, name);
+  return env;
+}
+
 /** Alle Konten: die eingetragenen und jeder Ordner im Konten-Ordner, das Standardkonto zuerst. */
 function slugs(ctx, a) {
   const found = new Set(Object.keys(a.kontenRegister.konten));

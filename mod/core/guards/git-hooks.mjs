@@ -7,7 +7,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { enableFolder } from "../lib/enable.mjs";
 import { run } from "../lib/exec.mjs";
-import { isInside, readText } from "../lib/files.mjs";
+import { comparable, isInside, readText } from "../lib/files.mjs";
 import { findHarness, harnessOfPlugin, projectOf } from "../lib/root.mjs";
 import { effective, readSettings, withDefaults } from "../lib/settings.mjs";
 import { branchesOf, permit, refusal } from "./approval.mjs";
@@ -26,7 +26,8 @@ async function placesOf(ctx, repo) {
   const result = await run("git", ["-C", repo, "rev-parse", "--git-common-dir", "--git-path", "hooks", "--show-toplevel"], { env: ctx.env, timeoutMs: 15000 });
   if (result.code !== 0) return null;
   const [common, hooks, top] = result.stdout.trim().split(/\r?\n/u).map((line) => path.resolve(repo, line));
-  return { common, hooks, top };
+  // Hat der Ordner kein brauchbares eigenes Git, antwortet git für das Repo darüber: Das ist ein anderes, zum Beispiel der Harness selbst.
+  return comparable(top) === comparable(repo) ? { common, hooks, top } : null;
 }
 
 /** Legt die zwei Hooks im Hook-Ordner des Repos an. Antwort: { installed, foreign, problem } mit den Namen und, wenn gar nichts ging, einem Satz. */
@@ -61,11 +62,12 @@ function exclude(common, relative) {
   fs.appendFileSync(file, `${text && !text.endsWith("\n") ? "\n" : ""}${line}\n`);
 }
 
-/** Entfernt nur die Hooks des Harness. Antwort: { removed }. */
+/** Entfernt nur die Hooks des Harness. Antwort: { removed } und, wenn git nicht sagen konnte, wo sie liegen, { problem }. */
 export async function removeGitHooks(ctx, repo) {
   const places = await placesOf(ctx, repo);
+  if (!places) return { removed: [], problem: `Git sagt nicht, wo die Hooks von ${repo} liegen.` };
   const removed = [];
-  if (places) for (const name of HOOK_NAMES) {
+  for (const name of HOOK_NAMES) {
     const file = path.join(places.hooks, name);
     if (!readText(file)?.includes(`${MARK} ${name}`)) continue;
     fs.rmSync(file, { force: true });
@@ -76,7 +78,10 @@ export async function removeGitHooks(ctx, repo) {
 
 async function postCheckout(harness, [previous]) {
   // Lauter Nullen heißen: Diese Arbeitskopie gab es eben noch nicht.
-  if (harness && /^0+$/u.test(previous ?? "")) await enableFolder(harness, process.cwd());
+  if (!harness || !/^0+$/u.test(previous ?? "")) return 0;
+  // Ein ausgetragenes Projekt bleibt draußen, auch wenn sein Hook noch liegt.
+  const project = projectOf(harness, process.cwd());
+  if (!project || readSettings(harness).projekte[project]) await enableFolder(harness, process.cwd());
   return 0;
 }
 

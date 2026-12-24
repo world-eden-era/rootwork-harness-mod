@@ -2,25 +2,28 @@
 import { done } from "../lib/result.mjs";
 import { status, update } from "./latest.mjs";
 
+const when = (iso) => { const time = new Date(iso); return `${time.toLocaleDateString("de-DE")} um ${time.toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" })} Uhr`; };
+
 export const commands = {
   stand: {
-    hilfe: "welche Fassung installiert ist und ob beim letzten Nachsehen eine neuere da war",
+    hilfe: "welche Fassung installiert ist, wann zuletzt nachgesehen wurde und ob eine neuere da war",
     run(ctx) {
       const found = status(ctx.harness, ctx.settings);
       const parts = [found.installiert ? `Installiert ist Version ${found.installiert}.` : "Hier ist keine Fassung eingerichtet."];
       if (found.neuer) parts.push(`Es gibt eine neuere (${found.neuester}).`);
-      else if (found.geprueft) parts.push("Du hast die neueste Version.");
+      else if (found.geprueft) parts.push(`Du hast die neueste Version (nachgesehen am ${when(found.geprueft)}).`);
+      else if (!found.fehler) parts.push("Ob es eine neuere gibt, wurde noch nicht nachgesehen.");
       if (found.fehler) parts.push(`Beim letzten Versuch ging etwas nicht: ${found.fehler}`);
       return done(parts.join(" "), found);
     },
   },
   jetzt: {
-    hilfe: "holt die neueste Fassung und setzt sie ein",
+    hilfe: "holt die neueste Fassung, setzt sie ein und fragt nach, ob Claude sie übernommen hat",
     async run(ctx) {
       const result = await update(ctx, { apply: true });
       const sentence = result.aktualisiert
         ? `Der Harness ist jetzt auf Version ${result.fassung}${result.vorher && result.vorher !== result.fassung ? ` (vorher ${result.vorher})` : ""}. Neue Sitzungen laden sie.`
-        : `Du hast die neueste Version (${result.vorher}).`;
+        : result.aelter ? `Hier liegt Version ${result.vorher}, sie ist neuer als die in der Quelle (${result.fassung}). Geändert wurde nichts.` : `Du hast die neueste Version (${result.vorher}).`;
       return done(sentence, result);
     },
   },

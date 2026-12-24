@@ -1,15 +1,36 @@
-// Läuft nach dem Start einer Sitzung für sich: nachsehen und bei „automatisch“ aktualisieren. `node background.mjs <Harness>`.
+// Läuft nach dem Start einer Sitzung für sich, damit sie nie wartet: `node background.mjs <Harness> [konten] [fassung]`.
+//   konten   neuen Claude-Konten das Plugin eintragen (claude-accounts.mjs)
+//   fassung  nachsehen, ob es eine neuere Fassung gibt, und sie bei „automatisch“ einsetzen (latest.mjs); ohne Angabe nur das
+// Was scheitert, hält der jeweilige Schritt fest; der nächste Start einer Sitzung sagt es (session-start.mjs).
 import path from "node:path";
 import { pathToFileURL } from "node:url";
+import { logError } from "../hook.mjs";
 import { pluginRoot } from "../lib/root.mjs";
 import { readSettings } from "../lib/settings.mjs";
-import { update } from "./latest.mjs";
+import { registerAccounts } from "./claude-accounts.mjs";
+import { childEnv, noteFailure, readState, update } from "./latest.mjs";
+
+// Ist die Sperre belegt, tut gerade ein anderer Vorgang dasselbe; er hält sein Ergebnis selbst fest.
+const busy = (error) => error.code === "BELEGT";
+
+async function accounts(ctx) {
+  try { await registerAccounts(ctx.harness, await childEnv(ctx)); }
+  catch (error) { if (!busy(error)) logError(ctx.harness, "Claude-Konten eintragen", error); }
+}
+
+async function version(ctx) {
+  try { await update(ctx, { apply: ctx.settings.aktualisierung === "automatisch" }); }
+  catch (error) {
+    // Was schon beim Holen oder Einsetzen scheiterte, steht dort bereits; hier kommt an, was davor nicht ging.
+    if (!busy(error) && readState(ctx.harness).fehler !== error.message && error.code !== "CLAUDE_NICHT_UEBERNOMMEN") noteFailure(ctx.harness, error.message, error.code);
+  }
+}
 
 if (process.argv[1] && pathToFileURL(path.resolve(process.argv[1])).href === import.meta.url) {
-  const harness = process.argv[2];
-  try {
-    const settings = readSettings(harness);
-    const ctx = { harness, env: process.env, pluginRoot, settings, session: process.env.CLAUDE_CODE_SESSION_ID ?? null, project: null };
-    await update(ctx, { apply: settings.aktualisierung === "automatisch" });
-  } catch { /* der Grund steht in runtime/harness/update.json und im Fenster */ }
+  const [harness, ...tasks] = process.argv.slice(2);
+  let settings = null;
+  try { settings = readSettings(harness); } catch (error) { noteFailure(harness, error.message, error.code); }
+  const ctx = { harness, cwd: harness, env: process.env, pluginRoot, settings, session: process.env.CLAUDE_CODE_SESSION_ID ?? null, project: null };
+  if (settings && tasks.includes("konten")) await accounts(ctx);
+  if (settings && (!tasks.length || tasks.includes("fassung"))) await version(ctx);
 }
