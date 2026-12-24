@@ -10,55 +10,68 @@
 - **Rückmeldung:** Der Satz des Befehls steht oben im Fenster, auch bei einem Fehler. Antwortet ein Befehl nicht (`fristen.befehlSek`, für lange `fristen.langSek`, für das Einrichten von super-board `fristen.softwareSek`; mehr als zehn Minuten lässt die App keinen Aufruf laufen), schreibt das Fenster den Satz selbst.
 - **Fehlende Teile:** Fehlt dem Harness ein Bereich, nennt ihn ein Satz oben; der Rest steht trotzdem da. Läuft noch der alte Harness, sagt das Fenster es und nennt den Befehl zum Umstellen, so wie er im eigenen Terminal läuft (`umstellen`).
 
-## 2. Leiste über dem Eingabefeld und Statuszeile
+## 2. Leiste über dem Eingabefeld
 
-| Anzeige oder Knopf | Quelle (`fenster lokal`, wenn nicht anders genannt) | Beim Klick |
+Genau zwei Zeilen, rechts ausgerichtet, sie bricht nie um. Wird es eng, kürzt sich zuerst die Karte, dann das Modell, dann der Weg.
+
+| Zeile | Anzeige oder Knopf | Quelle (`fenster lokal`, wenn nicht anders genannt) | Beim Klick |
+| --- | --- | --- | --- |
+| oben | „Rootwork Harness“, Version klein daneben | `fassung.installiert` | nichts |
+| oben | Hinweis: der wichtigste und die Zahl der übrigen; nur, wenn es einen gibt | `hinweise`, `pruefung`, `speicher` unter `untergrenzeGb` | öffnet das Fenster dort, wo er im Wortlaut steht |
+| oben | Knopf „Mod“ | | öffnet das Fenster; ging es nicht, sagt eine Meldung warum |
+| unten | Sitzungstyp | `sitzungen`, die eigene (`agententyp`) | nichts |
+| unten | Arbeitsweg | das Etikett der Karte, sonst der geltende Wert (Sitzung, Projekt, Harness) | nichts |
+| unten | Modell und Aufwand | was die Sitzung wirklich benutzt hat (`turn.step`); vor der ersten Antwort nur, was der Harness wirklich einsetzt | nichts |
+| unten | Karte mit Nummer und Titel, nur wenn es eine gibt | `karte`; der Titel auch aus `fenster karten` | öffnet die Karte (Abschnitt 9) |
+
+Lässt sich der Stand nicht lesen, steht unten der Grund und oben der Knopf „Neu laden“. Derselbe Haken an `turn.step` setzt Modell und Aufwand der eigenen Sitzung ein, wenn für die Ebene „Sitzung“ etwas eingestellt ist oder `modellEinsetzen` auf „alle“ steht; „aus“ setzt nie etwas ein.
+
+## 3. Kopf des Fensters, immer sichtbar
+
+| Anzeige | Quelle | Knopf |
 | --- | --- | --- |
-| Name, Version | `fassung.installiert` | nichts |
-| Sitzungstyp | `sitzungen`, die eigene (`agententyp`) | nichts |
-| Arbeitsweg | geltender Wert für die Sitzung (Sitzung, Projekt, Harness) | nichts |
-| Modell und Aufwand | was die Sitzung wirklich benutzt hat (`turn.step`); vor der ersten Antwort das Eingestellte | nichts |
-| Karte | `karte`; der Titel auch aus `fenster karten` | nichts |
-| Warnzeichen | `hinweise` und `speicher` unter `untergrenzeGb` | öffnet das Fenster |
-| Knopf „Mod“ | | öffnet das Fenster frisch; ging es nicht, sagt eine Meldung warum |
-| Statuszeile unten | `repo` (Name, Zweig, ungesichert) | nichts |
+| Arbeitsspeicher, frei | `speicher` | „Mindestens … GB“: führt zur Untergrenze in den Einstellungen |
+| Harness, Version, „Aktuell, Stand …“ oder „Neu: …“ | `fassung` | „Aktualisieren“: `aktualisierung jetzt` |
+| Repo und Zweig | `repo` | „Jetzt sichern“: `repo sichern`, der Auftrag geht an die Sitzung (nichts wird hochgeladen) |
+| Art der Sitzung | `start.art` | „Ändern“: stellt die Startfrage noch einmal |
 
-Derselbe Haken an `turn.step` setzt Modell und Aufwand der eigenen Sitzung ein, wenn für die Ebene „Sitzung“ etwas eingestellt ist oder `modellEinsetzen` auf „alle“ steht; „aus“ setzt nie etwas ein.
+**Startfrage** (oben im Fenster, solange sie nicht beantwortet ist): „Was für eine Sitzung?“ mit „Neues Projekt“, „Bestehendes Projekt“, „Recherche“ und „Direkt“, dazu das Projekt oder der Name des neuen. „Übernehmen“: `sitzung art <neu|bestehend|recherche|direkt> [--projekt <Name>]`. Claude fragt dasselbe im Chat und trägt die Antwort mit demselben Befehl ein.
 
-## 3. Kopfstreifen (drei Kacheln)
+**Hinweise** (gelber Abschnitt darunter, nur wenn es welche gibt): jeder einmal im Wortlaut mit dem, was dagegen hilft.
 
-| Anzeige oder Knopf | Quelle | Beim Klick |
-| --- | --- | --- |
-| Arbeitsspeicher | `speicher`, `werte.untergrenzeGb` | Wahl „Untergrenze“: `einstellung setzen --feld untergrenzeGb --wert <2 bis 4> --ebene harness` |
-| Harness, Version | `fassung` (neue Fassung oder Fehlergrund) | „Aktualisieren“: `aktualisierung jetzt` |
-| Hinweise, Repo und Zweig | `hinweise`, `repo` | „Jetzt sichern“: `repo sichern`, der Auftragstext geht an die Sitzung (nichts wird hochgeladen) |
-| | | „Ordner zeigen“ (nur bei Fremdmaterial): `fenster ordner`, öffnet den Ordner im Dateimanager, löscht nichts |
+| Hinweis | Knopf |
+| --- | --- |
+| Ungesicherte Arbeit | „Jetzt sichern“ |
+| Fremdes im Benutzerordner | „Ordner öffnen“: `fenster ordner`, löscht nichts; „So lassen“: `repo so-lassen`, dann meldet er erst wieder, was dazukommt |
+| Fehler der Selbstprüfung | „Ansehen“: Reiter „Harness“ |
+| Alter Harness läuft noch, zu wenig Arbeitsspeicher | keiner; der Satz nennt den Befehl oder die Folge |
 
 ## 4. Reiter „Live“
 
 | Anzeige oder Knopf | Quelle | Beim Klick |
 | --- | --- | --- |
-| Karte in Arbeit: Nummer, Titel, Plan als Kästchen, Zahl der Kommentare, Agententyp, Weg, Projekt | `fenster karten` | nichts |
+| Was der Sitzung zu ihrer Karte fehlt | `karte`, `hinweise` | „Karte öffnen“ |
+| Karten in Arbeit, nach Projekt und Spalte: Nummer, Titel, wer arbeitet, Weg, Plan als Kästchen, Zahl der Kommentare | `fenster karten` | nichts |
 | „keine Meldung seit …“ | `zuletzt` der Karte älter als `live.stillMinuten` | nichts |
-| „Karte in Rootwork öffnen“ oder „Karte in der Roadmap öffnen“ (nie beide) | verbunden ist Rootwork, wenn das geltende Profil des Projekts den Zugang Rootwork mit Adresse hat | öffnet in der Claude-App (Abschnitt 8) |
+| Suche und „weitere zeigen“, ab mehr als `live.hoechstens` Karten | `fenster karten` | zeigt mehr |
+| „In Rootwork öffnen“ oder „In Roadmap öffnen“ (nie beide) | verbunden ist Rootwork, wenn das geltende Profil des Projekts den Zugang Rootwork mit Adresse hat | Abschnitt 9 |
 
 ## 5. Reiter „Einstellungen“
 
-Jede Wahl läuft als `einstellung setzen --feld <Feld> --wert <Wert> --ebene <harness|projekt|sitzung>` (mit `--projekt` oder `--sitzung`); „von oben“ ist `--von-oben`.
+Jede Wahl läuft als `einstellung setzen --feld <Feld> --wert <Wert> --ebene <harness|projekt|sitzung>` (mit `--projekt` oder `--sitzung`); „von oben“ ist `--von-oben`. Neben jedem Wert steht, woher er kommt.
 
 | Abschnitt | Felder | Ebene |
 | --- | --- | --- |
-| Allgemein | `arbeitsweg`, `profil`, `hinweise.dateien`, `hinweise.minuten`, `anmeldungWarnTage` | die ersten zwei je Ebene, die Zahlen nur Harness |
+| Allgemein | `arbeitsweg`, `profil`; `hinweise.dateien`, `hinweise.minuten`, `anmeldungWarnTage`, `untergrenzeGb` | die ersten zwei je Ebene, die Zahlen nur Harness |
 | Zugänge im Profil | Zustand je Zugang; „Anmelden“: `konto login` | je Ebene |
 | Board | `ready`, `readyAus`, `zweigeHochladen`; `board.zustaendige`, `board.gleichzeitig`, `board.runden` | die ersten drei je Ebene, die übrigen nur Harness |
-| Agententypen | `agenten.<typ>.modell`, `agenten.<typ>.aufwand` | je Ebene; ein gesperrtes oder fehlendes Modell ändert nichts und sagt warum |
-| Sperren | `sperren.<name>` mit „Aus“, „Hinweis“, „Sperre“; wer eine der vier abschwächt, drückt ein zweites Mal | nur Harness |
+| Agententypen | `agenten.<typ>.modell`, `agenten.<typ>.aufwand`, beim Bauer dazu `leicht` und `schwer`; `modellEinsetzen` | je Ebene, `modellEinsetzen` nur Harness; ein gesperrtes oder fehlendes Modell ändert nichts und sagt warum |
+| Sperren | `sperren.<name>` mit „Aus“, „Hinweis“, „Sperre“; wer eine der vier abschwächt, die nach außen schützen, drückt ein zweites Mal | nur Harness |
 
-Solange das Projekt kein Board hat, steht im Abschnitt „Board“ dazu die Zeile mit dem Knopf „Board einrichten“: `karte board --projekt <Projekt>`. Ein Repo legt der Harness nie an; fehlt es, sagt das der Befehl.
-
-Gilt für das Projekt der Software-Weg, steht bei „Zweig je Karte hochladen“, ob beim Hochladen von selbst Prüfläufe auf GitHub starten (`fenster zweige`, aus `software stand`).
-
-Wird für ein Projekt oder eine Sitzung der Software-Weg gewählt, läuft danach `software einrichten --projekt <Projekt>`.
+- Solange das Projekt kein Board hat, steht im Abschnitt „Board“ der Knopf „Board einrichten“: `karte board --projekt <Projekt>`. Ein Repo legt der Harness nie an; fehlt es, sagt das der Befehl.
+- Wird für ein Projekt oder eine Sitzung der erweiterte Weg oder der Software-Weg gewählt, läuft danach `software einrichten --projekt <Projekt>`.
+- Auf dem Software-Weg steht bei „Zweig je Karte hochladen“, ob beim Hochladen von selbst Prüfläufe auf GitHub starten (`fenster zweige`, aus `software stand`).
+- Ist noch kein Projekt eingetragen, steht hier „Projekt eintragen“: `projekt eintragen --projekt <Name> [--ordner <Pfad>]`.
 
 ## 6. Reiter „Profile“
 
@@ -67,8 +80,10 @@ Wird für ein Projekt oder eine Sitzung der Software-Weg gewählt, läuft danach
 | „Neues Profil“ | `profil anlegen <Name>` |
 | „Umbenennen“ | `profil umbenennen <id> <Name>` |
 | „Löschen“, „Ja, löschen“ | `profil loeschen <id>` (nicht, solange es irgendwo gilt) |
-| „Ändern“: Konto, Adresse, Zugang hinzufügen, „Entfernen“ | `profil dienst <id> <Dienst> [--konto K \| --adresse URL \| --entfernen]` |
-| „Anmelden“ | `konto login <Dienst> --konto <Konto>` (ohne Konto `--profil <id>`); was zu tun ist, steht oben |
+| „Ändern“: Konto, Adresse, „Zugang hinzufügen“, „Entfernen“ | `profil dienst <id> <Dienst> [--konto K \| --adresse URL \| --entfernen]` |
+| „Anmelden“ | `konto login <Dienst> --konto <Konto>` (ohne Konto `--profil <id>`), danach `konto warten <Dienst>`; scheitert es, bleibt der Grund am Zugang stehen |
+| „Vorhandene Anmeldungen“, „Profil daraus anlegen“ | `profil anlegen` und je Dienst `profil dienst` |
+| „Weiteres Konto“, „Anlegen und anmelden“ | `konto login <Dienst> --neues-konto "<Name>" [--profil <id>]` |
 
 Die Zugänge zur Wahl, ihre Konten und die nicht wählbaren mit Grund liefert `fenster lokal` (`zugaenge`, `nichtWaehlbar`). Nie steht ein Schlüssel oder Token im Fenster.
 
@@ -76,22 +91,29 @@ Die Zugänge zur Wahl, ihre Konten und die nicht wählbaren mit Grund liefert `f
 
 | Knopf oder Feld | Befehl |
 | --- | --- |
+| Selbstprüfung: je Punkt Fehler (rot) oder Hinweis (gelb) mit nächstem Schritt; „Jetzt prüfen“ | `rechner pruefen`; ist der nächste Schritt ein Befehl des Harness, führt ihn der Knopf aus, fehlt ihm eine Angabe, steht ihr Feld da |
 | Schalter „Automatisch aktualisieren“ | `einstellung setzen --feld aktualisierung --wert <…> --ebene harness` |
-| „Aktualisieren“ | `aktualisierung jetzt` |
-| „In Rootwork öffnen“ oder „Roadmap öffnen“ | Abschnitt 8, beim Projekt der Sitzung (Adresse der Roadmap: `roadmap stand`, von Rootwork: Profil) |
-| Importieren, „Vorschau“ | `import vorschau --projekt <Name>` oder `--pfad <Pfad>`; legt nichts an |
+| „In Rootwork öffnen“ oder „In Roadmap öffnen“ | Abschnitt 9, beim Projekt der Sitzung |
+| Geteilte Roadmap, nur wenn ihre Adresse eingestellt ist | öffnet `roadmap.adresse`; nur sie braucht eine Anmeldung |
+| „Projekt eintragen“ | `projekt eintragen` |
+
+## 8. Importieren (Reiter „Harness“)
+
+| Knopf oder Feld | Befehl |
+| --- | --- |
+| „Vorschau“ | `import vorschau --projekt <Name>` oder `--pfad <Pfad>`; legt nichts an |
 | „Importieren“ | `import ausfuehren …`; Karten ohne Phase gibt der Mod der Sitzung zum Einsortieren (`import stand`, `import einsortieren`) |
 | „Weitermachen“, nur nach einem unterbrochenen Import | noch einmal `import ausfuehren …`; nichts wird doppelt angelegt |
 | Knopf im Ergebnis | öffnet das importierte Projekt |
 
-## 8. Öffnen in der App, direkt beim Projekt
+## 9. Öffnen in der App, direkt beim Projekt
 
-Owner 21.12.2026: „lieber intern“, „es soll immer DIREKT das passende projekt geöffnet sein egal ob mit oder ohne rootwork“. Darum sind es Knöpfe (`mod/hooks/oeffnen.ts`); ein Link öffnet immer im Browser außerhalb der App.
+Owner 21.12.2026: „lieber intern“, „es soll immer DIREKT das passende projekt geöffnet sein egal ob mit oder ohne rootwork“; 24.12.2026: „Warum müssen wir uns dafür anmelden?“. Darum sind es Knöpfe (`mod/hooks/oeffnen.ts`), und alles geht im Browser-Fenster der App auf; ein Link öffnet immer im Browser außerhalb.
 
 | Fall | Was beim Klick passiert |
 | --- | --- |
-| Ohne Rootwork | Der Mod schreibt `{ projekt, karte?, am }` in `data/users/<Kennung>/projektwahl` der Roadmap-Seite und öffnet sie in der Artefakt-Ansicht; die Seite wählt das Projekt (`PROJEKT_WAHL` in `roadmap-vorlage/sammeln.mjs`) |
-| Karte mit Rootwork | `<Rootwork>#/projects?karte=<id>` im Browser-Fenster der App |
-| Projekt mit Rootwork | `<Rootwork>#/projects?projekt=<Name>` im Browser-Fenster der App |
+| Ohne Rootwork | `roadmap zeigen [--projekt <Name>] [--karte <Nummer>]` schreibt die Ansicht frisch als Datei auf diesen Rechner; sie geht beim Projekt und bei der Karte auf und braucht keine Anmeldung |
+| Karte mit Rootwork | `<Rootwork>#/projects?karte=<id>` |
+| Projekt mit Rootwork | `<Rootwork>#/projects?projekt=<Name>` |
 
-Nach dem Öffnen schließt der Mod sein Fenster und holt die Ansicht nach vorne; der Knopf „Mod“ bringt es zurück. Schlägt das Öffnen fehl, bleibt das Fenster stehen.
+Nach dem Öffnen schließt der Mod sein Fenster und holt die Seite nach vorne; der Knopf „Mod“ bringt es zurück. Schlägt das Öffnen fehl, bleibt das Fenster stehen, und ein Satz nennt die Adresse.
