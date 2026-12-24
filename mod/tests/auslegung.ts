@@ -121,5 +121,3 @@ export function lege(k: Knoten, platz: number, zuBreit: string[]): number {
 
 /** Die Breite der Leiste, wenn nichts umbricht und nichts abgeschnitten wird, je Zeile. */
 export const zeilenBreiten = (leiste: Knoten): number[] => kinder(leiste).map(natuerlich)
-
-

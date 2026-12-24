@@ -276,6 +276,21 @@ test('Einstellungen: fehlt die Liste der Modelle, bleibt der Reiter benutzbar, z
   await ui.unmount()
 })
 
+test('Einstellungen: ohne eine Liste der Sitzungen bleibt die Ebene „Sitzung“ benutzbar; gehört das Fenster zu keiner, steht das da', async ($, on) => {
+  const w = await starte($, on, { lokal: { ...kopie(LOKAL), sitzungen: [] } })
+  const ui = await oeffne($, w)
+  await zuReiter(ui, 'einstellungen')
+  await ui.press({ key: 'ebene-sitzung' })
+  await ui.select({ key: 'einst-arbeitsweg-wahl', value: 'direkt' })
+  expect(befehle(w.log)).toEqual([`einstellung setzen --feld arbeitsweg --wert direkt --ebene sitzung --sitzung ${SITZUNG}`])
+  w.stand.lokal.sitzung = null
+  await ui.select({ key: 'einst-arbeitsweg-wahl', value: 'einfach' })
+  expect(textZeilen(await ui.drawn())).toContain(W.einstellungen.sitzungFehlt)
+  await ui.press({ key: 'ebene-harness' })
+  expect(gibt(await ui.drawn(), 'einst-arbeitsweg-wahl')).toBe(true)
+  await ui.unmount()
+})
+
 test('Einstellungen: Zahlenfelder nehmen nur ganze Zahlen im erlaubten Bereich, nennen ihn und ändern sonst nichts', async ($, on) => {
   const w = await starte($, on)
   const ui = await oeffne($, w)
