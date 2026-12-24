@@ -1,7 +1,7 @@
 // Tests des Reiters „Harness“: Selbstprüfung, Aktualisierung, Roadmap und Importieren.
 import { expect } from 'claude-code/testing'
 
-import { harnessBefehl } from '../hooks/abschnitt-harness'
+import { angabenBefehl, harnessBefehl } from '../hooks/abschnitt-harness'
 import { W } from '../hooks/woerter'
 import { alleKnoten, gibt, mitSchluessel, textVon, textZeilen } from './baum'
 import { LOKAL, ROADMAP, VORSCHAU } from './beispiel'
@@ -89,16 +89,35 @@ test('Harness: nur ein fertiger Befehl des Harness bekommt einen Knopf, nie ein 
     'harness',
   ])
     expect(harnessBefehl(tun), tun).toBeNull()
+  // Ein Feld bekommt nur eine Angabe, die das Fenster beim Namen nennen kann.
+  expect(angabenBefehl('harness rechner anschliessen --git-konto firma --git-name "<Name>"')).toEqual(['rechner', 'anschliessen', '--git-konto', 'firma', '--git-name', '<Name>'])
+  for (const tun of ['harness rechner anschliessen', 'harness rechner anschliessen --aus "<alter Harness>"', 'harness einstellung setzen --feld profil --wert "<Kennung>"', 'Repariere die Datei.']) expect(angabenBefehl(tun), tun).toBeNull()
 })
 
 test('Harness: ein unterbrochener Import macht auf Knopfdruck weiter', async ($, on) => {
   let laeufe = 0
+  // So antwortet `import ausfuehren` auf halbem Weg: kein Erfolg, aber mit allem, was schon angelegt ist.
+  const halb = {
+    ok: false,
+    satz: 'Der Import von wee-business-plan ist noch nicht fertig. Der Grund: GitHub ist gerade nicht erreichbar.',
+    code: 'IMPORT_UNVOLLSTAENDIG',
+    daten: {
+      angelegt: { karten: 1, phasen: 2, abnahmen: 0 },
+      fehler: [{ titel: 'Anhang', grund: 'GitHub lehnt ab' }],
+      ohnePhase: [{ nummer: 4, titel: 'Spendenziele' }],
+      unterbrochen: 'GitHub ist gerade nicht erreichbar.',
+      weiter: 'harness import ausfuehren --projekt wee-business-plan',
+    },
+  }
   const w = await starte($, on, {
     antworten: args => {
       if (args[1] === 'vorschau') return { ok: true, satz: 'Vorschau gelesen.', daten: VORSCHAU }
       if (args[1] !== 'ausfuehren') return undefined
       laeufe += 1
-      return laeufe === 1 ? { ok: true, satz: 'Der Import ist unterbrochen.', daten: { unterbrochen: 'GitHub ist gerade nicht erreichbar.' } } : { ok: true, satz: '2 Karten angelegt.', daten: { unterbrochen: null } }
+      if (laeufe === 1) return halb
+      // Auch ohne Unterbrechung kann noch etwas fehlen; dann geht es ebenso weiter.
+      if (laeufe === 2) return { ...halb, daten: { ...halb.daten, unterbrochen: null } }
+      return { ok: true, satz: '2 Karten angelegt.', daten: { angelegt: { karten: 1, phasen: 0, abnahmen: 0 }, unterbrochen: null, weiter: null } }
     },
   })
   const ui = await oeffne($, w)
@@ -107,11 +126,33 @@ test('Harness: ein unterbrochener Import macht auf Knopfdruck weiter', async ($,
   await ui.select({ key: 'import-quelle', value: 'wee-business-plan' })
   await ui.press({ key: 'import-vorschau' })
   await ui.press({ key: 'import-ja' })
-  befehle(w.log)
-  await ui.press({ key: 'import-weiter' })
-  expect(befehle(w.log)).toEqual([mit('import ausfuehren --projekt wee-business-plan')])
+  for (let mal = 0; mal < 2; mal += 1) {
+    befehle(w.log)
+    expect(textZeilen(mitSchluessel(await ui.drawn(), 'import-ergebnis'))).toContain(halb.satz)
+    expect(await text(ui)).toContain('Anhang: GitHub lehnt ab')
+    await ui.press({ key: 'import-weiter' })
+    expect(befehle(w.log)).toEqual([mit('import ausfuehren --projekt wee-business-plan')])
+  }
+  // Einsortieren lässt Claude erst, wenn alles angelegt ist.
+  await w.warte()
+  expect(w.log.auftraege).toEqual([])
   expect(await text(ui)).toContain('2 Karten angelegt.')
   expect(gibt(await ui.drawn(), 'import-weiter')).toBe(false)
+  await ui.unmount()
+})
+
+test('Harness: scheitert der Import, bevor etwas angelegt ist, bleibt die Vorschau stehen', async ($, on) => {
+  const w = await starte($, on, {
+    antworten: args => (args[1] === 'vorschau' ? { ok: true, satz: 'Vorschau gelesen.', daten: VORSCHAU } : args[1] === 'ausfuehren' ? { ok: false, satz: 'Das Projekt hat noch kein Repo auf GitHub.', code: 'KEIN_REPO' } : undefined),
+  })
+  const ui = await oeffne($, w)
+  await zuReiter(ui, 'harness')
+  await w.warte()
+  await ui.select({ key: 'import-quelle', value: 'wee-business-plan' })
+  await ui.press({ key: 'import-vorschau' })
+  await ui.press({ key: 'import-ja' })
+  expect(await text(ui)).toContain('Das Projekt hat noch kein Repo auf GitHub.')
+  expect(gibt(await ui.drawn(), 'import-ja')).toBe(true)
   await ui.unmount()
 })
 
@@ -148,11 +189,33 @@ test('Harness: importieren in drei Schritten; der Knopf im Ergebnis öffnet das 
   await ui.press({ key: 'import-oeffnen' })
   expect(rufe(w.log)).toEqual(browserRufe(ansicht(['--projekt', 'wee-business-plan'])))
   expect(befehle(w.log)).toEqual([mit('roadmap zeigen --projekt wee-business-plan')])
+  // „Noch ein Projekt“ beginnt leer: Mit dem alten Projekt oder Pfad kämen die nächsten Karten in das falsche.
   await ui.press({ key: 'import-nochmal' })
   // Der getippte Pfad gilt, ohne dass jemand „Übernehmen“ drückt.
   await ui.input({ key: 'import-pfad', text: 'C:/Projekte/liste.md', kind: 'change' })
   await ui.press({ key: 'import-vorschau' })
-  expect(befehle(w.log)).toEqual([mit('import vorschau --projekt wee-business-plan --pfad C:/Projekte/liste.md')])
+  expect(befehle(w.log)).toEqual([mit('import vorschau --pfad C:/Projekte/liste.md')])
+  await ui.press({ key: 'import-abbrechen' })
+  await ui.press({ key: 'import-vorschau' })
+  expect(befehle(w.log)).toEqual([])
+  expect(await text(ui)).toContain(W.import.quelleFehlt)
+  await ui.unmount()
+})
+
+test('Harness: die Vorschau sagt je Karte, woher sie kommt und was an ihr zu beachten ist', async ($, on) => {
+  const karten = [
+    { ...VORSCHAU.karten[0], quelle: 'PLAN.md', hinweis: 'Kommt als abgeschlossene Karte' },
+    { ...VORSCHAU.karten[0], quelle: 'AUFGABEN.md', hinweis: null },
+  ]
+  const w = await starte($, on, { antworten: args => (args[1] === 'vorschau' ? { ok: true, satz: 'Vorschau gelesen.', daten: { ...VORSCHAU, karten } } : undefined) })
+  const ui = await oeffne($, w)
+  await zuReiter(ui, 'harness')
+  await w.warte()
+  await ui.select({ key: 'import-quelle', value: 'wee-business-plan' })
+  await ui.press({ key: 'import-vorschau' })
+  const b = await ui.drawn()
+  expect(textZeilen(mitSchluessel(b, 'import-karte-0'))).toEqual(['Zielgruppen beschreiben', 'Grundlagen · 4 Planpunkte', 'aus PLAN.md', 'neu', 'Kommt als abgeschlossene Karte'])
+  expect(textZeilen(mitSchluessel(b, 'import-karte-1'))).toEqual(['Zielgruppen beschreiben', 'Grundlagen · 4 Planpunkte', 'aus AUFGABEN.md', 'neu'])
   await ui.unmount()
 })
 

@@ -62,7 +62,7 @@ test("Ist Claude bei einer früheren Fassung stehen geblieben oder kennt es das 
   const { box } = ready(t);
   const file = path.join(box.home, ".claude", "fake-claude.json");
   const state = read(file);
-  for (const change of [{ ...state, installed: state.installed.map((entry) => ({ ...entry, stale: "0.0.1" })) }, { markets: {}, installed: [] }]) {
+  for (const change of [{ ...state, installed: state.installed.map((entry) => ({ ...entry, version: "0.0.1" })) }, { markets: {}, installed: [] }]) {
     write(file, change);
     const found = byId(installer(box, ["doctor"]).daten.punkte)["claude-eintrag"];
     assert.equal(found?.stufe, "fehler");

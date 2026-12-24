@@ -1,7 +1,7 @@
 // Alle Anzeigewörter des Mods stehen in dieser Datei und nirgends sonst. Regeln des Owners dazu: übliche deutsche Software-Wörter, Namen kurz,
 // keine internen Begriffe, keine Codes (Owner 29.09.2026 und 30.09.2026; Regel „Beschriftung in Nutzersprache“ und O20 der Werkbank).
 // Die Wörter kommen aus den Worten des Owners und den Entscheidungen des Neubaus (docs/entscheidungen-orchestrator.md).
-import type { Aufwand, DienstZustand, Ebene, ImportStatus, ModellEinsetzen, Ready, Rolle, Schritt, Sitzungsart, SperrenName, Stufe, Weg, Zugang } from '../types'
+import type { Aufwand, DienstZustand, Ebene, ImportStatus, ModellEinsetzen, ProfilDienst, Ready, Rolle, Schritt, Sitzungsart, SperrenName, Stufe, Weg, Zugang } from '../types'
 
 export const W = {
   fensterTitel: 'Rootwork Harness',
@@ -175,6 +175,8 @@ export const W = {
     erbtVon: (wert: string): string => `von oben: ${wert}`,
     giltHier: 'hier eingestellt',
     gilt: (wert: string, herkunft: string): string => `gilt: ${wert} · ${herkunft}`,
+    /** Nach der Wahl eines Modells für eine andere Sitzung (hooks/modell.ts). */
+    abWannDort: (sitzung: string): string => `In der Sitzung „${sitzung}“ gilt das spätestens, wenn sie das nächste Mal eine Antwort beendet hat; erst dann liest sie ihre Einstellungen neu.`,
     nurHarness: 'Die Sperren gelten für den ganzen Harness; darum stehen sie nur auf der Ebene Harness.',
     keinWert: 'kein Wert',
   },
@@ -250,6 +252,8 @@ export const W = {
 
 
   dienstZustand: { angemeldet: 'angemeldet', fehlt: 'fehlt', laeuftAb: 'läuft bald ab' } satisfies Record<DienstZustand, string>,
+  /** Dieselben Worte wie im Satz des Harness (core/accounts/ablauf.mjs). */
+  ablauf: (tage: number): string => (tage < 0 ? 'ist abgelaufen' : tage === 0 ? 'läuft heute ab' : tage === 1 ? 'läuft morgen ab' : `läuft in ${tage} Tagen ab`),
   keinKonto: 'kein Konto',
 
   profile: {
@@ -279,10 +283,12 @@ export const W = {
     daraus: 'Profil daraus anlegen',
     darausFertig: (name: string): string => `Das Profil „${name}“ ist angelegt. Es gilt, sobald du es unter „Einstellungen“ als Zugangs-Profil wählst.`,
     weiteres: 'Weiteres Konto',
-    weiteresSatz: 'Ein zweites Konto beim selben Dienst, zum Beispiel für die Firma. Danach steht es in den Profilen zur Wahl.',
+    weiteresSatz: 'Ein zweites Konto beim selben Dienst, zum Beispiel für die Firma. Danach steht es in jedem Profil zur Wahl.',
     kontoName: 'Name des Kontos',
     kontoNameFeld: 'zum Beispiel Firma',
     dienst: 'Dienst',
+    insProfil: 'Kommt ins Profil',
+    inKeins: 'In keines',
     anlegenUndAnmelden: 'Anlegen und anmelden',
     kontoNameFehlt: 'Gib dem Konto zuerst einen Namen.',
     /** Warum die letzte Anmeldung nicht geklappt hat. */
@@ -319,6 +325,16 @@ export const W = {
     pruefungOk: 'Alles in Ordnung.',
     pruefungNie: 'Noch nicht geprüft.',
     pruefen: 'Jetzt prüfen',
+    /** Fehlt einem Punkt nur eine Angabe, steht hier ihr Feld: je Angabe des Befehls ihr Name. */
+    angabe: {
+      '--git-name': 'Name für Git',
+      '--git-email': 'E-Mail-Adresse für Git',
+      '--rootwork': 'Adresse von Rootwork',
+      '--roadmap': 'Adresse der Roadmap',
+      '--agentenkonto': 'Name des Agenten bei GitHub',
+    } as Readonly<Record<string, string>>,
+    eintragen: 'Eintragen',
+    angabeFehlt: (name: string): string => `Trag zuerst ein: ${name}.`,
     beheben: 'Beheben',
     schritt: (tun: string): string => `Nächster Schritt: ${tun}`,
     aktualisierungTitel: 'Aktualisierung',
@@ -350,6 +366,7 @@ export const W = {
     zielRootwork: (konto: string): string => `Rootwork (${konto})`,
     zielRoadmap: 'Roadmap des Harness',
     phasen: (namen: string): string => `Projektphasen: ${namen}`,
+    aus: (quelle: string): string => `aus ${quelle}`,
     planpunkte: (n: number): string => (n === 1 ? '1 Planpunkt' : `${n} Planpunkte`),
     ohnePhase: (vorschlag: string | null): string => (vorschlag === null ? 'ohne Phase' : `ohne Phase, kommt unter „${vorschlag}“`),
     status: { neu: 'neu', schonDa: 'schon vorhanden', fehler: 'Fehler' } satisfies Record<ImportStatus, string>,
@@ -366,6 +383,9 @@ export const W = {
       `Beim Import von „${projekt}“ haben ${n} Karten noch keine Projektphase. Sortiere jede nach ihrem Inhalt ein: „harness import stand --projekt ${projekt}“ zeigt die Karten und Projektphasen, „harness import einsortieren --projekt ${projekt} --karte <Nummer> --phase <Name>“ hängt sie ein.`,
   },
 }
+
+/** Der Zustand eines Zugangs in Worten; läuft er ab, mit den Tagen, wenn der Harness sie nennt. */
+export const zustandsWort = ({ zustand, tage }: ProfilDienst): string => (tage === undefined ? W.dienstZustand[zustand] : W.ablauf(tage))
 
 /** Der Anzeigename eines Zugangs aus dem Register; ein unbekannter zeigt seine Kennung. */
 export const zugangName = (id: string, zugaenge: readonly Zugang[]): string => zugaenge.find(z => z.id === id)?.name ?? id

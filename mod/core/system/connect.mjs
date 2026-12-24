@@ -14,7 +14,7 @@ import { fieldOf, readOwn, setField, updateOwn } from "../lib/settings.mjs";
 import { stored } from "../switch/fields.mjs";
 import { findOld, isOldHarness, oldIdentity, readOld } from "../switch/old.mjs";
 import { accountsOf } from "./accounts.mjs";
-import { ownCommand, point } from "./words.mjs";
+import { isError, ownCommand, point } from "./words.mjs";
 
 export const connectFile = (harness) => path.join(runtimeDir(harness), "anschluss.json");
 const ADDRESS = /^https?:\/\/[^\s/?#@]+(?:[/?#]\S*)?$/u;
@@ -149,6 +149,17 @@ export async function connect(ctx, given = {}) {
   return result();
 }
 
+/**
+ * Schließt eine Anmeldung an, die gerade geklappt hat. Rückgabe: was dem Satz darüber anzufügen ist, sonst "". Die Anmeldung selbst bleibt gültig, auch wenn hier etwas scheitert;
+ * was fehlt, nennt danach auch die Selbstprüfung mit dem fertigen Befehl.
+ */
+export async function connectLogin(ctx) {
+  try {
+    const missing = (await connect(ctx)).punkte.filter(isError).map((entry) => entry.satz);
+    return missing.length ? ` Noch offen: ${missing.join(" ")} Was zu tun ist, sagt: harness rechner pruefen.` : "";
+  } catch (error) { return ` Das Konto ließ sich noch nicht anschließen: ${error.message} Noch einmal versuchen: harness rechner anschliessen.`; }
+}
+
 // Was sich der Harness dazu merkt: `offen` sind Angaben, die noch auf eine Anmeldung warten (ein Name für Git vor der ersten), `angeboten` ist, was er schon einmal eingetragen hat. Nimmt ein Mensch
 // davon etwas wieder heraus, kommt es nicht von selbst zurück. `alt` ist der Ordner eines alten Harness, den jemand genannt hat.
 function readMemory(harness) {
@@ -199,7 +210,7 @@ export function loginPoint(harness, konten) {
     `Melde dich im Fenster des Harness unter „Zugänge“ an oder mit: ${ownCommand(harness, ["konto", "login", "github", "--konto", "person"])}`);
 }
 
-/** Je Menschen-Konto ein Zugangs-Profil; vorhandene bekommen nur dazu, was in ihrem Konto angemeldet ist und noch fehlt. */
+/** Je Menschen-Konto ein Zugangs-Profil, auf einem Firmenrechner ohne Menschen eins für den Agenten; vorhandene bekommen nur dazu, was in ihrem Konto angemeldet ist und noch fehlt. */
 async function profiles(ctx, { accounts, main, offered, open, rootwork, steps }) {
   const { harness } = ctx;
   const own = readOwn(harness);
@@ -209,7 +220,7 @@ async function profiles(ctx, { accounts, main, offered, open, rootwork, steps })
   const labels = Object.fromEntries(accounts.dienste.map((service) => [service.id, service.name]));
   for (const profile of list) profile.dienste ??= {};
   for (const account of accounts.konten) {
-    if (account.agent || !account.dienste.length) continue;
+    if ((account.agent && account !== main) || !account.dienste.length) continue;
     const key = `konto:${account.slug}`;
     if (!known.has(account.slug) && !offered.has(key)) {
       let id = account.slug;

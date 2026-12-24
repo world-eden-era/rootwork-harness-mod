@@ -1,6 +1,5 @@
 // Ein Projekt gehört zum Harness, wenn es in den Einstellungen steht. Mit dem Eintragen kommen das Plugin und die beiden Git-Hooks (guards/git-hooks.mjs) in seinen Ordner und in seine
 // Arbeitskopien, mit dem Austragen gehen sie wieder. Was schon einmal eingetragen war, hält install.json fest (projekte): So kommt ein ausgetragenes Projekt nicht von selbst zurück.
-import fs from "node:fs";
 import path from "node:path";
 import { disableFolder, enableFolder, isEnabled, missingFolders, repoFolders } from "../lib/enable.mjs";
 import { comparable, isDirectory, isFile, isInside, readText } from "../lib/files.mjs";
@@ -9,18 +8,10 @@ import { pluginRoot, projectDir, projectsDir, repoRoot } from "../lib/root.mjs";
 import { readSettings, updateOwn } from "../lib/settings.mjs";
 import { installFile, pluginDir } from "../update/place.mjs";
 import { readRecord, remember, union } from "../update/record.mjs";
-import { gitHooks, reposOf } from "../update/repos.mjs";
+import { gitHooks, hasGit, repoFolders as repoNames, reposOf } from "../update/repos.mjs";
 
 const HOOKS = ["post-checkout", "pre-push"];
 const same = (left, right) => comparable(left) === comparable(right);
-
-/** Ob hier ein Repo liegt oder eine Arbeitskopie, deren Repo es noch gibt. */
-function hasGit(dir) {
-  const git = path.join(dir, ".git");
-  if (!isFile(git)) return isDirectory(git);
-  const pointer = /^gitdir:\s*(.+)$/mu.exec(readText(git) ?? "")?.[1]?.trim();
-  return Boolean(pointer) && isDirectory(path.resolve(dir, pointer));
-}
 
 /** Setzt die Git-Hooks in diesen Ordnern ein oder nimmt sie weg. Sie zeigen immer auf das eingerichtete Plugin; beim Entwickeln gibt es keins, dann auf dieses. */
 function protect(ctx, action, folders) {
@@ -41,7 +32,7 @@ async function equip(ctx, dir) {
   return protect(ctx, "install", folders);
 }
 
-/** Trägt ein Projekt ein, mit Plugin und Git-Schutz; auch Einrichten und Import benutzen das. `ordner` nur, wenn es nicht unter user-projects/<Name> liegt. Gibt { hinweise } zurück. */
+/** Trägt ein Projekt ein, mit Plugin und Git-Schutz; auch der Import und der Runner benutzen das. `ordner` nur, wenn es nicht unter user-projects/<Name> liegt. Gibt { hinweise } zurück. */
 export async function registerProject(ctx, id, ordner = null) {
   const { harness } = ctx;
   const usual = path.join(projectsDir(harness), id);
@@ -53,7 +44,9 @@ export async function registerProject(ctx, id, ordner = null) {
   await updateOwn(harness, (own) => {
     own.projekte ??= {};
     own.projekte[id] ??= {};
-    if (!same(dir, usual)) own.projekte[id].ordner = isInside(dir, harness) ? path.relative(harness, dir).split(path.sep).join("/") : dir;
+    // Liegt es am üblichen Platz, gilt kein früher gemerkter Ordner mehr: Sonst arbeiteten alle Befehle am alten.
+    if (same(dir, usual)) delete own.projekte[id].ordner;
+    else own.projekte[id].ordner = isInside(dir, harness) ? path.relative(harness, dir).split(path.sep).join("/") : dir;
   });
   await remember(harness, (record) => { record.projekte = union(record.projekte, [id]); record.hooks = union(record.hooks, hooked(results)); });
   return { hinweise: notes(results) };
@@ -92,14 +85,8 @@ export async function catchUp(ctx) {
 // Ohne git zu starten: Nur die üblichen Hook-Ordner werden angesehen. Liegen sie woanders, sieht das Einsetzen selbst nach.
 const complete = (harness, dir) => isEnabled(harness, dir) && (!hasGit(dir) || HOOKS.every((name) => readText(path.join(dir, ".git", "hooks", name))?.includes("# rootwork-harness")));
 
-/** Die Repos unter user-projects, die noch nie eingetragen waren. Eine Arbeitskopie eines anderen Repos ist kein eigenes Projekt. */
-function newRepos(harness, settings, record) {
-  const base = projectsDir(harness);
-  return (isDirectory(base) ? fs.readdirSync(base, { withFileTypes: true }) : [])
-    .filter((entry) => entry.isDirectory() && !entry.name.startsWith(".") && !settings.projekte[entry.name] && !record.projekte?.includes(entry.name))
-    .map((entry) => path.join(base, entry.name))
-    .filter((dir) => hasGit(dir) && same(repoRoot(dir), dir)).map((dir) => path.basename(dir));
-}
+/** Die Repos unter user-projects, die noch nie eingetragen waren. */
+const newRepos = (harness, settings, record) => repoNames(harness).filter((name) => !settings.projekte[name] && !record.projekte?.includes(name));
 
 /** Beim Start einer Sitzung: neue Repos eintragen, neu geklonte wieder schützen, Reste ausgetragener wegnehmen. Gibt Sätze für den Menschen zurück; meist keinen. */
 export async function onSessionStart(ctx) {

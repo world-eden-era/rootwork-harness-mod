@@ -92,10 +92,10 @@ test("Fenster: eigene Karte und Sitzungen aus sessions, Karten aus listInWork", 
   await s.run(["karte", "beginnen", "1", "--typ", "tester"], { sitzung: "s-2" });
   const data = await local(s.ctx(), { sitzungen: PARTS.sitzungen });
   assert.deepEqual(data.meldungen, []);
-  assert.deepEqual(data.karte, { nummer: 1, titel: "Liste sortieren" });
+  assert.deepEqual(data.karte, { nummer: 1, titel: "Liste sortieren", projekt: "alpha", weg: "erweitert", adresse: { rootwork: "", roadmap: "" } });
   assert.equal(data.sitzungen[0].agententyp, "bauer");
   assert.equal(data.sitzungen[1].agententyp, "tester");
-  assert.equal(data.sitzungen[1].name, "Tester: #1 Liste sortieren");
+  assert.equal(data.sitzungen[1].name, "#1 Liste sortieren");
   const found = await cards(s.ctx());
   assert.deepEqual(found.meldungen, []);
   const [card] = found.karten;

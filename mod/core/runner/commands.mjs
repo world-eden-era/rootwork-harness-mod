@@ -66,6 +66,17 @@ async function remove(ctx, args) {
   return done(there ? `Der Agent für das Board ${board} ist von diesem Rechner entfernt. Projekt, Anmeldungen und Protokolle sind geblieben.` : `Für das Board ${board} war auf diesem Rechner nichts eingerichtet.`, { board, entfernt: there });
 }
 
+/** Vor dem Entfernen des ganzen Harness: nimmt jeden Agenten von diesem Rechner. Arbeitet gerade einer, wirft es, bevor etwas weg ist. Gibt die Sätze zurück. */
+export async function removeAll(ctx) {
+  const boards = knownBoards(ctx.harness);
+  if (!boards.length) return [];
+  // Die Sperre teilen sich alle Boards. Das arbeitende kommt zuerst dran: Bei ihm hält das Entfernen an.
+  const busy = running(outside(ctx), filesOf(ctx.harness, boards[0]))?.board;
+  const said = [];
+  for (const board of new Set([busy, ...boards].filter(Boolean))) said.push((await remove(ctx, { board })).satz);
+  return said;
+}
+
 async function status(ctx, args) {
   const boards = knownBoards(ctx.harness);
   if (args.board === undefined) return done(boards.length ? `Auf diesem Rechner ist der Agent eingerichtet für: ${boards.join(", ")}.` : "Auf diesem Rechner ist kein Agent eingerichtet.", { boards });

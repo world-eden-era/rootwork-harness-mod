@@ -12,7 +12,7 @@ export const SECRETS = {
   vercel: `vcp_${"Vv7".repeat(12)}`,
 };
 
-/** Legt je Konto Anmeldungen an, wie die CLIs sie ablegen. */
+/** Legt je Konto Anmeldungen an, wie die CLIs sie ablegen; `vercel` darf Angaben mitgeben, zum Beispiel den Ablauf. */
 export function logins(harness, account, { gh = null, claude = false, supabase = false, vercel = false } = {}) {
   const at = (...parts) => path.join(harness, ".accounts", account, ...parts);
   if (gh) {
@@ -21,7 +21,7 @@ export function logins(harness, account, { gh = null, claude = false, supabase =
   }
   if (claude) write(at("claude", ".credentials.json"), { claudeAiOauth: { accessToken: SECRETS.claude, refreshToken: SECRETS.claude, expiresAt: 4102444800000 } });
   if (supabase) write(at("supabase", "token.env"), `SUPABASE_ACCESS_TOKEN=${SECRETS.supabase}\n`);
-  if (vercel) write(at("vercel", "auth.json"), { token: SECRETS.vercel });
+  if (vercel) write(at("vercel", "auth.json"), { token: SECRETS.vercel, ...vercel });
 }
 
 export const containsSecret = (text) => Object.values(SECRETS).some((secret) => String(text).includes(secret));

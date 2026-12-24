@@ -58,6 +58,21 @@ test("Der Import trägt ein Projekt mit Git-Schutz ein; was nicht ging, steht im
   assert.equal(fs.readFileSync(path.join(eigen, ".git", "hooks", "pre-push"), "utf8"), "#!/bin/sh\nexit 0\n");
 });
 
+test("Liegt ein Projekt jetzt unter user-projects, gilt sein früherer Ordner nicht weiter", (t) => {
+  const box = eingerichtet(t);
+  const frueher = makeRepo(path.join(box.base, "daneben", "umzug"));
+  const eintrag = () => read(path.join(box.harness, ".rootwork-harness", "settings.json")).projekte.umzug;
+  assert.equal(command(box, ["projekt", "eintragen", "--projekt", "umzug", "--ordner", frueher]).ok, true);
+  assert.equal(eintrag().ordner, frueher);
+  assert.equal(command(box, ["einstellung", "setzen", "--projekt", "umzug", "--feld", "zweigeHochladen", "--wert", "ja"]).ok, true);
+  const jetzt = makeRepo(projekt(box, "umzug"));
+  const answer = command(box, ["projekt", "eintragen", "--projekt", "umzug"]);
+  assert.equal(answer.ok, true, answer.satz);
+  assert.deepEqual(eintrag(), { zweigeHochladen: true }, "Der alte Ordner ist weg, die übrigen Einstellungen bleiben");
+  assert.equal(command(box, ["projekt", "liste"]).daten.projekte.find((row) => row.id === "umzug").ordner, jetzt);
+  assert.deepEqual(hooksOf(jetzt), HOOKS);
+});
+
 test("Ein Ordner ohne eigenes Git wird eingetragen, ohne das Repo des Harness anzufassen", (t) => {
   const box = eingerichtet(t, { vorher: (b) => { fs.mkdirSync(b.harness, { recursive: true }); makeRepo(b.harness); } });
   const kopie = path.join(box.base, "harness-kopie");
@@ -71,21 +86,24 @@ test("Ein Ordner ohne eigenes Git wird eingetragen, ohne das Repo des Harness an
   assert.deepEqual([enabled(box.harness), enabled(kopie), hooksOf(box.harness)], [true, true, HOOKS], "Der Harness selbst bleibt geschützt");
 });
 
+/** Welche Projekte der Start als neu eingetragen nennt. */
+const added = (text) => /(?:ein neues Projekt|neue Projekte) \(([^)]*)\)/u.exec(text)?.[1] ?? "";
+
 test("Ein neues Repo unter user-projects wird beim nächsten Start eingetragen und genannt, danach nicht mehr", (t) => {
   const box = eingerichtet(t, { vorher: (b) => makeRepo(projekt(b, "alpha")) });
   quiet(box);
-  assert.equal(sessionStart(box).includes("alpha"), false, "Bekanntes wird nicht genannt");
+  assert.equal(added(sessionStart(box)), "", "Bekanntes wird nicht genannt");
   const beta = makeRepo(projekt(box, "beta"));
   fs.mkdirSync(projekt(box, "nur-ein-ordner"));
   // Eine Arbeitskopie eines Projekts ist kein eigenes Projekt, auch wenn sie hier liegt.
   git(projekt(box, "alpha"), "worktree", "add", "-q", "--detach", projekt(box, "alpha-karte-1"));
   const text = sessionStart(box);
-  assert.match(text, /beta/u);
+  assert.equal(added(text), "„beta“");
   assert.match(text, /harness projekt austragen --projekt beta/u);
-  assert.equal(/nur-ein-ordner|alpha-karte-1/u.test(text), false, text);
+  assert.equal(text.includes("alpha-karte-1"), false, "auch die Startfrage bietet die Arbeitskopie nicht als Projekt an");
   assert.deepEqual(registered(box), ["alpha", "beta"]);
   assert.deepEqual([hooksOf(beta), enabled(beta)], [HOOKS, true]);
-  assert.equal(sessionStart(box).includes("beta"), false);
+  assert.equal(added(sessionStart(box)), "");
 });
 
 test("Ein eingetragenes Projekt, das neu geklont wurde, bekommt Plugin und Git-Schutz beim nächsten Start wieder", (t) => {
@@ -116,7 +134,7 @@ test("Austragen nimmt den Git-Schutz aus Repo und Arbeitskopien mit; das Projekt
   assert.equal(fs.existsSync(path.join(beta, ".git", "hooks", "pre-commit")), true, "Fremdes bleibt");
   assert.deepEqual(hooksOf(projekt(box, "alpha")), HOOKS, "Andere Projekte bleiben geschützt");
 
-  assert.equal(sessionStart(box).includes("beta"), false);
+  assert.equal(sessionStart(box).includes("beta"), false, "auch die Startfrage bietet es nicht mehr an");
   assert.equal(installer(box, ["install"]).ok, true);
   assert.equal(installer(box, ["update"]).ok, true);
   assert.equal(command(box, ["projekt", "nachziehen"]).ok, true);

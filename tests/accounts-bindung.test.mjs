@@ -4,7 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import test from "node:test";
 import { kontoBindung, kontoUmgebung } from "../mod/core/accounts/env.mjs";
-import { makeHarness, write } from "./helpers.mjs";
+import { makeHarness, read, write } from "./helpers.mjs";
 import { containsSecret, logins, SECRETS } from "./accounts-helpers.mjs";
 
 test("uebergang bindet ein CLI erst mit Anmeldung, strikt immer; die Sitzung bekommt nie ein Token", (t) => {
@@ -47,6 +47,20 @@ test("eine vorhandene gh-Anmeldung wird übernommen: Quelle unberührt, nichts �
   write(path.join(source, "hosts.yml"), "github.com:\n    user: anderes\n    oauth_token: gho_example\n");
   h.cli(args);
   assert.equal(fs.readFileSync(path.join(target, "hosts.yml"), "utf8"), before);
+});
+
+test("Ein weiteres Konto zu übernehmen, stellt keine Sitzung um: Standardkonto bleibt das bisherige", (t) => {
+  const h = makeHarness(t);
+  logins(h.harness, "person", { gh: "probe-konto" });
+  const source = path.join(h.base, "alt-gh");
+  write(path.join(source, "hosts.yml"), `github.com:\n    user: firmen-konto\n    oauth_token: ${SECRETS.gh}\n`);
+  const standard = () => h.cli(["konto", "status"]).daten.standard;
+  assert.equal(standard(), "person");
+  const taken = h.cli(["konto", "uebernehmen", "--konto", "firma", "--clis", "gh", "--von", `gh=${source}`]);
+  assert.equal(taken.ok, true, taken.satz);
+  const register = read(path.join(h.harness, ".accounts", "accounts.json"));
+  assert.deepEqual([register.standard, register.konten.firma.erwartet.gh], ["person", "firmen-konto"]);
+  assert.equal(standard(), "person");
 });
 
 test("konto check: eine nicht angeschlossene Anmeldung und fehlende Git-Angaben sind Fehler, jeder mit dem Befehl, der ihn behebt", (t) => {

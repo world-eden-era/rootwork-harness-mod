@@ -45,6 +45,22 @@ test("Profile stehen in den Einstellungen; die Anzeige nennt Konto und Zustand",
   assert.equal(containsSecret(JSON.stringify(shown)), false);
 });
 
+test("Name und E-Mail für Git sind keine Anmeldung bei GitHub; dazu gehört die von gh", (t) => {
+  const h = twoProfiles(t);
+  const identity = "[user]\n\tname = Probe\n\temail = probe@example.com\n";
+  for (const account of ["firma", "leer"]) write(path.join(h.harness, ".accounts", account, "git", "gitconfig"), identity);
+  h.cli(["profil", "anlegen", "Leer"]);
+  h.cli(["profil", "dienst", "leer", "github", "--konto", "leer"]);
+  const github = (id) => h.cli(["fenster", "lokal"]).daten.profile.find((profile) => profile.id === id).dienste.github;
+  assert.equal(github("leer").zustand, "fehlt");
+  assert.equal(github("buero-firma").zustand, "angemeldet");
+  assert.equal(h.cli(["fenster", "lokal"]).daten.anmeldungen.some((entry) => entry.konto === "leer"), false);
+  // Neue Git-Angaben räumen auch den Grund einer gescheiterten Anmeldung nicht weg.
+  const failed = { dienst: "github", konto: "leer", stand: "fehler", satz: "Die Anmeldung wurde im Browser abgelehnt.", seit: "2026-01-01T00:00:00.000Z" };
+  write(path.join(h.harness, "runtime", "harness", "anmeldungen", "github-leer.json"), failed);
+  assert.equal(github("leer").grund, failed.satz);
+});
+
 test("ein Profilwechsel ändert die Umgebung für den nächsten Befehl und die nächste Sitzung", async (t) => {
   const h = twoProfiles(t);
   assert.equal(choose(h, "buero-firma").ok, true);

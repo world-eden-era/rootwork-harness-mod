@@ -19,11 +19,13 @@ import { givenFrom, verdict } from "../system/commands.mjs";
 import { checkGiven, connect, connectFile, oldOf } from "../system/connect.mjs";
 import { isError, ownCommand, point, pointLines, repairCommand } from "../system/words.mjs";
 import { leftFile } from "../repo/foreign.mjs";
+import { removeAll } from "../runner/commands.mjs";
 import { compareOld } from "../switch/compare.mjs";
 import { findOld, isOldHarness } from "../switch/old.mjs";
-import { configDirs, refresh, register, requireClaude, state, unregister } from "./claude.mjs";
-import { compareVersions, DEFAULT_SOURCE, stateFile } from "./latest.mjs";
+import { configDirs, register, requireClaude, settle, state, unregister } from "./claude.mjs";
+import { compareVersions, DEFAULT_SOURCE, forgetFailure, NOT_TAKEN, stateFile } from "./latest.mjs";
 import { checkPlugin, freshDir, installedVersion, installFile, marketDir, placePlugin, pluginDir, previousDir } from "./place.mjs";
+import { readRecord, remember, union } from "./record.mjs";
 import { gitHooks, repoFolders, reposOf } from "./repos.mjs";
 import { switchBack } from "../switch/switch.mjs";
 
@@ -31,13 +33,8 @@ import { switchBack } from "../switch/switch.mjs";
 const SOURCE = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 const LOCAL = ".claude/settings.local.json";
 const EXCLUDED = [".rootwork-harness/", "runtime/", ".accounts/", ".secrets/", LOCAL, "user-projects/"];
-const union = (...lists) => [...new Set(lists.flatMap((list) => list ?? []))];
 const hookedRepos = (results) => results.filter((entry) => entry.installed?.length).map((entry) => entry.repo);
 const hookNotes = (results) => results.flatMap((entry) => (entry.problem ? [entry.problem] : entry.foreign?.length ? [`In ${entry.repo} gibt es schon eigene Git-Hooks (${entry.foreign.join(", ")}); sie bleiben, und der Harness richtet diese dort nicht ein.`] : []));
-const readRecord = (harness) => {
-  try { return readJson(installFile(harness)); }
-  catch (error) { throw new HarnessError(`${installFile(harness)} lässt sich nicht lesen: ${error.message}. Es wurde nichts geändert.`, "INSTALL_KAPUTT"); }
-};
 
 async function excludeFile(dir) {
   const asked = await run("git", ["-C", dir, "rev-parse", "--git-path", "info/exclude"], { timeoutMs: 15000 });
@@ -96,7 +93,7 @@ async function enterProjects(harness, names) {
 }
 
 /** Der gemeinsame Schluss von Einrichten und Aktualisieren: überall einschalten, Git-Schutz, anschließen, festhalten, nachsehen. */
-async function finish({ harness, env, given, record, known, steps, notes, extra = [] }) {
+async function finish({ harness, env, given, steps, notes, extra = [] }) {
   const settings = readSettings(harness);
   let enabled = 0;
   for (const folder of await missingFolders(harness, settings)) {
@@ -106,8 +103,8 @@ async function finish({ harness, env, given, record, known, steps, notes, extra 
   if (enabled) steps.push("In Harness und Projekten eingeschaltet");
   const hooked = await gitHooks(context(harness, env), "install", reposOf(harness, settings));
   notes.push(...hookNotes(hooked));
-  Object.assign(record, { ordner: union(record.ordner, await foldersOf(harness, settings)), hooks: union(record.hooks, hookedRepos(hooked)) });
-  if (JSON.stringify(record) !== JSON.stringify(known)) writeJson(installFile(harness), record);
+  const folders = await foldersOf(harness, settings);
+  await remember(harness, (record) => { record.ordner = union(record.ordner, folders); record.hooks = union(record.hooks, hookedRepos(hooked)); });
 
   const joined = await connect(context(harness, env), given);
   steps.push(...joined.schritte);
@@ -136,57 +133,59 @@ export async function install({ harness, env, projects = [], withProjects = true
   refuseOlder(harness, version, allowOlder);
   if ((await run("git", ["--version"], { env })).code !== 0) throw new HarnessError("Git ist auf diesem Rechner nicht zu finden. Installiere Git und versuch es noch einmal.", "GIT_FEHLT");
   await requireClaude(env);
-  const known = readRecord(harness);
+  readRecord(harness);
   readSettings(harness);
   try { checkLocal(harness); } catch (error) { throw new HarnessError(`${error.message} Repariere sie und richte dann noch einmal ein. Es wurde nichts geändert.`, error.code); }
   for (const name of projects) {
     if (path.basename(name) !== name) throw new HarnessError(`Ein Projekt heißt wie sein Ordner unter user-projects; „${name}“ ist kein solcher Name. Es wurde nichts geändert.`, "NAME_FALSCH");
     if (!isDirectory(path.join(projectsDir(harness), name))) throw new HarnessError(`Den Ordner ${path.join(projectsDir(harness), name)} gibt es nicht. Es wurde nichts geändert.`, "ORDNER_FEHLT");
   }
-  const record = { schema: 1, ...known };
   const steps = []; const notes = [];
   let points; let old = false;
+  // Festgehalten wird jeder Schritt sofort: Bricht einer ab, macht ein zweiter Lauf dort weiter, und Entfernen findet alles wieder.
+  const keep = (change) => remember(harness, change, { create: true });
   try {
+    await keep(() => {});
     fs.mkdirSync(projectsDir(harness), { recursive: true });
     const placed = placePlugin(harness, SOURCE);
     if (placed.changed) steps.push(placed.before ? `Plugin erneuert (Version ${placed.version})` : `Plugin eingerichtet (Version ${placed.version})`);
-    Object.assign(record, { version, marktplatz: marketName(harness), quelle: source ?? record.quelle ?? (await originOf(path.dirname(SOURCE))) ?? DEFAULT_SOURCE.repo, zweig: branch ?? record.zweig ?? DEFAULT_SOURCE.zweig });
+    const origin = await originOf(path.dirname(SOURCE));
+    await keep((record) => Object.assign(record, { version, marktplatz: marketName(harness), quelle: source ?? record.quelle ?? origin ?? DEFAULT_SOURCE.repo, zweig: branch ?? record.zweig ?? DEFAULT_SOURCE.zweig }));
     if (!isFile(settingsFile(harness))) {
       await updateOwn(harness, () => {});
-      record.einstellungenAngelegt = true;
+      await keep((record) => { record.einstellungenAngelegt = true; });
       steps.push("Einstellungen angelegt");
     }
     const excluded = await keepOutOfGit(harness);
-    record.gitAusnahmen = union(record.gitAusnahmen, excluded);
+    await keep((record) => { record.gitAusnahmen = union(record.gitAusnahmen, excluded); });
     if (excluded.length) steps.push("Eigene Ordner von Git ausgenommen");
 
     // Jedes Repo unter user-projects wird einmal eingetragen; was jemand wieder ausgetragen hat, bleibt draußen.
     const wanted = union(projects, withProjects ? repoFolders(harness) : []);
-    const { entered, broken } = await enterProjects(harness, wanted.filter((name) => !readSettings(harness).projekte[name] && (projects.includes(name) || !record.projekte?.includes(name))));
+    const before = readRecord(harness).projekte;
+    const { entered, broken } = await enterProjects(harness, wanted.filter((name) => !readSettings(harness).projekte[name] && (projects.includes(name) || !before?.includes(name))));
     if (entered.length) steps.push(`Projekte eingetragen: ${entered.join(", ")}`);
     const settings = readSettings(harness);
-    record.projekte = union(record.projekte, entered, wanted.filter((name) => settings.projekte[name]));
+    await keep((record) => { record.projekte = union(record.projekte, entered, wanted.filter((name) => settings.projekte[name])); });
 
     const dirs = claudeDirs.length ? claudeDirs.map((dir) => path.resolve(dir)) : configDirs(harness, env);
     let registered = false;
-    for (const dir of dirs) {
-      registered = (await register(harness, env, dir)) || registered;
-      record.claude = union(record.claude, [dir]);
+    // Auch jeder Ordner, in dem Claude den Harness von früher kennt: Sonst liefe dort die alte Fassung weiter.
+    for (const dir of union(dirs, (readRecord(harness).claude ?? []).filter(isDirectory))) {
+      try { registered = (await register(harness, env, dir)) || registered; }
+      catch (error) { throw new HarnessError(`${dir}: ${error.message}`, error.code); }
+      await keep((record) => { record.claude = union(record.claude, [dir]); });
     }
+    // Was früher bei einem Konto scheiterte, ist damit erledigt; ein noch offenes meldet der nächste Start einer Sitzung neu.
+    await keep((record) => { delete record.claudeFehler; });
     if (registered) steps.push("Bei Claude eingetragen");
     await enableFolder(harness, harness);
-    const states = await Promise.all(dirs.map((dir) => state(harness, env, dir)));
-    // Eine neuere Fassung über einer alten, oder Claude ist bei einer früheren stehen geblieben: Dann soll es seinen Stand nachziehen.
-    for (const now of states) if ((placed.changed && placed.before) || (now.version && now.version !== version)) {
-      try { await refresh(harness, env, now.ordner); if (!placed.changed) steps.push(`Claude benutzt jetzt Version ${version} (${now.ordner})`); } catch (error) { notes.push(error.message); }
-    }
-    const [check] = states;
+    const check = await state(harness, env, dirs[0]);
     if (!check.plugin || !check.eingeschaltet) throw new HarnessError(`Claude meldet das Plugin im Harness-Ordner nicht als eingeschaltet. Was fehlt, zeigt: ${ownCommand(harness, ["rechner", "pruefen"])}`, "NICHT_DA");
     old = oldHarnessActive(harness) || isOldHarness(harness);
-    points = await finish({ harness, env, given, record, known, steps, notes, extra: broken });
+    points = await finish({ harness, env, given, steps, notes, extra: broken });
+    forgetFailure(harness);
   } catch (error) {
-    // Schon Geschriebenes bleibt und steht im Verzeichnis: Ein zweiter Lauf macht dort weiter, und Entfernen findet alles wieder.
-    try { writeJson(installFile(harness), record); } catch { /* der erste Fehler zählt */ }
     throw new HarnessError(`${error.message.replace(UNCHANGED, "")} Die Einrichtung ist darum noch nicht fertig${steps.length ? ` (schon erledigt: ${steps.join("; ")})` : ""}. Behebe das und starte sie noch einmal, sie macht dann dort weiter.`, error.code ?? "UNFERTIG", { schritte: steps });
   }
   const sentence = steps.length ? `Der Harness ist in ${harness} eingerichtet (Version ${version}). ${steps.join(". ")}.`
@@ -196,19 +195,18 @@ export async function install({ harness, env, projects = [], withProjects = true
 
 /** Die Fassung neben dieser Datei einsetzen, ohne Projekte neu einzutragen. Ruft die Aktualisierung aus der frisch geholten Fassung auf. */
 export async function refreshInstall({ harness, env, given = {}, allowOlder = false }) {
-  const known = readRecord(harness);
-  if (!known) throw new HarnessError("Hier ist der Harness nicht eingerichtet, darum gibt es nichts zu aktualisieren.", "NICHT_EINGERICHTET");
+  if (!readRecord(harness)) throw new HarnessError("Hier ist der Harness nicht eingerichtet, darum gibt es nichts zu aktualisieren.", "NICHT_EINGERICHTET");
   checkGiven(given);
   refuseOlder(harness, checkPlugin(SOURCE), allowOlder);
   const placed = placePlugin(harness, SOURCE);
+  await remember(harness, (record) => { record.version = placed.version; });
   const steps = placed.changed ? [`Plugin erneuert (Version ${placed.version})`] : []; const notes = [];
-  for (const dir of known.claude ?? []) {
-    // Die Dateien liegen schon; was Claude dabei nicht annimmt, holt ein späteres Einrichten nach.
-    try { await register(harness, env, dir); await refresh(harness, env, dir); }
-    catch (error) { notes.push(error.message); }
-  }
-  const points = await finish({ harness, env, given, record: { ...known, version: placed.version }, known, steps, notes });
-  return done(`Der Harness ist auf Version ${placed.version}.${openWords(points)}`, { harness, version: placed.version, vorher: placed.before, geaendert: placed.changed, schritte: steps, hinweise: notes, fehlt: points, alterHarness: oldHarnessActive(harness) || isOldHarness(harness) });
+  const refused = await settle(harness, env);
+  const points = await finish({ harness, env, given, steps, notes });
+  const data = { harness, version: placed.version, vorher: placed.before, geaendert: placed.changed, schritte: steps, hinweise: notes, fehlt: points, alterHarness: oldHarnessActive(harness) || isOldHarness(harness) };
+  if (refused) throw new HarnessError(`Die Dateien von Version ${placed.version} liegen an ihrem Platz. ${refused} Behebe das und richte dann noch einmal ein: ${repairCommand(harness)}`, NOT_TAKEN, data);
+  forgetFailure(harness);
+  return done(`Der Harness ist auf Version ${placed.version}.${openWords(points)}`, data);
 }
 
 export async function status({ harness, env }) {
@@ -263,12 +261,16 @@ async function disableEverywhere(harness, folders) {
   }
 }
 
-export async function uninstall({ harness, env }) {
+/** `runner` ersetzt im Test, was der Runner draußen anfasst (runner/outside.mjs). */
+export async function uninstall({ harness, env, runner }) {
   const record = readRecord(harness);
   if (!record) return done(`In ${harness} ist der Harness nicht eingerichtet. Es wurde nichts entfernt.`, { harness, entfernt: false });
   const notes = [];
   const settings = readSettings(harness);
-  const ctx = context(harness, env);
+  const ctx = { ...context(harness, env), runner };
+  // Zuerst die Agenten: Ihre geplanten Aufgaben zeigten danach ins Leere, und einem laufenden würde der Boden weggezogen.
+  try { notes.push(...await removeAll(ctx)); }
+  catch (error) { throw new HarnessError(`${error.message} Der Harness ist noch da; entfern ihn danach noch einmal.`, error.code); }
   // Sonst bliebe der Ordner ohne alten und ohne neuen Schutz.
   if ((await switchBack(ctx)).geaendert) notes.push("Die Aufrufe des alten Harness sind wieder eingesetzt, und alles, was zu ihm gehört, liegt wieder an seinem Platz.");
   await gitHooks(ctx, "remove", union(reposOf(harness, settings), (record.hooks ?? []).filter(isDirectory)));

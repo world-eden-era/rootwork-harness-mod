@@ -156,13 +156,17 @@ export async function zeigeOrdner($: EngineInterface): Promise<void> {
  * „Anmelden“: startet die Anmeldung und nennt sofort, was zu tun ist; bei einer Anleitung stehen ihre Zeilen darunter. Wartet der Harness danach auf die Zustimmung im Browser, sagt das
  * Fenster, wie es ausgegangen ist; warum eine Anmeldung zuletzt nicht geklappt hat, steht außerdem beim Zugang.
  */
-export async function anmelden($: EngineInterface, dienst: string, ziel: { konto: string | null; profil: string | null }): Promise<void> {
+export async function anmelden($: EngineInterface, dienst: string, ziel: { konto: string | null; profil: string | null; neuesKonto?: string }): Promise<Antwort> {
   await setzeMeldung($, W.laeuft)
-  const antwort = await befehl($, ['konto', 'login', dienst, ...(ziel.konto === null ? [] : ['--konto', ziel.konto]), ...(ziel.konto === null && ziel.profil !== null ? ['--profil', ziel.profil] : [])])
+  const konto = ziel.neuesKonto !== undefined ? ['--neues-konto', ziel.neuesKonto] : ziel.konto !== null ? ['--konto', ziel.konto] : []
+  // Ein genanntes Konto steht im Profil schon; ein neues oder keines braucht es noch.
+  const profil = ziel.konto === null && ziel.profil !== null ? ['--profil', ziel.profil] : []
+  const antwort = await befehl($, ['konto', 'login', dienst, ...konto, ...profil])
   const daten = (antwort.daten ?? {}) as { zeilen?: string[]; konto?: string; stand?: string }
   await setzeMeldung($, [antwort.satz, ...(daten.zeilen ?? [])].join('\n'))
   await ladeLokal($)
   if (antwort.ok && daten.stand === 'wartet' && daten.konto !== undefined) $.clock.after(0, () => sageErgebnis($, dienst, daten.konto ?? ''))
+  return antwort
 }
 
 async function sageErgebnis($: EngineInterface, dienst: string, konto: string): Promise<void> {

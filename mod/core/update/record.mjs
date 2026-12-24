@@ -14,12 +14,12 @@ export function readRecord(harness) {
   catch (error) { throw new HarnessError(`${installFile(harness)} lässt sich nicht lesen: ${error.message}. Es wurde nichts geändert.`, "INSTALL_KAPUTT"); }
 }
 
-/** Ändert das Festgehaltene unter einer Sperre; ohne Einrichtung gibt es nichts festzuhalten. */
-export async function remember(harness, change) {
-  if (!isFile(installFile(harness))) return;
+/** Ändert das Festgehaltene unter einer Sperre. Ohne Einrichtung gibt es nichts festzuhalten; nur das Einrichten selbst legt die Datei an (`create`). */
+export async function remember(harness, change, { create = false } = {}) {
+  if (!create && !isFile(installFile(harness))) return;
   await withLock(path.join(runtimeDir(harness), "locks"), "install", () => {
     const before = readRecord(harness);
-    const next = structuredClone(before);
+    const next = structuredClone(before) ?? { schema: 1 };
     change(next);
     if (JSON.stringify(next) !== JSON.stringify(before)) writeJson(installFile(harness), next);
   });

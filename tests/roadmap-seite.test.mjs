@@ -65,6 +65,23 @@ test("Die Seite zeigt importierte Projekte aus GitHub und die übrigen aus ihrer
   assert.deepEqual(stand(mit(h, h.github, {})).karten, 5);
 });
 
+test("Auch ein Projekt mit mehr als tausend Karten steht ganz auf der Seite; bricht GitHub mittendrin ab, steht der Grund da", async (t) => {
+  const h = harness(t);
+  for (let n = h.github.issues.length; n < 1040; n += 1) h.github.add({ titel: `Karte ${n + 1}` });
+  const karten = async (ctx) => { const result = await bauen(ctx); return [result.bericht.find((z) => z.projekt === "zweit"), block(fs.readFileSync(result.datei, "utf8")).PROJEKTE.find((p) => p.ID === "zweit")]; };
+  const [zeile, projekt] = await karten(mit(h, h.github, {}));
+  assert.equal(zeile.stand, "gelesen");
+  assert.ok(projekt.KARTEN.some((k) => k.issue === 1040), `Die letzte Karte fehlt, gelesen sind ${projekt.KARTEN.length}`);
+
+  // Sagt GitHub „es gibt mehr“, ohne zu sagen wo, fehlte sonst still ein Teil, oder das Lesen hörte nie auf.
+  const ctx = mit(h, h.github, {});
+  const whole = ctx.gh;
+  ctx.gh = async (...args) => { const answer = JSON.parse(await whole(...args)); answer.data.repository.issues.pageInfo = { hasNextPage: true, endCursor: "100" }; return JSON.stringify(answer); };
+  const [stuck] = await karten(ctx);
+  assert.equal(stuck.stand, "nicht erreichbar");
+  assert.match(stuck.grund, /GitHub liefert nur \d+ Karten von test\/zweit und dann nichts weiter/u);
+});
+
 test("Ein nicht erreichbares GitHub ist nicht leer, und die übrigen Projekte stehen trotzdem da", async (t) => {
   const h = harness(t);
   const ctx = mit(h, h.github, {});

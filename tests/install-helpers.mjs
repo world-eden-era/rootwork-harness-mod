@@ -1,11 +1,13 @@
-// Helfer für Einrichten, Aktualisieren und Umstellen: ein Wegwerf-Harness, ein nachgebautes claude (nach den Antworten von `claude plugin … --json`, gemessen am 21.12.2026 mit 2.1.337)
-// und der Aufruf der Einrichtung. Nichts davon rührt den echten Benutzerordner an.
+// Helfer für Einrichten, Aktualisieren und Umstellen: ein Wegwerf-Harness, ein nachgebautes claude mit eigener Kopie des Plugins (nach den Antworten von `claude plugin … --json`,
+// gemessen am 24.12.2026 mit 2.1.332 und 2.1.355) und der Aufruf der Einrichtung. Nichts davon rührt den echten Benutzerordner an.
 import { spawnSync } from "node:child_process";
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { repo, tempDir, testEnv, write } from "./helpers.mjs";
 
+// Wie das echte: Beim Eintragen legt Claude eine Kopie an; „update“ holt nur eine andere Versionsnummer, bei gleicher Nummer sagt es „up_to_date“ und lässt die alte Kopie liegen;
+// austragen und neu eintragen überschreibt sie. In <Konfigurationsordner>/fake-modus.json lässt sich je Befehl ein Fehlschlag einstellen: { "update": "Grund", "install": "Grund" }.
 const FAKE_CLAUDE = `
 import fs from "node:fs";
 import path from "node:path";
@@ -13,32 +15,46 @@ const dir = process.env.CLAUDE_CONFIG_DIR || path.join(process.env.USERPROFILE |
 const file = path.join(dir, "fake-claude.json");
 const read = (name, fallback) => { try { return JSON.parse(fs.readFileSync(name, "utf8")); } catch { return fallback; } };
 const save = (name, value) => { fs.mkdirSync(path.dirname(name), { recursive: true }); fs.writeFileSync(name, JSON.stringify(value)); };
-const state = read(file, { markets: {}, installed: [] });
+const state = read(file, { markets: {}, installed: [], calls: [] });
+const modes = read(path.join(dir, "fake-modus.json"), {});
 const local = path.join(process.cwd(), ".claude", "settings.local.json");
-const args = process.argv.slice(2).filter((part) => !["--json", "-y", "--scope", "local"].includes(part));
+const args = process.argv.slice(2).filter((part) => !["--json", "-y", "--scope", "local", "--keep-data"].includes(part));
 const done = (value) => { process.stdout.write(JSON.stringify(value)); process.exit(0); };
 const fail = (message) => { process.stdout.write(JSON.stringify({ outcome: "failed", message })); process.exit(1); };
 const [, first, second, third] = args;
+if (first !== "list" && second !== "list") { state.calls = [...(state.calls || []), args.slice(1).join(" ")]; save(file, state); }
+if (modes[first]) fail(modes[first]);
 if (first === "marketplace") {
   if (second === "list") done(Object.entries(state.markets).map(([name, folder]) => ({ name, source: "directory", path: folder })));
   if (second === "add") { const market = read(path.join(third, ".claude-plugin", "marketplace.json"), null); if (!market) fail("kein Marktplatz"); state.markets[market.name] = third; save(file, state); done({ outcome: "ok" }); }
   if (second === "remove") { delete state.markets[third]; save(file, state); done({ outcome: "ok" }); }
 }
-const enabled = () => read(local, {}).enabledPlugins || {};
-if (first === "list") done(state.installed.map((entry) => {
-  const market = state.markets[entry.id.split("@")[1]];
-  return { ...entry, enabled: enabled()[entry.id] === true, folderVersion: entry.stale ? entry.stale : market ? read(path.join(market, "rootwork-harness", ".claude-plugin", "plugin.json"), {}).version : null };
-}));
+const folderOf = (id) => { const market = state.markets[id.split("@")[1]]; return market ? path.join(market, "rootwork-harness") : null; };
+const versionIn = (folder) => (folder ? read(path.join(folder, ".claude-plugin", "plugin.json"), {}).version : undefined);
+const copy = (id) => {
+  const from = folderOf(id); const version = versionIn(from);
+  const to = path.join(dir, "plugins", "cache", id.split("@")[1], "rootwork-harness", version);
+  fs.rmSync(to, { recursive: true, force: true }); fs.cpSync(from, to, { recursive: true });
+  fs.mkdirSync(path.join(to, ".in_use"), { recursive: true });
+  return { version, installPath: to };
+};
+if (first === "list") done(state.installed.map((entry) => ({ ...entry, enabled: (read(local, {}).enabledPlugins || {})[entry.id] === true, readFromFolder: folderOf(entry.id), folderVersion: versionIn(folderOf(entry.id)) })));
+const mine = state.installed.find((entry) => entry.id === second && entry.projectPath === process.cwd());
 if (first === "install") {
-  if (!state.markets[second.split("@")[1]]) fail("Marktplatz unbekannt");
-  state.installed.push({ id: second, scope: "local", projectPath: process.cwd() }); save(file, state);
+  if (!folderOf(second)) fail("Marktplatz unbekannt");
+  if (!mine) state.installed.push({ id: second, scope: "local", projectPath: process.cwd(), ...copy(second) });
+  save(file, state);
   const own = read(local, {}); save(local, { ...own, enabledPlugins: { ...own.enabledPlugins, [second]: true } }); done({ outcome: "ok" });
 }
 if (first === "uninstall") {
-  state.installed = state.installed.filter((entry) => !(entry.id === second && entry.projectPath === process.cwd())); save(file, state);
+  state.installed = state.installed.filter((entry) => entry !== mine); save(file, state);
   const own = read(local, null); if (own && own.enabledPlugins) { delete own.enabledPlugins[second]; save(local, own); } done({ outcome: "ok" });
 }
-if (first === "update") { for (const entry of state.installed) if (entry.id === second) delete entry.stale; save(file, state); done({ outcome: "ok" }); }
+if (first === "update") {
+  if (!mine) fail("nicht eingetragen");
+  if (mine.version === versionIn(folderOf(second))) done({ outcome: "ok", updateOutcome: "up_to_date" });
+  Object.assign(mine, copy(second)); save(file, state); done({ outcome: "ok", updateOutcome: "updated" });
+}
 fail("unbekannt: " + args.join(" "));
 `;
 

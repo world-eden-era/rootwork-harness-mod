@@ -80,11 +80,14 @@ function slugs(ctx, a) {
   return { main, all: [...found].sort((x, y) => (x === main ? -1 : y === main ? 1 : x.localeCompare(y, "en"))) };
 }
 
+/** Die Programme, deren Nachweis eine Anmeldung ist. Git gehört nicht dazu: Name und E-Mail in der gitconfig melden niemanden bei GitHub an. */
+const loginClis = (service) => service.clis.filter((id) => id !== "git");
+
 /** Wer bei einem Dienst in diesem Konto angemeldet ist: { zustand, name, tage (nur bei laeuftAb; unter 0: abgelaufen) }. Geprüft wird nur, ob der Nachweis da ist. */
 export function serviceState(a, service, slug) {
   if (service.anmelden === "claude") return { zustand: "fehlt" };
   const account = a.folder(slug);
-  for (const id of service.clis) {
+  for (const id of loginClis(service)) {
     const cli = a.register.clis[id];
     const folderOfCli = cliOrdner(account, cli);
     if (cli.beleg.art === "keine" || belegPruefen(id, folderOfCli, { register: a.register }).angemeldet !== true) continue;
@@ -114,7 +117,7 @@ export function state(ctx) {
   const serviceById = new Map(a.register.dienste.map((service) => [service.id, service]));
   // Warum die letzte Anmeldung gescheitert ist: die beim gewählten Konto oder, wenn das Profil noch keines nennt, die für dieses Profil gestartete.
   const reason = (service, konto, profile) => grund(konto ? standLesen(ctx.harness, service.id, konto) : anmeldungFuerProfil(ctx.harness, service.id, profile),
-    konto ? service.clis.map((id) => [id, cliOrdner(a.folder(konto), a.register.clis[id])]) : [], a.register);
+    konto ? loginClis(service).map((id) => [id, cliOrdner(a.folder(konto), a.register.clis[id])]) : [], a.register);
   const entry = (id, value = {}, profile) => {
     const service = serviceById.get(id);
     if (service?.anmelden === "adresse") return { konto: value.adresse ?? null, zustand: value.adresse ? "angemeldet" : "fehlt", anmelden: "adresse" };

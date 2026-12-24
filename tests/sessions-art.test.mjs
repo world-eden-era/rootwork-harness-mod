@@ -89,11 +89,11 @@ test("Das Fenster bekommt die Startfrage und die Rolle", async (t) => {
   const s = setup(t, { settings: { harness: { arbeitsweg: "einfach" } } });
   await store.update(s.harness, "s-1", () => {});
   let data = await local(s.ctx(), { sitzungen: PARTS.sitzungen });
-  assert.deepEqual(data.start, { fragen: true, art: null, projekt: null });
+  assert.deepEqual(data.start, { fragen: true, art: null, projekt: null, projekte: ["alpha"] });
   assert.equal(data.sitzungen[0].agententyp, "sitzung");
   await s.run(["sitzung", "art", "bestehend", "--projekt", "alpha"]);
   data = await local(s.ctx(), { sitzungen: PARTS.sitzungen });
-  assert.deepEqual(data.start, { fragen: false, art: "bestehend", projekt: "alpha" });
+  assert.deepEqual(data.start, { fragen: false, art: "bestehend", projekt: "alpha", projekte: ["alpha"] });
 });
 
 test("Das Modell des Bauers richtet sich nach der Schwere der Karte", async (t) => {

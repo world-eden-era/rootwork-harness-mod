@@ -21,7 +21,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { forTerminal } from "../lib/root.mjs";
-import { jahresZugangStand } from "./claude-jahreszugang.mjs";
+import { ablaufSatz, baldigerAblauf } from "./ablauf.mjs";
 import { KontenFehler, istObjekt, kontenEinstellungen, kontoSlug, liesKontenRegister } from "./einstellungen.mjs";
 import { belegPruefen, benutzteClis, ghBenutzerLesen, kontoUmgebung, mcpEintraege, standardKonto } from "./env.mjs";
 import { istIgnoriert } from "./git.mjs";
@@ -137,12 +137,13 @@ export function pruefen(wurzel, optionen = {}) {
       : belegPruefen(cli.belegVon ?? id, cliOrdner(kontoDir, cli.belegVon ? register.clis[cli.belegVon] : cli), { register });
     if (beleg.angemeldet === false) melde(modus === "strikt" ? "fehler" : "hinweis", "BELEG_FEHLT", `Konto ${slug}: ${cli.titel} hat keine Anmeldung im Konten-Ordner (${beleg.grund}); harness konto login ${id} --konto ${slug} zeigt den Weg`);
   }
-  // Claude-Jahres-Zugang: rechtzeitig vor dem Ablauf warnen (Einstellung anmeldungWarnTage, Vorgabe 30).
-  if (register.clis.claude?.tokendatei && einstellungen.jahreszugang !== "aus") {
-    const stand = jahresZugangStand(cliOrdner(kontoDir, register.clis.claude), { register, jetzt: optionen.jetzt });
-    if (stand.vorhanden && stand.resttage <= (einstellungen.jahreszugangWarnTage ?? 30)) {
-      melde("warnung", "CLAUDE_JAHRESZUGANG", `Konto ${slug}: der Claude-Jahres-Zugang ${stand.resttage < 0 ? "ist abgelaufen" : `läuft in ${stand.resttage} Tagen ab`} (abgelegt am ${stand.angelegt.toISOString().slice(0, 10)}); neu anlegen am eigenen Terminal: ${forTerminal(`harness konto login claude --konto ${slug} --jahr`)}`);
-    }
+  // Rechtzeitig vor dem Ablauf warnen (Einstellung anmeldungWarnTage), mit denselben Regeln wie Fenster und Sitzungsstart.
+  for (const [id, cli] of Object.entries(register.clis)) {
+    const ablauf = baldigerAblauf(id, cliOrdner(kontoDir, cli), { register, einstellungen, kontoEintrag, jetzt: optionen.jetzt });
+    if (!ablauf) continue;
+    const name = register.dienste.find((dienst) => dienst.clis.includes(id))?.name ?? cli.titel;
+    if (ablauf.jahr) melde("warnung", "CLAUDE_JAHRESZUGANG", `Konto ${slug}: der Jahres-Zugang von ${name} ${ablaufSatz(ablauf.tage)}; neu anlegen am eigenen Terminal: ${forTerminal(`harness konto login claude --konto ${slug} --jahr`)}`);
+    else melde("warnung", "ABLAUF", `Konto ${slug}: die Anmeldung bei ${name} ${ablaufSatz(ablauf.tage)}; neu anmelden: harness konto login ${id} --konto ${slug}`);
   }
   for (const [id, erwartet] of Object.entries(kontoEintrag.erwartet ?? {})) {
     if (id !== "gh") continue;

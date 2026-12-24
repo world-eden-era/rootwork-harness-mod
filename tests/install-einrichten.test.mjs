@@ -60,8 +60,21 @@ test("Einrichten legt alles an, ein zweiter Lauf ändert nichts, Entfernen nimmt
   assert.equal(fs.existsSync(hook), false);
   assert.equal(fs.readFileSync(path.join(alpha, ".git", "info", "exclude"), "utf8").includes("settings.local.json"), false);
   assert.ok(ignored(harness, ".accounts/"), "Was bleibt, bleibt ausgenommen");
-  assert.deepEqual(claudeState(path.join(box.home, ".claude")), { markets: {}, installed: [] });
+  const known = claudeState(path.join(box.home, ".claude"));
+  assert.deepEqual([known.markets, known.installed], [{}, []]);
+  assert.equal(fs.existsSync(path.join(box.home, ".claude", "plugins", "cache", key.split("@")[1])), false, "Auch Claudes Kopie ist weg");
   assert.equal(installer(box, ["uninstall"]).daten.entfernt, false);
+});
+
+test("Eine Arbeitskopie eines anderen Repos wird kein eigenes Projekt", (t) => {
+  const box = sandbox(t);
+  const alpha = makeRepo(path.join(box.harness, "user-projects", "alpha"));
+  const copy = path.join(box.harness, "user-projects", "alpha-kopie");
+  git(alpha, "worktree", "add", "-q", copy, "-b", "kopie");
+  const answer = installer(box, ["install"]);
+  assert.equal(answer.ok, true, answer.satz);
+  assert.deepEqual(Object.keys(read(path.join(box.harness, ".rootwork-harness", "settings.json")).projekte), ["alpha"]);
+  assert.equal(read(local(copy)).enabledPlugins[pluginKey(box.harness)], true, "Das Plugin gilt trotzdem auch dort");
 });
 
 test("Ein ausgetragenes Projekt kommt beim nächsten Einrichten nicht wieder, ein neues schon", (t) => {

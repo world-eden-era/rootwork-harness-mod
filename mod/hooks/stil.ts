@@ -10,7 +10,7 @@
 // gelesen ist. Die Werte unten sind dieselben Vorgaben und gelten nur bis dahin.
 import type { Space, ThemeKey } from 'claude-code'
 
-import type { Aussehen, DienstZustand, SchrittStand } from '../types'
+import type { Aussehen, DienstZustand, ProfilDienst, SchrittStand } from '../types'
 import type { SymbolName } from './symbole-daten'
 
 /** Ein Zustandszeichen: das Symbol der Desktop-App mit seiner Strichfarbe, das Zeichen fürs Terminal und die Schriftfarbe des Zustands. */
@@ -40,11 +40,13 @@ export const FEHLER_STIL: Stil = { symbol: '✘', farbe: 'error', icon: 'circle-
 export const ABLAUF_STIL: Stil = { symbol: '⧖', farbe: 'warning', icon: 'clock-alert', get iconFarbe() { return SYMBOL.gelb } }
 export const HINWEIS_STIL: Stil = { symbol: '!', farbe: 'warning', icon: 'triangle-alert', get iconFarbe() { return SYMBOL.gelb } }
 
-export const DIENST_STIL: Readonly<Record<DienstZustand, Stil>> = {
+const DIENST_STIL: Readonly<Record<DienstZustand, Stil>> = {
   angemeldet: OK_STIL,
   fehlt: FEHLER_STIL,
   laeuftAb: ABLAUF_STIL,
 }
+/** Das Zeichen eines Zugangs. Ein abgelaufener geht so wenig wie einer, der fehlt. */
+export const dienstStil = ({ zustand, tage = 0 }: Pick<ProfilDienst, 'zustand' | 'tage'>): Stil => (tage < 0 ? FEHLER_STIL : DIENST_STIL[zustand])
 
 export const SCHRIFT = {
   /** Kopfzeile eines Abschnitts. */

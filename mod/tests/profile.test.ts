@@ -80,8 +80,7 @@ test('Profile: eine Anmeldung, die ein Profil benutzt, nennt es; scheitert ein S
 test('Profile: ein weiteres Konto bekommt einen Namen und meldet sich gleich an; das Fenster sagt, wie es ausging', async ($, on) => {
   const w = await starte($, on, {
     antworten: args => {
-      if (args[1] === 'anlegen') return { ok: true, satz: 'Das Konto ist angelegt.', daten: { konto: 'meine-firma' } }
-      if (args[1] === 'login') return { ok: true, satz: 'Stimme im Browser zu.', daten: { konto: 'meine-firma', stand: 'wartet' } }
+      if (args[1] === 'login') return args[4] === 'Vergeben' ? { ok: false, satz: 'Das Konto vergeben gibt es schon.', code: 'KONTO_VORHANDEN' } : { ok: true, satz: 'Stimme im Browser zu.', daten: { konto: 'meine-firma', stand: 'wartet' } }
       if (args[1] === 'warten') return { ok: true, satz: 'GitHub ist angemeldet.' }
       return undefined
     },
@@ -97,11 +96,14 @@ test('Profile: ein weiteres Konto bekommt einen Namen und meldet sich gleich an;
   await ui.press({ key: 'konto-anlegen' })
   expect(await text(ui)).toContain('Stimme im Browser zu.')
   await w.warte()
-  expect(befehle(w.log)).toEqual(['konto anlegen Meine Firma', 'konto login github --konto meine-firma', 'konto warten github --konto meine-firma'].map(mit))
+  expect(befehle(w.log)).toEqual(['konto login github --neues-konto Meine Firma', 'konto warten github --konto meine-firma'].map(mit))
   expect(await text(ui)).toContain('GitHub ist angemeldet.')
   await ui.select({ key: 'konto-dienst', value: 'vercel' })
-  await ui.input({ key: 'konto-name', text: 'Zweite' })
-  expect(befehle(w.log)).toEqual(['konto anlegen Zweite', 'konto login vercel --konto meine-firma'].map(mit))
+  await ui.input({ key: 'konto-name', text: 'Vergeben' })
+  expect(befehle(w.log)).toEqual([mit('konto login vercel --neues-konto Vergeben')])
+  expect(await text(ui)).toContain('Das Konto vergeben gibt es schon.')
+  // Nach einem Fehlschlag steht der Name noch da.
+  expect(mitSchluessel(await ui.drawn(), 'konto-name').props?.value).toBe('Vergeben')
   await ui.unmount()
 })
 

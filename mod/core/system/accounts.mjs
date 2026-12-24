@@ -1,7 +1,7 @@
 // Welche Konten dieser Harness hat und wo jedes angemeldet ist; Anschließen und Selbstprüfung benutzen dasselbe. Gelesen werden nur Belege und Kontonamen, nie ein Zugang.
 import fs from "node:fs";
 import { kontenEinstellungen, liesKontenRegister } from "../accounts/einstellungen.mjs";
-import { belegPruefen, ghBenutzerLesen, standardKonto } from "../accounts/env.mjs";
+import { ghBenutzerLesen, standardKonto } from "../accounts/env.mjs";
 import { cliOrdner, kontenOrdner, kontenWurzel } from "../accounts/paths.mjs";
 import { liesRegister } from "../accounts/register.mjs";
 import { serviceState } from "../profiles/index.mjs";
@@ -21,13 +21,11 @@ export function accountsOf(harness, named = null) {
   const folder = (slug) => kontenOrdner(harness, slug, { einstellungen, register: kontenRegister });
   const a = { einstellungen, kontenDir, kontenRegister, register, folder };
   const dienste = register.dienste.filter((service) => !service.grund && ["harness", "anleitung"].includes(service.anmelden));
-  // Bei GitHub zählt nur die Anmeldung selbst; eine gitconfig mit Name und E-Mail ist keine.
-  const has = (service, slug) => (service.id === "github" ? belegPruefen("gh", cliOrdner(folder(slug), register.clis.gh), { register }).angemeldet === true : serviceState(a, service, slug).zustand !== "fehlt");
   const slugs = new Set(Object.keys(kontenRegister.konten));
   try { for (const entry of fs.readdirSync(kontenDir, { withFileTypes: true })) if (entry.isDirectory() && SLUG.test(entry.name)) slugs.add(entry.name); } catch { /* noch kein Konten-Ordner */ }
   const konten = [...slugs].sort((x, y) => x.localeCompare(y, "en")).map((slug) => {
     const own = kontenRegister.konten[slug] ?? {};
-    const services = dienste.filter((service) => has(service, slug)).map((service) => service.id);
+    const services = dienste.filter((service) => serviceState(a, service, slug).zustand !== "fehlt").map((service) => service.id);
     return { slug, agent: own.art === "agent" || slug === "agent", dienste: services, github: services.includes("github") ? ghBenutzerLesen(cliOrdner(folder(slug), register.clis.gh)) : null, git: own.git ?? {} };
   });
   const open = (slug) => konten.find((account) => account.slug === slug && account.dienste.length);

@@ -5,6 +5,7 @@ import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { HarnessError } from "../lib/result.mjs";
 import { assignAccount } from "../profiles/assign.mjs";
+import { connectLogin } from "../system/connect.mjs";
 import { ablaufMerken } from "./ablauf.mjs";
 import { lebt, profilVormerken, standLesen, standSchreiben, wartetNoch } from "./anmeldestand.mjs";
 import { kontenEinstellungen, kontoEintragSichern, liesKontenRegister, schreibeKontenRegister } from "./einstellungen.mjs";
@@ -15,6 +16,12 @@ import { kontenWurzel } from "./paths.mjs";
 import { googleHerkunftSetzen } from "./uebernehmen.mjs";
 
 export { anmeldungen, standDatei } from "./anmeldestand.mjs";
+
+// So lange darf das Anschließen nach der Zustimmung dauern; es fragt gh nach dem Namen des Kontos.
+const ANSCHLIESSEN_SEK = 120;
+
+/** Das Konto, das diese Anmeldung bringen muss (Google-Adresse oder Name bei GitHub), oder null, wenn jedes recht ist. */
+const verlangtVon = (auftrag) => auftrag.adresse ?? auftrag.erwartetLogin ?? null;
 
 const satzAus = (text) => `${String(text).charAt(0).toUpperCase()}${String(text).slice(1)}`.replace(/([^.!?])$/u, "$1.");
 
@@ -55,9 +62,11 @@ async function mitGoogle(auftrag, { kontenDir, standard, fristMin, melde, bis, j
 }
 
 /** Trägt das Konto in die Profile ein, für die diese Anmeldung gestartet wurde. Rückgabe: was dem Satz anzufügen ist, wenn das nicht ging. */
-async function insProfil({ harness, dienst, konto, profilErsetzen }) {
+async function insProfil({ harness, dienst, konto, seit, profilErsetzen }) {
   try {
-    for (const profil of standLesen(harness, dienst, konto)?.profile ?? []) await assignAccount(harness, { profile: profil, service: dienst, account: konto, onlyEmpty: !profilErsetzen });
+    const stand = standLesen(harness, dienst, konto);
+    // Steht dort schon eine neuere Anmeldung, warten deren Profile auf deren Konto.
+    for (const profil of stand?.seit === seit ? stand?.profile ?? [] : []) await assignAccount(harness, { profile: profil, service: dienst, account: konto, onlyEmpty: !profilErsetzen });
     return "";
   } catch (fehler) { return ` Im Zugangs-Profil ließ sich das Konto nicht eintragen: ${satzAus(fehler.message)}`; }
 }
@@ -65,7 +74,12 @@ async function insProfil({ harness, dienst, konto, profilErsetzen }) {
 /** Führt eine Anmeldung zu Ende und schreibt ihren Stand. `deps` ersetzt in Tests Netz, Wartezeit und Browser. */
 export async function anmelden(auftrag, deps = {}) {
   const { harness, dienst, konto, art } = auftrag;
-  const melde = (stand) => standSchreiben(harness, { dienst, konto, seit: auftrag.seit, pid: process.pid, profile: auftrag.profil ? [auftrag.profil] : [], ...stand });
+  const verlangt = verlangtVon(auftrag);
+  let wartend = null;
+  const melde = (stand) => {
+    if (stand.stand === "wartet") wartend = stand;
+    standSchreiben(harness, { dienst, konto, seit: auftrag.seit, pid: process.pid, profile: auftrag.profil ? [auftrag.profil] : [], ...(verlangt ? { verlangt } : {}), ...stand });
+  };
   const jetzt = deps.jetzt ?? Date.now;
   const bis = (sekunden) => new Date(jetzt() + sekunden * 1000).toISOString();
   try {
@@ -73,17 +87,21 @@ export async function anmelden(auftrag, deps = {}) {
     // Welches Konto das Standardkonto bleibt, zählt vor der Anmeldung: Danach hätte auch das neue Konto eine.
     const weg = { kontenDir: kontenWurzel(harness, einstellungen), standard: standardBeimAnlegen(harness, konto), fristMin: einstellungen.anmeldefristMin, melde, bis, jetzt, deps };
     const name = await (art === "geraetecode" ? mitGithub : mitGoogle)(auftrag, weg);
-    melde({ stand: "fertig", name, satz: `Angemeldet als ${name}.${await insProfil(auftrag)}` });
+    // Ab hier ist das Konto angemeldet: Mit der alten Frist gälte es kurz vor ihrem Ende noch als nicht bestätigt.
+    if (wartend) melde({ ...wartend, bis: bis(ANSCHLIESSEN_SEK) });
+    const imProfil = await insProfil(auftrag);
+    melde({ stand: "fertig", name, satz: `Angemeldet als ${name}.${imProfil}${await connectLogin({ harness, env: process.env, person: auftrag.person })}` });
   } catch (fehler) {
     melde({ stand: "fehler", satz: satzAus(fehler.message) });
   }
 }
 
-/** Startet die Anmeldung im Hintergrund (oder nimmt die, die schon wartet) und gibt ihren ersten Stand zurück; `lief` heißt, sie wartete schon. */
+/** Startet die Anmeldung im Hintergrund (oder nimmt die, die schon für dasselbe verlangte Konto wartet) und gibt ihren ersten Stand zurück; `lief` heißt, sie wartete schon. */
 export async function anmeldungStarten(auftrag, { wartenMs = 20_000 } = {}) {
   const { harness, dienst, konto, profil } = auftrag;
   const alt = standLesen(harness, dienst, konto);
-  if (wartetNoch(alt)) {
+  const verlangt = verlangtVon(auftrag);
+  if (wartetNoch(alt) && (!verlangt || alt.verlangt?.toLowerCase() === verlangt.toLowerCase())) {
     if (profil) profilVormerken(harness, alt, profil);
     return { ...alt, lief: true };
   }

@@ -80,7 +80,8 @@ test("andere Sitzungen heißen nach ihrem Titel in der App, sonst nach ihrer Kar
   assert.ok(rows["auftrag-1"].name.length <= 60);
   assert.equal(rows["karte-1"].name, "#9 Versand");
   assert.deepEqual(daten.nichtEingetragen.map((row) => row.id), ["blog"]);
-  assert.deepEqual(daten.start.projekte, ["blog", "shop"]);
+  // Zuerst steht, woran zuletzt gearbeitet wurde, nicht das Alphabet.
+  assert.deepEqual(daten.start.projekte, ["shop", "blog"]);
 });
 
 test("die eigene Karte kommt mit Titel, Projekt, Adresse und dem Weg, der nur für diese Sitzung gewählt ist", async (t) => {

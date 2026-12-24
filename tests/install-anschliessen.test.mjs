@@ -159,6 +159,29 @@ test("Auch das Aktualisieren schließt an, was seither angemeldet ist; ein genan
   assert.equal(settingsOf(box).harness.profil, "person", "Eine getroffene Wahl bleibt");
 });
 
+test("Auf einem Firmenrechner, auf dem nur der Agent angemeldet ist, bekommt er sein Zugangs-Profil, und sein eigenes Konto ist dort richtig", (t) => {
+  const box = sandbox(t);
+  logins(box.harness, "agent", { gh: "agent-konto", claude: true });
+  write(box.env.ROOTWORK_GH, fakeGh({ "agent-konto": { id: 77, name: "Der Agent" } }));
+  const answer = installer(box, ["install", "--konto", "agent"]);
+  assert.equal(answer.ok, true, answer.satz);
+  assert.deepEqual(errors(answer.daten.fehlt), [], JSON.stringify(answer.daten.fehlt));
+  const [profile, ...others] = settingsOf(box).profile;
+  assert.deepEqual([profile.id, profile.dienste, others], ["agent", { github: { konto: "agent" }, claude: { konto: "agent" } }, []]);
+  assert.equal(settingsOf(box).harness.profil, "agent");
+  // Auch auf einem Weg, der ein Konto für Agenten verlangt, steht kein Punkt da: leer nicht, und mit dem eigenen Namen nicht.
+  for (const [feld, wert] of [["arbeitsweg", "software"], ["board.agentenkonto", "agent-konto"]]) {
+    assert.equal(command(box, ["einstellung", "setzen", "--feld", feld, "--wert", wert]).ok, true);
+    assert.equal(ids(command(box, ["rechner", "pruefen"]).daten.punkte).includes("agentenkonto"), false, feld);
+  }
+
+  // Arbeitet dort auch ein Mensch, gilt wieder: Der Agent braucht ein eigenes Konto neben dem des Menschen.
+  logins(box.harness, "person", { gh: "mensch-konto" });
+  command(box, ["rechner", "anschliessen", "--konto", "person", "--agentenkonto", "mensch-konto"]);
+  command(box, ["einstellung", "setzen", "--feld", "profil", "--wert", "person"]);
+  assert.equal(command(box, ["rechner", "pruefen"]).daten.punkte.find((entry) => entry.id === "agentenkonto")?.stufe, "fehler");
+});
+
 test("Ein kaputtes Projekt wird übersprungen und genannt, der Rest ist fertig; nach dem Reparieren kommt es dazu", (t) => {
   const box = sandbox(t);
   const good = makeRepo(path.join(box.harness, "user-projects", "gut"));
