@@ -1,112 +1,108 @@
-// Der Kopfstreifen oben im Fenster (Owner 18.12.2026: „Reiter und Kopfstreifen (Empfehlung)“): drei Kacheln, immer sichtbar, was der Owner auf einen Blick wissen will: der freie Arbeitsspeicher
-// mit Zustand, die Version des Harness (und ob es eine neuere gibt) und die Hinweise (Zahl, Gründe, Repo und Zweig). Jede Kachel hat unten ihren Knopf (Owner 19.12.2026: „oben bei den 3 Sachen
-// jeweils noch ein Action-Button“): die Untergrenze des Arbeitsspeichers wählen, den Harness aktualisieren, die ungesicherte Arbeit sichern und den Ordner der Funde zeigen. Die Knöpfe stehen
-// unten in der Kachel auf einer Höhe, auch wenn die Texte darüber verschieden hoch sind. Die Kacheln stehen im Raster (raster.tsx): nebeneinander, solange ihre Mindestbreite je in die Breite
-// des Fensters passt, sonst untereinander. Die Warnungen im Wortlaut stehen darunter, solange es welche gibt (abschnitt-hinweise.tsx).
+// Der Kopf des Fensters: was der Owner auf einen Blick wissen will, so klein, dass der Inhalt des Reiters ohne Rollen beginnt (Fehler 94: Drei Kacheln und der Warnrahmen darunter schoben ihn
+// aus dem Bild und sagten dasselbe zweimal). Je Angabe ein Symbol, ihr Wert und ihr Knopf (Owner 19.12.2026: „oben bei den 3 Sachen jeweils noch ein Action-Button“): der freie
+// Arbeitsspeicher und seine Untergrenze, die Version und das Aktualisieren, das Repo mit seinem Zweig und die Art der Sitzung, sobald sie gewählt ist. Was dazu zu sagen ist, steht darunter
+// bei den Hinweisen (abschnitt-hinweise.tsx). Die Angaben laufen in einer Reihe, die umbricht: So viele stehen nebeneinander, wie hineinpassen, und der Kopf bleibt so niedrig wie möglich.
 import type { EngineInterface, RenderInput } from 'claude-code'
 
-import type { Lokal } from '../types'
-import { zeichneHinweise } from './abschnitt-hinweise'
-import { aendern, einstellenHarness, sichern, zeigeOrdner } from './harness'
-import { type RasterEintrag, fensterBreite, zeichneRaster } from './raster'
-import { ABSCHNITT_BOX, ABSTAND, FEHLER_STIL, HINWEIS_STIL, MIN_BREITE, OK_STIL, SCHRIFT } from './stil'
-import { knopf, symbolFuer, titel, zustandsZeile } from './symbole'
-import { W } from './woerter'
+import type { Lokal, Sitzungsart } from '../types'
+import { waehleReiter } from './abschnitte'
+import { fensterBreite } from './breite'
+import { aendern } from './harness'
+import { speicherKnapp } from './hinweise'
+import { ABSTAND, FEHLER_STIL, MIN_BREITE, OK_STIL, SCHRIFT } from './stil'
+import { knopf, symbol, symbolFuer } from './symbole'
+import type { SymbolName } from './symbole-daten'
+import { W, zeitpunkt } from './woerter'
+import { aendereStartArbeit, aendereWahl } from './zustand'
 
-/** Die Untergrenzen, die die Kachel zur Wahl stellt (Owner: 2 bis 4 GB); ein anderer eingestellter Wert steht zusätzlich da. */
-const GRENZEN_GB: readonly number[] = [2, 3, 4]
+export const ART_SYMBOL: Readonly<Record<Sitzungsart, SymbolName>> = { neu: 'plus', bestehend: 'folder', recherche: 'search', direkt: 'zap' }
 
-export async function zeichneKopfstreifen($: EngineInterface, e: RenderInput<'Pane'>, lokal: Lokal) {
-  const { Box, Text, Select } = $.ui.resolve(e)
-  const { werte, speicher, fassung, hinweise, repo } = lokal
-  const genug = speicher !== null && speicher.freeGb >= werte.untergrenzeGb
-  const neu = fassung?.neuer === true
-  const fremd = hinweise.some(x => x.art === 'fremdmaterial')
-  const grenzen = [...new Set([...GRENZEN_GB, werte.untergrenzeGb])].sort((a, b) => a - b)
-  const klein = { size: SCHRIFT.klein, dimColor: true } as const
-  /** Der Platz zwischen Text und Knopf: er wächst, damit die Knöpfe aller Kacheln einer Zeile unten auf einer Höhe stehen. */
-  const platz = (kennung: string) => <Box key={`${kennung}-platz`} flexGrow={1} />
-  const kacheln: RasterEintrag[] = [
-    {
-      key: 'kachel-rechner',
-      baue: () => (
-        <Box key="kachel-rechner" {...ABSCHNITT_BOX} flexDirection="column" flexGrow={1} gap={ABSTAND.zeile}>
-          <Box key="kachel-rechner-text" flexDirection="column">
-            {titel($, e, symbolFuer('speicher'), W.kopf.arbeitsspeicher, { schluessel: 'kachel-rechner-titel', klein: true })}
-            {speicher !== null && <Text weight={SCHRIFT.abschnitt}>{W.kopf.frei(W.rechner.gb(speicher.freeGb))}</Text>}
-            {speicher !== null && <Text {...klein}>{W.kopf.vonGesamt(W.rechner.gb(speicher.totalGb))}</Text>}
-            {speicher !== null && zustandsZeile($, e, genug ? OK_STIL : FEHLER_STIL, genug ? W.rechner.genug : W.rechner.zuWenig, { schluessel: 'kachel-rechner-zustand', klein: true, umbrechen: true })}
-          </Box>
-          {platz('kachel-rechner')}
-          <Select
-            key="kachel-untergrenze"
-            label={W.kopf.untergrenze}
-            options={grenzen.map(n => ({ value: String(n), label: W.rechner.gbGanz(n) }))}
-            value={String(werte.untergrenzeGb)}
-            onSelect={wert => einstellenHarness($, 'untergrenzeGb', wert)}
-          />
-        </Box>
+/** Die Untergrenze stellt man bei den Einstellungen des Harness ein; der Knopf führt dorthin. */
+async function zeigeUntergrenze($: EngineInterface): Promise<void> {
+  await aendereWahl($, { ebene: 'harness' })
+  await waehleReiter($, 'einstellungen')
+}
+
+export function zeichneKopfstreifen($: EngineInterface, e: RenderInput<'Pane'>, lokal: Lokal) {
+  const { Box, Text } = $.ui.resolve(e)
+  const { werte, speicher, fassung, repo, start } = lokal
+  const platz = fensterBreite(e)
+  /** Eine Angabe: das Symbol (auf dem Terminal das Wort), der Text und dahinter oder, wenn es eng ist, darunter der Knopf. */
+  const angabe = (key: string, zeichen: { icon: SymbolName; was: string; farbe?: string }, text: JSX.Element, taste?: JSX.Element) => (
+    <Box key={key} columnGap={ABSTAND.angaben} flexWrap="wrap" alignItems="center" minWidth={Math.min(MIN_BREITE.kachel, platz)}>
+      <Box key={`${key}-text`} columnGap={ABSTAND.knoepfe} alignItems="center">
+        {symbol($, e, zeichen.icon, zeichen.was, { farbe: zeichen.farbe, schluessel: `${key}-symbol` }) ?? (
+          <Text size={SCHRIFT.klein} dimColor>
+            {zeichen.was}
+          </Text>
+        )}
+        {text}
+      </Box>
+      {taste}
+    </Box>
+  )
+  const knapp = speicherKnapp(lokal)
+  const angaben: JSX.Element[] = []
+  if (speicher !== null) {
+    angaben.push(
+      angabe(
+        'kopf-speicher',
+        { icon: symbolFuer('speicher'), was: W.kopf.arbeitsspeicher, farbe: (knapp ? FEHLER_STIL : OK_STIL).iconFarbe },
+        <Text key="kopf-speicher-wert" color={knapp ? FEHLER_STIL.farbe : undefined} wrap="wrap">
+          {W.kopf.freiVon(W.rechner.gb(speicher.freeGb), W.rechner.gb(speicher.totalGb))}
+        </Text>,
+        knopf($, e, 'kopf-untergrenze', 'settings', W.kopf.mindestens(W.rechner.gbGanz(werte.untergrenzeGb)), () => zeigeUntergrenze($), { platz }),
       ),
-    },
-    {
-      key: 'kachel-version',
-      baue: () => (
-        <Box key="kachel-version" {...ABSCHNITT_BOX} flexDirection="column" flexGrow={1} gap={ABSTAND.zeile}>
-          <Box key="kachel-version-text" flexDirection="column">
-            {titel($, e, symbolFuer('harness'), W.kopf.version, { schluessel: 'kachel-version-titel', klein: true })}
-            <Text weight={SCHRIFT.abschnitt}>{fassung?.installiert ?? W.harness.unbekannt}</Text>
-            {neu && (
-              <Text color="suggestion" size={SCHRIFT.klein}>
-                {W.kopf.neu(fassung?.neuester ?? '')}
-              </Text>
-            )}
-            {!neu && fassung?.installiert != null && zustandsZeile($, e, OK_STIL, W.kopf.aktuell, { schluessel: 'kachel-version-zustand', klein: true })}
-            {fassung?.fehler != null && (
-              <Text key="kachel-version-fehler" color="error" size={SCHRIFT.klein} wrap="wrap">
-                {W.kopf.fehler(fassung.fehler)}
-              </Text>
-            )}
-          </Box>
-          {platz('kachel-version')}
-          {neu && (
-            <Box key="kachel-version-knopf" gap={ABSTAND.knoepfe}>
-              {knopf($, e, 'kachel-aktualisieren', 'refresh-cw', W.harness.aktualisieren, () => aendern($, ['aktualisierung', 'jetzt'], 'langSek'), { variant: 'primary' })}
-            </Box>
-          )}
-        </Box>
+    )
+  }
+  const neuer = fassung?.neuer === true
+  /** Der Stand der Version: Warum das letzte Aktualisieren nicht ging, sonst eine neuere, sonst „Aktuell“, aber nur, wenn wirklich nachgesehen wurde. */
+  const stand: { satz: string; farbe?: 'error' | 'suggestion' } =
+    fassung?.fehler != null
+      ? { satz: W.kopf.fehler(fassung.fehler), farbe: 'error' }
+      : neuer
+        ? { satz: W.kopf.neu(fassung?.neuester ?? ''), farbe: 'suggestion' }
+        : { satz: fassung?.geprueft != null ? W.kopf.aktuell(zeitpunkt(fassung.geprueft)) : W.kopf.nieNachgesehen }
+  angaben.push(
+    angabe(
+      'kopf-version',
+      { icon: symbolFuer('harness'), was: W.kopf.version },
+      <Text key="kopf-version-wert" wrap="wrap">
+        {fassung?.installiert ?? W.harness.unbekannt}
+        <Text key="kopf-version-stand" color={stand.farbe} dimColor={stand.farbe === undefined}>
+          {` · ${stand.satz}`}
+        </Text>
+      </Text>,
+      knopf($, e, 'kopf-aktualisieren', 'refresh-cw', W.harness.aktualisieren, () => aendern($, ['aktualisierung', 'jetzt'], 'langSek'), { platz, variant: neuer ? 'primary' : 'secondary' }),
+    ),
+  )
+  if (repo !== null) {
+    angaben.push(
+      angabe(
+        'kopf-repo',
+        { icon: symbolFuer('projekt'), was: W.kopf.repoWort },
+        <Text key="kopf-repo-wert" wrap="wrap">
+          {W.kopf.repo(repo.name, repo.zweig)}
+        </Text>,
       ),
-    },
-    {
-      key: 'kachel-hinweise',
-      baue: () => (
-        <Box key="kachel-hinweise" {...ABSCHNITT_BOX} flexDirection="column" flexGrow={1} gap={ABSTAND.zeile}>
-          <Box key="kachel-hinweise-text" flexDirection="column">
-            {titel($, e, symbolFuer('hinweise'), W.kopf.hinweise, { schluessel: 'kachel-hinweise-titel', klein: true })}
-            <Text weight={SCHRIFT.abschnitt} color={hinweise.length > 0 ? HINWEIS_STIL.farbe : undefined}>
-              {hinweise.length > 0 ? W.kopf.anzahl(hinweise.length) : W.kopf.keineHinweise}
-            </Text>
-            {hinweise.map(x => (
-              <Text key={`kachel-grund-${x.art}`} {...klein} wrap="wrap">
-                {x.grund}
-              </Text>
-            ))}
-            {repo !== null && <Text {...klein}>{W.hinweise.repo(repo.name, repo.zweig)}</Text>}
-          </Box>
-          {platz('kachel-hinweise')}
-          {((repo?.ungesichert ?? 0) > 0 || fremd) && (
-            <Box key="kachel-hinweise-knopf" gap={ABSTAND.knoepfe} flexWrap="wrap">
-              {(repo?.ungesichert ?? 0) > 0 && knopf($, e, 'kachel-sichern', 'save', W.kopf.sichern, () => sichern($), { variant: 'primary' })}
-              {fremd && knopf($, e, 'kachel-ordner', 'folder-open', W.kopf.ordner, () => zeigeOrdner($))}
-            </Box>
-          )}
-        </Box>
+    )
+  }
+  const { art } = start
+  if (!start.fragen && art !== null) {
+    angaben.push(
+      angabe(
+        'kopf-art',
+        { icon: ART_SYMBOL[art], was: W.kopf.artWort },
+        <Text key="kopf-art-wert" wrap="wrap">
+          {[W.start.art[art], start.projekt].filter(Boolean).join(' · ')}
+        </Text>,
+        knopf($, e, 'kopf-art-aendern', 'pencil', W.start.aendern, () => aendereStartArbeit($, { offen: true, art, projekt: start.projekt ?? '' }), { platz }),
       ),
-    },
-  ]
+    )
+  }
   return (
-    <Box key="kopfstreifen" flexDirection="column" gap={ABSTAND.zeile}>
-      {zeichneRaster($, e, 'kacheln', fensterBreite(e), MIN_BREITE.kachel, kacheln)}
-      {zeichneHinweise($, e, hinweise)}
+    <Box key="kopf" columnGap={ABSTAND.gruppen} flexWrap="wrap" alignItems="center">
+      {angaben}
     </Box>
   )
 }

@@ -1,14 +1,15 @@
 // Der Weg vom Fenster zum Harness: jeder Knopf und jedes Feld startet denselben Befehl wie eine Sitzung oder ein Mensch im Terminal (core/cli.mjs), mit dem Zeichen „aus dem Fenster“
 // (ROOTWORK_HARNESS_FENSTER=1, damit er als Mensch gilt). Gewartet wird nie beim Zeichnen: Die Daten stehen in $.state, gelesen wird aus Ereignissen, Knöpfen und dem Takt, und der
-// alte Stand bleibt stehen, bis der neue da ist. Geht ein Befehl schief, steht sein Satz oben im Fenster; startet er nicht oder braucht er zu lange, schreibt das Fenster den Satz.
+// alte Stand bleibt stehen, bis der neue da ist. Geht ein Befehl schief, steht sein Satz oben im Fenster; startet er nicht oder braucht er zu lange, schreibt das Fenster den Satz. Lässt sich
+// der Stand selbst nicht lesen, steht das in der Leiste und im Fenster, mit dem Knopf „Neu laden“.
 import type { EngineInterface } from 'claude-code'
 
 import type { Ebene, KartenStand, Lokal } from '../types'
-import { boardProjekt, softwareWeg } from './erbe'
+import { boardProjekt, softwareWeg, zielDerWahl } from './erbe'
 import { FENSTER_ID } from './kennung'
 import { pulsPruefen } from './puls'
 import { W, statuszeile } from './woerter'
-import { leseKarten, leseLokal, leseReiter, leseWahl, setzeBoard, setzeKarten, setzeLokal, setzeMeldung, setzeZweigeSatz } from './zustand'
+import { leseKarten, leseLokal, leseReiter, leseWahl, setzeBoard, setzeKarten, setzeLokal, setzeMeldung, setzeStandFehler, setzeZweigeSatz } from './zustand'
 import { neuerTakt, sichererZeitgeber, stoppeZeitgeber } from './zeitgeber'
 
 export type Antwort = { ok: boolean; satz: string; code?: string; daten?: unknown }
@@ -52,14 +53,18 @@ async function leseStand($: EngineInterface): Promise<void> {
     // Die Import-Liste dauert Sekunden; sie wird nur gelesen, wenn ihr Reiter offen ist.
     const mitImport = (await leseReiter($)) === 'harness'
     const antwort = await befehl($, ['fenster', 'lokal', ...(mitImport ? ['--mit-import'] : [])])
-    if (!antwort.ok) {
-      await setzeMeldung($, antwort.satz)
-      continue
-    }
+    await setzeStandFehler($, antwort.ok ? null : antwort.satz)
+    if (!antwort.ok) continue
     const lokal = antwort.daten as Lokal
     await setzeLokal($, lokal)
     $.ui.status(lokal.repo === null ? undefined : statuszeile(lokal.repo.name, lokal.repo.zweig, lokal.repo.ungesichert))
   } while (lokalNochmal)
+}
+
+/** „Neu laden“, nachdem das Lesen gescheitert ist: Bis die Antwort da ist, steht wieder, dass gelesen wird. */
+export async function neuLaden($: EngineInterface): Promise<void> {
+  await setzeStandFehler($, null)
+  await ladeLokal($)
 }
 
 /** Liest die Karten in Arbeit von GitHub neu; bei einem Fehler bleiben die alten stehen, mit dem Satz dazu. */
@@ -82,9 +87,10 @@ export async function pruefeBoard($: EngineInterface): Promise<void> {
   if ((await leseReiter($)) !== 'einstellungen') return
   const lokal = await leseLokal($)
   if (lokal === null) return
-  const projekt = boardProjekt(lokal, await leseWahl($))
+  const ziel = zielDerWahl(lokal, await leseWahl($))
+  const projekt = boardProjekt(lokal, ziel)
   if (projekt === null) return
-  await Promise.all([leseBoardStand($, projekt), softwareWeg(lokal, projekt) ? leseZweigeSatz($, projekt) : undefined])
+  await Promise.all([leseBoardStand($, projekt), softwareWeg(lokal, ziel) ? leseZweigeSatz($, projekt) : undefined])
 }
 
 async function leseBoardStand($: EngineInterface, projekt: string): Promise<void> {
@@ -146,12 +152,23 @@ export async function zeigeOrdner($: EngineInterface): Promise<void> {
   await setzeMeldung($, (await befehl($, ['fenster', 'ordner'])).satz)
 }
 
-/** „Anmelden“: startet die Anmeldung und nennt sofort, was zu tun ist; bei einer Anleitung stehen ihre Zeilen darunter. Danach zeigt der Zustand des Zugangs, ob es geklappt hat. */
-export async function anmelden($: EngineInterface, dienst: string, ziel: { konto: string | null; profil: string }): Promise<void> {
+/**
+ * „Anmelden“: startet die Anmeldung und nennt sofort, was zu tun ist; bei einer Anleitung stehen ihre Zeilen darunter. Wartet der Harness danach auf die Zustimmung im Browser, sagt das
+ * Fenster, wie es ausgegangen ist; warum eine Anmeldung zuletzt nicht geklappt hat, steht außerdem beim Zugang.
+ */
+export async function anmelden($: EngineInterface, dienst: string, ziel: { konto: string | null; profil: string | null }): Promise<void> {
   await setzeMeldung($, W.laeuft)
-  const antwort = await befehl($, ['konto', 'login', dienst, ...(ziel.konto === null ? ['--profil', ziel.profil] : ['--konto', ziel.konto])])
-  const zeilen = (antwort.daten as { zeilen?: string[] } | undefined)?.zeilen ?? []
-  await setzeMeldung($, [antwort.satz, ...zeilen].join('\n'))
+  const antwort = await befehl($, ['konto', 'login', dienst, ...(ziel.konto === null ? [] : ['--konto', ziel.konto]), ...(ziel.konto === null && ziel.profil !== null ? ['--profil', ziel.profil] : [])])
+  const daten = (antwort.daten ?? {}) as { zeilen?: string[]; konto?: string; stand?: string }
+  await setzeMeldung($, [antwort.satz, ...(daten.zeilen ?? [])].join('\n'))
+  await ladeLokal($)
+  if (antwort.ok && daten.stand === 'wartet' && daten.konto !== undefined) $.clock.after(0, () => sageErgebnis($, dienst, daten.konto ?? ''))
+}
+
+async function sageErgebnis($: EngineInterface, dienst: string, konto: string): Promise<void> {
+  const antwort = await befehl($, ['konto', 'warten', dienst, '--konto', konto], 'langSek')
+  // Ohne Antwort in der Frist läuft die Anmeldung noch; dann steht nichts Falsches da.
+  if (antwort.ok || antwort.code !== undefined) await setzeMeldung($, antwort.satz)
   await ladeLokal($)
 }
 

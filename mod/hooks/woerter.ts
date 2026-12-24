@@ -1,7 +1,7 @@
 // Alle Anzeigewörter des Mods stehen in dieser Datei und nirgends sonst. Regeln des Owners dazu: übliche deutsche Software-Wörter, Namen kurz,
 // keine internen Begriffe, keine Codes (Owner 29.09.2026 und 30.09.2026; Regel „Beschriftung in Nutzersprache“ und O20 der Werkbank).
 // Die Wörter kommen aus den Worten des Owners und den Entscheidungen des Neubaus (docs/entscheidungen-orchestrator.md).
-import type { Aufwand, DienstZustand, Ebene, ImportStatus, Ready, Rolle, Schritt, SperrenName, Stufe, Weg, Zugang } from '../types'
+import type { Aufwand, DienstZustand, Ebene, ImportStatus, ModellEinsetzen, Ready, Rolle, Schritt, Sitzungsart, SperrenName, Stufe, Weg, Zugang } from '../types'
 
 export const W = {
   fensterTitel: 'Rootwork Harness',
@@ -9,6 +9,9 @@ export const W = {
   /** Die Leiste über dem Eingabefeld: genau der Name (Owner 08.12.2026: „Mehr möchte ich da nicht.“). */
   leisteName: 'Rootwork Harness',
   liest: 'Der Stand wird gelesen …',
+  /** Statt einer Fläche, die sich nicht zeichnen ließ. */
+  nichtGezeichnet: (grund: string, claude: string | null): string =>
+    `Der Harness kann hier nichts anzeigen, weil Claude${claude === null ? '' : ` ${claude}`} es nicht zeichnet (${grund}). Aktualisiere Claude und öffne die Sitzung neu.`,
   laeuft: 'Wird ausgeführt …',
   auftragGegeben: 'Die Sitzung hat den Auftrag, ihre Arbeit zu sichern.',
   auftragNicht: (auftrag: string): string => `Der Auftrag ließ sich nicht an die Sitzung geben. Schreibe ihn selbst in den Chat: ${auftrag}`,
@@ -19,51 +22,91 @@ export const W = {
   /** Die Reiter des Fensters. */
   reiter: { live: 'Live', einstellungen: 'Einstellungen', profile: 'Profile', harness: 'Harness' },
 
-  /** Der Kopfstreifen: drei Kacheln, immer sichtbar. */
+  /** Der Kopf des Fensters: Arbeitsspeicher, Version, Repo und die Art der Sitzung, immer sichtbar, je mit seinem Knopf (Owner 19.12.2026: „bei Hinweise, Harness und Arbeitsspeicher“). */
   kopf: {
     arbeitsspeicher: 'Arbeitsspeicher',
     frei: (gb: string): string => `${gb} frei`,
-    vonGesamt: (gesamt: string): string => `von ${gesamt}`,
-    genug: 'genug frei',
-    zuWenig: 'zu wenig frei',
+    freiVon: (frei: string, gesamt: string): string => `${frei} von ${gesamt} frei`,
+    /** Der Knopf zur Untergrenze: So viel muss frei sein, bevor große Prozesse starten. */
+    mindestens: (gb: string): string => `Mindestens ${gb}`,
     version: 'Harness',
     neu: (v: string): string => `Neu: ${v}`,
-    aktuell: 'aktuell',
+    /** „Aktuell“ steht nur da, wenn wirklich nachgesehen wurde, und dann mit dem Zeitpunkt. */
+    aktuell: (zeit: string): string => `Aktuell, Stand ${zeit}`,
+    nieNachgesehen: 'Noch nicht nachgesehen',
     fehler: (satz: string): string => `Nicht aktualisiert: ${satz}`,
-    hinweise: 'Hinweise',
-    keineHinweise: 'Alles in Ordnung',
-    anzahl: (n: number): string => (n === 1 ? '1 Hinweis' : `${n} Hinweise`),
-    /** Die Gründe der Hinweise in einer kurzen Zeile in der Kachel (die Sätze stehen darunter im Warnrahmen). */
-    /** Die kleine Form nennt die Zahl und den ersten Grund. */
-    anzahlMitGrund: (n: number, grund: string): string => `${n === 1 ? '1 Hinweis' : `${n} Hinweise`}: ${grund}`,
-    /** Der Knopf in der Kachel „Hinweise“ und der Knopf der Untergrenze in der Kachel „Arbeitsspeicher“ (Owner 19.12.2026: „bei Hinweise, Harness und Arbeitsspeicher“ je ein Knopf). */
-    sichern: 'Jetzt sichern',
-    ordner: 'Ordner zeigen',
-    untergrenze: 'Untergrenze',
+    repo: (repo: string, zweig: string): string => `${repo} · ${zweig}`,
+    repoWort: 'Repo',
+    artWort: 'Sitzung',
   },
 
-  /** Die Leiste über dem Eingabefeld: je Angabe der Wert und darunter klein grau, was es ist. Der Name steht zuerst (Owner 08.12.2026); Sitzungstyp: Owner 19.12.2026, alles Weitere ist Empfehlung. */
+  /** Die Hinweise im Wortlaut, jeder mit dem, was dagegen zu tun ist. */
+  hinweise: {
+    titel: 'Hinweise',
+    anzahl: (n: number): string => (n === 1 ? '1 Hinweis' : `${n} Hinweise`),
+    /** Die kleine Form nennt die Zahl und den ersten Grund. */
+    anzahlMitGrund: (n: number, grund: string): string => `${n === 1 ? '1 Hinweis' : `${n} Hinweise`}: ${grund}`,
+    sichern: 'Jetzt sichern',
+    ordner: 'Ordner öffnen',
+    /** Der Harness meldet die Funde erst wieder, wenn etwas dazukommt. */
+    soLassen: 'So lassen',
+    fehlerZahl: (n: number): string => (n === 1 ? '1 Fehler gefunden' : `${n} Fehler gefunden`),
+    selbstpruefung: (n: number): string => `Die Selbstprüfung hat ${n === 1 ? 'einen Fehler' : `${n} Fehler`} gefunden.`,
+    ansehen: 'Ansehen',
+    speicher: 'Zu wenig Arbeitsspeicher frei: große Prozesse warten.',
+  },
+
+  /** Die Frage am Anfang einer Sitzung, mit genau den vier Möglichkeiten des Owners (23.12.2026: „neues projekt, bestehendes projekt, recherche, oder direkt“). */
+  start: {
+    frage: 'Was für eine Sitzung?',
+    art: { neu: 'Neues Projekt', bestehend: 'Bestehendes Projekt', recherche: 'Recherche', direkt: 'Direkt' } satisfies Record<Sitzungsart, string>,
+    satz: {
+      neu: 'Claude legt das Projekt an.',
+      bestehend: 'Hier gelten dann die Einstellungen dieses Projekts.',
+      recherche: 'Lesen und antworten. Eine Karte braucht es erst, wenn sich Dateien ändern sollen.',
+      direkt: 'Arbeit an einer Karte, die es schon gibt.',
+    } satisfies Record<Sitzungsart, string>,
+    projekt: 'Projekt',
+    projektWaehlen: 'Projekt wählen …',
+    ohneProjekt: 'ohne Projekt',
+    name: 'Name des neuen Projekts',
+    keineProjekte: 'Auf diesem Rechner gibt es noch kein Projekt. Fang mit „Neues Projekt“ an.',
+    uebernehmen: 'Übernehmen',
+    aendern: 'Ändern',
+  },
+
+  /** Die Leiste über dem Eingabefeld. Sitzungstyp: Owner 19.12.2026, alles Weitere ist Empfehlung. */
   leiste: {
     typ: 'Sitzungstyp',
     weg: 'Arbeitsweg',
     modell: 'Modell und Aufwand',
     karte: 'Karte',
-    keineKarte: 'keine Karte',
     modellUnbekannt: 'noch keine Antwort',
     speicherKnapp: 'Arbeitsspeicher knapp',
+    ohneKarte: 'Arbeitet ohne Karte',
+    karteUnfertig: 'An der Karte fehlt etwas',
+    alterHarness: 'Alter Harness läuft noch',
+    /** Mehr Hinweise, als in die Zeile passen: der wichtigste und die Zahl der übrigen. */
+    undMehr: (erster: string, weitere: number): string => `${erster} +${weitere}`,
+    standFehlt: (satz: string): string => `Der Stand ließ sich nicht lesen: ${satz}`,
+    neuLaden: 'Neu laden',
+    veraltet: 'Stand veraltet, neu laden',
     /** Der Knopf der Leiste: Symbol der Seitenleiste mit dem Wort (Owner 08.12.2026: „dieses Fenster öffnen Icon“; 19.12.2026: das Zeichen allein „erklärt überhaupt nichts“). */
     fensterOeffnen: 'Mod',
-    /** Was das Symbol des Knopfes darstellt, für alles, was das Bild nicht sieht. */
-    seitenleiste: 'Seitenleiste',
     /** Die Meldung, wenn das Fenster sich nicht öffnen ließ; der Grund ist das Wort der App. */
     fensterNicht: (grund: string): string => `Das Fenster ließ sich nicht öffnen (${grund}).`,
   },
   /** Der Knopf, der eine Rückmeldung schließt. */
   schliessen: 'Schließen',
 
+  /**
+   * Eine Karte oder ein Projekt öffnen: entweder in Rootwork, wenn es verbunden ist, oder in der Roadmap des Harness; nie auf GitHub (Owner 19.12.2026: „auf GitHub arbeiten wir normalerweise
+   * nie“).
+   */
   oeffnen: {
-    nicht: (adresse: string) => `Lässt sich hier nicht öffnen: ${adresse}`,
-    ohneProjekt: 'Das Projekt ließ sich nicht vorwählen.',
+    wo: (verbunden: boolean): string => (verbunden ? 'In Rootwork öffnen' : 'In Roadmap öffnen'),
+    laedt: 'Roadmap wird geladen …',
+    nicht: (adresse: string): string => `Das Browser-Fenster der App ließ sich nicht öffnen. Öffne die Seite selbst in deinem Browser: ${adresse}`,
   },
   live: {
     keine: 'Gerade arbeitet niemand an einer Karte.',
@@ -71,24 +114,23 @@ export const W = {
     minuten: (n: number): string => (n < 90 ? `${n} Minuten` : `${Math.round(n / 60)} Stunden`),
     /** Kurz plus Link (Owner 21.12.2026: „Ja, umbauen“): an der Karte nur die Zahl der Kommentare. */
     kommentare: (n: number): string => (n === 0 ? 'Keine Kommentare' : n === 1 ? '1 Kommentar' : `${n} Kommentare`),
-    /** Entweder in Rootwork, wenn es verbunden ist, oder in der Roadmap des Harness; nie auf GitHub (Owner 19.12.2026: „auf GitHub arbeiten wir normalerweise nie“). */
-    oeffnenRootwork: 'Karte in Rootwork öffnen',
-    oeffnenRoadmap: 'Karte in der Roadmap öffnen',
     von: (erledigt: number, gesamt: number): string => `${erledigt} von ${gesamt}`,
     arbeitet: (typ: string): string => `${typ} arbeitet`,
     sitzungArbeitet: 'Die Sitzung arbeitet selbst',
     anzahl: (n: number): string => (n === 1 ? '1 Karte in Arbeit' : `${n} Karten in Arbeit`),
+    /** Eine Gruppe der Karten: das Projekt und die Spalte, wenn es ein Board gibt. */
+    gruppe: (projekt: string, spalte: string | null): string => (spalte === null ? projekt : `${projekt} · ${spalte}`),
+    suche: 'Suchen',
+    sucheFeld: 'Nummer, Titel, Projekt',
+    nichtsGefunden: (gesucht: string): string => `Keine Karte passt zu „${gesucht}“.`,
+    gezeigt: (n: number, alle: number): string => `${n} von ${alle} Karten`,
+    weitere: (n: number): string => (n === 1 ? '1 weitere zeigen' : `${n} weitere zeigen`),
+    eigeneOeffnen: 'Karte öffnen',
   },
 
   rechner: {
-    genug: 'Genug frei: große Prozesse starten.',
-    zuWenig: 'Zu wenig frei: große Prozesse warten.',
     gb: (n: number): string => `${n.toLocaleString('de-DE', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} GB`,
     gbGanz: (n: number): string => `${n} GB`,
-  },
-
-  hinweise: {
-    repo: (repo: string, zweig: string): string => `${repo} · ${zweig}`,
   },
 
   einstellungen: {
@@ -103,9 +145,29 @@ export const W = {
     erinnernDateien: 'Erinnern ab so vielen ungesicherten Dateien',
     erinnernMinuten: 'Erinnern nach so vielen Minuten',
     warnTage: 'Vor Ablauf einer Anmeldung warnen (Tage)',
+    untergrenze: 'So viel Arbeitsspeicher muss frei sein (GB)',
+    bereich: (von: number, bis: number): string => `Ganze Zahl von ${von} bis ${bis}`,
+    keineGanzeZahl: (eingabe: string, feld: string, von: number, bis: number): string => `„${eingabe}“ geht bei „${feld}“ nicht: Es muss eine ganze Zahl von ${von} bis ${bis} sein. Nichts ist geändert.`,
+    /** Statt einer leeren Seite, wenn es zur gewählten Ebene nichts gibt. */
+    ohneProjekt: 'In diesem Harness ist noch kein Projekt eingetragen. Trag hier eines ein, dann bekommt es eigene Einstellungen.',
+    projektWaehlen: 'Projekt wählen …',
+    projektFehlt: 'Zu diesem Fenster gehört kein Projekt. Wähle eines, dann stehen hier seine Einstellungen.',
+    sitzungWaehlen: 'Sitzung wählen …',
+    sitzungFehlt: 'Zu diesem Fenster gehört keine Sitzung, die der Harness kennt.',
+    /** Eine andere Sitzung in der Auswahl: ihr Name und woran man sie sonst noch erkennt. */
+    seit: (zeit: string): string => `seit ${zeit}`,
+    ohneModelle: 'Die Liste der Modelle ließ sich nicht lesen. Eingestelltes gilt weiter; wählen kannst du erst, wenn sie da ist.',
     zugaenge: (profil: string): string => `Zugänge im Profil „${profil}“`,
     agenten: 'Agententypen',
-    orchestratorEigene: 'Gilt für das, was der Harness startet. Deine eigene Sitzung stellst du in der App ein oder hier auf der Ebene Sitzung.',
+    /** Wo Modell und Aufwand je Typ gelten (Fehler 87): Claude wählt das Modell einer Sitzung, die der Mensch selbst öffnet, solange er nicht „alle“ einstellt. */
+    einsetzen: 'Diese Modelle gelten',
+    einsatz: { gestartete: 'nur in Sitzungen, die der Harness startet', alle: 'auch in Sitzungen, die du öffnest', aus: 'nirgends' } satisfies Record<ModellEinsetzen, string>,
+    einsatzSatz: {
+      gestartete: 'Öffnest du eine Sitzung selbst, gilt das Modell, das du in Claude wählst. Für eine einzelne Sitzung stellst du es auf der Ebene Sitzung ein.',
+      alle: 'Der Harness setzt das Modell ihres Sitzungstyps auch in Sitzungen ein, die du selbst öffnest. Auf dem einfachen und dem direkten Weg bleibt deine Wahl in Claude.',
+      aus: 'Der Harness setzt keines dieser Modelle ein; überall gilt die Wahl in Claude.',
+    } satisfies Record<ModellEinsetzen, string>,
+    modellSchwere: { leicht: 'Modell für leichte Karten', schwer: 'Modell für schwere Karten' },
     sperren: 'Sperren',
     modell: 'Modell',
     aufwand: 'Aufwand',
@@ -139,6 +201,7 @@ export const W = {
     } satisfies Record<Ready, string>,
     spalten: 'Aus welchen Spalten?',
     wieOben: 'Wie oben',
+    letzteSpalte: 'Eine Spalte muss gewählt bleiben, sonst käme keine Karte mehr nach Ready. Wähle zuerst eine andere dazu. Soll kein Agent Karten nach Ready ziehen, stell darüber „Nur du“ ein.',
     spaltenWarnung: (namen: string): string => `Ungewöhnlich: Aus ${namen} nach Ready nimmt laufende oder fertige Arbeit zurück.`,
     zweige: 'Zweig je Karte hochladen',
     prueflaeufe: (projekt: string, satz: string): string => `${projekt}: ${satz}`,
@@ -207,7 +270,23 @@ export const W = {
     namensfeld: 'Name des Profils',
     loeschenFrage: (name: string): string => `Das Profil „${name}“ wirklich löschen?`,
     inBenutzung: (name: string, wo: string): string => `Das Profil „${name}“ gilt noch für ${wo}. Wähle dort zuerst ein anderes.`,
-    keine: 'Es gibt noch kein Profil.',
+    keine: 'Es gibt noch kein Profil. Ein Profil sagt, unter welchem Konto gearbeitet wird; leg eines an oder nimm eine vorhandene Anmeldung.',
+    /** Was auf diesem Rechner schon angemeldet ist, ob ein Profil es benutzt oder nicht. */
+    anmeldungen: 'Vorhandene Anmeldungen',
+    keineAnmeldung: 'Noch ist nirgends jemand angemeldet.',
+    inProfilen: (namen: string): string => `im Profil ${namen}`,
+    inKeinem: 'in keinem Profil',
+    daraus: 'Profil daraus anlegen',
+    darausFertig: (name: string): string => `Das Profil „${name}“ ist angelegt. Es gilt, sobald du es unter „Einstellungen“ als Zugangs-Profil wählst.`,
+    weiteres: 'Weiteres Konto',
+    weiteresSatz: 'Ein zweites Konto beim selben Dienst, zum Beispiel für die Firma. Danach steht es in den Profilen zur Wahl.',
+    kontoName: 'Name des Kontos',
+    kontoNameFeld: 'zum Beispiel Firma',
+    dienst: 'Dienst',
+    anlegenUndAnmelden: 'Anlegen und anmelden',
+    kontoNameFehlt: 'Gib dem Konto zuerst einen Namen.',
+    /** Warum die letzte Anmeldung nicht geklappt hat. */
+    grund: (satz: string): string => `Letzte Anmeldung: ${satz}`,
     neuerName: (n: number): string => `Neues Profil ${n}`,
     konto: 'Konto',
     /** Die Auswahl, aus der ein Profil einen Zugang dazunimmt (Owner 19.12.2026: „in so einem Dropdown“). */
@@ -218,12 +297,30 @@ export const W = {
     alleDrin: 'Alle Zugänge sind schon in diesem Profil.',
   },
 
+  /** Ein Projekt eintragen: ein Ordner unter user-projects oder ein eigener Pfad. */
+  projekt: {
+    titel: 'Projekt eintragen',
+    satz: 'Ein eingetragenes Projekt hat eigene Einstellungen, und Sitzungen dort laden den Harness. Am Projekt selbst ändert sich sonst nichts.',
+    ordner: 'Ordner unter user-projects',
+    ordnerWaehlen: 'Ordner wählen …',
+    pfad: 'Oder ein anderer Ordner',
+    pfadAllein: 'Ordner des Projekts',
+    pfadFeld: 'C:\\Pfad\\zum\\Projekt',
+    eintragen: 'Projekt eintragen',
+    fehlt: 'Wähle einen Ordner oder nenne einen Pfad.',
+  },
+
   harness: {
-    version: 'Version',
     unbekannt: 'Version unbekannt',
-    neuester: (v: string): string => `Neueste: ${v}`,
-    aktuell: 'Du hast die neueste Version.',
     aktualisieren: 'Aktualisieren',
+    /** Die Selbstprüfung: Fehler rot, Hinweise gelb, je mit dem nächsten Schritt. */
+    pruefung: 'Selbstprüfung',
+    stufe: { fehler: 'Fehler', hinweis: 'Hinweis' },
+    pruefungOk: 'Alles in Ordnung.',
+    pruefungNie: 'Noch nicht geprüft.',
+    pruefen: 'Jetzt prüfen',
+    beheben: 'Beheben',
+    schritt: (tun: string): string => `Nächster Schritt: ${tun}`,
     aktualisierungTitel: 'Aktualisierung',
     aktualisierung: 'Automatisch aktualisieren',
     automatisch: 'An',
@@ -233,9 +330,9 @@ export const W = {
     roadmapRootwork: (konto: string): string => `Karten und Phasen stehen in Rootwork (${konto}).`,
     roadmapOhne: 'Rootwork ist nicht verbunden. Karten und Phasen zeigt die Roadmap des Harness.',
     roadmapWie: 'Verbunden wird über den Zugang Rootwork im Zugangs-Profil.',
-    roadmapOeffnenRootwork: 'In Rootwork öffnen',
-    roadmapOeffnen: 'Roadmap öffnen',
-    keineRoadmap: 'Für diesen Harness ist noch keine Roadmap-Seite gebaut.',
+    /** Die veröffentlichte Seite, die auch andere sehen; anders als die Ansicht auf diesem Rechner braucht sie eine Anmeldung. */
+    geteilt: 'Geteilte Roadmap öffnen',
+    geteiltSatz: 'Die geteilte Roadmap liegt bei Claude und braucht dort eine Anmeldung.',
   },
 
   /** Projekt importieren: ein Projekt wählen oder einen Pfad nennen, die Vorschau ansehen, dann bestätigen. */
@@ -262,7 +359,6 @@ export const W = {
     nochEins: 'Noch ein Projekt importieren',
     weitermachen: 'Weitermachen',
     projektWaehlen: 'Projekt wählen …',
-    pfadUebernehmen: 'Übernehmen',
     quelleFehlt: 'Wähle ein Projekt oder nenne einen Ordner oder eine Datei.',
     fehlerZeile: (titel: string, grund: string): string => `${titel}: ${grund}`,
     /** Der Auftrag an die Sitzung: Karten ohne Projektphase nach ihrem Inhalt einsortieren. */
@@ -279,6 +375,9 @@ export const modellKurz = (wert: string): string => {
   const familie = /opus|sonnet|haiku|fable/i.exec(wert)?.[0]
   return familie === undefined ? wert.replace(/^ollama:/, '') : familie.charAt(0).toUpperCase() + familie.slice(1).toLowerCase()
 }
+
+/** Ein Zeitpunkt, kurz: „24.12., 14:05“. */
+export const zeitpunkt = (zeit: string | number): string => new Date(zeit).toLocaleString('de-DE', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
 
 /** Der Anzeigename eines Weges oder „kein Wert“. */
 export const wegName = (w: Weg | null): string => (w === null ? W.einstellungen.keinWert : W.weg[w])

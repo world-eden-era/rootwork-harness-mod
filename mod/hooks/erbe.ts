@@ -1,9 +1,9 @@
 // Die Vererbung der Einstellungen über Harness, Projekt und Sitzung (Owner 17.12.2026: „Es wird immer aus der darüber Ebene gelesen und es ist trotzdem alles variabel für mich.“). Reine
-// Funktionen ohne `$`, dieselbe Kette wie im Kern (core/lib/settings.mjs, `effective`): ein Wert, der auf einer Ebene leer (null) ist, kommt von der Ebene darüber. Eine Sitzung gehört zu
-// einem Projekt. Geschrieben wird nie hier, sondern mit `harness einstellung setzen`.
-import type { AgentenWahl, Agententyp, Aufwand, Ebene, Ebenenwerte, Lokal, Profil, Wahl } from '../types'
+// Funktionen ohne `$`, dieselbe Rechnung wie im Kern (core/lib/settings.mjs, `effective` und `effectiveAgent`; tests/window-erbe.test.mjs schickt dieselben Fälle durch beide): ein Wert, der
+// auf einer Ebene leer ist, kommt von der Ebene darüber. Eine Sitzung erbt von ihrem Projekt; hat sie keines, vom Harness. Geschrieben wird nie hier, sondern mit `harness einstellung setzen`.
+import type { AgentenWahl, Agententyp, Aufwand, Ebene, Ebenenwerte, Lokal, Profil, Schwere, Wahl } from '../types'
 
-/** Das Ziel einer Einstellung: die Ebene, dazu das Projekt und die Sitzung, falls die Ebene sie braucht. */
+/** Das Ziel einer Einstellung: die Ebene, dazu das Projekt und die Sitzung, falls die Ebene sie braucht; '': es gibt keines. */
 export type Ziel = { ebene: Ebene; projekt: string; sitzung: string }
 
 type Glied = { ebene: Ebene; name: string; werte: Ebenenwerte }
@@ -21,17 +21,30 @@ export const leereEbene = (): Ebenenwerte => ({
   agenten: Object.fromEntries(['orchestrator', 'planer', 'bauer', 'pruefer', 'tester'].map(t => [t, { modell: null, aufwand: null } as AgentenWahl])) as Ebenenwerte['agenten'],
 })
 
+/**
+ * Das Ziel zur Wahl im Fenster: das gewählte Projekt und die gewählte Sitzung, sonst die des Fensters. Gibt es beides nicht (mehr), bleibt es leer; nie steht dort das erstbeste andere,
+ * dessen Werte hier nicht gelten.
+ */
+export function zielDerWahl(lokal: Lokal, wahl: Wahl): Ziel {
+  const projekt = lokal.projekte.some(p => p.id === wahl.projekt) ? wahl.projekt : (lokal.projekt ?? '')
+  const sitzung = lokal.sitzungen.some(s => s.id === wahl.sitzung) ? wahl.sitzung : (lokal.sitzung ?? '')
+  return { ebene: wahl.ebene, projekt, sitzung }
+}
+
+/** Das Ziel dieser Sitzung: was in ihr gilt, samt dem, was nur für sie gewählt ist. */
+export const zielDerSitzung = (lokal: Lokal): Ziel => ({ ebene: 'sitzung', projekt: lokal.projekt ?? '', sitzung: lokal.sitzung ?? '' })
+
 export const projektDerSitzung = (lokal: Lokal, id: string): string | null => lokal.sitzungen.find(s => s.id === id)?.projekt ?? lokal.werte.sitzungen[id]?.projekt ?? null
 
 /** Das Projekt, um dessen Board es geht: auf den Ebenen Projekt und Sitzung das gewählte, auf dem Harness das des Fensters; null: keines. */
-export function boardProjekt(lokal: Lokal, wahl: Wahl): string | null {
-  if (wahl.ebene === 'projekt') return wahl.projekt || (lokal.projekt ?? lokal.projekte[0]?.id ?? null)
-  if (wahl.ebene === 'sitzung') return projektDerSitzung(lokal, wahl.sitzung || (lokal.sitzung ?? ''))
+export function boardProjekt(lokal: Lokal, ziel: Ziel): string | null {
+  if (ziel.ebene === 'projekt') return ziel.projekt || null
+  if (ziel.ebene === 'sitzung') return projektDerSitzung(lokal, ziel.sitzung)
   return lokal.projekt
 }
 
-/** Ob für das Projekt der Software-Weg gilt. */
-export const softwareWeg = (lokal: Lokal, projekt: string): boolean => geltend(lokal, { ebene: 'projekt', projekt, sitzung: '' }, e => e.arbeitsweg).wert === 'software'
+/** Ob am Ziel der Software-Weg gilt; gilt er nur für eine Sitzung, dann nur dort. */
+export const softwareWeg = (lokal: Lokal, ziel: Ziel): boolean => geltend(lokal, ziel, e => e.arbeitsweg).wert === 'software'
 
 /** Die Kette von der Ebene des Ziels nach oben bis zum Harness. */
 export function kette(lokal: Lokal, ziel: Ziel): Glied[] {
@@ -41,7 +54,7 @@ export function kette(lokal: Lokal, ziel: Ziel): Glied[] {
   if (ziel.ebene === 'sitzung') {
     const eigene = werte.sitzungen[ziel.sitzung]
     if (eigene !== undefined) glieder.push({ ebene: 'sitzung', name: lokal.sitzungen.find(s => s.id === ziel.sitzung)?.name ?? ziel.sitzung, werte: eigene })
-    projekt = projektDerSitzung(lokal, ziel.sitzung) ?? ziel.projekt
+    projekt = projektDerSitzung(lokal, ziel.sitzung)
   } else if (ziel.ebene === 'projekt') {
     projekt = ziel.projekt
   }
@@ -59,25 +72,26 @@ export function eigene(lokal: Lokal, ziel: Ziel): Ebenenwerte {
 }
 
 /** Der geltende Wert eines Feldes mit der Ebene, von der er kommt; `wert` null, wenn keine Ebene der Kette einen hat. */
-export function geltend<T>(lokal: Lokal, ziel: Ziel, lies: (e: Ebenenwerte) => T | null): Geltend<T> {
+export function geltend<T>(lokal: Lokal, ziel: Ziel, lies: (e: Ebenenwerte) => T | null | undefined): Geltend<T> {
   for (const g of kette(lokal, ziel)) {
     const w = lies(g.werte)
-    if (w !== null) return { wert: w, ebene: g.ebene, name: g.name }
+    if (w !== null && w !== undefined) return { wert: w, ebene: g.ebene, name: g.name }
   }
   return { wert: null, ebene: null, name: null }
 }
 
 /** Der geltende Wert, ohne die Ebene des Ziels selbst: das, was „von oben“ käme, wenn das Feld hier leer wäre. */
-export function vonOben<T>(lokal: Lokal, ziel: Ziel, lies: (e: Ebenenwerte) => T | null): Geltend<T> {
+export function vonOben<T>(lokal: Lokal, ziel: Ziel, lies: (e: Ebenenwerte) => T | null | undefined): Geltend<T> {
   if (ziel.ebene === 'harness') return { wert: null, ebene: null, name: null }
-  const oben: Ziel = ziel.ebene === 'sitzung' ? { ebene: 'projekt', projekt: projektDerSitzung(lokal, ziel.sitzung) ?? ziel.projekt, sitzung: ziel.sitzung } : { ...ziel, ebene: 'harness' }
-  return geltend(lokal, oben, lies)
+  const projekt = ziel.ebene === 'sitzung' ? projektDerSitzung(lokal, ziel.sitzung) : null
+  return geltend(lokal, projekt === null ? { ...ziel, ebene: 'harness' } : { ...ziel, ebene: 'projekt', projekt }, lies)
 }
 
-/** Modell und Aufwand eines Agententyps, je Feld einzeln geerbt. */
-export function geltendAgent(lokal: Lokal, ziel: Ziel, typ: Agententyp): { modell: Geltend<string>; aufwand: Geltend<Aufwand> } {
+/** Modell und Aufwand eines Agententyps, je Feld einzeln geerbt. Eine Schwere gibt es nur beim Bauer: Sein Modell dafür geht vor, sonst gilt sein gewöhnliches. */
+export function geltendAgent(lokal: Lokal, ziel: Ziel, typ: Agententyp, schwere: Schwere | null = null): { modell: Geltend<string>; aufwand: Geltend<Aufwand> } {
+  const nachSchwere = typ === 'bauer' && schwere !== null ? geltend<string>(lokal, ziel, e => e.agenten.bauer[schwere]) : null
   return {
-    modell: geltend<string>(lokal, ziel, e => e.agenten[typ].modell),
+    modell: nachSchwere !== null && nachSchwere.wert !== null ? nachSchwere : geltend<string>(lokal, ziel, e => e.agenten[typ].modell),
     aufwand: geltend<Aufwand>(lokal, ziel, e => e.agenten[typ].aufwand),
   }
 }
@@ -96,6 +110,10 @@ export function rootworkVerbindung(lokal: Lokal, ziel: Ziel): Verbindung {
   const adresse = profilAm(lokal, ziel)?.dienste.rootwork?.konto ?? null
   return { verbunden: adresse !== null, adresse }
 }
+
+/** Dieselbe Auskunft für ein Projekt; beim Projekt dieser Sitzung zählt auch das Profil, das nur für sie gewählt ist. */
+export const verbindungFuer = (lokal: Lokal, projekt: string | null): Verbindung =>
+  rootworkVerbindung(lokal, projekt === lokal.projekt ? zielDerSitzung(lokal) : { ebene: projekt === null ? 'harness' : 'projekt', projekt: projekt ?? '', sitzung: '' })
 
 /** Wo ein Profil gewählt ist: die Namen der Ebenen. Leer: es wird nirgends gebraucht. */
 export function profilGiltFuer(lokal: Lokal, profil: string): string[] {

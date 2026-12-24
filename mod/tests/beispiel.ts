@@ -5,6 +5,8 @@ import type { AgentenWahl, Agententyp, Ebenenwerte, Karte, Lokal } from '../type
 export const SITZUNG = 'diese-sitzung'
 export const ROADMAP = 'https://claude.ai/artifact/BEISPIEL'
 export const ROOTWORK = 'https://rootwork.example/'
+/** Die Roadmap auf diesem Rechner, wie `roadmap zeigen` sie nennt. */
+export const ANSICHT = 'file:///C:/harness/runtime/roadmap/ansicht.html?stand=1'
 export const AUFTRAG = 'Sichere jetzt deine Arbeit: committe nur die Dateien dieser Sitzung und lade nichts hoch.'
 
 const wahl = (modell: string | null, aufwand: AgentenWahl['aufwand']): AgentenWahl => ({ modell, aufwand })
@@ -31,7 +33,7 @@ export const LOKAL: Lokal = {
       agenten: {
         orchestrator: wahl('claude-opus', 'medium'),
         planer: wahl('claude-opus', 'medium'),
-        bauer: wahl('claude-sonnet', 'xhigh'),
+        bauer: { ...wahl('claude-sonnet', 'xhigh'), leicht: 'claude-haiku', schwer: 'claude-opus' },
         pruefer: wahl('claude-haiku', 'xhigh'),
         tester: wahl('claude-haiku', 'medium'),
       },
@@ -48,7 +50,7 @@ export const LOKAL: Lokal = {
     hinweise: { dateien: 8, minuten: 120, namen: 3 },
     anmeldungWarnTage: 30,
     board: { zustaendige: [], gleichzeitig: 3, runden: 3 },
-    live: { taktSekunden: 60, stillMinuten: 30 },
+    live: { taktSekunden: 60, stillMinuten: 30, hoechstens: 12 },
     modellEinsetzen: 'gestartete',
     startfrage: true,
     fristen: { befehlSek: 60, langSek: 600, softwareSek: 600 },
@@ -60,6 +62,14 @@ export const LOKAL: Lokal = {
       beschriftungApp: false,
       beschriftungTerminal: true,
     },
+  },
+  grenzen: {
+    'hinweise.dateien': { von: 1, bis: 1000 },
+    'hinweise.minuten': { von: 1, bis: 10080 },
+    anmeldungWarnTage: { von: 1, bis: 365 },
+    untergrenzeGb: { von: 1, bis: 64 },
+    'board.gleichzeitig': { von: 1, bis: 20 },
+    'board.runden': { von: 1, bis: 20 },
   },
   profile: [
     {
@@ -89,17 +99,30 @@ export const LOKAL: Lokal = {
     { id: 'canva', name: 'Canva', anmelden: 'anleitung', konten: ['person'], namen: {} },
   ],
   nichtWaehlbar: [{ id: 'shopify', name: 'Shopify', grund: 'Die Anmeldung lässt sich nicht in den Harness-Ordner legen.' }],
+  anmeldungen: [
+    {
+      konto: 'person',
+      dienste: [
+        { id: 'github', text: 'GitHub (beispiel-person)' },
+        { id: 'claude', text: 'Claude' },
+      ],
+    },
+    { konto: 'verein', dienste: [{ id: 'github', text: 'GitHub (beispiel-verein)' }] },
+  ],
   projekte: [
     { id: 'rootwork-harness-mod', name: 'rootwork-harness-mod' },
     { id: 'rootwork', name: 'rootwork' },
   ],
+  nichtEingetragen: [{ id: 'wee-business-plan', ordner: 'C:\\harness\\user-projects\\wee-business-plan' }],
   sitzungen: [
     { id: SITZUNG, name: 'Diese Sitzung', projekt: 'rootwork-harness-mod', agententyp: 'bauer' },
-    { id: 'bankabgleich', name: 'Bankabgleich', projekt: 'rootwork', agententyp: 'orchestrator' },
+    { id: 'bankabgleich', name: 'Bankabgleich', projekt: 'rootwork', agententyp: 'orchestrator', karte: 66, seit: Date.UTC(2026, 11, 18, 7, 5) },
   ],
-  karte: 12,
-  start: { fragen: false, art: 'bestehend', projekt: 'rootwork-harness-mod' },
-  fassung: { installiert: '0.2.0', neuester: '0.2.1', neuer: true, fehler: null },
+  karte: { nummer: 12, titel: 'Frontend-Prototyp des Plugins', projekt: 'rootwork-harness-mod', weg: 'einfach', adresse: { rootwork: `${ROOTWORK}#/projects?karte=karte-12`, roadmap: ROADMAP } },
+  start: { fragen: false, art: 'bestehend', projekt: 'rootwork-harness-mod', projekte: ['rootwork-harness-mod', 'rootwork'] },
+  kartenHinweis: null,
+  fassung: { installiert: '0.2.0', neuester: '0.2.1', neuer: true, fehler: null, geprueft: '2026-12-18T11:00:00.000Z' },
+  selbstpruefung: [],
   speicher: { freeGb: 3.6, totalGb: 31.66 },
   repo: { name: 'rootwork-harness-mod', zweig: 'main', ungesichert: 3 },
   hinweise: [
@@ -129,6 +152,7 @@ export const KARTEN: Karte[] = [
     titel: 'Frontend-Prototyp des Plugins',
     projekt: 'rootwork-harness-mod',
     weg: 'einfach',
+    spalte: 'Building',
     agententyp: null,
     plan: [
       { text: 'Vorlagen lesen', stand: 'erledigt' },
@@ -146,6 +170,7 @@ export const KARTEN: Karte[] = [
     titel: 'Import: Partner-Termine',
     projekt: 'rootwork',
     weg: 'erweitert',
+    spalte: 'Building',
     agententyp: 'bauer',
     plan: [
       { text: 'Quelle festlegen', stand: 'erledigt' },

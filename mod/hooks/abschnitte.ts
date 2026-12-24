@@ -1,4 +1,4 @@
-// Die Reiter des Seitenfensters. Immer ist genau einer sichtbar (Owner 18.12.2026: „Reiter und Kopfstreifen (Empfehlung)“); der Kopfstreifen mit den drei Kacheln steht über allen
+// Die Reiter des Seitenfensters. Immer ist genau einer sichtbar (Owner 18.12.2026: „Reiter und Kopfstreifen (Empfehlung)“); der Kopf des Fensters steht über allen
 // (kopfstreifen.tsx). Ein weiterer Reiter: ein Eintrag in `REITER`, ein Wert in `Reiter` (types/index.d.ts) und ein `case` in `zeichneReiter`; die Funktion hängt nicht selbst im
 // Eintrag, weil `claude plugin validate` verlangt, dass `$` nur an benannte Funktionsdeklarationen geht, nie an eine Funktion, die aus einer Liste geholt wird (gemessen im alten Mod).
 // Reiter tragen keine Zahlen (Regel der Werkbank „Keine Zähler an Reitern“).

@@ -1,24 +1,28 @@
 // Der Reiter „Einstellungen“: Arbeitsweg, Zugangs-Profil, Board und je Agententyp Modell und Aufwand gelten auf drei Ebenen, Harness, Projekt und Sitzung; was auf einer Ebene leer bleibt,
 // kommt von der Ebene darüber (Owner 17.12.2026: „Es wird immer aus der darüber Ebene gelesen und es ist trotzdem alles variabel für mich.“). Oben der Umschalter „Gilt für: Harness | Projekt |
 // Sitzung“ (Owner 18.12.2026: „Umschalter oben (Empfehlung)“), darunter jede Einstellung genau einmal für die gewählte Ebene. Auf Projekt und Sitzung gibt es ein Wahlfeld mit der Liste,
-// vorbelegt mit dem Projekt und der Sitzung des offenen Fensters (Owner 18.12.2026: „A, aber mit B als Vorauswahl selbstverständlich!“). Ein leeres Feld heißt „von oben: …“ und zeigt, was es
-// erbt; darunter steht klein und grau, was gilt und woher. Jede Wahl schreibt sofort `harness einstellung setzen`.
+// vorbelegt mit dem Projekt und der Sitzung des offenen Fensters (Owner 18.12.2026: „A, aber mit B als Vorauswahl selbstverständlich!“). Gibt es dort keines, sagt der Reiter das und zeigt keine
+// Werte eines anderen. Ein leeres Feld heißt „von oben: …“ und zeigt, was es erbt; darunter steht klein und grau, was gilt und woher. Jede Wahl schreibt sofort `harness einstellung setzen`.
 // Aufbau nach dem Raster (raster.tsx; Owner 19.12.2026: „in so einem riesen Fenster wie Sperren, so eine lange Liste, vielleicht nochmal da drinne, das in eigene grau hinterlegte Felder
 // nochmal zu legen“): Abschnitte über die ganze Breite, jeder mit Titel, darin die Einstellungen als graue Felder, je nach Breite zu zweit, dritt oder viert nebeneinander. Die Sperren gelten für
 // den ganzen Harness und stehen nur auf der Ebene Harness; wer eine der vier Sperren nach außen abschwächt, drückt ein zweites Mal.
 import type { EngineInterface, RenderChildren, RenderInput } from 'claude-code'
 
-import type { Agententyp, Aufwand, Ebene, Lokal, Ready, Spalte, SperrenName, Stufe, Wahl, Weg } from '../types'
-import { type Geltend, type Ziel, boardProjekt, eigene, geltend, geltendAgent, profilAm, projektDerSitzung, softwareWeg, vonOben } from './erbe'
-import { aendern, anmelden, einstellen, einstellenHarness, pruefeBoard } from './harness'
-import { type RasterEintrag, fensterBreite, zeichneRaster } from './raster'
-import { ABSCHNITT_BOX, ABSTAND, DIENST_STIL, FELD_BOX, HINWEIS_STIL, MIN_BREITE, RASTER, SCHRIFT, WARN_BOX } from './stil'
+import type { Agententyp, Aufwand, Ebene, Lokal, ModellEinsetzen, Ready, Schwere, Sitzung, Spalte, SperrenName, Stufe, Wahl, Weg } from '../types'
+import { zeichneEintragen } from './abschnitt-projekt'
+import { fensterBreite, imAbschnitt, imFeld } from './breite'
+import { type Geltend, type Ziel, boardProjekt, eigene, geltend, geltendAgent, profilAm, projektDerSitzung, softwareWeg, vonOben, zielDerWahl } from './erbe'
+import { aendern, anmelden, einstellen, einstellenHarness, neuLaden, pruefeBoard } from './harness'
+import { type RasterEintrag, zeichneRaster } from './raster'
+import { ABSCHNITT_BOX, ABSTAND, DIENST_STIL, FELD_BOX, HINWEIS_STIL, MIN_BREITE, SCHRIFT, WARN_BOX } from './stil'
 import { knopf, symbolFuer, titel, zustandsZeile } from './symbole'
-import { W, zugangName } from './woerter'
+import { W, zeitpunkt, zugangName } from './woerter'
 import { aendereWahl, leseBoards, leseSperreWartet, leseWahl, leseZweigeSaetze, setzeMeldung, setzeSperreWartet } from './zustand'
 
 /** Der Wert eines Auswahlfeldes, der „von oben“ heißt: das Feld ist auf dieser Ebene leer. */
 const ERBT = '__erbt__'
+/** Der Wert eines Wahlfeldes für Projekt oder Sitzung, solange keines gewählt ist. */
+const KEINES = '__keines__'
 const EBENEN: readonly Ebene[] = ['harness', 'projekt', 'sitzung']
 /** Der direkte Weg braucht eine Karte, die es schon gibt; darum ist er nur für eine Sitzung wählbar, sonst steht er als Etikett an der Karte. */
 const WEGE: Record<Ebene, readonly Weg[]> = { harness: ['einfach', 'erweitert', 'software'], projekt: ['einfach', 'erweitert', 'software'], sitzung: ['direkt', 'einfach', 'erweitert', 'software'] }
@@ -28,6 +32,8 @@ const SPALTEN: readonly Spalte[] = ['Backlog', 'Ready', 'Building', 'QA', 'Revie
 const SPALTEN_UEBLICH: readonly Spalte[] = ['Backlog', 'Ready', 'Blocked']
 const AGENTEN: readonly Agententyp[] = ['orchestrator', 'planer', 'bauer', 'pruefer', 'tester']
 const AUFWAENDE: readonly Aufwand[] = ['low', 'medium', 'high', 'xhigh', 'max']
+const SCHWEREN: readonly Schwere[] = ['leicht', 'schwer']
+const EINSETZEN: readonly ModellEinsetzen[] = ['gestartete', 'alle', 'aus']
 const STUFEN: readonly Stufe[] = ['aus', 'hinweis', 'sperre']
 const SPERREN: readonly SperrenName[] = ['loeschschutz', 'zugangsdaten', 'datenschutz', 'freigabe', 'arbeitsweg']
 /** Die vier Sperren nach außen. */
@@ -43,6 +49,19 @@ function herkunftText(g: Geltend<unknown>, ziel: Ziel): string {
 
 /** Ein Ja-oder-Nein als „ja“/„nein“ der Befehle (`an`/`aus`). */
 const jaNein = (wert: boolean): string => (wert ? 'an' : 'aus')
+
+/** Woran man eine andere Sitzung erkennt: ihr Titel, ihre Karte, wenn der Titel sie nicht schon nennt, ihr Projekt, ihr Typ und seit wann es sie gibt. */
+export function sitzungsName(s: Sitzung): string {
+  const karte = s.karte == null || s.name.includes(`#${s.karte}`) ? null : `#${s.karte}`
+  return [s.name, karte, s.projekt, W.agent[s.agententyp], s.seit == null ? null : W.einstellungen.seit(zeitpunkt(s.seit))].filter(Boolean).join(' · ')
+}
+
+/** Speichert eine Zahl des ganzen Harness, aber nur eine ganze im erlaubten Bereich; sonst sagt das Fenster, was geht, und nichts ändert sich. */
+async function setzeZahl($: EngineInterface, feld: string, name: string, eingabe: string, grenze: { von: number; bis: number } | undefined): Promise<void> {
+  const text = eingabe.trim()
+  if (grenze !== undefined && (!/^\d+$/.test(text) || Number(text) < grenze.von || Number(text) > grenze.bis)) await setzeMeldung($, W.einstellungen.keineGanzeZahl(text, name, grenze.von, grenze.bis))
+  else await einstellenHarness($, feld, text)
+}
 
 /** Wählt eine Sperre aus; das Abschwächen einer der vier Sperren nach außen wartet auf den zweiten Druck. */
 async function waehleSperre($: EngineInterface, lokal: Lokal, name: SperrenName, stufe: Stufe): Promise<void> {
@@ -85,13 +104,25 @@ export async function zeichneEinstellungen($: EngineInterface, e: RenderInput<'P
   const { Box, Text, Button, Select, Input } = $.ui.resolve(e)
   const { werte } = lokal
   const wahl = await leseWahl($)
-  const ziel: Ziel = { ebene: wahl.ebene, projekt: wahl.projekt || (lokal.projekt ?? lokal.projekte[0]?.id ?? ''), sitzung: wahl.sitzung || (lokal.sitzung ?? lokal.sitzungen[0]?.id ?? '') }
+  const ziel = zielDerWahl(lokal, wahl)
   const hoch = ziel.ebene !== 'harness'
   const hier = eigene(lokal, ziel)
   const klein = { size: SCHRIFT.klein, dimColor: true } as const
   const breite = fensterBreite(e)
-  /** Die Breite im Inneren eines Abschnitts: ohne Rand. */
-  const innen = breite - RASTER.abschnittInnen
+  const innen = imAbschnitt(breite)
+  /**
+   * Ein Wahlfeld, das immer zeigt, was eingestellt ist: Steht der Wert nicht zur Wahl (die Liste der Modelle fehlt, ein Profil gibt es nicht mehr), bekommt er seine eigene Zeile. Ohne das
+   * bliebe das Feld leer oder ließe sich gar nicht zeichnen (Fehler 67 und 92).
+   */
+  const auswahl = (key: string, label: string, zurWahl: { value: string; label: string }[], wert: string, onSelect: (wert: string) => unknown, name: (wert: string) => string = x => x) => (
+    <Select
+      key={key}
+      label={label}
+      options={zurWahl.some(o => o.value === wert) ? zurWahl : [{ value: wert, label: wert === ERBT ? W.einstellungen.keinWert : name(wert) }, ...zurWahl]}
+      value={wert}
+      onSelect={onSelect}
+    />
+  )
 
   const wegGilt = geltend<Weg>(lokal, ziel, x => x.arbeitsweg)
   const wegOben = vonOben<Weg>(lokal, ziel, x => x.arbeitsweg)
@@ -102,12 +133,12 @@ export async function zeichneEinstellungen($: EngineInterface, e: RenderInput<'P
   const zielProjekt = ziel.ebene === 'projekt' ? ziel.projekt : ziel.ebene === 'sitzung' ? projektDerSitzung(lokal, ziel.sitzung) : null
   const modellName = (wert: string | null): string => (wert === null ? W.einstellungen.keinWert : (lokal.modelle.find(m => m.wert === wert)?.name ?? wert))
 
-  /** Ein graues Feld des Rasters. */
-  const feld = (key: string, inhalt: () => RenderChildren): RasterEintrag => ({
+  /** Ein graues Feld des Rasters; `inhalt` bekommt die Zellen in seinem Inneren. */
+  const feld = (key: string, inhalt: (platz: number) => RenderChildren): RasterEintrag => ({
     key,
-    baue: () => (
+    baue: b => (
       <Box key={key} {...FELD_BOX} flexDirection="column" flexGrow={1} gap={ABSTAND.zeile}>
-        {inhalt()}
+        {inhalt(imFeld(b))}
       </Box>
     ),
   })
@@ -118,15 +149,25 @@ export async function zeichneEinstellungen($: EngineInterface, e: RenderInput<'P
         {W.einstellungen.gilt(wert, herkunftText(g, ziel))}
       </Text>
     )
-  const zahlFeld = (key: string, label: string, feldName: string, wert: number) =>
-    feld(key, () => <Input key={`${key}-zahl`} label={label} value={String(wert)} submitLabel={W.profile.speichern} onSubmit={neu => einstellenHarness($, feldName, neu.trim())} />)
+  /** Ein Feld für eine Zahl; darunter steht, was hineindarf. */
+  const zahlFeld = (key: string, label: string, feldName: string, wert: number) => {
+    const grenze = lokal.grenzen[feldName]
+    return feld(key, () => [
+      <Input key={`${key}-zahl`} label={label} value={String(wert)} submitLabel={W.profile.speichern} onSubmit={neu => setzeZahl($, feldName, label, neu, grenze)} />,
+      grenze !== undefined && (
+        <Text key={`${key}-bereich`} {...klein} wrap="wrap">
+          {W.einstellungen.bereich(grenze.von, grenze.bis)}
+        </Text>
+      ),
+    ])
+  }
 
   // Der Umschalter der Ebene und das Wahlfeld daneben (Projekt oder Sitzung): zwei schmale Blöcke, die nebeneinander stehen, wenn das Fenster breit genug ist.
   const ebenenLeiste: RasterEintrag[] = [
     {
       key: 'ebenen',
       baue: () => (
-        <Box key="ebenen" gap={ABSTAND.knoepfe} alignItems="center">
+        <Box key="ebenen" columnGap={ABSTAND.knoepfe} flexWrap="wrap" alignItems="center">
           <Text dimColor>{W.einstellungen.giltFuer}</Text>
           {EBENEN.map(x => (
             <Button key={`ebene-${x}`} label={W.ebene[x]} variant={wahl.ebene === x ? 'primary' : 'secondary'} onPress={() => waehleZiel($, { ebene: x })} />
@@ -135,53 +176,69 @@ export async function zeichneEinstellungen($: EngineInterface, e: RenderInput<'P
       ),
     },
   ]
-  if (ziel.ebene === 'projekt') {
+  /** Das Wahlfeld für Projekt oder Sitzung; es steht nur da, wenn es etwas zu wählen gibt. */
+  const zielWahl = (art: 'projekt' | 'sitzung', wert: string, leer: string, zurWahl: { value: string; label: string }[]): void => {
+    if (zurWahl.length === 0) return
     ebenenLeiste.push({
-      key: 'wahl-projekt-block',
-      baue: () => <Select key="wahl-projekt" label={W.einstellungen.projekt} options={lokal.projekte.map(p => ({ value: p.id, label: p.name }))} value={ziel.projekt} onSelect={wert => waehleZiel($, { projekt: wert })} />,
+      key: `wahl-${art}-block`,
+      baue: () =>
+        auswahl(`wahl-${art}`, W.einstellungen[art], [...(wert === '' ? [{ value: KEINES, label: leer }] : []), ...zurWahl], wert === '' ? KEINES : wert, neu =>
+          neu === KEINES ? undefined : waehleZiel($, { [art]: neu }),
+        ),
     })
   }
-  if (ziel.ebene === 'sitzung') {
-    ebenenLeiste.push({
-      key: 'wahl-sitzung-block',
-      baue: () => (
-        <Select
-          key="wahl-sitzung"
-          label={W.einstellungen.sitzung}
-          options={lokal.sitzungen.map(s => ({ value: s.id, label: s.projekt === null ? s.name : `${s.name} · ${s.projekt}` }))}
-          value={ziel.sitzung}
-          onSelect={wert => waehleZiel($, { sitzung: wert })}
-        />
-      ),
-    })
+  if (ziel.ebene === 'projekt') zielWahl('projekt', ziel.projekt, W.einstellungen.projektWaehlen, lokal.projekte.map(p => ({ value: p.id, label: p.name })))
+  if (ziel.ebene === 'sitzung') zielWahl('sitzung', ziel.sitzung, W.einstellungen.sitzungWaehlen, lokal.sitzungen.map(s => ({ value: s.id, label: sitzungsName(s) })))
+  const umschalter = zeichneRaster($, e, 'einst-ebene', breite, MIN_BREITE.leiste, ebenenLeiste)
+  const eintragen = ziel.ebene === 'projekt' && (await zeichneEintragen($, e, lokal))
+
+  // Ohne Projekt oder Sitzung gibt es auf dieser Ebene nichts einzustellen; dann steht da, was fehlt, statt der Werte von irgendetwas anderem.
+  const fehlt =
+    ziel.ebene === 'projekt' && ziel.projekt === ''
+      ? lokal.projekte.length === 0
+        ? W.einstellungen.ohneProjekt
+        : W.einstellungen.projektFehlt
+      : ziel.ebene === 'sitzung' && ziel.sitzung === ''
+        ? W.einstellungen.sitzungFehlt
+        : null
+  if (fehlt !== null) {
+    return (
+      <Box key="einstellungen" flexDirection="column" gap={ABSTAND.block}>
+        {umschalter}
+        <Text key="einst-fehlt" wrap="wrap">
+          {fehlt}
+        </Text>
+        {eintragen}
+      </Box>
+    )
   }
 
   // „Allgemein“: Arbeitsweg und Zugangs-Profil auf jeder Ebene, die Schwellen der Erinnerungen nur auf dem Harness.
   const allgemein: RasterEintrag[] = [
     feld('einst-arbeitsweg', () => [
-      <Select
-        key="einst-arbeitsweg-wahl"
-        label={W.einstellungen.arbeitsweg}
-        options={[
+      auswahl(
+        'einst-arbeitsweg-wahl',
+        W.einstellungen.arbeitsweg,
+        [
           ...(hoch ? [{ value: ERBT, label: W.einstellungen.erbtVon(wegOben.wert === null ? W.einstellungen.keinWert : W.weg[wegOben.wert]) }] : []),
           ...WEGE[ziel.ebene].map(w => ({ value: w, label: W.weg[w] })),
-        ]}
-        value={hier.arbeitsweg ?? (hoch ? ERBT : 'erweitert')}
-        onSelect={wert => waehleWeg($, ziel, zielProjekt, wert === ERBT ? null : wert)}
-      />,
+        ],
+        hier.arbeitsweg ?? ERBT,
+        wert => waehleWeg($, ziel, zielProjekt, wert === ERBT ? null : wert),
+      ),
       zeileGilt(wegGilt.wert === null ? W.einstellungen.keinWert : W.weg[wegGilt.wert], wegGilt),
     ]),
     feld('einst-profil', () => [
-      <Select
-        key="einst-profil-wahl"
-        label={W.einstellungen.profil}
-        options={[
-          ...(hoch ? [{ value: ERBT, label: W.einstellungen.erbtVon(profilName(profilOben.wert)) }] : [{ value: ERBT, label: W.einstellungen.keinProfil }]),
+      auswahl(
+        'einst-profil-wahl',
+        W.einstellungen.profil,
+        [
+          { value: ERBT, label: hoch ? W.einstellungen.erbtVon(profilName(profilOben.wert)) : W.einstellungen.keinProfil },
           ...lokal.profile.map(p => ({ value: p.id, label: p.name })),
-        ]}
-        value={hier.profil ?? ERBT}
-        onSelect={wert => einstellen($, ziel, 'profil', wert === ERBT ? null : wert)}
-      />,
+        ],
+        hier.profil ?? ERBT,
+        wert => einstellen($, ziel, 'profil', wert === ERBT ? null : wert),
+      ),
       zeileGilt(profilName(profilGilt.wert), profilGilt),
       <Text {...klein} wrap="wrap">
         {W.einstellungen.profilAbWann}
@@ -193,19 +250,29 @@ export async function zeichneEinstellungen($: EngineInterface, e: RenderInput<'P
           zahlFeld('einst-dateien', W.einstellungen.erinnernDateien, 'hinweise.dateien', werte.hinweise.dateien),
           zahlFeld('einst-minuten', W.einstellungen.erinnernMinuten, 'hinweise.minuten', werte.hinweise.minuten),
           zahlFeld('einst-warntage', W.einstellungen.warnTage, 'anmeldungWarnTage', werte.anmeldungWarnTage),
+          zahlFeld('einst-untergrenze', W.einstellungen.untergrenze, 'untergrenzeGb', werte.untergrenzeGb),
         ]),
   ]
 
   // „Zugänge“: die Zugänge des geltenden Profils, je Zugang ein Feld (Name, Konto, Zustand, bei Bedarf der Anmelden-Knopf).
   const zugaenge: RasterEintrag[] = Object.entries(profil?.dienste ?? {}).map(([d, z]) =>
-    feld(`profil-dienst-${d}`, () => [
+    feld(`profil-dienst-${d}`, platz => [
       <Text weight={SCHRIFT.name}>{zugangName(d, lokal.zugaenge)}</Text>,
       <Text wrap="wrap">{z.konto ?? W.keinKonto}</Text>,
       zustandsZeile($, e, DIENST_STIL[z.zustand], W.dienstZustand[z.zustand], { schluessel: `profil-dienst-${d}-zustand`, klein: true }),
-      z.anmelden === 'claude' && <Text {...klein}>{W.profile.verwaltetClaude}</Text>,
+      z.grund != null && z.grund !== '' && (
+        <Text key={`profil-dienst-${d}-grund`} {...klein} wrap="wrap">
+          {W.profile.grund(z.grund)}
+        </Text>
+      ),
+      z.anmelden === 'claude' && (
+        <Text {...klein} wrap="wrap">
+          {W.profile.verwaltetClaude}
+        </Text>
+      ),
       z.zustand !== 'angemeldet' && (z.anmelden === 'harness' || z.anmelden === 'anleitung') && profil !== null && (
-        <Box key={`profil-anmelden-zeile-${d}`} gap={ABSTAND.knoepfe}>
-          {knopf($, e, `profil-anmelden-${d}`, 'log-in', W.profile.anmelden, () => anmelden($, d, { konto: z.konto, profil: profil.id }))}
+        <Box key={`profil-anmelden-zeile-${d}`} columnGap={ABSTAND.knoepfe}>
+          {knopf($, e, `profil-anmelden-${d}`, 'log-in', W.profile.anmelden, () => anmelden($, d, { konto: z.konto, profil: profil.id }), { platz })}
         </Box>
       ),
     ]),
@@ -221,34 +288,34 @@ export async function zeichneEinstellungen($: EngineInterface, e: RenderInput<'P
   const waehleSpalte = (spalte: Spalte): Promise<unknown> => {
     const bisher = hier.readyAus ?? spaltenGilt.wert ?? []
     const neu = bisher.includes(spalte) ? bisher.filter(s => s !== spalte) : SPALTEN.filter(s => s === spalte || bisher.includes(s))
-    return einstellen($, ziel, 'readyAus', neu.join(','))
+    return neu.length === 0 ? setzeMeldung($, W.board.letzteSpalte) : einstellen($, ziel, 'readyAus', neu.join(','))
   }
   // „Board einrichten“ steht nur da, solange nachgesehen ist, dass das Projekt keines hat.
   const projektImBoard = boardProjekt(lokal, ziel)
   const ohneBoard = projektImBoard !== null && (await leseBoards($))[projektImBoard] === false
-  const zweigeSatz = projektImBoard !== null && softwareWeg(lokal, projektImBoard) ? (await leseZweigeSaetze($))[projektImBoard] : undefined
+  const zweigeSatz = projektImBoard !== null && softwareWeg(lokal, ziel) ? (await leseZweigeSaetze($))[projektImBoard] : undefined
   const board: RasterEintrag[] = [
     ...(ohneBoard
       ? [
-          feld('board-neu', () => [
+          feld('board-neu', platz => [
             <Text wrap="wrap">{W.board.keins(projektImBoard)}</Text>,
-            <Box key="board-einrichten-zeile" gap={ABSTAND.knoepfe}>
-              {knopf($, e, 'board-einrichten', 'plus', W.board.einrichten, () => richteBoardEin($, projektImBoard), { variant: 'primary' })}
+            <Box key="board-einrichten-reihe" columnGap={ABSTAND.knoepfe}>
+              {knopf($, e, 'board-einrichten', 'plus', W.board.einrichten, () => richteBoardEin($, projektImBoard), { platz, variant: 'primary' })}
             </Box>,
           ]),
         ]
       : []),
     feld('board-ready', () => [
-      <Select
-        key="board-ready-wahl"
-        label={W.board.ready}
-        options={[
+      auswahl(
+        'board-ready-wahl',
+        W.board.ready,
+        [
           ...(hoch ? [{ value: ERBT, label: W.einstellungen.erbtVon(readyOben.wert === null ? W.einstellungen.keinWert : W.board.stufe[readyOben.wert]) }] : []),
           ...READY.map(r => ({ value: r, label: W.board.stufe[r] })),
-        ]}
-        value={hier.ready ?? (hoch ? ERBT : 'herkunft')}
-        onSelect={wert => einstellen($, ziel, 'ready', wert === ERBT ? null : wert)}
-      />,
+        ],
+        hier.ready ?? ERBT,
+        wert => einstellen($, ziel, 'ready', wert === ERBT ? null : wert),
+      ),
       readyGilt.wert !== null && (
         <Text {...klein} wrap="wrap">
           {W.board.satz[readyGilt.wert]}
@@ -257,8 +324,10 @@ export async function zeichneEinstellungen($: EngineInterface, e: RenderInput<'P
       zeileGilt(readyGilt.wert === null ? W.einstellungen.keinWert : W.board.stufe[readyGilt.wert], readyGilt),
     ]),
     feld('board-spalten', () => [
-      <Text weight={SCHRIFT.name}>{W.board.spalten}</Text>,
-      <Box key="board-spalten-knoepfe" gap={ABSTAND.knoepfe} flexWrap="wrap">
+      <Text weight={SCHRIFT.name} wrap="wrap">
+        {W.board.spalten}
+      </Text>,
+      <Box key="board-spalten-knoepfe" columnGap={ABSTAND.knoepfe} flexWrap="wrap">
         {SPALTEN.map(s => (
           <Button key={`board-spalte-${s}`} label={s} variant={(spaltenGilt.wert ?? []).includes(s) ? 'primary' : 'secondary'} onPress={() => waehleSpalte(s)} />
         ))}
@@ -268,17 +337,17 @@ export async function zeichneEinstellungen($: EngineInterface, e: RenderInput<'P
       zeileGilt((spaltenGilt.wert ?? []).join(', '), spaltenGilt),
     ]),
     feld('board-zweige', () => [
-      <Select
-        key="board-zweige-wahl"
-        label={W.board.zweige}
-        options={[
+      auswahl(
+        'board-zweige-wahl',
+        W.board.zweige,
+        [
           ...(hoch ? [{ value: ERBT, label: W.einstellungen.erbtVon(zweigeOben.wert === true ? W.board.an : W.board.aus) }] : []),
           { value: 'an', label: W.board.an },
           { value: 'aus', label: W.board.aus },
-        ]}
-        value={hier.zweigeHochladen === null ? (hoch ? ERBT : 'aus') : jaNein(hier.zweigeHochladen)}
-        onSelect={wert => einstellen($, ziel, 'zweigeHochladen', wert === ERBT ? null : wert)}
-      />,
+        ],
+        hier.zweigeHochladen === null ? ERBT : jaNein(hier.zweigeHochladen),
+        wert => einstellen($, ziel, 'zweigeHochladen', wert === ERBT ? null : wert),
+      ),
       <Text {...klein} wrap="wrap">
         {W.board.zweigeSatz}
       </Text>,
@@ -307,60 +376,89 @@ export async function zeichneEinstellungen($: EngineInterface, e: RenderInput<'P
         ]),
   ]
 
-  // „Agententypen“: je Typ ein Feld mit Modell und Aufwand.
-  const agenten: RasterEintrag[] = AGENTEN.map(typ => {
+  // „Agententypen“: wo diese Modelle gelten (nur Ebene Harness wählbar), dann je Typ ein Feld mit Modell und Aufwand; der Bauer hat dazu ein Modell für leichte und eines für schwere Karten.
+  const modelle = lokal.modelle.map(m => ({ value: m.wert, label: m.name }))
+  const typen: RasterEintrag[] = AGENTEN.map(typ => {
     const g = geltendAgent(lokal, ziel, typ)
     const obenModell = vonOben<string>(lokal, ziel, x => x.agenten[typ].modell)
     const obenAufwand = vonOben<Aufwand>(lokal, ziel, x => x.agenten[typ].aufwand)
     const mitAufwand = lokal.modelle.find(m => m.wert === g.modell.wert)?.mitAufwand ?? true
     const eigenesModell = hier.agenten[typ].modell
     const eigenerAufwand = hier.agenten[typ].aufwand
-    /** Eine Wahl, die für diesen Typ nicht geht, ändert nichts und sagt, warum. */
-    const waehleModell = (wert: string): Promise<unknown> => {
-      const modell = lokal.modelle.find(m => m.wert === wert)
-      const grund = modell?.grund ?? (modell !== undefined && !modell.typen.includes(typ) ? lokal.gesperrt[typ] : undefined)
-      return grund === undefined ? einstellen($, ziel, `agenten.${typ}.modell`, wert === ERBT ? null : wert) : setzeMeldung($, grund)
-    }
+    /** Ein Wahlfeld für ein Modell. Eine Wahl, die für diesen Typ nicht geht, ändert nichts und sagt, warum. */
+    const modellWahl = (feldName: 'modell' | Schwere, label: string, eigenes: string | null | undefined, oben: string | null) =>
+      auswahl(
+        `agent-${typ}-${feldName}`,
+        label,
+        [...(hoch ? [{ value: ERBT, label: W.einstellungen.erbtVon(modellName(oben)) }] : []), ...modelle],
+        eigenes ?? ERBT,
+        wert => {
+          const modell = lokal.modelle.find(m => m.wert === wert)
+          const grund = modell?.grund ?? (modell !== undefined && !modell.typen.includes(typ) ? lokal.gesperrt[typ] : undefined)
+          return grund === undefined ? einstellen($, ziel, `agenten.${typ}.${feldName}`, wert === ERBT ? null : wert) : setzeMeldung($, grund)
+        },
+        modellName,
+      )
     return feld(`agent-${typ}`, () => [
       <Text weight={SCHRIFT.name}>{W.agent[typ]}</Text>,
-      <Select
-        key={`agent-${typ}-modell`}
-        label={W.einstellungen.modell}
-        options={[
-          ...(hoch ? [{ value: ERBT, label: W.einstellungen.erbtVon(modellName(obenModell.wert)) }] : []),
-          ...lokal.modelle.map(m => ({ value: m.wert, label: m.name })),
-        ]}
-        value={eigenesModell ?? (hoch ? ERBT : (lokal.modelle[0]?.wert ?? ERBT))}
-        onSelect={waehleModell}
-      />,
+      modellWahl('modell', W.einstellungen.modell, eigenesModell, obenModell.wert),
       zeileGilt(modellName(g.modell.wert), g.modell),
+      ...(typ === 'bauer'
+        ? SCHWEREN.flatMap(schwere => {
+            const gilt = geltendAgent(lokal, ziel, typ, schwere).modell
+            return [
+              modellWahl(schwere, W.einstellungen.modellSchwere[schwere], hier.agenten.bauer[schwere], vonOben<string>(lokal, ziel, x => x.agenten.bauer[schwere]).wert),
+              zeileGilt(modellName(gilt.wert), gilt),
+            ]
+          })
+        : []),
       mitAufwand ? (
-        <Select
-          key={`agent-${typ}-aufwand`}
-          label={W.einstellungen.aufwand}
-          options={[
+        auswahl(
+          `agent-${typ}-aufwand`,
+          W.einstellungen.aufwand,
+          [
             ...(hoch ? [{ value: ERBT, label: W.einstellungen.erbtVon(obenAufwand.wert === null ? W.einstellungen.keinWert : W.aufwand[obenAufwand.wert]) }] : []),
             ...AUFWAENDE.map(a => ({ value: a, label: W.aufwand[a] })),
-          ]}
-          value={eigenerAufwand ?? (hoch ? ERBT : 'medium')}
-          onSelect={wert => einstellen($, ziel, `agenten.${typ}.aufwand`, wert === ERBT ? null : wert)}
-        />
+          ],
+          eigenerAufwand ?? ERBT,
+          wert => einstellen($, ziel, `agenten.${typ}.aufwand`, wert === ERBT ? null : wert),
+        )
       ) : (
         <Text {...klein}>{W.einstellungen.ohneAufwand}</Text>
       ),
       mitAufwand && zeileGilt(g.aufwand.wert === null ? W.einstellungen.keinWert : W.aufwand[g.aufwand.wert], g.aufwand),
-      typ === 'orchestrator' && ziel.ebene !== 'sitzung' && (
-        <Text {...klein} wrap="wrap">
-          {W.einstellungen.orchestratorEigene}
-        </Text>
-      ),
     ])
   })
+  const agenten: RasterEintrag[] = [
+    feld('agenten-einsatz', () => [
+      hoch ? (
+        <Text key="agenten-einsatz-name" weight={SCHRIFT.name} wrap="wrap">
+          {`${W.einstellungen.einsetzen} ${W.einstellungen.einsatz[werte.modellEinsetzen]}.`}
+        </Text>
+      ) : (
+        auswahl('agenten-einsatz-wahl', W.einstellungen.einsetzen, EINSETZEN.map(x => ({ value: x, label: W.einstellungen.einsatz[x] })), werte.modellEinsetzen, wert => einstellenHarness($, 'modellEinsetzen', wert))
+      ),
+      <Text key="agenten-einsatz-satz" {...klein} wrap="wrap">
+        {W.einstellungen.einsatzSatz[werte.modellEinsetzen]}
+      </Text>,
+    ]),
+    ...(lokal.modelle.length > 0
+      ? []
+      : [
+          feld('agenten-ohne-modelle', platz => [
+            zustandsZeile($, e, HINWEIS_STIL, W.einstellungen.ohneModelle, { schluessel: 'agenten-ohne-modelle-satz', umbrechen: true }),
+            <Box key="agenten-neu-laden-reihe" columnGap={ABSTAND.knoepfe}>
+              {knopf($, e, 'agenten-neu-laden', 'refresh-cw', W.leiste.neuLaden, () => neuLaden($), { platz })}
+            </Box>,
+          ]),
+        ]),
+    ...typen,
+  ]
 
   // „Sperren“ (nur Ebene Harness): je Sperre ein Feld mit der Stufe und dem Satz, was sie hält; darunter die Nachfrage beim Abschwächen.
   const wartet = await leseSperreWartet($)
   const sperren: RasterEintrag[] = SPERREN.map(s =>
-    feld(`sperre-${s}`, () => [
+    feld(`sperre-${s}`, platz => [
       <Select key={`sperre-${s}-stufe`} label={W.sperre[s].name} options={STUFEN.map(st => ({ value: st, label: W.stufe[st] }))} value={werte.sperren[s]} onSelect={wert => waehleSperre($, lokal, s, wert as Stufe)} />,
       <Text {...klein} wrap="wrap">
         {W.sperre[s].satz}
@@ -368,9 +466,9 @@ export async function zeichneEinstellungen($: EngineInterface, e: RenderInput<'P
       wartet?.sperre === s && (
         <Box key={`sperre-${s}-nachfrage`} {...WARN_BOX} flexDirection="column" gap={ABSTAND.zeile}>
           <Text wrap="wrap">{`${W.abschwaechen.hinweis} ${W.abschwaechen.aus}`}</Text>
-          <Box key={`sperre-${s}-knoepfe`} gap={ABSTAND.knoepfe} flexWrap="wrap">
-            {knopf($, e, `sperre-${s}-ja`, 'check', W.abschwaechen.ja, () => bestaetigeSperre($), { variant: 'primary' })}
-            {knopf($, e, `sperre-${s}-nein`, 'x', W.abschwaechen.nein, () => setzeSperreWartet($, null))}
+          <Box key={`sperre-${s}-knoepfe`} columnGap={ABSTAND.knoepfe} flexWrap="wrap">
+            {knopf($, e, `sperre-${s}-ja`, 'check', W.abschwaechen.ja, () => bestaetigeSperre($), { platz: imAbschnitt(platz), variant: 'primary' })}
+            {knopf($, e, `sperre-${s}-nein`, 'x', W.abschwaechen.nein, () => setzeSperreWartet($, null), { platz: imAbschnitt(platz) })}
           </Box>
         </Box>
       ),
@@ -380,13 +478,19 @@ export async function zeichneEinstellungen($: EngineInterface, e: RenderInput<'P
   const abschnitt = (key: string, angabe: Parameters<typeof symbolFuer>[0], name: string, raster: string, felder: RasterEintrag[]) => (
     <Box key={key} {...ABSCHNITT_BOX} flexDirection="column" gap={ABSTAND.zeile}>
       {titel($, e, symbolFuer(angabe), name, { schluessel: `${key}-titel`, weight: SCHRIFT.abschnitt })}
-      {felder.length === 0 ? <Text dimColor>{W.profile.keinZugang}</Text> : zeichneRaster($, e, raster, innen, MIN_BREITE.feld, felder)}
+      {felder.length === 0 ? (
+        <Text dimColor wrap="wrap">
+          {W.profile.keinZugang}
+        </Text>
+      ) : (
+        zeichneRaster($, e, raster, innen, MIN_BREITE.feld, felder)
+      )}
     </Box>
   )
 
   return (
     <Box key="einstellungen" flexDirection="column" gap={ABSTAND.block}>
-      {zeichneRaster($, e, 'einst-ebene', breite, MIN_BREITE.leiste, ebenenLeiste)}
+      {umschalter}
       {abschnitt('einst-allgemein', 'einstellungen', W.einstellungen.allgemein, 'allgemein-raster', allgemein)}
       {abschnitt('einst-zugaenge', 'profile', W.einstellungen.zugaenge(profil?.name ?? W.einstellungen.keinProfil), 'zugaenge-raster', zugaenge)}
       {abschnitt('einst-board', 'board', W.board.titel, 'board-raster', board)}
@@ -398,6 +502,7 @@ export async function zeichneEinstellungen($: EngineInterface, e: RenderInput<'P
       ) : (
         abschnitt('einst-sperren', 'sperren', W.einstellungen.sperren, 'sperren-raster', sperren)
       )}
+      {eintragen}
     </Box>
   )
 }

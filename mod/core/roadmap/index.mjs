@@ -194,9 +194,10 @@ export async function zeigen(ctx, { projekt = null, karte = null, jetzt = new Da
     ziel: wunsch ? [ergebnis.projekt.ID, gefunden.nummer].filter(Boolean).join("/") : "",
     hinweis: `Ansicht aus ${ergebnis.quelle === "GitHub" ? "GitHub" : "der Projektdatei"}, Stand ${zeit}. Änderungen hier werden nicht gespeichert.`,
   }));
-  const satz = [ergebnis.veraltet ? `${ergebnis.veraltet} Die Roadmap zeigt den Stand vom ${zeit}.` : "Die Roadmap ist bereit.", gefunden.satz].filter(Boolean).join(" ");
+  const alt = ergebnis.veraltet ? `${ergebnis.veraltet} Die Roadmap zeigt den Stand vom ${zeit}.` : "";
+  const satz = [alt || "Die Roadmap ist bereit.", gefunden.satz].filter(Boolean).join(" ");
   // Die Zahl hinter „?“ macht jede Adresse neu: Sonst zeigt der Browser beim zweiten Klick die Seite, die er schon offen hat.
-  return { satz, adresse: `${pathToFileURL(datei).href}?stand=${Date.now()}`, projekt: wunsch?.id ?? null, karte: gefunden.nummer, stand: ergebnis.gelesen };
+  return { satz, adresse: `${pathToFileURL(datei).href}?stand=${Date.now()}`, projekt: wunsch?.id ?? null, karte: gefunden.nummer, stand: ergebnis.gelesen, hinweis: [alt, gefunden.satz].filter(Boolean).join(" ") || null };
 }
 
 /** Was von der Seite da ist, ohne sie zu bauen (schnell, ohne Netz). */

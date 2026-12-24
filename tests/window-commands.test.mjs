@@ -83,6 +83,22 @@ test("andere Sitzungen heißen nach ihrem Titel in der App, sonst nach ihrer Kar
   assert.deepEqual(daten.start.projekte, ["blog", "shop"]);
 });
 
+test("die eigene Karte kommt mit Titel, Projekt, Adresse und dem Weg, der nur für diese Sitzung gewählt ist", async (t) => {
+  const { harness, cli } = makeHarness(t, { settings: { harness: { arbeitsweg: "einfach" }, projekte: { shop: {} }, sitzungen: { "s-1": { arbeitsweg: "software", projekt: "shop" } } } });
+  const card = { nummer: 5, titel: "Kasse", projekt: "shop", repo: "konto/shop", labels: [], eltern: null, weg: "einfach", danach: "einfach", adresse: { rootwork: "", roadmap: "" } };
+  await store.update(harness, "s-1", (record) => { store.openCard(record, { projekt: "shop", repo: "konto/shop", nummer: 5, titel: "Kasse", agent: null }); record.stand = { projekt: "shop", nummer: 5, zeit: Date.now(), karte: card }; });
+  const { daten } = cli(["fenster", "lokal", "--sitzung", "s-1"]);
+  assert.deepEqual(daten.karte, { nummer: 5, titel: "Kasse", projekt: "shop", weg: "software", adresse: { rootwork: "", roadmap: "" } });
+});
+
+test("fenster lokal nennt zu jeder Zahl unter den Einstellungen ihren erlaubten Bereich", (t) => {
+  const { cli } = makeHarness(t);
+  const { grenzen } = cli(["fenster", "lokal"]).daten;
+  assert.deepEqual(grenzen["hinweise.dateien"], { von: 1, bis: 1000 });
+  assert.deepEqual(grenzen["board.gleichzeitig"], { von: 1, bis: 20 });
+  assert.equal(grenzen.arbeitsweg, undefined);
+});
+
 test("fenster ordner zeigt den Ordner mit den Funden, bei mehreren den darüber, und ohne Fund nichts", async () => {
   const user = path.join("u", ".claude");
   const hints = (...folders) => async () => [{ art: "ungesichert" }, { art: "fremdmaterial", funde: folders.map((name) => ({ ordner: path.join(user, name) })) }];

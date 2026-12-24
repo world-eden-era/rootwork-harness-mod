@@ -23,9 +23,6 @@ export type RasterEintrag = {
   readonly baue: (breite: number) => JSX.Element
 }
 
-/** Die Zellen, die das Fenster für Blöcke hat: seine Breite ohne Rand, nie weniger als die kleinste. */
-export const fensterBreite = (e: RenderInput<'Pane'>): number => Math.max(RASTER.kleinste, e.props.bodyColumns - RASTER.rand)
-
 /** Wie viele Blöcke mit dieser Mindestbreite und der Lücke in diese Breite passen; mindestens einer. */
 export const spaltenFuer = (breite: number, mindestbreite: number): number => Math.max(1, Math.floor((breite + RASTER.luecke) / (mindestbreite + RASTER.luecke)))
 

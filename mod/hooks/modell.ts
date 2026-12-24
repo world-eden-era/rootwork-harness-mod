@@ -27,6 +27,11 @@ export async function sitzungsEinsatz($: EngineInterface): Promise<Einsatz> {
   return { ...(model === null ? {} : { model }), ...(effort === null ? {} : { effort }) }
 }
 
+/** Vor der ersten Antwort: das Modell, das in der App gewählt ist. Ohne diese Auskunft sagt die Leiste, dass es noch keines gibt, statt eines zu nennen, das hier nicht gilt. */
+export async function merkeStartmodell($: EngineInterface): Promise<void> {
+  if ((await leseLauf($)) === null) await setzeLauf($, { modell: await $.session.model(), aufwand: null })
+}
+
 /** Merkt, womit die Sitzung wirklich lief; die Leiste zeigt es. Geschrieben wird nur bei einem Wechsel. */
 export async function merkeLauf($: EngineInterface, modell: string, aufwand: string | null): Promise<void> {
   const alt = await leseLauf($)
