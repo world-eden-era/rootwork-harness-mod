@@ -1,7 +1,10 @@
-// Die Regeltexte liegen neben diesem Modul: block.md (bei jeder Nachricht und für jeden Agenten) und checkers.md (Tester und Prüfer im Software-Weg). Je Regel eine Zeile mit „- “.
+// Die Regeltexte liegen neben diesem Modul: block.md (bei jeder Nachricht und für jeden Agenten), checkers.md (Tester und Prüfer im Software-Weg) und readers.md (Agenten, die nur lesen).
+// Je Regel eine Zeile mit „- “. Der Text einer Rolle hat genau eine Quelle: für die Agententypen ihre Datei in mod/agents, für die Sitzung des Menschen sitzung.md.
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { ROLE_NAMES } from "../lib/defaults.mjs";
 import { readText } from "../lib/files.mjs";
+import { pluginRoot } from "../lib/root.mjs";
 import { effective } from "../lib/settings.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -13,8 +16,14 @@ export function rules(name) {
   return ruleCount(text) ? text : "";
 }
 
-/** Der geltende Arbeitsweg der Sitzung mit seiner Herkunft ({ wert, ebene, id }). */
+/** Was eine Rolle zu tun hat, ohne den Kopf der Agentendatei. */
+export function roleText(rolle) {
+  const text = readText(rolle === "sitzung" ? path.join(here, "sitzung.md") : path.join(pluginRoot, "agents", `${rolle}.md`));
+  return (text ?? "").replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n/u, "").trim() || `Deine Rolle ist ${ROLE_NAMES[rolle]}.`;
+}
+
+/** Der eingestellte Arbeitsweg der Sitzung mit seiner Herkunft ({ wert, ebene, id }). */
 export const way = (ctx) => effective(ctx.settings, { sitzung: ctx.session, projekt: ctx.project }, "arbeitsweg");
 
-/** Die Regeln für Tester und Prüfer, wenn in diesem Projekt der Software-Weg gilt, sonst "". */
-export const checkerRules = (ctx) => (ctx.project && way(ctx).wert === "software" ? rules("checkers.md") : "");
+/** Die Regeln für Tester und Prüfer, wenn der Software-Weg gilt, sonst "". Sie gelten auch, wenn die Sitzung im Ordner des Harness läuft. */
+export const checkerRules = (weg) => (weg === "software" ? rules("checkers.md") : "");

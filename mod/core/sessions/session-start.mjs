@@ -1,5 +1,6 @@
 // SessionStart: die Sitzung merken, ihre Einstellungen als benutzt markieren und Merker und Einstellungen wegräumen, die länger als `sitzungenTage` unbenutzt sind.
 import { readOwn, updateOwn } from "../lib/settings.mjs";
+import { settle } from "./kind.mjs";
 import * as store from "./store.mjs";
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -24,14 +25,11 @@ export async function handle(input, ctx) {
   const id = input.session_id;
   if (!id) return null;
   const record = await store.update(ctx.harness, id, (entry) => {
-    entry.projekt = ctx.project;
-    entry.cwd = ctx.cwd;
-    entry.transcript = input.transcript_path ?? entry.transcript;
+    store.describe(entry, input, ctx);
     entry.agentType = input.agent_type ?? entry.agentType;
-    entry.bedient = ctx.env.CLAUDE_CODE_SESSION_ATTENDED !== "0";
-    entry.ende = null;
   });
   await cleanUp(ctx, id);
+  await settle(ctx, record);
   const card = store.cardOf(record);
   return card ? { context: `Diese Sitzung arbeitet an Karte ${card.nummer}: ${card.titel}${card.projekt ? ` (${card.projekt})` : ""}.` } : null;
 }

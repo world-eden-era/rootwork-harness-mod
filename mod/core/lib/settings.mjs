@@ -64,6 +64,9 @@ export function effective(settings, target, dotted) {
   return { wert: null, ebene: null, id: null };
 }
 
+/** Wo ein Wert eingestellt ist, in Worten; `session` ist die Sitzung, die fragt. */
+export const placeWords = ({ ebene, id }, session = null) => (ebene === "sitzung" ? (id === session ? "für diese Sitzung" : `für die Sitzung ${String(id).slice(0, 8)}`) : ebene === "projekt" ? `für das Projekt ${id}` : "für den ganzen Harness");
+
 /** Modell und Aufwand eines Agententyps, je Feld einzeln geerbt. `schwere` („leicht“ oder „schwer“) gilt nur beim Bauer: Er bekommt sein Modell nach der Schwere der Karte. */
 export const effectiveAgent = (settings, target, type, schwere = null) => ({
   modell: (type === "bauer" && schwere ? effective(settings, target, `agenten.bauer.${schwere}`).wert : null) ?? effective(settings, target, `agenten.${type}.modell`).wert,

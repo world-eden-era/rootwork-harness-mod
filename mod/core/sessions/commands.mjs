@@ -1,22 +1,37 @@
 // Bereich „sitzung“: wofür diese Sitzung da ist, welche Sitzungen laufen und an welcher Karte diese hier arbeitet. Eine Karte beginnt man mit „harness karte beginnen“.
 import { KINDS, ROLE_NAMES } from "../lib/defaults.mjs";
 import { done, HarnessError } from "../lib/result.mjs";
-import { current, list } from "./index.mjs";
-import { setKind } from "./kind.mjs";
+import { projectOf } from "../lib/root.mjs";
+import { news } from "../rules/news.mjs";
+import { current, list, startCard } from "./index.mjs";
+import { NEXT, setKind } from "./kind.mjs";
 
-const NEXT = {
-  neu: (projekt) => `Leg ${projekt ? `das Projekt ${projekt}` : "das Projekt"} jetzt an.`,
-  bestehend: () => "Seine Einstellungen gelten jetzt in dieser Sitzung.",
-  recherche: () => "Hier wird gelesen und geantwortet; eine Karte braucht es erst, wenn sich Dateien ändern sollen.",
-  direkt: () => "Es fehlt noch die Karte: Beginne sie mit „harness karte beginnen <Nummer>“.",
+/** Beginnt die genannte Karte. Die Art gilt dann schon: Erst mit ihr steht fest, nach welchem Weg die Karte begonnen wird. */
+async function beginCard(ctx, projekt, nummer) {
+  try { return await startCard(ctx, { card: { projekt, nummer } }); }
+  catch (error) {
+    if (error instanceof HarnessError) error.message = `Gespeichert ist „Direkt: ${projekt}“, die Karte ist aber nicht begonnen. ${error.message}`;
+    throw error;
+  }
+}
+
+/** Wer in einem Projektordner ein anderes Projekt wählt, muss auch dorthin wechseln: Im Ordner gelten immer dessen eigene Einstellungen. */
+const elsewhere = (ctx, projekt) => {
+  const here = projectOf(ctx.harness, ctx.cwd);
+  return here && projekt && here !== projekt ? ` Diese Sitzung liegt aber im Ordner von ${here}, und dort gelten dessen Einstellungen: Wechsle in den Ordner von ${projekt}.` : "";
 };
 
 export const commands = {
   art: {
-    hilfe: "<neu|bestehend|recherche|direkt> [--projekt <Name>]  wofür diese Sitzung da ist; danach gelten hier die Einstellungen dieses Projekts",
+    hilfe: "<neu|bestehend|recherche|direkt> [--projekt <Name>] [--karte <Nummer>]  wofür diese Sitzung da ist; danach gelten hier die Einstellungen dieses Projekts. --karte beginnt bei „direkt“ gleich die Karte",
     async run(ctx, args) {
+      if (args.karte !== undefined && args._[0] !== "direkt") throw new HarnessError("Eine Karte (--karte) gibt es nur bei „direkt“. Sonst beginnst du sie mit „harness karte beginnen <Nummer>“.", "KARTE_NUR_DIREKT");
       const { art, projekt } = await setKind(ctx, { art: args._[0], projekt: typeof args.projekt === "string" ? args.projekt : null });
-      return done(`${KINDS[art]}${projekt ? `: ${projekt}` : ""}. ${NEXT[art](projekt)}`, { art, projekt });
+      ctx.reload();
+      const card = args.karte === undefined ? null : await beginCard(ctx, projekt, args.karte);
+      // Claude arbeitet gleich weiter und erfährt hier, was jetzt gilt; wählt der Mensch im Fenster, erfährt es die Sitzung mit der nächsten Nachricht.
+      const text = ctx.person || ctx.agent ? null : await news(ctx);
+      return { ...done(`${KINDS[art]}${projekt ? `: ${projekt}` : ""}. ${NEXT[art](projekt, card)}${elsewhere(ctx, projekt)}`, { art, projekt, karte: card && { nummer: card.nummer, titel: card.titel } }), ...(text ? { text } : {}) };
     },
   },
   liste: {
