@@ -5,7 +5,7 @@
 import { BOARD_WAYS, WAY_NAMES, WAYS } from "../lib/defaults.mjs";
 import { HarnessError } from "../lib/result.mjs";
 import { effective } from "../lib/settings.mjs";
-import { lastWay } from "./owner.mjs";
+import { choseDirect, lastWay } from "./owner.mjs";
 
 /** Von wenig zu viel Prüfung. */
 const STRICT = ["einfach", "erweitert", "software"];
@@ -33,11 +33,15 @@ export function wayOf(ctx, { labels = [], eltern = [], projekt = ctx.project, si
   return { weg, danach: strictest([...own, ...waysOn(eltern)]) ?? (weg === "direkt" ? below : weg), etikett: own.length > 0 };
 }
 
-/** Ob eine Sitzung diesen Weg an eine Karte schreiben darf: Weniger Prüfung als eingestellt wählt nur der Mensch, im Chat oder selbst. */
-export function mayLabel(ctx, { weg, projekt, bisher = [] }) {
+/** Ob eine Sitzung diesen Weg an eine Karte schreiben darf: Weniger Prüfung als eingestellt wählt nur der Mensch, im Chat oder selbst. `teil`: Unterkarten schneidet der Planer selbst für den direkten Weg. */
+export function mayLabel(ctx, { weg, projekt, bisher = [], teil = false }) {
   if (!WAYS.includes(weg)) throw new HarnessError(`Den Arbeitsweg „${weg}“ gibt es nicht. Es gibt: ${WAYS.join(", ")}.`, "WEG_UNBEKANNT");
   if (ctx.person) return;
   const { danach } = wayOf(ctx, { labels: bisher, projekt });
-  if (weg === "direkt" || STRICT.indexOf(weg) >= STRICT.indexOf(danach) || lastWay(ctx) === weg) return;
+  if (weg === "direkt") {
+    if (teil || waysOn(bisher).includes(weg) || choseDirect(ctx)) return;
+    throw new HarnessError("„Direkt“ wählt nur der Mensch: Frag ihn im Chat, ob diese Sitzung die Karte selbst erledigen soll, und versuch es nach seiner Antwort noch einmal.", "WEG_NICHT_GEWAEHLT");
+  }
+  if (STRICT.indexOf(weg) >= STRICT.indexOf(danach) || lastWay(ctx) === weg) return;
   throw new HarnessError(`Hier gilt der Weg „${WAY_NAMES[danach]}“. Einen Weg mit weniger Prüfung wählt nur der Mensch: Frag ihn im Chat, und versuch es nach seiner Antwort noch einmal.`, "WEG_NICHT_GEWAEHLT");
 }

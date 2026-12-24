@@ -53,7 +53,7 @@ function unreleased(ctx, files, free) {
   const [card] = cards;
   const type = store.pluginType(ctx.agentType);
   return `Karte ${card.nummer} ist noch nicht freigegeben, und bis dahin ändert niemand Projektdateien für sie; ein Planer schreibt die Karte, er baut nicht. Fehlt etwas an ihr, trag es mit „harness karte ergaenzen ${card.nummer} …“ nach.${
-    type && type !== "bauer" ? " Dann ist deine Arbeit fertig: Gebaut wird sie nach der Freigabe von einem Bauer." : ` Ist sie freigegeben, beginne sie zum Bauen: „harness karte beginnen ${card.nummer} --typ bauer“.`}`;
+    type && type !== "bauer" ? " Dann ist deine Arbeit fertig: Gebaut wird sie nach der Freigabe von einem Bauer." : ` Ist sie freigegeben, baut sie auf dem erweiterten Weg und dem Software-Weg ein Bauer im Lauf, sonst du: „harness karte beginnen ${card.nummer} --typ bauer“.`}`;
 }
 
 /** Ein Satz, warum das nicht geht und wie es weitergeht, oder null. `free`: was im Harness-Ordner jeder ändern darf. */

@@ -59,7 +59,7 @@ test("In einer Claude-Sitzung schreibt immer sie selbst: Ein anderes --sitzung m
   for (const line of [["beginnen", "1", "--typ", "tester"], ["haken", "1", "1"], ["notiz", "1", "x"], ["weg", "1", "einfach"], ["ready", "1"], ["abschliessen", "1"], ["zurueck", "1", "--typ", "tester", "--befund", "x"]]) await fails(other(["karte", ...line], "erfunden3"), "FREMDE_SITZUNG");
   await fails(other(["sitzung", "art", "direkt", "--projekt", "alpha", "--karte", "1"], "s-2"), "SITZUNG_UNBEKANNT");
   await store.update(s.harness, "s-2", () => {});
-  await fails(other(["sitzung", "art", "direkt", "--projekt", "alpha", "--karte", "1"], "s-2"), "FREMDE_SITZUNG");
+  await fails(other(["sitzung", "art", "direkt", "--projekt", "alpha", "--karte", "1"], "s-2"), "ART_NICHT_GEWAEHLT");
   await fails(s.run(["karte", "bericht", "1", "--typ", "tester", "--getestet", "Alles da."]), "SELBST_GEPRUEFT");
   await fails(s.run(["karte", "abschliessen", "1"]), "KEIN_TEST");
   assert.equal(s.github.issues.get(1).offen, true);
@@ -148,7 +148,8 @@ test("zurueck gibt es nur aus Building, QA und Review; aus dem Backlog zieht dam
 });
 
 test("Ein Planer schreibt die Karte, er baut nicht: An einer Karte ohne Freigabe ändert er keine Projektdatei", async (t) => {
-  const s = setup(t);
+  // Auf dem einfachen Weg baut die Sitzung danach selbst; auf dem erweiterten tut es ein Bauer (guards-ohne-karte.test.mjs).
+  const s = setup(t, WEG("einfach"));
   await s.run(s.karte());
   assert.match(await edit(s, "liste.md"), /arbeitet an keiner Karte/u);
   assert.match((await s.run(["karte", "beginnen", "1", "--typ", "planer"])).satz, /Beachte: Sie ist noch nicht freigegeben/u);
@@ -166,7 +167,7 @@ test("Ein Planer schreibt die Karte, er baut nicht: An einer Karte ohne Freigabe
   await s.run(["karte", "beginnen", "1", "--typ", "tester"], { agent: "a-frei" });
   assert.match(await edit(s, "liste.md", { agent: "a-frei" }), /noch nicht freigegeben/u);
   // Der genannte Weg geht: Der Mensch gibt frei, die Sitzung beginnt zu bauen.
-  await fails(s.run(["karte", "beginnen", "1", "--typ", "bauer"]), "NUR_PERSON");
+  await fails(s.run(["karte", "beginnen", "1", "--typ", "bauer"]), "HERKUNFT");
   await s.frei();
   await s.run(["karte", "beginnen", "1", "--typ", "bauer"]);
   assert.equal(await edit(s, "liste.md"), null);
@@ -523,6 +524,7 @@ test("Auf dem direkten Weg entsteht keine neue Karte, gleich ob ihn das Etikett 
     const s = setup(t);
     const nummer = card(s, chosen ? "weg:erweitert" : "weg:direkt");
     if (chosen) {
+      await s.say("Direkt");
       await s.run(["sitzung", "art", "direkt", "--projekt", "alpha"]);
       assert.match(await shell(s, ORIGINALE[0]), /Auf dem direkten Weg entsteht keine neue Karte.*harness karte beginnen <Nummer>/u);
     }
@@ -539,6 +541,7 @@ test("Auf dem direkten Weg entsteht keine neue Karte, gleich ob ihn das Etikett 
   const s = setup(t);
   const nummer = card(s, "weg:erweitert");
   await s.run(["karte", "beginnen", nummer]);
+  await s.say("Die Karte bitte direkt.");
   await s.run(["karte", "weg", nummer, "direkt"]);
   assert.match(await shell(s, ORIGINALE[0]), /direkten Weg/u);
 });

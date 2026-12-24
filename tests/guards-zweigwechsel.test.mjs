@@ -27,6 +27,8 @@ test("steht das Projekt auf dem Arbeitszweig, hält eine offene Karte jeden Weg 
   for (const command of [`git --git-dir="${slashed}/.git" merge zweig-a`, `git --git-dir "${slashed}/.git" merge zweig-a`, `GIT_DIR="${slashed}/.git" git merge zweig-a`]) {
     assert.match((await way(shell(command), s.ctx({ cwd: s.harness })))?.block ?? "ging durch", /offen/u, command);
   }
+  // Von main in den Arbeitszweig liefert nichts aus.
+  for (const command of ["git checkout zweig-a && git merge main", "git switch zweig-a; git merge main", "git switch -c neu && git merge zweig-a"]) assert.equal(await way(shell(command), s.ctx()), null, command);
   assert.match((await way(shell("git pull . zweig-a"), s.ctx()))?.block ?? "ging durch", /offen/u);
 });
 

@@ -61,6 +61,14 @@ export function namesCard(ctx, nummer) {
 const STEMS = { direkt: "direkte?[nrms]?", einfach: "einfache?[nrms]?", erweitert: "erweiterte?[nrms]?", software: "software" };
 const NAMED = Object.entries(STEMS).map(([weg, stem]) => [weg, new RegExp(`(?<!\\p{L})${stem}[\\s-]+(?:harness[\\s-]+)?(?:arbeits)?weg(?!\\p{L})|(?<!\\p{L})(?:arbeits)?weg\\s*(?:[:=]|ist|soll)?\\s*["„]?${stem}(?!\\p{L})`, "iu")]);
 
+const DIRECT = /(?<!\p{L})direkt(?:e[nrms]?)?(?!\p{L})/iu;
+const ABOUT = /(?<!\p{L})(?:karten?|issue|ticket|sitzung|session|modus|(?:arbeits)?weg)(?!\p{L})|#\d/iu;
+/** Ob der Mensch in dieser Sitzung „Direkt“ gewählt hat: im Auswahlfenster, als kurze Antwort oder in einem Satz über Karte, Weg oder Sitzung; „mach das direkt“ allein ist keine Wahl. */
+export const choseDirect = (ctx) => own(ctx).some((text) => sentences(text).some((sentence) => {
+  const words = sentence.match(/\p{L}+/gu) ?? [];
+  return DIRECT.test(sentence) && !NO.test(sentence) && !words.some((word) => word.toLowerCase() === "oder") && (words.length < 3 || ABOUT.test(sentence));
+}));
+
 /** Der Weg, den der Mensch in dieser Sitzung zuletzt gewählt hat, oder null. */
 export function lastWay(ctx) {
   for (const text of own(ctx)) {

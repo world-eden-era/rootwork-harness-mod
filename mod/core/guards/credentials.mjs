@@ -6,9 +6,10 @@ import { answer, commands, fileWords } from "./shell.mjs";
 
 const B = "(?:^|[^A-Za-z0-9._-])"; // Grenze vor einem Namen
 const E = "(?:[^A-Za-z0-9._-]|$)"; // Grenze nach einem Namen
+// Programmtext ist keine Datei: eigene?.env, process.env.TEST, import.meta.env.DEV.
 const SECRET_SOURCE = [
-  B + "\\.env" + E,
-  "\\.env\\.(?:local|production|prod|staging|development|dev|test)" + E,
+  B + "(?<!\\w\\?)\\.env" + E,
+  "(?<!\\w\\?|\\b(?:process|import\\.meta)\\??)\\.env\\.(?:local|production|prod|staging|development|dev|test)" + E,
   B + "id_(?:rsa|ed25519|ecdsa)" + E,
   B + "\\.npmrc" + E,
   // Ohne Endung nur als Pfad (.aws/credentials): Das bloße Wort steht in vielen Texten.

@@ -109,6 +109,11 @@ test("Befehle", async (t) => {
     // Die Kennzeichen der Sitzung vor einem Git-Befehl zu entfernen schaltet die zweite Prüfung ab.
     ["env -u CLAUDECODE -u CLAUDE_CODE_SESSION_ID git hoch origin main", true], ["CLAUDECODE= git push", true],
     ["git config core.hooksPath /dev/null", true], ["git -c core.hooksPath=/dev/null push origin x", true], ["git config --get core.hooksPath", false], ["git config core.hooksPath", false],
+    // Welche Sitzung schreibt, sagt nur Claude.
+    ["CLAUDE_CODE_SESSION_ID=erfunden node cli.mjs karte bericht 1", true], ["export CLAUDE_CODE_SESSION_ID=x; harness karte bericht 1", true], ["$env:CLAUDE_CODE_SESSION_ID = 'x'; node cli.mjs x", true],
+    ["unset CLAUDE_CODE_SESSION_ID; node cli.mjs x", true], ["env -u CLAUDE_CODE_SESSION_ID node cli.mjs x", true], ["Remove-Item env:CLAUDE_CODE_SESSION_ID", true],
+    ["node -e \"process.env.CLAUDE_CODE_SESSION_ID='x';import('./cli.mjs')\"", true], ["echo $CLAUDE_CODE_SESSION_ID", false], ["echo $env:CLAUDE_CODE_SESSION_ID", false], ["grep -rn CLAUDE_CODE_SESSION_ID= mod", false],
+    ["ls sitzungen/$CLAUDE_CODE_SESSION_ID/x=1", false], ["[ \"$CLAUDE_CODE_SESSION_ID\" = x ]", false], ["if ($env:CLAUDE_CODE_SESSION_ID -eq 'x') { 1 }", false],
     // Welcher Agent einen Kartenbefehl gibt, sagt nur der Harness.
     ["export ROOTWORK_HARNESS_AGENT=x; harness karte bericht 1", true], ["$env:ROOTWORK_HARNESS_AGENT = 'x'", true], ["grep -rn ROOTWORK_HARNESS_AGENT= mod", false],
   ];

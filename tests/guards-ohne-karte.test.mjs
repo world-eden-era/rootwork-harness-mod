@@ -220,6 +220,7 @@ test("frei ist, wer als Bauer gestartet wurde, wessen Karte einen anderen Weg tr
   const direct = project(t, { weg: "erweitert" });
   await begun(direct);
   assert.match(await direct.write(file(direct)) ?? "", NOT_ITSELF);
+  await direct.say("Direkt");
   assert.equal((await direct.run(["sitzung", "art", "direkt", "--projekt", "alpha"])).ok, true);
   assert.equal(await direct.write(file(direct)), null, "auf „Direkt“ gestellt");
 

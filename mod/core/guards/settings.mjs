@@ -20,6 +20,8 @@ const PRETENDS = [
   // Als Sitzung gilt jeder Wert von CLAUDECODE; umgehen heißt darum entfernen oder leeren.
   /\bunset\b[^;&|\n]*\bCLAUDECODE\b|\bexport\s+-n\s+CLAUDECODE\b|(?:\s-u\s*|--unset[= ])["']?CLAUDECODE\b|(?<![$\w:{])CLAUDECODE=(?=\s|$|[;&|])|CLAUDECODE["'\]]*\s*=\s*(?:""|''|\$null\b)|env:CLAUDECODE["'\]]*\s*=\s*$|\b(?:remove-item|ri|rm|del|erase|clear-item)\b[^;&|\n]*env:[\\/]?CLAUDECODE\b|SetEnvironmentVariable\s*\(\s*["']CLAUDECODE|delete\s+process\.env(?:\.|\[\s*["'])CLAUDECODE/imu,
   /\benv\s+(?:-i|--ignore-environment|-)\s[^\n]*cli\.mjs/iu,
+  // Welche Sitzung schreibt, sagt nur Claude: Mit einer erfundenen Kennung baute sie als jemand anderes und prüfte sich danach selbst.
+  /\bunset\b[^;&|\n]*\bCLAUDE_CODE_SESSION_ID\b|(?:\s-u\s*|--unset[= ])["']?CLAUDE_CODE_SESSION_ID\b|(?<![$\w:{.])CLAUDE_CODE_SESSION_ID=(?!=)|env:CLAUDE_CODE_SESSION_ID["'\]}]*\s*=(?!=)|\b(?:remove-item|ri|rm|del|erase|clear-item|(?:set|new)-item)\b[^;&|\n]*env:[\\/]?CLAUDE_CODE_SESSION_ID\b|SetEnvironmentVariable\s*\(\s*["']CLAUDE_CODE_SESSION_ID|process\.env(?:\.|\[\s*["'])CLAUDE_CODE_SESSION_ID["'\]]*\s*=(?!=)|delete\s+process\.env(?:\.|\[\s*["'])CLAUDE_CODE_SESSION_ID/imu,
 ];
 // Programme, die nur lesen oder ausgeben; alles andere, das die Datei nennt, gilt als Schreiben. sed und Einzeiler (node -e) lesen, solange in ihnen nichts schreibt.
 const READERS = new Set(["cat", "type", "get-content", "gc", "grep", "egrep", "rg", "findstr", "select-string", "sls", "head", "tail", "less", "more", "ls", "dir", "get-childitem", "gci", "get-item", "test-path", "stat", "wc", "jq", "diff", "fc", "get-filehash", "sha256sum", "echo", "write-output", "write-host", "printf", "convertfrom-json", "select-object", "where-object", "foreach-object", "format-list", "format-table", "measure-object", "sort", "cut", "git",
@@ -120,8 +122,8 @@ function disablesCheck(list, index, line) {
 
 function shellProblem(line, ctx) {
   const list = commands(line, ctx.cwd);
-  // Bei einem Programm, das nur liest oder etwas weitergibt (git commit -m), zählt nur, was vor ihm steht: „env -u CLAUDECODE git …“ läuft wirklich ohne das Kennzeichen.
-  if (list.some((command) => PRETENDS.some((pattern) => pattern.test(`${[...command.before, ...(reads(command) ? [] : command.words)].join(" ")} `)))) return PERSON_TEXT;
+  // Bei einem Programm, das nur liest oder etwas weitergibt (git commit -m), zählt nur, was vor ihm steht: „env -u CLAUDECODE git …“ läuft wirklich ohne das Kennzeichen. Ein Einzeiler (node -e) setzt es selbst.
+  if (list.some((command) => PRETENDS.some((pattern) => pattern.test(`${[...command.before, ...(reads(command) && !INLINE.has(command.program) ? [] : command.words)].join(" ")} `)))) return PERSON_TEXT;
   if (list.some((_, i) => disablesCheck(list, i, line))) return CHECK_TEXT;
   const files = [settingsFile(ctx.harness), storeFile(ctx.harness)].map(comparable);
   const isProtected = (word, dir) => files.includes(comparable(path.resolve(dir, word)));

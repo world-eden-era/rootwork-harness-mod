@@ -23,7 +23,10 @@ const READS = [
   ["Bash", { command: "grep -rn credentials src" }, false], ["Bash", { command: "grep -n \"altes|credentials/iu\" bericht.md" }, false], ["Bash", { command: "git commit -m \"liest .env und credentials nicht\"" }, false],
   ["Bash", { command: "echo .env steht in .gitignore" }, false], ["Bash", { command: "gh issue create --title \"Umgang mit .env\" --body x" }, false], ["Bash", { command: "ls src/credentials/index.ts" }, false],
   ["Bash", { command: "node -e \"/a|credentials/iu.test(x)\"" }, false],
+  // Ein Ausdruck in Programmtext ist keine Datei.
+  ["Bash", { command: "node -e \"x(process.env.TEST, import.meta.env.DEV, own?.env, own.env)\"" }, false],
   // Alles, was die Datei wirklich öffnen kann, weiter schon.
+  ["Bash", { command: "cat web.env.production" }, true], ["Bash", { command: "cat process/.env" }, true],
   ["Bash", { command: "cat ~/.aws/credentials" }, true], ["Bash", { command: "node -e \"require('fs').readFileSync('.env')\"" }, true], ["Bash", { command: "F=.env; cat $F" }, true], ["Bash", { command: "cat < .env" }, true],
   ["Bash", { command: "grep KEY .env" }, true], ["Bash", { command: "cp .env sicherung" }, true], ["Bash", { command: "git add .env" }, true], ["Bash", { command: "bash -c \"cat .env\"" }, true],
   ["Bash", { command: "source .env" }, true], ["Bash", { command: "docker run --env-file=.env x" }, true], ["PowerShell", { command: "$t = Get-Content .env" }, true], ["Bash", { command: "echo x >> .env" }, true],

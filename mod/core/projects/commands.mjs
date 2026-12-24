@@ -59,10 +59,10 @@ export const commands = {
     },
   },
   nachziehen: {
-    hilfe: "holt in allen bekannten Projekten und Arbeitskopien nach, was fehlt: das Plugin und den Git-Schutz",
+    hilfe: "holt in allen bekannten Projekten und Arbeitskopien nach, was fehlt: das Plugin, den Git-Schutz und die Angaben, mit denen Git kein Anmeldefenster öffnet",
     async run(ctx) {
       const { ordner, hinweise } = await catchUp(ctx);
-      const sentence = ordner.length ? `In ${ordner.length} Ordnern eingeschaltet, wo das Plugin fehlte.` : "Das Plugin ist überall eingeschaltet, wo es hingehört.";
+      const sentence = ordner.length ? `In ${ordner.length} ${ordner.length === 1 ? "Ordner" : "Ordnern"} ist nachgeholt, was fehlte.` : "Das Plugin ist überall eingeschaltet, wo es hingehört.";
       return done(withNotes(`${sentence} Der Git-Schutz ist eingerichtet.`, hinweise), { ordner, hinweise });
     },
   },

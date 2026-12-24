@@ -1,6 +1,7 @@
 // Wofür eine Sitzung da ist. Der Harness fragt das einmal am Anfang, mit genau diesen vier Möglichkeiten (Owner 23.12.2026: „er fragt mich nicht was das für eine sitzung ist (neues projekt,
 // bestehendes projekt, recherche, oder direkt“). Die Antwort steht mit dem Projekt bei den Einstellungen der Sitzung: Ab dann gelten hier die Einstellungen dieses Projekts, auch wenn die
 // Sitzung im Ordner des Harness läuft. „Direkt“ heißt, dass sie Arbeit an einer Karte erledigt, die es schon gibt; darum gilt dann für diese eine Sitzung der direkte Weg.
+import { choseDirect } from "../cards/owner.mjs";
 import { KINDS } from "../lib/defaults.mjs";
 import { comparable, isInside } from "../lib/files.mjs";
 import { HarnessError } from "../lib/result.mjs";
@@ -93,6 +94,8 @@ export async function setKind(ctx, { art, projekt = null }) {
   if (!KINDS[art]) throw new HarnessError(`Die Art „${art ?? ""}“ gibt es nicht. Es gibt: ${Object.keys(KINDS).join(", ")}.`, "ART_UNBEKANNT");
   const chosen = art === "neu" ? projekt : projekt ? demandProject(ctx, projekt) : ctx.project;
   if (!chosen && ["bestehend", "direkt"].includes(art)) throw new HarnessError(`Es fehlt, um welches Projekt es geht (--projekt <Name>). Es gibt: ${listed(projects(ctx))}.`, "PROJEKT_FEHLT");
+  // Damit stellt sich die Sitzung auf den direkten Weg; den wählt sie nie selbst.
+  if (art === "direkt" && !ctx.person && kindOf(ctx)?.art !== "direkt" && !choseDirect(ctx)) throw new HarnessError(`„${KINDS.direkt}“ wählt nur der Mensch: Frag ihn, ob diese Sitzung eine Karte selbst erledigen soll, und versuch es nach seiner Antwort noch einmal.`, "ART_NICHT_GEWAEHLT");
   await updateOwn(ctx.harness, (own) => {
     const entry = entryOf(own, ctx.session);
     entry.art = art;

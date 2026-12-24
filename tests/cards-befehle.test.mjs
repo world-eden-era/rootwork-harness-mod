@@ -312,6 +312,8 @@ test("das Etikett an der Karte geht der Einstellung vor; einen Weg mit weniger P
   assert.equal((await s.run(["karte", "zeigen", "1"])).daten.karte.weg, "einfach");
   await s.run(["karte", "weg", "1", "software"]);
   assert.deepEqual(s.github.issues.get(1).labels, ["weg:software"]);
+  for (const nothing of ["Kannst du das direkt hochladen?", "Soll das direkt oder einfach sein? Karte 1", "Karte 1 nicht direkt."]) { await s.say(nothing); await fails(s.run(["karte", "weg", "1", "direkt"]), "WEG_NICHT_GEWAEHLT"); }
+  await s.say("Mach Karte 1 direkt.");
   await s.run(["karte", "weg", "1", "direkt"]);
   assert.deepEqual(s.github.issues.get(1).labels, ["weg:software", "weg:direkt"]);
   const card = (await s.run(["karte", "zeigen", "1"])).daten.karte;

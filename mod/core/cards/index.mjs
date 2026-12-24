@@ -10,7 +10,7 @@ import { effective, value } from "../lib/settings.mjs";
 import * as sessions from "../sessions/store.mjs";
 import * as gitHub from "./github.mjs";
 import { howToQuote, namesCard, saidByOwner } from "./owner.mjs";
-import { demandProof, evidences, nextRound, reported, valid } from "./proof.mjs";
+import { builtBy, demandProof, evidences, nextRound, reported, valid } from "./proof.mjs";
 import { quality } from "./quality.mjs";
 import { addSteps, checklist, fromOwner, markOf, missing, points, supplement, tickLine, withMark, withoutMarks } from "./text.mjs";
 import { labelLook, mayLabel, onBoard, wayLabel, wayOf, waysOn } from "./way.mjs";
@@ -218,7 +218,7 @@ export async function createCard(ctx, { projekt = ctx.project, titel, text = "",
   const parent = unter === null ? null : await gitHub.readIssue(ctx, repo, number(unter), { projekt });
   if (parent && !parent.offen) throw new HarnessError(`Die Auftragskarte ${parent.nummer} ist geschlossen; darunter kommt keine neue Karte.`, "KARTE_ZU");
   const labels = weg ? [wayLabel(weg)] : [];
-  if (weg && !parent) mayLabel(ctx, { weg, projekt });
+  if (weg && weg !== "direkt" && !parent) mayLabel(ctx, { weg, projekt });
   const way = wayOf(ctx, { labels, eltern: parent?.labels, projekt });
   if (way.weg === "direkt" && !parent) throw new HarnessError("Der direkte Weg erledigt Arbeit an einer Karte, die es schon gibt: Beginne sie mit „harness karte beginnen <Nummer>“. Als neue Karte gibt es ihn nur unter einer Auftragskarte (--unter <Nummer>).", "DIREKT_NEU");
   const board = gitHub.demandBoard(repo, await gitHub.boardOf(ctx, repo, { projekt }));
@@ -452,7 +452,7 @@ export async function addSubSteps(ctx, { projekt = ctx.project, nummer, unter = 
 export async function setWay(ctx, { projekt = ctx.project, nummer, weg }) {
   demandSelf(ctx);
   const { repo, raw } = await readRaw(ctx, projekt, nummer);
-  mayLabel(ctx, { weg, projekt, bisher: raw.labels });
+  mayLabel(ctx, { weg, projekt, bisher: raw.labels, teil: Boolean(raw.eltern) });
   const now = waysOn(raw.labels);
   const remove = weg === "direkt" ? [] : raw.labels.filter((label) => waysOn([label]).some((name) => name !== weg));
   if (!now.includes(weg) || remove.length) await gitHub.setLabels(ctx, repo, raw.nummer, { add: [wayLabel(weg)], remove, looks: { [wayLabel(weg)]: labelLook(weg) } }, { projekt });
@@ -551,8 +551,30 @@ async function demandMerged(ctx, { projekt, raw }) {
   throw new HarnessError(`Zu Karte ${raw.nummer} gibt es keinen Pull Request, und auf dem Software-Weg schließt sie erst, wenn ihrer zusammengeführt ist. Gibt es ihn schon, schreib „Closes #${raw.nummer}“ in seinen Text. Hat sie keinen Code, frag den Menschen, ob der erweiterte Weg gilt; nach seinem Ja geht es mit „harness karte weg ${way} erweitert“ weiter.`, "KEIN_PULL");
 }
 
+/**
+ * Ob super-board diese Karte auf dem Software-Weg zu Ende gebracht hat, wie seine Anleitung es vorsieht (run.md, „Merge protocol“): Der Prüfer führt zusammen, schließt dann die Karte und schreibt
+ * erst danach seinen Bericht; abgehakt wird im Pull Request. Es zählen darum der zusammengeführte Pull Request, der Test an der Karte und der Prüfer selbst, sonst sein Bericht am Pull Request.
+ */
+async function landed(ctx, { projekt, raw }) {
+  const { repo, nummer } = raw;
+  const record = ctx.session ? sessions.read(ctx.harness, ctx.session) : null;
+  if (raw.unterkarten.gesamt || wayFor(ctx, projekt, raw).danach !== "software" || builtBy(record, { repo, nummer }, ctx.agent)) return false;
+  if (!valid(await proofs(ctx, raw, projekt), { geaendert: raw.geaendert, danach: "software" }).test) return false;
+  const pulls = await gitHub.pullsOf(ctx, repo, nummer, { projekt });
+  if (!pulls.length || pulls.some((pull) => pull.state !== "MERGED")) return false;
+  const typ = sessions.pluginType(ctx.agentType) ?? sessions.cardsOf(record).find((entry) => ctx.agent && entry.agent === ctx.agent)?.typ;
+  if (ctx.agent && typ === "pruefer") return true;
+  for (const pull of pulls) if ((await gitHub.pullComments(ctx, repo, pull.number, { projekt })).some((body) => /^\[reviewer\] \[report\] ✅/u.test(withoutMarks(body)))) return true;
+  return false;
+}
+
 /** Ob eine Karte fertig ist: jeder Schritt abgehakt, jede Unterkarte geschlossen, Test und Prüfung nach ihrem Weg, Code zusammengeführt. Wirft sonst mit dem Satz, was fehlt. */
 export async function demandDone(ctx, { projekt, raw }) {
+  try { await complete(ctx, { projekt, raw }); }
+  catch (error) { if (!(error instanceof HarnessError) || !await landed(ctx, { projekt, raw }).catch(() => false)) throw error; }
+}
+
+async function complete(ctx, { projekt, raw }) {
   const steps = checklist(raw.text);
   const { gesamt, fertig } = raw.unterkarten;
   if (gesamt > fertig) throw new HarnessError(`Unter Karte ${raw.nummer} ${gesamt - fertig === 1 ? "ist noch eine Unterkarte" : `sind noch ${gesamt - fertig} Unterkarten`} offen.`, "UNTERKARTEN_OFFEN");

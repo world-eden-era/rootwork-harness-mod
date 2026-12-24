@@ -12,6 +12,7 @@ import { list } from "../mod/core/sessions/index.mjs";
 import { asks, kindOf, setKind } from "../mod/core/sessions/kind.mjs";
 import * as store from "../mod/core/sessions/store.mjs";
 import { setup as cards, superBoard } from "./cards-helpers.mjs";
+import { protocol, said as spoken } from "./guards-helpers.mjs";
 import { source, write } from "./helpers.mjs";
 
 const text = (answer) => answer?.hookSpecificOutput?.additionalContext ?? "";
@@ -29,7 +30,9 @@ function setup(t, options) {
   return {
     ...s, start: (extra, cwd) => start({ source: "startup", ...extra }, cwd), say: at("UserPromptSubmit"), agent: at("SubagentStart"),
     /** Eine Wahl, die an der Sitzung vorbei gespeichert wird, wie es das Fenster tut: Claude hört davon erst mit der nächsten Nachricht. */
-    choose: (art, projekt) => setKind(s.ctx({ cwd: s.harness }), { art, projekt }),
+    choose: (art, projekt) => setKind(Object.assign(s.ctx({ cwd: s.harness }), { person: true }), { art, projekt }),
+    /** Der Satz des Menschen im Protokoll dieser Sitzung. */
+    sagt: (satz, id = "s-1") => store.update(s.harness, id, (record) => { record.transcript = protocol(path.join(s.base, `wort-${id}.jsonl`), spoken(satz)); }),
   };
 }
 
@@ -118,6 +121,7 @@ test("„sitzung art direkt --karte“ beginnt gleich die Karte; geht das nicht,
   const s = setup(t);
   await s.run(s.karte());
   await s.frei();
+  await s.sagt("Direkt, Karte 1");
   await assert.rejects(s.run(["sitzung", "art", "direkt", "--projekt", "alpha", "--karte", "7"]), /Gespeichert ist „Direkt: alpha“, die Karte ist aber nicht begonnen\. /u);
   const done = await s.run(["sitzung", "art", "direkt", "--projekt", "alpha", "--karte", "1"], { cwd: s.harness });
   assert.match(done.satz, /^Direkt: alpha\. Erledige Karte 1 mit allen Unterpunkten\./u);
@@ -205,6 +209,7 @@ test("Auf „Direkt“ hört eine Sitzung nur einen Weg: Sie erledigt auch eine 
   await s.run(s.karte(["--weg", "software"]));
   await s.frei();
   s.start();
+  await s.sagt("Direkt");
   const chosen = await s.run(["sitzung", "art", "direkt", "--projekt", "alpha"], { cwd: s.harness });
   assert.match(chosen.text, /es gilt der direkte Weg.*Das gilt auch für eine Karte mit einem Etikett weg:…/u);
   const started = await s.run(["karte", "beginnen", "1", "--projekt", "alpha"], { cwd: s.harness });
@@ -308,7 +313,7 @@ test("Ein neues Etikett an der eigenen Karte kommt mit der nächsten Nachricht a
   s.github.offline = true;
   assert.equal(await say(), "", "nicht zu lesen heißt nicht: das Etikett ist weg");
   s.github.offline = false;
-  await setKind(s.ctx(), { art: "direkt", projekt: "alpha" });
+  await setKind(Object.assign(s.ctx(), { person: true }), { art: "direkt", projekt: "alpha" });
   assert.match(await say(), /gewählt ist „Direkt“, alpha; es gilt der direkte Weg \(eingestellt für diese Sitzung\)/u, "was der Mensch für diese Sitzung wählt, erledigt sie selbst");
 });
 
@@ -364,6 +369,7 @@ test("Wer eine Karte beginnt, erfährt in der Antwort die Notizen, die schon dar
   await store.update(s.harness, "s-1", (record) => { record.karten[0].seit = Date.now(); });
   assert.doesNotMatch((await sessionStart({ source: "resume" }, s.ctx())).context, /neue Notiz/u);
   await s.run(["einstellung", "setzen", "--feld", "board.notizen", "--wert", "1"]);
+  await s.sagt("Direkt", "s-3");
   const short = (await s.run(["sitzung", "art", "direkt", "--projekt", "alpha", "--karte", "1"], { sitzung: "s-3" })).text;
   assert.match(short, /An Karte 1 stehen schon mehrere Notizen; hier ist die neueste, die übrigen stehen unter https:\/\/github\.com\/acme\/alpha\/issues\/1:\n— mensch, /u);
   assert.doesNotMatch(short, /Farbwert/u);

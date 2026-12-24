@@ -163,25 +163,6 @@ async function columnOf(ctx, { wahl, karte }, { repo, projekt }) {
   return names[wahl];
 }
 
-/**
- * Ob super-board diese Karte auf dem Software-Weg zu Ende gebracht hat, wie seine Anleitung es vorsieht (run.md, „Merge protocol“): Der Prüfer führt zusammen, schließt dann die Karte und schreibt
- * erst danach seinen Bericht; abgehakt wird im Pull Request. Es zählen darum der zusammengeführte Pull Request, der Test an der Karte und der Prüfer selbst, sonst sein Bericht am Pull Request.
- */
-async function landed(ctx, { repo, projekt }, raw) {
-  const [github, proof, { wayOf }, { withoutMarks }] = await Promise.all([load("../cards/github.mjs"), load("../cards/proof.mjs"), load("../cards/way.mjs"), load("../cards/text.mjs")]);
-  const record = store.read(ctx.harness, ctx.session);
-  const { nummer } = raw;
-  if (raw.unterkarten.gesamt || wayOf(ctx, { labels: raw.labels, eltern: raw.eltern?.labels, projekt }).danach !== "software" || proof.builtBy(record, { repo, nummer }, ctx.agent)) return false;
-  if (!proof.valid(proof.evidences(ctx, { repo, nummer }, raw.kommentare), { geaendert: raw.geaendert, danach: "software" }).test) return false;
-  const gh = async (...args) => JSON.parse(await github.gh(ctx, args, { projekt }));
-  const pulls = await gh("pr", "list", "-R", repo, "--state", "merged", "--json", "number,headRefName,closingIssuesReferences");
-  const pull = pulls.find((entry) => entry.closingIssuesReferences?.some((issue) => issue.number === nummer) || new RegExp(`(?:^|/)issue-${nummer}(?:-|$)`, "u").test(entry.headRefName ?? ""));
-  if (!pull) return false;
-  const typ = store.pluginType(ctx.agentType) ?? store.cardsOf(record).find((entry) => ctx.agent && entry.agent === ctx.agent)?.typ;
-  if (ctx.agent && typ === "pruefer") return true;
-  return (await gh("pr", "view", String(pull.number), "-R", repo, "--json", "comments")).comments.some(({ body }) => /^\[reviewer\] \[report\] ✅/u.test(withoutMarks(body)));
-}
-
 const NO_NUMBER = "Karten schließt der Befehl „harness karte abschliessen <Nummer>“; er prüft, ob alles erledigt, getestet und geprüft ist.";
 
 /** Warum diese Karte nicht geschlossen und nicht nach Done geschoben wird, oder null. */
@@ -191,15 +172,11 @@ async function finishing(ctx, place, { nummer, ohneErgebnis }) {
     return namesCard(ctx, nummer) ? null : `Karte ${nummer} ohne Ergebnis zu schließen entscheidet der Mensch: Frag ihn im Chat danach und nenn die Kartennummer.`;
   }
   const [github, cards] = await Promise.all([load("../cards/github.mjs"), load("../cards/index.mjs")]);
-  let raw = null;
   try {
-    raw = await github.readIssue(ctx, place.repo, nummer, { projekt: place.projekt });
+    const raw = await github.readIssue(ctx, place.repo, nummer, { projekt: place.projekt });
     if (raw.offen) await cards.demandDone(ctx, { projekt: place.projekt, raw });
     return null;
-  } catch (error) {
-    if (raw && error.code && await landed(ctx, place, raw).catch(() => false)) return null;
-    return `${error.message} Danach schließt „harness karte abschliessen ${nummer}“ die Karte.`;
-  }
+  } catch (error) { return `${error.message} Danach schließt „harness karte abschliessen ${nummer}“ die Karte.`; }
 }
 
 /** Ob eine Karte in Blocked nur auf andere Karten wartete und alle davon zu sind: Dann holt super-board sie vor einer Welle selbst zurück (super-board-deps.sh: Die letzte Zeile „blocked-by:“ geht dem Abschnitt vor). */

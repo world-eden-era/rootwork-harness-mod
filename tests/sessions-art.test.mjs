@@ -27,6 +27,9 @@ test("Art und Projekt gelten für die Sitzung, auch wenn sie im Ordner des Harne
 
 test("Direkt stellt nur diese Sitzung auf den direkten Weg; eine andere Art nimmt ihn wieder weg", async (t) => {
   const s = setup(t);
+  // Damit wählt die Sitzung selbst zu bauen und abzuhaken; das sagt nur der Mensch.
+  await assert.rejects(s.run(["sitzung", "art", "direkt", "--projekt", "alpha"]), { code: "ART_NICHT_GEWAEHLT" });
+  await s.say("Direkt");
   await s.run(["sitzung", "art", "direkt", "--projekt", "alpha"]);
   assert.equal(readSettings(s.harness).sitzungen["s-1"].arbeitsweg, "direkt");
   assert.equal(readSettings(s.harness).harness.arbeitsweg, "erweitert");

@@ -167,6 +167,19 @@ const WRITES = /^(?:comment|create|edit|close|reopen|review)$/u;
 const READS = /(?:^|_)(?:get|list|search|read|find|fetch|view)(?:_|$)/iu;
 const FORGED = "Kommentare mit dem versteckten Kennzeichen des Harness (<!-- harness-…) schreibt nur der Harness selbst: Daran erkennt er Stand, Test und Prüfung. Einen Bericht schreibst du mit „harness karte bericht <Nummer> …“, eine Notiz mit „harness karte notiz <Nummer> <Text>“.";
 
+// Dieses Etikett sagt, dass der Mensch die Karte beauftragt hat; belegt wird das mit seinem Wortlaut.
+const ORDERED = /(?:^|[,=\s"'\[])herkunft:owner(?=$|[,\s"'\]])/iu;
+const ORDERED_TEXT = "Das Etikett „herkunft:owner“ heißt, dass der Mensch die Karte beauftragt hat; das setzt nur er selbst. Seinen Auftrag belegst du mit seinem Wortlaut: „harness karte ergaenzen <Nummer> --zitat \"<Wortlaut>\"“.";
+/** Ob ein Aufruf einer Karte dieses Etikett gibt; dann { repo }. */
+function orders(command) {
+  const call = readGh(command, [...VALUED, "-l", "--label", "--add-label", "--remove-label"]);
+  if (!call) return null;
+  const [area, verb = ""] = call.verbs;
+  if (area === "issue") return ["create", "new", "edit"].includes(verb) && values(call.rest, "-l", "--label", "--add-label").some((label) => ORDERED.test(label)) ? { repo: call.flag("-R", "--repo") } : null;
+  if (area !== "api" || /^(?:get|delete)$/iu.test(call.flag("-X", "--method") ?? "")) return null;
+  return values(call.rest, "-f", "--raw-field", "-F", "--field").some((field) => /^labels\b/iu.test(field) && ORDERED.test(field)) ? { repo: /repos\/([^/\s]+\/[^/\s]+)\//u.exec(verb)?.[1] ?? null } : null;
+}
+
 /** Was ein Aufruf nach GitHub schreibt: { texte, dateien, repo }; null, wenn er nur liest. */
 function sending(command) {
   const call = readGh(command, VALUED);
@@ -196,7 +209,10 @@ export async function forgedMark(ctx, { line, list, tool, input }) {
   for (const command of list) {
     const sent = hides(command, { line, list, env: ctx.env });
     if (sent && await placeOf(ctx, sent.repo, command.cwd)) return FORGED;
+    const label = orders(command);
+    if (label && await placeOf(ctx, label.repo, command.cwd)) return ORDERED_TEXT;
   }
-  if (list.length || !input?.repo || READS.test(tool ?? "") || !HIDDEN.test(JSON.stringify(input))) return null;
-  return await placeOf(ctx, String(input.repo).includes("/") ? input.repo : `${input.owner}/${input.repo}`, ctx.cwd) ? FORGED : null;
+  if (list.length || !input?.repo || READS.test(tool ?? "")) return null;
+  const reason = HIDDEN.test(JSON.stringify(input)) ? FORGED : [input.labels].flat().some((label) => ORDERED.test(label?.name ?? label ?? "")) ? ORDERED_TEXT : null;
+  return reason && await placeOf(ctx, String(input.repo).includes("/") ? input.repo : `${input.owner}/${input.repo}`, ctx.cwd) ? reason : null;
 }

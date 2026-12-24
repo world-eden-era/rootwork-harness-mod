@@ -239,5 +239,8 @@ export async function pullsOf(ctx, repo, nummer, options) {
   return [...new Map(linked.map((pull) => [pull.number, pull])).values()].filter((pull) => pull.state !== "CLOSED");
 }
 
+/** Die Kommentare an einem Pull Request, nur ihr Text. */
+export const pullComments = async (ctx, repo, nummer, options) => JSON.parse(await gh(ctx, ["pr", "view", String(nummer), "-R", repo, "--json", "comments"], options)).comments.map(({ body }) => body);
+
 /** Das Konto, mit dem gh für dieses Projekt angemeldet ist. */
 export const account = async (ctx, options) => (await gh(ctx, ["api", "user", "-q", ".login"], options)).trim();

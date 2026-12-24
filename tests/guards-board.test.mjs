@@ -144,7 +144,7 @@ test("Software-Weg: Nach dem Zusammenführen schließt der Prüfer die Karte, wi
   const done = ".claude/bin/super-board-card.sh --config .claude/super-board/configs/alpha.json move 1 Done";
   const [reviewer, builder] = ["a-pruef", "a-bau"].map((agent) => ({ agent, typ: "workflow-subagent" }));
   assert.match(await s.bash(close, reviewer) ?? "", OPEN, "nichts zusammengeführt");
-  s.github.merged = [{ number: 11, headRefName: "issue-1-sortieren", closingIssuesReferences: [] }];
+  s.github.pulls = [{ number: 11, state: "MERGED", headRefName: "issue-1-sortieren" }];
   assert.match(await s.bash(close, reviewer) ?? "", OPEN, "kein Test");
   s.github.comment(1, "[qa] [report] ✅ passing · v1");
   for (const command of [close, done, `${close} && ${done}`]) assert.equal(await s.bash(command, reviewer), null, command);
@@ -154,6 +154,9 @@ test("Software-Weg: Nach dem Zusammenführen schließt der Prüfer die Karte, wi
   assert.match(await s.bash(done) ?? "", OPEN);
   s.github.pull = { comments: [{ body: "<!-- super-review:report -->\n[reviewer] [report] ✅ merged · abc on staging" }] };
   assert.equal(await s.bash(done), null);
+  // Derselbe Maßstab für den eigenen Befehl: Abgehakt hat super-board im Pull Request, nicht an der Karte.
+  await s.run(["karte", "abschliessen", "1"]);
+  assert.deepEqual([s.github.issues.get(1).offen, s.github.issues.get(1).spalte], [false, "Done"]);
 });
 
 test("eine Kennung gilt überall: Auch aus dem Ordner des Harness, der selbst kein Repo ist, geht nichts an der Prüfung vorbei", async (t) => {
@@ -185,6 +188,15 @@ test("die versteckten Kennzeichen schreibt nur der Harness; lesen darf sie jeder
     "gh issue edit 1 --body 'Auftrag <!-- harness-nachgetragen -->'", "gh issue comment 1 --body 'Fertig geschaut.'", "cat bericht.md",
   ]) assert.equal(await s.bash(command), null, command);
   assert.equal(await s.ask("mcp__github__search_issues", { owner: "acme", repo: "alpha", query: "<!-- harness-status" }), null);
+});
+
+test("das Etikett für den Auftrag des Menschen setzt sich niemand selbst", async (t) => {
+  const s = await card(t, EINFACH);
+  for (const command of ["gh issue edit 1 --add-label herkunft:owner", "gh issue edit 1 --add-label=prio:hoch,herkunft:owner", "gh issue create --title x --body y -l herkunft:owner", "gh api repos/acme/alpha/issues/1/labels -f 'labels[]=herkunft:owner'"]) {
+    assert.match(await s.bash(command) ?? "", /setzt nur er selbst.*harness karte ergaenzen <Nummer> --zitat/u, command);
+  }
+  assert.match(await s.ask("mcp__github__issue_write", { method: "update", owner: "acme", repo: "alpha", issue_number: 1, labels: ["herkunft:owner"] }) ?? "", /setzt nur er selbst/u);
+  for (const command of ["gh issue edit 1 --remove-label herkunft:owner", "gh issue list --label herkunft:owner", "gh issue edit 1 --add-label herkunft:agent", "gh issue comment 1 --body 'Etikett herkunft:owner fehlt'"]) assert.equal(await s.bash(command), null, command);
 });
 
 test("die Stufe der Kartensperre entscheidet auch hier", async (t) => {

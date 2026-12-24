@@ -247,7 +247,7 @@ export const W = {
     zugangsdaten: { name: 'Zugangsdaten-Wächter', satz: 'Lesen von Zugangsdateien und Schreiben echter Schlüssel.' },
     datenschutz: { name: 'Datenschutz-Wächter', satz: 'Geschützte Quellen ohne Anmeldung der Firma.' },
     freigabe: { name: 'Freigabe-Sperre', satz: 'Hochladen auf main, Zusammenführen, Veröffentlichen und Änderungen an Datenbanken ohne dein Ja.' },
-    arbeitsweg: { name: 'Arbeitsweg-Sperre', satz: 'Dateien ändern ohne Karte, abschließen und ausliefern, solange an der Karte etwas offen ist.' },
+    arbeitsweg: { name: 'Arbeitsweg-Sperre', satz: 'Dateien ändern oder löschen ohne Karte, selbst bauen, wo ein Bauer bauen soll, abschließen und ausliefern, solange an der Karte etwas offen ist.' },
   } satisfies Record<SperrenName, { name: string; satz: string }>,
 
 
