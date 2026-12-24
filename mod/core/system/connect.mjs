@@ -1,6 +1,7 @@
 // Macht den Harness nach dem Einrichten, Aktualisieren und Umstellen fertig: schließt vorhandene Anmeldungen an, gibt Git Name und E-Mail, legt Zugangs-Profile an und trägt die Adressen von Rootwork und Roadmap
 // und das Agentenkonto ein. Ein zweiter Lauf ändert nichts. Was sich nicht finden lässt, kommt als Punkt mit fertigem Befehl zurück; gefragt wird nie.
 import path from "node:path";
+import { ausAltemHarness, NUR_NOCH_HIER, uebernommen, uebernommenText } from "../accounts/alter-harness.mjs";
 import { bind } from "../accounts/bind.mjs";
 import { kontoSlug, schreibeKontenRegister } from "../accounts/einstellungen.mjs";
 import { ghOrdnerSichern, kontoUmgebung, variableEntfernen } from "../accounts/env.mjs";
@@ -13,6 +14,8 @@ import { runtimeDir } from "../lib/root.mjs";
 import { fieldOf, readOwn, setField, updateOwn } from "../lib/settings.mjs";
 import { stored } from "../switch/fields.mjs";
 import { findOld, isOldHarness, oldIdentity, readOld } from "../switch/old.mjs";
+import { registerAccounts } from "../update/claude-accounts.mjs";
+import { readRecord } from "../update/record.mjs";
 import { accountsOf } from "./accounts.mjs";
 import { isError, ownCommand, point } from "./words.mjs";
 
@@ -92,8 +95,13 @@ export async function connect(ctx, given = {}) {
   await take(pending(true), null);
 
   let accounts;
-  try { accounts = accountsOf(harness, open.konto); }
-  catch (error) {
+  try {
+    accounts = accountsOf(harness, open.konto);
+    if (elsewhere(old) && !offered.has("anmeldungen") && !accounts.konten.some((account) => account.dienste.length)) {
+      await takeLogins(ctx, { old, offered, steps, points, notes });
+      accounts = accountsOf(harness, open.konto);
+    }
+  } catch (error) {
     if (taken.length) steps.push(takenWords(old, taken));
     writeMemory(harness, memory);
     points.push(point("konten-register", "fehler", `Die Konten lassen sich nicht lesen: ${error.message}`, `Repariere die Datei und ruf dann auf: ${command("rechner", "anschliessen")}`));
@@ -176,6 +184,34 @@ const memoryPoint = (harness, error) => point("anschluss-datei", "fehler", `${co
 const oldPoint = (error) => point("alte-einstellungen", "fehler", error.message, "Repariere die genannte Datei oder benenn sie um; danach wird der Rest übernommen.");
 /** Der alte Harness zu diesem; ein früher genannter Ordner, den es nicht mehr gibt, zählt nicht mehr. */
 export const oldOf = (harness, memory = readMemory(harness)) => findOld(harness, memory.alt && isOldHarness(memory.alt) ? memory.alt : null);
+
+/** Ob der alte Harness einen eigenen Ordner hat. Liegt er in diesem oder in dessen Sicherung, sind die Anmeldungen schon hier. */
+const elsewhere = (old) => ["daneben", "genannt"].includes(old?.ort);
+/** Der alte Harness in seinem eigenen Ordner oder null: die Quelle für Anmeldungen. */
+export const oldElsewhere = (harness) => { const old = oldOf(harness); return elsewhere(old) ? old : null; };
+
+/** Übernimmt einmal die Anmeldungen des alten Harness als Kopie, damit sich niemand neu anmelden muss. */
+async function takeLogins({ harness, env }, { old, offered, steps, points, notes }) {
+  let berichte;
+  try { berichte = ausAltemHarness(harness, old.ordner); }
+  catch (error) { points.push(point("alte-anmeldungen", "fehler", `Die Anmeldungen des alten Harness ließen sich nicht übernehmen: ${error.message}`, ownCommand(harness, ["konto", "uebernehmen"]))); return; }
+  const words = uebernommenText(harness, berichte);
+  if (words) {
+    offered.add("anmeldungen");
+    steps.push(`Anmeldungen aus dem alten Harness (${old.ordner}) als Kopie übernommen: ${words}`);
+    notes.push(NUR_NOCH_HIER);
+    await registerTaken({ harness, env }, berichte);
+  }
+  for (const { konto, ergebnisse } of berichte) for (const { cli, status, grund } of ergebnisse) {
+    if (status === "fehler") points.push(point(`alte-anmeldung-${konto}-${cli}`, "fehler", `Die Anmeldung ${cli} im Konto ${konto} ließ sich nicht aus dem alten Harness übernehmen: ${grund}`, ownCommand(harness, ["konto", "uebernehmen", "--konto", konto, "--clis", cli])));
+    if (status === "offen") notes.push(`Aus dem alten Harness nicht übernommen (Konto ${konto}, ${cli}): ${grund}`);
+  }
+}
+
+/** Ein übernommenes Claude-Konto braucht das Plugin wie ein neu angemeldetes. Was dabei scheitert, steht in install.json und in der Selbstprüfung. */
+export async function registerTaken({ harness, env }, berichte) {
+  if (readRecord(harness) && berichte.some((bericht) => uebernommen(bericht).includes("claude"))) await registerAccounts(harness, env);
+}
 
 /** Was aus dem alten Harness noch zu übernehmen ist: [{ feld, wert }]. Nicht dabei ist, was hier schon gesetzt ist oder schon einmal übernommen wurde. */
 function pendingFields(harness, { old, values, offered }) {

@@ -507,8 +507,18 @@ export function herkunftEintragen(kontenRegister, erg, { jetzt = new Date() } = 
   return googleHerkunftSetzen(kontenRegister, erg.konto, kopiert.map((h) => ({ adresse: h.adresse, art: "uebernommen", ort: h.ort, zeit: jetzt.toISOString() })));
 }
 
-/** Der Bericht für Menschen: Namen, Größen und Anmeldenamen, nie ein Inhalt. */
-export function uebernahmeText(erg) {
+/** Der Bericht für Menschen: Namen, Größen und Anmeldenamen, nie ein Inhalt. `weitere` sind Berichte über andere Konten. */
+export function uebernahmeText(erg, weitere = []) {
+  const zeilen = [erg, ...weitere].flatMap(kontoZeilen);
+  const gefragt = erg.ergebnisse.flatMap((eintrag) => eintrag.tresor?.versucht ?? []).map((name) => `„${name}“`);
+  const tresor = gefragt.length ? `Im Windows-Tresor wurde nur ${gefragt.join(", ")} abgefragt (lesend); geschrieben wurde dort nichts.` : "Der Windows-Tresor wurde nicht gelesen.";
+  zeilen.push(`Die Quellen bleiben unberührt (kein Löschen ohne das Wort des Owners). ${tresor}`);
+  // Der Google-Connector braucht zusätzlich seinen Eintrag in .mcp.json; alles andere schließt der Befehl selbst an.
+  for (const bericht of [erg, ...weitere]) if (bericht.ergebnisse.some((eintrag) => eintrag.cli === "workspace-mcp" && ["uebernommen", "vorhanden"].includes(eintrag.status))) zeilen.push(`Damit Sitzungen Google benutzen können: harness konto bind --konto ${bericht.konto} --mcp`);
+  return zeilen.join("\n");
+}
+
+function kontoZeilen(erg) {
   const zeilen = [`Übernahme in Konto ${erg.konto} (${erg.ordner})${erg.dryRun ? ", nur geplant" : ""}:`];
   for (const eintrag of erg.ergebnisse) {
     zeilen.push(`  ${eintrag.cli.padEnd(17)} ${eintrag.status.padEnd(11)} ${eintrag.quelle ? `von ${eintrag.quelle.tresor ? `Windows-Tresor, Eintrag „${eintrag.quelle.tresor}“` : eintrag.quelle.ordner}${eintrag.quelle.benutzer ? ` (${eintrag.quelle.benutzer})` : ""}` : ""}`.trimEnd());
@@ -517,11 +527,5 @@ export function uebernahmeText(erg) {
     if (eintrag.grund) zeilen.push(`      ${eintrag.grund}`);
     for (const kandidat of eintrag.kandidaten) zeilen.push(`      Kandidat: ${kandidat.ordner}${kandidat.benutzer ? ` (${kandidat.benutzer})` : ""}${kandidat.angemeldet === false ? " ohne Token in der Datei" : ""}`);
   }
-  const gefragt = erg.ergebnisse.flatMap((eintrag) => eintrag.tresor?.versucht ?? []).map((name) => `„${name}“`);
-  const tresor = gefragt.length ? `Im Windows-Tresor wurde nur ${gefragt.join(", ")} abgefragt (lesend); geschrieben wurde dort nichts.` : "Der Windows-Tresor wurde nicht gelesen.";
-  // Der Google-Connector braucht zusätzlich seinen Eintrag in .mcp.json.
-  const mcp = erg.ergebnisse.some((eintrag) => eintrag.cli === "workspace-mcp" && ["uebernommen", "geplant", "vorhanden"].includes(eintrag.status)) ? ` --konto ${erg.konto} --mcp` : "";
-  zeilen.push(`Die Quellen bleiben unberührt (kein Löschen ohne das Wort des Owners). ${tresor} Nächster Schritt: harness konto bind${mcp}`);
-  return zeilen.join("\n");
+  return zeilen;
 }
-

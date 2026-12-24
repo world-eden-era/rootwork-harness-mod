@@ -25,7 +25,9 @@ Jedes Git-Repo unter `user-projects/` wird dabei einmal eingetragen und genannt;
 | `--git-name`, `--git-email` | der Name an deinen Commits |
 | `--rootwork <Adresse>`, `--roadmap <Adresse>` | wohin die Knöpfe „In Rootwork öffnen“ und „Roadmap öffnen“ führen |
 | `--agentenkonto <GitHub-Name>` | das Konto, unter dem super-board Karten beansprucht |
-| `--aus <Ordner>` | ein alter Harness, aus dem Anmeldungen und Einstellungen übernommen werden |
+| `--aus <Ordner>` | ein alter Harness, aus dem Einstellungen und Anmeldungen übernommen werden; einen Ordner `<Harness-Ordner>-alt` daneben findet die Einrichtung von selbst |
+
+Anmeldungen kommen aus dem alten Harness als Kopie und nur, solange im neuen noch niemand angemeldet ist; der alte bleibt, wie er ist. Was später noch fehlt, holt `harness konto uebernehmen`. Arbeite danach nur noch im neuen: Claude und Vercel erneuern ihre Anmeldung laufend, und an zwei Orten benutzt kann sie an einem verloren gehen.
 
 Fertig ist die Einrichtung erst, wenn die Selbstprüfung nichts mehr nennt: `harness rechner pruefen`, oder `node install.mjs doctor --target <Harness-Ordner>`. Sie sagt je Punkt, was fehlt und mit welchem Befehl es sich beheben lässt. `uninstall` entfernt das Plugin wieder und lässt Einstellungen, Anmeldungen und Projekte liegen. Das Plugin gilt nur für diesen Harness-Ordner und seine Projekte.
 
