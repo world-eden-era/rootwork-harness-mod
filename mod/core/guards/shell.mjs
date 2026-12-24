@@ -128,7 +128,7 @@ function inner(program, words) {
 }
 
 /** Ein Pfad, wie Bash ihn unter Windows schreibt (/c/Ordner), als Pfad, den Node versteht. */
-const nativePath = (word) => (process.platform === "win32" ? word.replace(/^\/([a-z])(?=\/|$)/iu, (_, drive) => `${drive.toUpperCase()}:`) : word);
+export const nativePath = (word) => (process.platform === "win32" ? word.replace(/^\/([a-z])(?=\/|$)/iu, (_, drive) => `${drive.toUpperCase()}:`) : word);
 
 const LAST_IS_TARGET = new Set(["cp", "mv", "copy", "move", "copy-item", "move-item", "cpi", "mi", "install"]);
 const WRITES_PATH = new Set(["set-content", "add-content", "clear-content", "out-file", "new-item", "tee-object", "sc", "ac", "clc", "ni"]);

@@ -18,7 +18,8 @@ test("Einrichten setzt Korrekturen, Zusatz-Skills, Lesebefehl und ponytail; ein 
   assert.match(first.satz, /^super-board 3\.3\.0 ist im Projekt demo eingerichtet\./u);
   assert.doesNotMatch(first.satz, /Nicht korrigiert|onboard/u);
   assert.match(first.satz, /noch kein Board.*„Board einrichten“/u);
-  assert.match(first.satz, /ab sechs Karten im Backlog/u);
+  assert.match(first.satz, /Ohne dein Ja zu „Zweige hochladen“ beginnt \/super-board run keine Karte auf dem Software-Weg, auch keine einzelne\. Bis fünf Karten baut \/implement-spec/u);
+  assert.doesNotMatch(first.satz, /sechs Karten/u);
   assert.match(first.satz, /Prüfläufe auf GitHub \(check\.yml\)/u);
   assert.match(first.satz, /Prüfbefehle des Projekts: npm run test\./u);
   assert.doesNotMatch(first.satz, /nur ein Rechner/u);

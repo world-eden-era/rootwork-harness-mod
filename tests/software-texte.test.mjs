@@ -54,3 +54,10 @@ test("Genannte Einstellungen und Skills gibt es", () => {
     for (const [, name] of read(file).matchAll(/(?:(?:Skills?|von) `|`\/)([a-z-]+)/gu)) assert.ok(skillNames.includes(name) || outside.has(name), `${file}: ${name}`);
   }
 });
+
+test("Mängel an Karten fallen im Backlog auf, bevor der Mensch freigibt: „lint“ von super-board sieht nur freigegebene Karten", () => {
+  const skill = read(path.join(source, "skills", "board-abarbeiten", "SKILL.md"));
+  const at = (words) => { const found = skill.indexOf(words); assert.ok(found >= 0, words); return found; };
+  const steps = [at("harness karte liste --spalte Backlog"), at("references/lint.md"), at("**Sind sie freigegeben?**"), at("prüft jetzt `/super-board lint`"), at("/super-board run")];
+  assert.deepEqual([...steps].sort((a, b) => a - b), steps);
+});

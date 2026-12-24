@@ -166,6 +166,12 @@ async function onlyInOld({ harness }) {
   });
 }
 
+/** Wo der Arbeitsweg super-board braucht und es fehlt. Ein Hinweis, denn alles andere geht dort weiter. */
+async function superBoard({ harness, settings }) {
+  const lack = (await import("../software/config.mjs")).lacking(harness, settings);
+  return lack ? [point("super-board", "hinweis", `Der Arbeitsweg braucht super-board, und ${lack.satz} Dort beginnt kein Lauf, bis es eingerichtet ist.`, ownCommand(harness, lack.befehl))] : [];
+}
+
 /** Die ganze Prüfung: Pruefpunkt[], Fehler zuerst. Sie legt ihr Ergebnis ab, außer es wäre dasselbe und noch frisch. */
 export async function selfCheck({ harness, env }) {
   let settings = null;
@@ -175,7 +181,7 @@ export async function selfCheck({ harness, env }) {
   // Jeder Teil für sich: Fällt einer aus, ist das selbst ein Fehler und verdeckt die anderen nicht.
   const part = async (id, step) => { try { return await step(ctx); } catch (error) { return [point(id, "fehler", `Dieser Teil der Selbstprüfung ist abgebrochen: ${error.message}`, ownCommand(harness, ["rechner", "pruefen"]))]; } };
   const ready = settings && !quick.some((entry) => entry.id === "plugin");
-  const slow = ready ? (await Promise.all([part("pruefung-claude", claude), part("pruefung-projekte", projects), part("pruefung-konten", accountErrors), part("pruefung-alt", onlyInOld)])).flat() : [];
+  const slow = ready ? (await Promise.all([part("pruefung-claude", claude), part("pruefung-projekte", projects), part("pruefung-konten", accountErrors), part("pruefung-alt", onlyInOld), part("pruefung-super-board", superBoard)])).flat() : [];
   const all = [...quick, ...slow];
   const points = [...all.filter(isError), ...all.filter((entry) => !isError(entry))];
   save(harness, ctx.settings, points, quick.map((entry) => entry.id));

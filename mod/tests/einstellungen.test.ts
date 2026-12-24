@@ -70,6 +70,21 @@ test('Einstellungen: auch der erweiterte Weg arbeitet mit super-board, darum wir
   await ui.unmount()
 })
 
+test('Einstellungen: kommt der Weg von oben und braucht super-board, wird es genauso eingerichtet; beim ganzen Harness steht im Fenster, wo es fehlt', async ($, on) => {
+  const fehlt = 'Gespeichert für den ganzen Harness: arbeitsweg ist jetzt software. Dieser Weg braucht super-board, und es fehlt noch in 2 Projekten: beta, gamma.'
+  const antworten = (args: string[]) => (args[0] !== 'einstellung' ? undefined : args.includes('harness') ? { ok: true, satz: fehlt, daten: { wert: 'software' } } : { ok: true, satz: 'Gespeichert.', daten: { wert: 'erweitert' } })
+  const w = await starte($, on, { antworten })
+  const ui = await oeffne($, w)
+  await zuReiter(ui, 'einstellungen')
+  await ui.select({ key: 'einst-arbeitsweg-wahl', value: 'software' })
+  expect(befehle(w.log)).toEqual([mit('einstellung setzen --feld arbeitsweg --wert software --ebene harness')])
+  expect(textVon(await ui.drawn())).toContain(fehlt)
+  await ui.press({ key: 'ebene-projekt' })
+  await ui.select({ key: 'einst-arbeitsweg-wahl', value: '__erbt__' })
+  expect(befehle(w.log)).toEqual(['einstellung setzen --feld arbeitsweg --von-oben --ebene projekt --projekt rootwork-harness-mod', 'software einrichten --projekt rootwork-harness-mod'].map(mit))
+  await ui.unmount()
+})
+
 test('Einstellungen: ein Modell, das für den Typ nicht geht, ändert nichts und sagt warum', async ($, on) => {
   const w = await starte($, on)
   const ui = await oeffne($, w)
