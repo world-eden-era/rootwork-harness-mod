@@ -6,12 +6,14 @@ import test from "node:test";
 import { tickStep } from "../mod/core/cards/index.mjs";
 import { startCard } from "../mod/core/sessions/index.mjs";
 import * as store from "../mod/core/sessions/store.mjs";
-import { ensure } from "../mod/core/software/commands.mjs";
+import { commands, ensure } from "../mod/core/software/commands.mjs";
 import { localLogin, sharedAccount } from "../mod/core/software/identity.mjs";
 import { check } from "../mod/core/software/launch.mjs";
 import { original } from "../mod/core/software/originals.mjs";
+import { readSettings, setField } from "../mod/core/lib/settings.mjs";
 import { logins } from "./accounts-helpers.mjs";
-import { write } from "./helpers.mjs";
+import { fakeGitHub } from "./cards-helpers.mjs";
+import { git, makeRepo, read, write } from "./helpers.mjs";
 import { setupSoftware, text } from "./software-helpers.mjs";
 
 const GOOD = (ready = "- None.") => `## Auftrag
@@ -54,9 +56,140 @@ test("Mehr Karten als erlaubt: Der Satz nennt die, die jetzt laufen dürfen; ein
   const s = await ready(t, { settings: { board: { agentenkonto: "my-agent", gleichzeitig: 2 } } });
   assert.match((await s.go(cards(1, 2, 3))).block, /hat 3 Karten\. Mehr als 2 Karten gleichzeitig sind nicht erlaubt .*Starte jetzt nur #1, #2, den Rest danach\./u);
   await store.update(s.h.harness, "s-9", (record) => store.openCard(record, { projekt: "demo", repo: "acme/demo", nummer: 9, titel: "Andere", agent: null, typ: "bauer", seit: 1 }));
-  assert.match((await s.go(cards(1, 2))).block, /und eine läuft schon\. Starte jetzt nur #1/u);
+  assert.match((await s.go(cards(1, 2))).block, /und eine läuft schon \(acme\/demo#9\)\. Starte jetzt nur #1/u);
   await store.update(s.h.harness, "s-9", (record) => store.openCard(record, { projekt: "demo", repo: "acme/demo", nummer: 8, titel: "Noch eine", agent: "a-2", typ: "bauer", seit: 1 }));
   assert.match((await s.go(cards(1))).block, /Warte, bis eine Karte fertig ist/u);
+});
+
+/** Ein zweites Projekt mit eigenem Repo, in dem super-board genauso eingerichtet ist; eine andere Sitzung arbeitet dort. */
+function second(s, session = "s-2") {
+  const dir = makeRepo(path.join(s.h.harness, "user-projects", "probe"));
+  git(dir, "remote", "add", "origin", "https://github.com/acme/probe.git");
+  fs.cpSync(path.join(s.dir, ".claude"), path.join(dir, ".claude"), { recursive: true });
+  const github = fakeGitHub({ repo: "acme/probe", board: true });
+  for (const titel of ["Eins", "Zwei", "Drei"]) github.add({ titel, body: GOOD(), spalte: "Ready", labels: ["weg:erweitert"] });
+  const ctx = { ...s.ctx, project: "probe", session, gh: github.gh };
+  return { dir, ctx, go: (list, more = ROOMY) => check(ctx, { args: { cards: list }, dir }, more) };
+}
+const limit = (gleichzeitig) => ({ settings: { board: { agentenkonto: "my-agent", gleichzeitig } } });
+
+test("Karten eines gestarteten Laufs zählen vom Start an mit, auch in einem anderen Projekt und mit derselben Nummer", async (t) => {
+  const s = await ready(t, limit(2));
+  const other = second(s);
+  assert.equal((await s.go(cards(1))).block, undefined);
+  assert.match((await other.go(cards(1, 2))).block, /und eine läuft schon \(acme\/demo#1\)\. Starte jetzt nur #1/u);
+  assert.equal((await other.go(cards(1))).block, undefined);
+  const third = { ...s.ctx, session: "s-3" };
+  assert.match((await check(third, { args: { cards: cards(3) }, dir: s.dir }, ROOMY)).block, /und 2 laufen schon \(acme\/demo#1, acme\/probe#1\)\. Warte, bis eine Karte fertig ist.* Ein abgebrochener Lauf zählt höchstens 30 Minuten mit\.$/u);
+  // Auch wer eine Karte selbst beginnt, kommt nicht daran vorbei.
+  await assert.rejects(startCard({ ...third, person: true }, { card: { projekt: "demo", nummer: 3 } }), { code: "VOLL" });
+});
+
+test("Zwei Läufe, die im selben Augenblick starten, kommen nicht beide durch", async (t) => {
+  const s = await ready(t, limit(1));
+  const other = second(s);
+  const answers = await Promise.all([s.go(cards(1)), other.go(cards(2))]);
+  assert.equal(answers.filter((answer) => answer.block).length, 1, JSON.stringify(answers.map((answer) => answer.block ?? null)));
+});
+
+test("Ist ein Lauf zu Ende oder abgebrochen, zählen seine Karten nicht für immer weiter", async (t) => {
+  const s = await ready(t, limit(1));
+  const other = second(s);
+  const blocked = async (label) => assert.match((await other.go(cards(2))).block ?? "", /eine läuft schon/u, label);
+  const change = (action) => store.update(s.h.harness, "s-1", action);
+  await s.go(cards(1));
+  await blocked("läuft");
+  // Die nächste Runde derselben Sitzung im selben Projekt löst die vorige ab.
+  assert.equal((await s.go(cards(2))).block, undefined);
+  await blocked("die nächste Runde");
+  await change((record) => store.closeCard(record, { projekt: "demo", repo: "acme/demo", nummer: 2, titel: "Karte 2" }));
+  assert.equal((await other.go(cards(2))).block, undefined, "abgeschlossen");
+  await store.update(s.h.harness, "s-2", (record) => { delete record.lauf; });
+
+  await s.go(cards(1));
+  await blocked("neu gestartet");
+  await change((record) => { record.ende = Date.now(); });
+  assert.equal((await other.go(cards(2))).block, undefined, "Sitzung zu Ende");
+  await store.update(s.h.harness, "s-2", (record) => { delete record.lauf; });
+
+  // Die Sitzung ist noch offen, aber niemand arbeitet mehr an dem Lauf.
+  await change((record) => { record.ende = null; record.lauf.zeit = Date.now() - 31 * 60000; });
+  assert.equal((await other.go(cards(2))).block, undefined, "still");
+  await store.update(s.h.harness, "s-2", (record) => { delete record.lauf; });
+  await change((record) => store.openCard(record, { projekt: "demo", repo: "acme/demo", nummer: 1, titel: "Karte 1", agent: "a-1", typ: "bauer", seit: 1 }));
+  await blocked("ein Agent arbeitet noch daran");
+});
+
+test("Startet dieselbe Sitzung in einem zweiten Projekt, zählt ihr erster Lauf weiter", async (t) => {
+  const s = await ready(t, limit(2));
+  const other = second(s, "s-1");
+  await s.go(cards(1));
+  assert.equal((await other.go(cards(1))).block, undefined);
+  assert.match((await check({ ...s.ctx, session: "s-3" }, { args: { cards: cards(3) }, dir: s.dir }, ROOMY)).block, /2 laufen schon/u);
+});
+
+test("Lässt sich GitHub vor dem Start nicht lesen, zählen die Karten des Laufs trotzdem", async (t) => {
+  const s = await ready(t, limit(1));
+  const other = second(s);
+  s.github.offline = true;
+  assert.match((await s.go(cards(1))).hints[0], /konnte die Karten vor dem Lauf nicht prüfen/u);
+  assert.match((await other.go(cards(2))).block, /eine läuft schon \(acme\/demo#1\)/u);
+});
+
+test("Agentenkonto und „Karten gleichzeitig“ kommen bei jedem Laufstart frisch in die Datei dieses Rechners", async (t) => {
+  const s = await ready(t);
+  const local = () => read(path.join(s.dir, ".claude/super-board/configs/rootwork-lokal.json"));
+  assert.deepEqual([local().notifications.bot_identity, local().max_workers], ["my-agent", 3]);
+  Object.assign(s.ctx.settings.board, { agentenkonto: "roboter", gleichzeitig: 5 });
+  const answer = await s.go(cards(1));
+  assert.deepEqual([local().notifications.bot_identity, local().max_workers], ["roboter", 5]);
+  assert.deepEqual(read(path.join(s.dir, ".claude/super-board/agentenkonten.json")).konten, ["roboter"]);
+  assert.match(answer.hints.join(" "), /super-board nimmt seine Karten jetzt als roboter statt als my-agent.*höchstens 5 Karten gleichzeitig statt 3/u);
+  assert.equal((await s.go(cards(1))).hints, undefined, "gesagt wird es nur, wenn sich etwas geändert hat");
+  assert.equal(git(s.dir, "status", "--porcelain", "--untracked-files=all").includes("rootwork-lokal"), false);
+  // Auch ein Lauf, der noch nicht beginnen darf, trifft beim nächsten Versuch die richtigen Werte an.
+  s.ctx.settings.board.gleichzeitig = 1;
+  assert.ok((await s.go(cards(1, 2))).block);
+  assert.equal(local().max_workers, 1);
+});
+
+test("Wer Agentenkonto oder „Karten gleichzeitig“ ändert, ändert es gleich in jedem eingerichteten Projekt; „software stand“ nennt beides", async (t) => {
+  const s = await ready(t);
+  const other = second(s);
+  const plain = makeRepo(path.join(s.h.harness, "user-projects", "ohne"));
+  for (const id of ["demo", "probe", "ohne"]) await setField(s.h.harness, { ebene: "projekt", id, feld: "zweigeHochladen", wert: true });
+  const local = (dir) => read(path.join(dir, ".claude/super-board/configs/rootwork-lokal.json"));
+  const set = (feld, wert) => s.h.cli(["einstellung", "setzen", "--feld", feld, "--wert", wert]);
+  assert.match(set("board.gleichzeitig", "5").satz, /^Gespeichert für den ganzen Harness: board\.gleichzeitig ist jetzt 5\. super-board rechnet damit ab sofort in: demo, probe\.$/u);
+  assert.match(set("board.agentenkonto", "roboter").satz, /ab sofort in: demo, probe\.$/u);
+  for (const dir of [s.dir, other.dir]) assert.deepEqual([local(dir).notifications.bot_identity, local(dir).max_workers], ["roboter", 5]);
+  assert.ok(!fs.existsSync(path.join(plain, ".claude")), "wo super-board fehlt, entsteht nichts");
+  assert.doesNotMatch(set("board.runden", "4").satz, /super-board/u);
+
+  const stand = async () => (await commands.stand.run({ ...s.ctx, settings: readSettings(s.h.harness) }, { projekt: "demo" })).satz;
+  assert.match(await stand(), /Auf diesem Rechner nimmt super-board seine Karten als roboter, höchstens 5 gleichzeitig\./u);
+  // Nach einer Grenze von GitHub senkt super-board die Zahl selbst; auch das steht da.
+  write(path.join(s.dir, ".claude/super-board/configs/rootwork-lokal.json"), { ...local(s.dir), max_workers: 2 });
+  assert.match(await stand(), /höchstens 2 gleichzeitig \(eingestellt sind 5;/u);
+});
+
+test("Wer den Weg für den ganzen Harness umstellt, liest, in welchen Projekten super-board fehlt", async (t) => {
+  const s = await ready(t);
+  for (const id of ["beta", "gamma", "delta", "fertig"]) makeRepo(path.join(s.h.harness, "user-projects", id));
+  fs.cpSync(path.join(s.dir, ".claude"), path.join(s.h.harness, "user-projects", "fertig", ".claude"), { recursive: true });
+  const way = (id, wert) => setField(s.h.harness, { ebene: "projekt", id, feld: "arbeitsweg", wert });
+  // „beta“ und „gamma“ erben den Weg, „delta“ hat einen eigenen, den Ordner „weg“ gibt es nicht mehr.
+  for (const id of ["demo", "beta", "gamma", "fertig", "weg"]) await setField(s.h.harness, { ebene: "projekt", id, feld: "zweigeHochladen", wert: false });
+  await way("delta", "einfach");
+  const choose = (wert) => s.h.cli(["einstellung", "setzen", "--feld", "arbeitsweg", "--wert", wert]).satz;
+  for (const wert of ["software", "erweitert"]) assert.match(choose(wert), / Dieser Weg braucht super-board, und es fehlt noch in 2 Projekten: beta, gamma\. Ein Projekt nach dem anderen einrichten: harness software einrichten --projekt beta$/u);
+  assert.doesNotMatch(choose("einfach"), /super-board/u);
+  // Eingespielt, aber ohne Board ist auch nicht fertig.
+  for (const id of ["beta", "gamma"]) await way(id, "einfach");
+  fs.rmSync(path.join(s.dir, ".claude", "super-board", "configs"), { recursive: true });
+  assert.match(choose("software"), /es fehlt noch in einem Projekt: demo\. Einrichten: harness software einrichten --projekt demo$/u);
+  await way("demo", "einfach");
+  assert.equal(choose("software"), "Gespeichert für den ganzen Harness: arbeitsweg ist jetzt software.", "ist alles da, steht nichts dazu da");
 });
 
 test("Zu wenig freier Arbeitsspeicher: Es starten nur so viele Karten, wie hineinpassen", async (t) => {

@@ -5,7 +5,7 @@ import fs from "node:fs";
 import path from "node:path";
 import test from "node:test";
 import { checkFile, currentPoints, lastCheck, selfCheck } from "../mod/core/system/check.mjs";
-import { readSettings } from "../mod/core/lib/settings.mjs";
+import { readSettings, setField } from "../mod/core/lib/settings.mjs";
 import { logins } from "./accounts-helpers.mjs";
 import { command, installer, pluginOf, sandbox, sessionText } from "./install-helpers.mjs";
 import { makeRepo, read, write } from "./helpers.mjs";
@@ -28,7 +28,7 @@ test("Fehlen Anschluss, Profil oder Git-Schutz, sagt die Selbstprüfung es und n
   const { box, project } = ready(t);
   const fine = command(box, ["rechner", "pruefen"]);
   assert.equal(fine.ausgang, 0, fine.text);
-  assert.match(fine.satz, /^Alles in Ordnung\. Dazu kommen 2 Hinweise\.$/u);
+  assert.match(fine.satz, /^Alles in Ordnung\. Dazu kommen 3 Hinweise\.$/u);
   assert.match(fine.text, /Hinweis: Die Adresse der Roadmap fehlt/u, "Hinweise stehen trotzdem darunter");
 
   const local = path.join(box.harness, ".claude", "settings.local.json");
@@ -56,6 +56,24 @@ test("Fehlen Anschluss, Profil oder Git-Schutz, sagt die Selbstprüfung es und n
   const after = byId(command(box, ["rechner", "pruefen"]).daten.punkte);
   assert.equal(after["nicht-angeschlossen"], undefined);
   assert.equal(after["git-schutz"], undefined);
+});
+
+test("Braucht der Weg eines Projekts super-board und es fehlt dort, nennt die Selbstprüfung alle diese Projekte und den Befehl", async (t) => {
+  const { box } = ready(t);
+  for (const id of ["zwei", "drei"]) makeRepo(path.join(box.harness, "user-projects", id));
+  const way = (wert, id = null) => setField(box.harness, { ebene: id ? "projekt" : "harness", id, feld: "arbeitsweg", wert });
+  const found = () => byId(command(box, ["rechner", "pruefen"]).daten.punkte)["super-board"];
+  await setField(box.harness, { ebene: "projekt", id: "zwei", feld: "zweigeHochladen", wert: false });
+  await way("einfach", "drei");
+  await way("software");
+  assert.equal(found()?.stufe, "hinweis");
+  assert.equal(found().satz, "Der Arbeitsweg braucht super-board, und es fehlt noch in 2 Projekten: app, zwei. Dort beginnt kein Lauf, bis es eingerichtet ist.");
+  assert.match(found().tun, /software einrichten --projekt app$/u);
+  // Es zählt der Weg, der im Projekt gilt, nicht nur der des ganzen Harness.
+  await way("einfach");
+  assert.equal(found(), undefined);
+  await way("erweitert", "drei");
+  assert.match(found().satz, /es fehlt noch in einem Projekt: drei\./u);
 });
 
 test("Ist Claude bei einer früheren Fassung stehen geblieben oder kennt es das Plugin nicht, ist das ein Fehler, und noch einmal Einrichten behebt ihn", (t) => {

@@ -16,11 +16,19 @@ export function targetOf(ctx, args) {
   return { ebene, id: null };
 }
 
-/** Ein Projekt, das auf einen Weg mit super-board gestellt wird, bekommt es gleich eingerichtet. Das Fenster ruft das Einrichten selbst auf, weil es länger dauert als seine Frist fürs Speichern. */
+/**
+ * Was super-board von einer Änderung mitbekommen muss, als Satz. Ein Projekt, das auf einen seiner Wege gestellt wird, bekommt es gleich eingerichtet; das Fenster ruft das Einrichten selbst auf, weil
+ * es länger dauert als seine Frist fürs Speichern. Gilt der Weg für den ganzen Harness, steht da, in welchen Projekten es noch fehlt: Alle auf einmal einzurichten dauerte zu lange.
+ */
 async function prepare(ctx, settings, { feld, ebene, id }, weg) {
-  if (feld !== "arbeitsweg" || !BOARD_WAYS.includes(weg) || ctx.env.ROOTWORK_HARNESS_FENSTER === "1") return "";
-  if (ebene === "projekt") return ` ${(await (await import("../software/commands.mjs")).ensure({ ...ctx, settings, project: id }, id)).satz}`;
-  return ebene === "harness" ? " Dieser Weg braucht super-board im jeweiligen Projekt; je Projekt richtet es ein: harness software einrichten --projekt <Name>" : "";
+  if (["board.agentenkonto", "board.gleichzeitig"].includes(feld)) return (await import("../software/commands.mjs")).refreshAll({ ...ctx, settings });
+  if (feld !== "arbeitsweg" || !BOARD_WAYS.includes(weg)) return "";
+  if (ebene === "harness") {
+    const lack = (await import("../software/config.mjs")).lacking(ctx.harness, settings);
+    return lack ? ` Dieser Weg braucht super-board, und ${lack.satz} ${lack.projekte.length === 1 ? "Einrichten" : "Ein Projekt nach dem anderen einrichten"}: harness ${lack.befehl.join(" ")}` : "";
+  }
+  if (ebene !== "projekt" || ctx.env.ROOTWORK_HARNESS_FENSTER === "1") return "";
+  return ` ${(await (await import("../software/commands.mjs")).ensure({ ...ctx, settings, project: id }, id)).satz}`;
 }
 export const inWords = (wert) => (wert === null || wert === undefined ? "leer" : Array.isArray(wert) ? wert.map((entry) => (typeof entry === "string" ? entry : entry.name ?? JSON.stringify(entry))).join(", ") || "leer" : typeof wert === "boolean" ? (wert ? "an" : "aus") : typeof wert === "object" ? JSON.stringify(wert) : String(wert));
 

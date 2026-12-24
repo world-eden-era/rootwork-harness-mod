@@ -51,21 +51,32 @@ function width(copy, gleichzeitig) {
 /** Nimmt weg, was nur dieser Rechner bekommen hat. */
 export const removeLocal = (dir) => [`configs/${COPY}.json`, "agentenkonten.json"].forEach((name) => fs.rmSync(path.join(dir, BOARD, name), { force: true }));
 
-/** Die Quelle für /super-collect in die Board-Datei; das Agentenkonto und die Zahl gleichzeitiger Karten in die Kopie dieses Rechners; das Konto auch in die Liste für das Freigabe-Skript. */
+const copyFile = (dir) => path.join(dir, BOARD, "configs", `${COPY}.json`);
+
+/** Womit super-board auf diesem Rechner wirklich rechnet: { agent, gleichzeitig, eingestellt }; null, solange es die Kopie nicht gibt. `eingestellt` ist die Zahl, aus der seine entstand. */
+export function localValues(dir) {
+  const copy = isFile(copyFile(dir)) ? readJson(copyFile(dir)) : null;
+  return copy && { agent: botIdentity(copy), gleichzeitig: copy.max_workers, eingestellt: copy.rootwork?.gleichzeitig ?? null };
+}
+
+/** Die Quelle für /super-collect in die geteilte Board-Datei. */
+export function addSource(dir) {
+  const board = boardFile(dir);
+  if (!board || !isFile(path.join(dir, ".claude", "bin", "rootwork-shortcuts.mjs"))) return;
+  const collect = board.config.collect ??= {};
+  if ((collect.custom ?? []).some((source) => source.name === SHORTCUTS.name)) return;
+  collect.custom = [...collect.custom ?? [], SHORTCUTS];
+  collect.sources = [...new Set([...collect.sources ?? [], SHORTCUTS.name])];
+  writeJson(board.file, board.config);
+}
+
+/** Das Agentenkonto und die Zahl gleichzeitiger Karten in die Kopie dieses Rechners; das Konto auch in die Liste für das Freigabe-Skript. Die geteilte Board-Datei bleibt, wie sie ist. */
 export async function applyLocal(dir, { agent, gleichzeitig }) {
   const board = boardFile(dir);
-  if (board && isFile(path.join(dir, ".claude", "bin", "rootwork-shortcuts.mjs"))) {
-    const collect = board.config.collect ??= {};
-    if (!(collect.custom ?? []).some((source) => source.name === SHORTCUTS.name)) {
-      collect.custom = [...collect.custom ?? [], SHORTCUTS];
-      collect.sources = [...new Set([...collect.sources ?? [], SHORTCUTS.name])];
-      writeJson(board.file, board.config);
-    }
-  }
   // Den Halt nach einem Lesefehler schreibt super-board selbst (super-board-github-read.py). Er gilt nur hier, und unversioniert machte er den Ordner für den nächsten Lauf unsauber.
   const ignored = [`${BOARD}/github-halt*.json`];
   if (board) {
-    const copy = path.join(dir, BOARD, "configs", `${COPY}.json`);
+    const copy = copyFile(dir);
     const own = { max_workers: width(copy, gleichzeitig), rootwork: { gleichzeitig }, notifications: { ...board.config.notifications, bot_identity: agent || botIdentity(board.config) || null } };
     const text = `${JSON.stringify({ ...board.config, ...own }, null, 2)}\n`;
     if (readText(copy) !== text) writeText(copy, text);

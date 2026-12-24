@@ -11,15 +11,16 @@ import { environment, profileFor } from "../profiles/index.mjs";
 import { addPonytail, addShortcuts, correct } from "./apply.mjs";
 import { CONFLICTS, connect, gap, installedVersion, verifyCommands } from "./config.mjs";
 import { addHelpers, helpersMissing } from "./helpers.mjs";
-import { agentAccount, sharedAccount } from "./identity.mjs";
-import { applyLocal, boardFile, exclude, removeLocal, unexclude } from "./local.mjs";
+import { agentAccount, localLogin, sharedAccount } from "./identity.mjs";
+import { addSource, applyLocal, boardFile, exclude, localValues, removeLocal, unexclude } from "./local.mjs";
 import { original } from "./originals.mjs";
 import { emptyRecord, note, snapshot, undo } from "./record.mjs";
 import { install, missingTools, pinOf } from "./super-board.mjs";
 
 const PACK_SKILLS = ["super-board", "super-build", "super-qa", "super-review", "super-collect", "visual", "git-sync", "ui-refine-loop", "pr-security-review"];
 
-const recordFile = (ctx, id) => path.join(runtimeDir(ctx.harness), "software", `${id}.json`);
+const recordDir = (ctx) => path.join(runtimeDir(ctx.harness), "software");
+const recordFile = (ctx, id) => path.join(recordDir(ctx), `${id}.json`);
 
 async function project(ctx, args) {
   const id = typeof args.projekt === "string" ? args.projekt : ctx.project;
@@ -53,7 +54,7 @@ function open(ctx, { id, dir, board, who, agent }) {
   const missing = installedVersion(dir) ? helpersMissing(ctx, dir) : [];
   if (missing.length) sentences.push(`Diese Zusatz-Skills fehlen: ${missing.join(", ")}. Das Einrichten holt sie nach.`);
   if (!who.login) sentences.push(who.problem ?? "GitHub ist nicht angemeldet. Melde dein Konto an.");
-  if (effective(ctx.settings, { projekt: id }, "zweigeHochladen").wert !== true) sentences.push("Ohne dein Ja zu „Zweige hochladen“ bleiben Vorhaben ab sechs Karten im Backlog; kleinere laufen auf einem gemeinsamen Zweig.");
+  if (effective(ctx.settings, { projekt: id }, "zweigeHochladen").wert !== true) sentences.push("Ohne dein Ja zu „Zweige hochladen“ beginnt /super-board run keine Karte auf dem Software-Weg, auch keine einzelne. Bis fünf Karten baut /implement-spec auch ohne dieses Ja, auf einem gemeinsamen Zweig.");
   const started = workflows(dir);
   sentences.push(started.length ? `Beim Hochladen starten in diesem Projekt von selbst Prüfläufe auf GitHub (${started.join(", ")}).` : "Beim Hochladen startet in diesem Projekt auf GitHub nichts von selbst.");
   if (!agent) sentences.push("Ohne eigenes Agentenkonto darf nur ein Rechner je Board super-board laufen lassen.");
@@ -112,6 +113,7 @@ async function setUp(ctx, args) {
     notes.push(`super-board ist in diesem Projekt schon eingerichtet (Fassung ${version}). Daran ändert der Harness nichts; Agentenkonto und Zahl gleichzeitiger Karten gelten nur auf diesem Rechner.`);
   }
   notes.push(...await connect(ctx, { id, dir, agent }));
+  addSource(dir);
   record.excluded = [...new Set([...record.excluded, ...await applyLocal(dir, { agent, gleichzeitig: value(ctx.settings, "board.gleichzeitig") })])];
   const changed = note(record, before, dir);
   if (record.installed || changed || record.excluded.length) writeJson(recordFile(ctx, id), record);
@@ -119,6 +121,49 @@ async function setUp(ctx, args) {
   const head = fresh ? `super-board ${version} ist im Projekt ${id} eingerichtet.` : changed ? `super-board ist im Projekt ${id} nachgezogen.` : `super-board ist im Projekt ${id} schon eingerichtet; es hat sich nichts geändert.`;
   const sentences = [head, ...notes, ...open(ctx, { id, dir, board: boardFile(dir), who, agent })];
   return { ...done(sentences.join(" "), { projekt: id, fassung: version, neu: fresh, geaendert: changed, agentenkonto: agent || null }), text: sentences.join("\n") };
+}
+
+/** Schreibt Agentenkonto und Zahl gleichzeitiger Karten, wie sie jetzt eingestellt sind, in die Dateien dieses Rechners; liefert, womit super-board vorher und jetzt rechnet. */
+export async function refresh(ctx, { id, dir }) {
+  const vorher = localValues(dir);
+  const added = await applyLocal(dir, { agent: agentAccount(ctx, boardFile(dir)), gleichzeitig: value(ctx.settings, "board.gleichzeitig") });
+  // Was dabei neu entstand, nimmt „software entfernen“ wieder weg.
+  if (added.length) {
+    const record = readJson(recordFile(ctx, id)) ?? emptyRecord();
+    record.excluded = [...new Set([...record.excluded, ...added])];
+    writeJson(recordFile(ctx, id), record);
+  }
+  return { vorher, jetzt: localValues(dir) };
+}
+
+/**
+ * Nach einer Änderung an Agentenkonto oder Zahl bekommt sie gleich jedes Projekt, in dem dieser Rechner super-board schon benutzt: super-board beansprucht seine Karten, bevor der Harness den
+ * Start des Laufs sieht. Liefert den Satz dazu.
+ */
+export async function refreshAll(ctx) {
+  let known = [];
+  try { known = fs.readdirSync(recordDir(ctx)).filter((name) => name.endsWith(".json")).map((name) => name.slice(0, -5)); } catch { /* noch nirgends eingerichtet */ }
+  const fresh = [];
+  for (const id of [...new Set([...Object.keys(ctx.settings.projekte), ...known])].sort()) {
+    const dir = projectDir(ctx.harness, ctx.settings, id);
+    if (!localValues(dir)) continue;
+    const shared = sharedAccount(ctx, localLogin(ctx, id), agentAccount(ctx, boardFile(dir)));
+    if (shared) return ` ${shared} Bis dahin rechnet super-board mit dem alten Stand.`;
+    await refresh(ctx, { id, dir });
+    fresh.push(id);
+  }
+  return fresh.length ? ` super-board rechnet damit ab sofort in: ${fresh.join(", ")}.` : "";
+}
+
+/** Womit super-board auf diesem Rechner arbeitet, und wo das von den Einstellungen abweicht. */
+function seat(ctx, { dir, agent }) {
+  const now = localValues(dir);
+  if (!now) return [];
+  const wanted = value(ctx.settings, "board.gleichzeitig");
+  const later = "gilt ab dem nächsten Start eines Laufs";
+  const who = `${now.agent ? `als ${now.agent}` : "ohne eigenes Agentenkonto"}${now.agent.toLowerCase() === agent.toLowerCase() ? "" : ` (eingestellt ist ${agent || "keines"}; das ${later})`}`;
+  const why = now.eingestellt === wanted ? "super-board senkt die Zahl selbst, wenn GitHub bremst, und dabei bleibt es, bis du die Einstellung änderst" : `das ${later}`;
+  return [`Auf diesem Rechner nimmt super-board seine Karten ${who}, höchstens ${now.gleichzeitig} gleichzeitig${now.gleichzeitig === wanted ? "" : ` (eingestellt sind ${wanted}; ${why})`}.`];
 }
 
 /** Nach dem Umschalten auf einen Weg, der super-board braucht, und nach einem Import: eingerichtet wird, wenn etwas fehlt. { satz, fehlt }; ein Fehler hält den Aufrufer nicht an. */
@@ -143,7 +188,7 @@ async function status(ctx, args) {
   const steps = version ? correct(dir, { write: false }) : [];
   const missing = steps.filter((step) => step.art !== "schon");
   if (missing.length) sentences.push(`Nicht gesetzt sind: ${missing.map((step) => step.name).join(", ")}.`);
-  sentences.push(...open(ctx, { id, dir, board, who: await login(ctx, id), agent }));
+  sentences.push(...seat(ctx, { dir, agent }), ...open(ctx, { id, dir, board, who: await login(ctx, id), agent }));
   return { ...done(sentences.join(" "), { projekt: id, fassung: version, korrekturen: steps, agentenkonto: agent || null, board: board?.slug ?? null }), text: sentences.join("\n") };
 }
 

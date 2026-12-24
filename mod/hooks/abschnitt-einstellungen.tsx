@@ -86,7 +86,9 @@ async function bestaetigeSperre($: EngineInterface): Promise<void> {
  */
 async function waehleWeg($: EngineInterface, ziel: Ziel, projekt: string | null, wert: string | null): Promise<void> {
   const antwort = await einstellen($, ziel, 'arbeitsweg', wert)
-  if (antwort.ok && (wert === 'erweitert' || wert === 'software') && ziel.ebene !== 'harness' && projekt !== null) await aendern($, ['software', 'einrichten', '--projekt', projekt], 'softwareSek')
+  // Bei „von oben“ nennt der Befehl den Weg, der danach gilt. Beim ganzen Harness steht in seinem Satz, in welchen Projekten super-board fehlt.
+  const gilt = wert ?? (antwort.daten as { wert?: string } | undefined)?.wert
+  if (antwort.ok && (gilt === 'erweitert' || gilt === 'software') && ziel.ebene !== 'harness' && projekt !== null) await aendern($, ['software', 'einrichten', '--projekt', projekt], 'softwareSek')
   // Gilt jetzt der Software-Weg, gehört zu „Zweige hochladen“ der Satz zu den Prüfläufen.
   await pruefeBoard($)
 }

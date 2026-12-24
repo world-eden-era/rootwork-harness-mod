@@ -11,8 +11,9 @@ super-board macht die Arbeit: Es nimmt die Karten aus Ready und startet je Spalt
 
 1. **Steht super-board?** `harness software stand --projekt <Name>` nennt, was fehlt; `harness software einrichten --projekt <Name>` richtet es ein. Ein Board legt nur ein Mensch an (im Fenster, „Board einrichten“).
 2. **Gibt es die Karten?** Sonst starte den Planer (Zeile „Agententyp: planer“ im Auftrag, dazu Projekt, Kartennummer und der Wortlaut des Menschen). Er legt eine Auftragskarte an und je Teilschritt eine Unterkarte mit eigenem Weg. Was er vom Menschen wissen muss, fragst du ihn.
-3. **Sind die Karten gut genug?** `/super-board lint`. Was es findet, trägt der Planer nach.
+3. **Sind die Karten gut genug?** Das klärst du, solange sie in Backlog liegen, denn `/super-board lint` sieht dort nicht hin. `harness karte liste --spalte Backlog --projekt <Name>` nennt je Karte die Güte. Halte jede außerdem gegen die Tabelle „Lint criteria“ in `references/lint.md`; die Datei liegt neben der, die `harness software anleitung super-board` nennt. Was fehlt, trägt der Planer nach, bevor der Mensch die Karte sieht.
 4. **Sind sie freigegeben?** Bearbeitet werden nur Karten in Ready, und dorthin zieht sie der Mensch. Nenn ihm die Karten, die bereit sind.
+5. **Ist vor dem Lauf noch etwas offen?** Die freigegebenen Karten prüft jetzt `/super-board lint`; es schreibt auch auf, was der Mensch vor dem Lauf noch tun muss (`docs/super-board/pre-flight.md`).
 
 ## Lauf
 

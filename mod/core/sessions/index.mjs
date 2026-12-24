@@ -91,8 +91,21 @@ function demandPlan(ctx, projekt, card) {
   return [...hinweise, ...(lack ? [lack] : [])];
 }
 
-/** Die Karten, an denen auf diesem Rechner gerade gebaut wird, als „repo#nummer“. */
-export const busyCards = (ctx) => new Set(store.all(ctx.harness).filter((record) => !record.ende).flatMap((record) => store.cardsOf(record)).filter((entry) => ["bauer", "tester", "pruefer"].includes(entry.typ)).map((entry) => `${entry.repo}#${entry.nummer}`.toLowerCase()));
+/**
+ * Die Karten, an denen auf diesem Rechner gerade gebaut wird, als „repo#nummer“. Die Karten eines Laufs von super-board zählen ab seinem Start (software/launch.mjs), nicht erst, wenn sich ihre
+ * Agenten melden. Sein Ende meldet niemand; darum zählt danach nur, woran noch ein Agent arbeitet: nach `live.stillMinuten` hat jede Karte ihren gehabt.
+ * `abgeloest`: das Projekt, in dem diese Sitzung gerade die nächste Runde startet; ihre vorige dort ist vorbei.
+ */
+export function busyCards(ctx, { abgeloest = null } = {}) {
+  const since = Date.now() - ctx.settings.live.stillMinuten * 60000;
+  const same = (a, b) => a?.toLowerCase() === b?.toLowerCase();
+  const ofRun = (record, { repo, karten, zeit }) => karten.filter((nummer) => !(record.fertig ?? []).some((card) => card.nummer === nummer && same(card.repo, repo) && card.zeit >= zeit)).map((nummer) => ({ repo, nummer }));
+  const running = store.all(ctx.harness).filter((record) => !record.ende).flatMap((record) => [
+    ...store.cardsOf(record).filter((entry) => ["bauer", "tester", "pruefer"].includes(entry.typ)),
+    ...[record.lauf, ...(record.laeufe ?? [])].filter((lauf) => lauf?.zeit >= since && !(record.id === ctx.session && lauf.projekt === abgeloest)).flatMap((lauf) => ofRun(record, lauf)),
+  ]);
+  return new Set(running.map(({ repo, nummer }) => `${repo}#${nummer}`.toLowerCase()));
+}
 
 /** Auf den Wegen von super-board laufen höchstens `board.gleichzeitig` Karten zugleich; gezählt werden die Bauten der Sitzungen, die noch laufen. */
 function roomFor(ctx, card) {

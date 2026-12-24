@@ -3,9 +3,11 @@
 // Jede Zusammenführung wartet auf den Menschen (merge_policy „human“), an eine Datenbank darf der Ablauf nicht heran, und AGENTS.md und CLAUDE.md bleiben, wie sie sind.
 import path from "node:path";
 import { boardOf, gh, githubRepo, KINDS, missingLabels, unclearBoard } from "../cards/github.mjs";
-import { COLUMNS } from "../lib/defaults.mjs";
+import { BOARD_WAYS, COLUMNS } from "../lib/defaults.mjs";
 import { run } from "../lib/exec.mjs";
-import { isFile, readJson, readText, writeJson, writeText } from "../lib/files.mjs";
+import { isDirectory, isFile, readJson, readText, writeJson, writeText } from "../lib/files.mjs";
+import { projectDir } from "../lib/root.mjs";
+import { effective } from "../lib/settings.mjs";
 import { boardFile } from "./local.mjs";
 import { VERSION_FILE } from "./super-board.mjs";
 
@@ -113,4 +115,17 @@ export function gap(dir, id) {
   if (!board) return `super-board kennt das Board des Projekts ${id} noch nicht. ${again}`;
   if (!(board.config.verify_commands ?? []).some((command) => String(command).trim())) return `super-board hat im Projekt ${id} noch keine Prüfbefehle. Trag in ${path.relative(dir, board.file).replaceAll("\\", "/")} unter „verify_commands“ die Befehle ein, mit denen das Projekt sich prüft.`;
   return null;
+}
+
+/**
+ * Die Projekte, deren Weg super-board braucht und in denen es fehlt: { projekte, satz, befehl } mit dem Befehl für das erste; null, wenn keins fehlt. Ohne Netz. Wer den Weg für den ganzen Harness
+ * umstellt, liest es sofort (settings/commands.mjs), danach steht es in der Selbstprüfung (system/check.mjs).
+ */
+export function lacking(harness, settings) {
+  const projekte = Object.keys(settings.projekte).filter((id) => {
+    const dir = projectDir(harness, settings, id);
+    return isDirectory(dir) && BOARD_WAYS.includes(effective(settings, { projekt: id }, "arbeitsweg").wert) && (!installedVersion(dir) || !boardFile(dir));
+  }).sort();
+  if (!projekte.length) return null;
+  return { projekte, satz: `es fehlt noch in ${projekte.length === 1 ? "einem Projekt" : `${projekte.length} Projekten`}: ${projekte.join(", ")}.`, befehl: ["software", "einrichten", "--projekt", projekte[0]] };
 }
