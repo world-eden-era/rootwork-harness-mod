@@ -194,6 +194,40 @@ test("Google wartet mindestens 10 Minuten, und die Frist lässt sich verlängern
   assert.equal(h.cli(["einstellung", "setzen", "--feld", "konten.anmeldefristMin", "--wert", "5"]).code, "WERT_FALSCH");
 });
 
+test("Eine wartende Google-Anmeldung zählt nur für die Adresse, für die sie begonnen hat", async (t) => {
+  const h = makeHarness(t);
+  const file = path.join(h.harness, "runtime", "harness", "anmeldungen", "google-person.json");
+  // Dieser Testprozess steht für den Vorgang im Hintergrund, der noch wartet.
+  const waiting = (verlangt) => write(file, { dienst: "google", konto: "person", pid: process.pid, stand: "wartet", adresse: "http://127.0.0.1:1/start/probe", bis: new Date(Date.now() + 600_000).toISOString(), seit: "2026-01-01T00:00:00.000Z", ...(verlangt ? { verlangt } : {}) });
+  const login = (...args) => h.cli(["konto", "login", "google", "--konto", "person", ...args]);
+  waiting("erste@example.org");
+  for (const args of [["--google-adresse", "Erste@example.org"], []]) {
+    const same = login(...args);
+    assert.deepEqual([same.ok, same.daten.stand], [true, "wartet"], same.satz);
+    assert.match(same.satz, /Der Browser ist schon offen/u);
+    assert.equal("verlangt" in same.daten, false);
+  }
+  // Eine andere Adresse beginnt eine neue Anmeldung; ohne Projektdatei endet sie hier noch vor dem Browser.
+  for (const begun of ["erste@example.org", null]) {
+    waiting(begun);
+    const other = login("--google-adresse", "zweite@example.org");
+    assert.equal(other.ok, false, other.satz);
+    assert.match(other.satz, /Projektdatei/u);
+  }
+});
+
+test("Endet eine abgelöste Anmeldung später, bleibt der Stand der neuen stehen", async (t) => {
+  const h = makeHarness(t);
+  const folder = path.join(h.harness, ".accounts", "person", "gh");
+  const file = path.join(h.harness, "runtime", "harness", "anmeldungen", "github-person.json");
+  const newer = { dienst: "github", konto: "person", pid: process.pid, stand: "wartet", adresse: "https://example.org/neu", bis: new Date(Date.now() + 600_000).toISOString(), seit: "2026-02-01T00:00:00.000Z", profile: ["firma"] };
+  write(file, newer);
+  h.cli(["profil", "anlegen", "Firma"]);
+  const refused = await fakeGithub(t, { interval: 1, answers: ["access_denied"] });
+  await anmelden({ harness: h.harness, dienst: "github", konto: "person", ordner: folder, art: "geraetecode", githubUrl: refused, apiUrl: refused, seit: "2026-01-01T00:00:00.000Z" }, { schlafen: async () => {} });
+  assert.deepEqual(read(file), newer);
+});
+
 test("Google gibt vor Ablauf der 10 Minuten nicht auf", async (t) => {
   const h = makeHarness(t);
   const folder = path.join(h.harness, ".accounts", "person", "google-workspace");
@@ -275,6 +309,17 @@ test("Vor dem Ablauf warnt der Harness bei jedem Dienst, der ihn nennt, und schw
   assert.match(start, /Anmeldung bei vercel \(person\) läuft in 5 Tagen ab\. Neu anmelden: harness konto login vercel --profil firma/u);
   assert.match(start, /Anmeldung bei claude \(person\) läuft in 3 Tagen ab/u);
   assert.equal(start.includes("ausgedacht"), false);
+
+  // „konto check“ warnt vor denselben Abläufen, dazu vor dem des Jahres-Zugangs.
+  const warned = () => h.cli(["konto", "check", "--konto", "person"]).daten.befunde.filter((entry) => ["ABLAUF", "CLAUDE_JAHRESZUGANG"].includes(entry.code));
+  assert.deepEqual(warned().map((entry) => [entry.stufe, entry.text]), [
+    ["warnung", "Konto person: die Anmeldung bei Claude läuft in 3 Tagen ab; neu anmelden: harness konto login claude --konto person"],
+    ["warnung", "Konto person: die Anmeldung bei Vercel läuft in 5 Tagen ab; neu anmelden: harness konto login vercel --konto person"],
+  ]);
+  const year = write(account("claude", "token.env"), "CLAUDE_CODE_OAUTH_TOKEN=ausgedacht\n");
+  fs.utimesSync(year, days(-364), days(-364));
+  assert.match(warned().find((entry) => entry.code === "CLAUDE_JAHRESZUGANG")?.text ?? "", /Jahres-Zugang von Claude (?:läuft (?:heute|morgen) ab|ist abgelaufen).*konto login claude --konto person --jahr/u);
+  fs.rmSync(year);
 
   // Ein Zugang, den sein Programm selbst verlängert, läuft nicht ab; ein abgelaufener heißt auch so; ein geleerter fehlt.
   write(account("vercel", "auth.json"), { token: "ausgedacht", refreshToken: "ausgedacht", expiresAt: Math.floor(days(-1).getTime() / 1000) });

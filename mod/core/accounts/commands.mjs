@@ -368,12 +368,15 @@ function uebernehmenBefehl(ctx, args) {
     if (trenner < 1 || trenner === eintrag.length - 1) throw new HarnessError("--von erwartet cli=Ordner.", "AUFRUF");
     von[eintrag.slice(0, trenner)] = eintrag.slice(trenner + 1);
   }
-  const ergebnis = uebernehmen(ctx.harness, { konto: genannt(stand(ctx), args), clis: liste(args.clis), von, googleAdressen: liste(args["google-adresse"]), dryRun: Boolean(args["dry-run"]), ausTresor: Boolean(args["aus-tresor"]), env: ctx.env });
+  const s = stand(ctx);
+  const konto = genannt(s, args);
+  // Vorher gefragt: Danach hätte auch das übernommene Konto eine Anmeldung.
+  const bisher = standardBeimAnlegen(ctx.harness, konto ?? standard(ctx, s), s);
+  const ergebnis = uebernehmen(ctx.harness, { konto, clis: liste(args.clis), von, googleAdressen: liste(args["google-adresse"]), dryRun: Boolean(args["dry-run"]), ausTresor: Boolean(args["aus-tresor"]), env: ctx.env });
   if (!ergebnis.dryRun) {
-    const kontenDir = stand(ctx).kontenDir;
-    const mitGh = erwartetGhEintragen(liesKontenRegister(kontenDir), ergebnis);
-    const neu = herkunftEintragen(mitGh ?? liesKontenRegister(kontenDir), ergebnis) ?? mitGh;
-    if (neu) schreibeKontenRegister(kontenDir, neu);
+    const mitGh = erwartetGhEintragen(liesKontenRegister(s.kontenDir), ergebnis, bisher);
+    const neu = herkunftEintragen(mitGh ?? liesKontenRegister(s.kontenDir), ergebnis) ?? mitGh;
+    if (neu) schreibeKontenRegister(s.kontenDir, neu);
   }
   return { ...done(uebernahmeText(ergebnis), ergebnis), ausgang: ergebnis.ok ? 0 : 1 };
 }

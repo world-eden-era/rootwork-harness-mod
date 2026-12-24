@@ -468,14 +468,14 @@ export function uebernehmen(wurzel, optionen = {}) {
 /**
  * Der Registerschritt nach einer Übernahme: Der Anmeldename einer übernommenen GitHub-Anmeldung wird der erwartete Name des Kontos (sonst schreibt ein späteres login gh ein anderes Konto
  * hinein, und `harness konto check` meldet eine fremde Anmeldung dort nicht). Das Konto kommt dazu ins Register; ein schon erwarteter Name bleibt, nichts wird überschrieben.
- * `erg` ist das Ergebnis von `uebernehmen`. Rückgabe: das neue Register (der Aufrufer schreibt es) oder null, wenn es nichts einzutragen gibt (Trockenlauf, keine GitHub-Anmeldung übernommen,
+ * `erg` ist das Ergebnis von `uebernehmen`; `standard` ist das Standardkonto von vor der Übernahme (standardBeimAnlegen), damit ein weiteres Konto nicht selbst dazu wird. Rückgabe: das neue Register (der Aufrufer schreibt es) oder null, wenn es nichts einzutragen gibt (Trockenlauf, keine GitHub-Anmeldung übernommen,
  * der erwartete Name stand schon da).
  */
-export function erwartetGhEintragen(kontenRegister, erg) {
+export function erwartetGhEintragen(kontenRegister, erg, standard) {
   if (erg.dryRun) return null;
   const gh = erg.ergebnisse.find((eintrag) => eintrag.erwartetGh);
   if (!gh) return null;
-  const neu = kontoEintragSichern(kontenRegister, erg.konto);
+  const neu = kontoEintragSichern(kontenRegister, erg.konto, standard);
   neu.konten[erg.konto].erwartet = { ...(neu.konten[erg.konto].erwartet ?? {}), gh: neu.konten[erg.konto].erwartet?.gh ?? gh.erwartetGh };
   return neu;
 }

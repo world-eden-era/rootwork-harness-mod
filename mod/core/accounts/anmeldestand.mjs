@@ -29,6 +29,8 @@ function fehlschlagAus(stand) {
 /** Schreibt den neuen Stand und nimmt mit, was bleiben muss: den letzten Fehlschlag und die Profile, in die das Konto nach dem Erfolg kommt. */
 export function standSchreiben(harness, { dienst, konto, ...neu }) {
   const vorher = standLesen(harness, dienst, konto);
+  // Eine Anmeldung, die inzwischen von einer neueren abgelöst ist, überschreibt deren Stand nicht.
+  if (vorher?.seit && neu.seit && vorher.seit > neu.seit) return;
   const letzterFehler = neu.stand === "fertig" ? null : neu.stand === "fehler" ? { satz: neu.satz, zeit: new Date().toISOString() } : fehlschlagAus(vorher);
   const selberLauf = vorher?.seit === neu.seit;
   const profile = [...new Set([...(neu.profile ?? []), ...(selberLauf ? vorher?.profile ?? [] : [])])];
@@ -45,7 +47,7 @@ export function profilVormerken(harness, { dienst, konto }, profil) {
 
 /** Der Stand, wie ihn Befehle zeigen: ohne die inneren Angaben; eine abgebrochene Anmeldung zählt als fehlgeschlagen. */
 export function standZeigen(stand) {
-  const { pid, profile, letzterFehler, ...sichtbar } = stand;
+  const { pid, profile, letzterFehler, verlangt, ...sichtbar } = stand;
   if (stand.stand !== "wartet" || wartetNoch(stand, NACHLAUF_MS)) return sichtbar;
   return { dienst: stand.dienst, konto: stand.konto, stand: "fehler", satz: NICHT_BESTAETIGT };
 }
