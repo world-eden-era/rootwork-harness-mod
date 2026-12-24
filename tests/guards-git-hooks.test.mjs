@@ -7,7 +7,7 @@ import path from "node:path";
 import test from "node:test";
 import { pathToFileURL } from "node:url";
 import { git, makeRepo, write } from "./helpers.mjs";
-import { protocol, said, setup } from "./guards-helpers.mjs";
+import { claude, protocol, said, setup } from "./guards-helpers.mjs";
 
 async function installed(t, options) {
   const s = setup(t, options);
@@ -40,6 +40,29 @@ test("pre-push: aus einer Sitzung nur mit Ja, aus dem Terminal eines Menschen ni
   assert.equal(s.push().status, 0, "Terminal ohne Claude");
   git(s.dir, "commit", "-q", "--allow-empty", "-m", "Sitzung");
   assert.notEqual(s.push(session).status, 0, "das Ja ist verbraucht");
+});
+
+test("pre-push liest die Sätze der Person mit denselben Regeln wie die Sperre vor dem Befehl", async (t) => {
+  const s = await installed(t);
+  await s.hooks.installGitHooks(s.ctx, s.dir);
+  const transcript = path.join(s.env.CLAUDE_CONFIG_DIR, "projects", "ordner", "abc-123.jsonl");
+  const QUESTION = "Soll ich auf main hochladen?";
+  for (const [entries, free] of [
+    [[said("Push auf den Testzweig.")], false], [[said("Ich will vor dem Push alles sehen.")], false], [[said("Lade den Screenshot in Canva hoch.")], false], [[claude("Soll ich noch den Test bauen, bevor wir pushen?"), said("ja")], false],
+    [[said("führ alles in main zusammen und push es")], true], [[claude(QUESTION), said("ja mach das und sag mir dann bescheid")], true],
+  ]) {
+    git(s.dir, "commit", "-q", "--allow-empty", "-m", "Neu");
+    protocol(transcript, ...entries);
+    const { status, stderr } = s.push(session);
+    assert.equal(status === 0, free, JSON.stringify(entries));
+    if (!free) assert.ok(stderr.includes(QUESTION), stderr);
+  }
+  // Ein Ja für die Tags gilt für genau diese Tags.
+  protocol(transcript, said("Veröffentliche das Release."));
+  git(s.dir, "tag", "v1");
+  assert.equal(s.push(session, ["origin", "v1"]).status, 0);
+  git(s.dir, "tag", "v2");
+  assert.notEqual(s.push(session, ["origin", "v2"]).status, 0);
 });
 
 test("pre-push: main und master in einem Push brauchen nur ein Ja, vor dem Befehl und im Hook", async (t) => {

@@ -2,13 +2,14 @@
 // Versionsstand, eine Seite live stellen, ein Paket veröffentlichen und eine Datenbank im Netz ändern. Dieselbe Prüfung nutzt für Pushes der Git-Hook pre-push. Den Zweig einer einzelnen
 // Karte lädt nur hoch, wer es für das Projekt erlaubt hat (zweigeHochladen). Befehlserkennung nach harness-core/freigabe/sperre.mjs des alten Harness.
 // Ein Ziel, das nur ein Ordner auf diesem Rechner ist, geht nicht nach außen. Grenze: Was ein eigenes Skript hinausträgt, sieht sie nur an dessen Namen.
+import fs from "node:fs";
 import path from "node:path";
-import { readJson, readText } from "../lib/files.mjs";
+import { isDirectory, readJson, readText } from "../lib/files.mjs";
 import { run } from "../lib/exec.mjs";
 import { effective, value } from "../lib/settings.mjs";
 import { projectOf } from "../lib/root.mjs";
 import { branchesOf, permit, refusal, WHAT } from "./approval.mjs";
-import { answer, commands, currentBranch, programName, readGh, readPush, withAliases } from "./shell.mjs";
+import { answer, branchOf, commands, currentBranch, followBranches, gitCall, programName, readApi, readGh, readPush, withAliases } from "./shell.mjs";
 
 const DYNAMIC = /[$`%*?[\]]/u;
 const LOCAL_PATH = /^(?:\.|\/|~|[a-z]:[\\/]|file:)/iu;
@@ -50,9 +51,8 @@ export const stateOf = (commits) => (commits.length && commits.every(Boolean) ? 
  * Was ein Push hinausträgt: { sources, tags, cards }. `sources` sind die lokalen Refs, die auf einem geschützten Zweig landen würden (null: keiner; leer: der Push zählt, aber welcher Stand
  * hochgeht, steht nicht fest), `tags` heißt: er trägt einen Versionsstand, `cards` nennt die Zweige einzelner Karten.
  */
-async function carries(push, git, branches) {
+async function carries(push, branch, git, branches) {
   const guarded = (name) => name === null || branches.includes(name.replace(/^(?:refs\/)?heads\//u, ""));
-  const branch = currentBranch(push.dir);
   const mode = push.refspecs.length ? null : await git.config(push.dir, "push.default");
   const tags = push.tagsOnly || push.followTags;
   if (push.all || (!push.refspecs.length && mode === "matching" && !push.tagsOnly && !push.deletesAll)) {
@@ -86,7 +86,7 @@ async function carries(push, git, branches) {
 async function pushActions(command, { git, branches, moving }) {
   const push = readPush(command);
   if (!push || push.dryRun) return [];
-  const { sources, tags, cards } = await carries(push, git, branches);
+  const { sources, tags, cards } = await carries(push, branchOf(command), git, branches);
   if (!sources && !tags && !cards.length) return [];
   const urls = await git.urls(push.dir, push.remote && DYNAMIC.test(push.remote) ? null : push.remote);
   if (urls.length && !urls.some(isOutward)) return [];
@@ -95,9 +95,9 @@ async function pushActions(command, { git, branches, moving }) {
   if (sources) {
     const commit = moving ? null : stateOf(await Promise.all(sources.map((source) => git.commit(push.dir, source))));
     actions.push({ kind: "push", target: `push ${remote}`, dir: push.dir, commit, after: moving ? await git.commit(push.dir, "HEAD") ?? "leer" : null,
-      parents: commit ? (await Promise.all(sources.map((source) => git.commit(push.dir, `${source}^`)))).filter(Boolean) : [], once: true });
+      parents: commit ? (await Promise.all(sources.map((source) => git.commit(push.dir, `${source}^`)))).filter(Boolean) : [], content: command.words.join(" ") });
   }
-  if (tags) actions.push({ kind: "release", target: `release ${remote} tags`, dir: push.dir, once: true });
+  if (tags) actions.push({ kind: "release", target: `release ${remote} tags`, dir: push.dir, content: command.words.join(" ") });
   if (cards.length) actions.push({ kind: "branch", target: `branch ${remote} ${[...cards].sort().join(" ")}`, dir: push.dir });
   return actions;
 }
@@ -108,44 +108,84 @@ function pullOf(text, repo) {
   const link = /github\.com\/([^/]+\/[^/]+)\/pull\/(\d+)/iu.exec(text ?? "");
   return { repo: link?.[1] ?? repo ?? null, nummer: Number(link?.[2] ?? (isNumber(text) ? text.replace("#", "") : 0)) || null };
 }
-const mergeAction = (pull, dir) => ({ kind: "merge", target: `merge ${pull.repo ?? normalizeRemote(dir)}#${pull.nummer ?? "?"}`, dir, pull, once: !pull.nummer });
+const mergeAction = (pull, dir, content = "") => ({ kind: "merge", target: `merge ${pull.repo ?? normalizeRemote(dir)}#${pull.nummer ?? "?"}`, dir, pull, content: pull.nummer ? null : content });
 
 async function ghActions(command, { git, branches }) {
+  const api = readApi(command);
+  if (api) return apiActions(api, command.cwd, branches);
   const call = readGh(command, GH_VALUE_FLAGS);
   if (!call) return [];
-  const { cwd } = command;
+  const { cwd, words } = command;
+  const content = words.join(" ");
   const [area, verb, name] = call.verbs;
   const repoOf = async () => normalizeRemote(call.flag("-R", "--repo") ?? (await git.urls(cwd, "origin"))[0] ?? "?");
   if (area === "release" && ["create", "upload", "edit"].includes(verb)) return [{ kind: "release", target: `release ${await repoOf()} ${name ?? ""}`, dir: cwd }];
-  if (area === "pr" && verb === "merge" && !call.has("--disable-auto")) return [mergeAction(pullOf(name, call.flag("-R", "--repo")), cwd)];
+  if (area === "pr" && verb === "merge" && !call.has("--disable-auto")) return [mergeAction(pullOf(name, call.flag("-R", "--repo")), cwd, content)];
   // Ein Ablauf auf GitHub, der veröffentlicht: am Namen oder an seiner Datei zu erkennen.
   if (area === "workflow" && verb === "run" && PUBLISHING.test(`${name ?? ""}\n${name && /\.ya?ml$/iu.test(name) ? readText(path.join(cwd, ".github", "workflows", path.basename(name))) ?? "" : ""}`)) {
-    return [{ kind: "release", target: `release ${await repoOf()} ${name}`, dir: cwd, once: true }];
+    return [{ kind: "release", target: `release ${await repoOf()} ${name}`, dir: cwd, content }];
   }
   // Ein neues Repo mit --push lädt den ausgecheckten Zweig hoch.
   if (area === "repo" && verb === "create" && call.has("--push")) {
     const branch = currentBranch(cwd);
-    return branch && !branches.includes(branch) ? [] : [{ kind: "push", target: `push repo ${name ?? cwd}`, dir: cwd, once: true }];
+    return branch && !branches.includes(branch) ? [] : [{ kind: "push", target: `push repo ${name ?? cwd}`, dir: cwd, content }];
   }
-  if (area !== "api" || !verb) return [];
-  const text = call.rest.join(" ");
-  if (verb === "graphql") {
-    if (/\b(?:mergePullRequest|enablePullRequestAutoMerge)\b/u.test(text)) return [mergeAction({ repo: null, nummer: null }, cwd)];
-    return /\b(?:createCommitOnBranch|updateRefs?|mergeBranch)\b/u.test(text) ? [{ kind: "push", target: "push graphql", dir: cwd, once: true }] : [];
-  }
-  const sends = call.rest.some((word) => /^(?:-f|-F|--field|--raw-field|--input)/u.test(word));
-  const method = (call.flag("-X", "--method") || (sends ? "POST" : "GET")).toUpperCase();
-  if (method === "GET" || method === "DELETE") return [];
-  const pull = /^\/?repos\/([^/]+\/[^/]+)\/pulls\/(\d+)\/merge$/u.exec(verb);
-  if (pull) return [mergeAction({ repo: pull[1], nummer: Number(pull[2]) }, cwd)];
-  const found = /^\/?repos\/([^/]+\/[^/]+)\/(releases|git\/refs\/heads\/(.+)$|contents\/|merges$)/u.exec(verb);
-  if (!found) return [];
-  if (found[2] === "releases") return [{ kind: "release", target: `release ${found[1]} ${verb}`, dir: cwd }];
-  const branch = found[3] ?? call.rest.map((word) => /^(?:branch|base)=(.+)$/u.exec(word)?.[1]).find(Boolean);
-  // Ohne Angabe trifft der Aufruf den Standardzweig.
-  return branch && !branches.includes(branch) ? [] : [{ kind: "push", target: `push ${found[1]} ${verb}`, dir: cwd, once: true }];
+  return [];
 }
 
+/** Was ein Aufruf der Schnittstelle von GitHub hinausträgt, egal ob über gh oder curl. */
+function apiActions({ method, path: address, text }, dir, branches) {
+  if (address === "graphql") {
+    if (/\b(?:mergePullRequest|enablePullRequestAutoMerge)\b/u.test(text)) return [mergeAction({ repo: null, nummer: null }, dir, text)];
+    return /\b(?:createCommitOnBranch|updateRefs?|mergeBranch)\b/u.test(text) ? [{ kind: "push", target: "push graphql", dir, content: text }] : [];
+  }
+  if (method === "GET" || method === "DELETE") return [];
+  const pull = /^repos\/([^/]+\/[^/]+)\/pulls\/(\d+)\/merge$/u.exec(address);
+  if (pull) return [mergeAction({ repo: pull[1], nummer: Number(pull[2]) }, dir)];
+  const found = /^repos\/([^/]+\/[^/]+)\/(releases|git\/refs\/heads\/(.+)$|contents\/|merges$)/u.exec(address);
+  if (!found) return [];
+  if (found[2] === "releases") return [{ kind: "release", target: `release ${found[1]} ${address}`, dir }];
+  const branch = found[3] ?? /(?:^|\s)(?:branch|base)=(\S+)|"(?:branch|base)"\s*:\s*"([^"]+)"/u.exec(text)?.slice(1).find(Boolean);
+  // Ohne Angabe trifft der Aufruf den Standardzweig.
+  return branch && !branches.includes(branch) ? [] : [{ kind: "push", target: `push ${found[1]} ${address}`, dir, content: text }];
+}
+
+// ---------- Auf diesem Rechner ----------
+
+// Den eigenen Stand von GitHub nachzuziehen liefert nichts aus.
+const FROM_REMOTE = /^(?:(?:origin|upstream)\/.+|FETCH_HEAD|@\{u(?:pstream)?\})$/u;
+const MERGE_VALUES = new Set(["-m", "--message", "-F", "--file", "-s", "--strategy", "-X", "--strategy-option"]);
+/** Bringt ein Git-Aufruf andere Arbeit auf einen geschützten Zweig dieses Rechners? Das geht nicht nach außen und braucht kein Ja, aber es liefert die Karte aus (way.mjs). */
+function localActions(command, { branches }) {
+  if (command.program !== "git") return [];
+  const { dir, at } = gitCall(command);
+  const [verb, ...rest] = command.words.slice(at);
+  const plain = rest.filter((word, i) => !word.startsWith("-") && !MERGE_VALUES.has(rest[i - 1]));
+  const on = branchOf(command);
+  // Wechselt die Zeile auf einen Zweig, der nicht dasteht, gilt er als geschützt.
+  const here = on === null ? "branch" in command : branches.includes(on);
+  const guarded = (ref) => branches.includes(String(ref).replace(/^refs\/heads\//u, ""));
+  const others = (refs) => refs.some((ref) => !FROM_REMOTE.test(ref));
+  // Setzt einen Zweig um; ohne Angabe auf den Stand, der gerade ausgecheckt ist.
+  const sets = (verb === "branch" && rest.some((word) => word === "-f" || word === "--force")) || verb === "update-ref" || rest.some((word) => (verb === "checkout" && word === "-B") || (verb === "switch" && /^(?:-C|--force-create)$/u.test(word)));
+  const found = (verb === "merge" && here && others(plain))
+    || (verb === "pull" && plain[0] === "." && here && others(plain.slice(1)))
+    || (sets && guarded(plain[0]) && others(plain.length > 1 ? plain.slice(1) : ["HEAD"]));
+  return found ? [{ kind: "local", target: `local ${dir}`, dir }] : [];
+}
+
+// ---------- Dienste ----------
+
+/** Die Befehlswörter ab jeder Stelle, an der der Befehl beginnen kann: Davor stehen nur Werte von Schaltern („npm --prefix x publish“). */
+function verbLines(words) {
+  const lines = [];
+  for (let i = 1; i < words.length; i += 1) {
+    if (words[i].startsWith("-")) continue;
+    lines.push(words.slice(i).filter((word) => !word.startsWith("-")));
+    if (!words[i - 1].startsWith("-") || words[i - 1].includes("=")) break;
+  }
+  return lines.length ? lines : [[]];
+}
 const pair = (words, name, wanted) => words.some((word, i) => word === `--${name}=${wanted}` || (word === `--${name}` && words[i + 1] === wanted));
 const VERCEL_LOCAL = /^(?:build|pull|env|link|dev|logs|inspect|ls|list|whoami|login|logout|project|projects)$/u;
 // Programme, die etwas ins Netz stellen: (Wörter, Wörter ohne Schalter) → ob dieser Aufruf es tut.
@@ -156,7 +196,7 @@ const PUBLISHERS = {
   "gh-pages": () => true,
   docker: (words, verbs) => verbs[0] === "push",
   twine: (words, verbs) => verbs[0] === "upload",
-  ...Object.fromEntries(["npm", "pnpm", "yarn", "bun", "cargo"].map((name) => [name, (words, verbs) => /^(?:npm )?(?:un)?publish\b/u.test(verbs.join(" "))])),
+  ...Object.fromEntries(["npm", "pnpm", "yarn", "bun", "cargo"].map((name) => [name, (words, verbs) => /^(?:workspaces? \S+ )?(?:npm )?(?:un)?publish\b/u.test(verbs.join(" "))])),
   ...Object.fromEntries(["firebase", "wrangler", "fly", "flyctl", "serverless", "sls"].map((name) => [name, (words, verbs) => /^(?:pages )?(?:deploy|publish)\b/u.test(verbs.join(" "))])),
 };
 const SCRIPT_RUNNERS = new Set(["npm", "pnpm", "yarn", "bun"]);
@@ -177,26 +217,38 @@ function linkedTo(dir) {
 }
 const isTest = (settings, names) => (settings ? value(settings, "freigabe.testziele") ?? [] : []).some((own) => names.some((name) => String(name).toLowerCase() === String(own).toLowerCase()));
 
+/** Die Migrationen, die `supabase db push` hinausträgt, mit ihrem Text: Ändert sich eine, ist es ein anderer Inhalt. */
+function migrationsIn(dir) {
+  const folder = path.join(dir, "supabase", "migrations");
+  return isDirectory(folder) ? fs.readdirSync(folder).sort().map((name) => `${name}\n${/\.sql$/iu.test(name) ? readText(path.join(folder, name)) : ""}`).join("\n") : "";
+}
+
 /** Seiten, Pakete, Funktionen und Datenbanken über ein Programm; auch über ein Skript aus package.json. */
 async function serviceActions(command, tools, depth) {
   const { program, words, cwd } = command;
   const { settings } = tools;
   if (words.some((word) => TRIAL.test(word))) return [];
-  const verbs = words.slice(1).filter((word) => !word.startsWith("-"));
+  const lines = verbLines(words);
+  const verbs = lines.at(-1);
+  const content = lines[0].join(" ");
   const names = () => [...words.flatMap((word) => word.split("=")), ...linkedTo(cwd)];
-  if (program === "super-board-merge-gate.sh" || (INTERPRETERS.has(program) && programName(verbs[0]) === "super-board-merge-gate.sh")) return gateActions(command);
-  const kind = program === "supabase" ? supabaseKind(words, verbs) : PUBLISHERS[program]?.(words, verbs) ? "live" : null;
-  if (kind) return isTest(settings, names()) ? [] : [{ kind, target: `${kind} ${program} ${linkedTo(cwd)[0] ?? cwd}`, dir: cwd, once: true }];
-  if (SCRIPT_RUNNERS.has(program) && /^run(?:-script)?$/u.test(verbs[0] ?? "") && verbs[1]) {
+  if (program === "super-board-merge-gate.sh" || (INTERPRETERS.has(program) && lines.some(([script]) => programName(script) === "super-board-merge-gate.sh"))) return gateActions(command);
+  const kind = program === "supabase" ? supabaseKind(words, verbs) : lines.some((line) => PUBLISHERS[program]?.(words, line)) ? "live" : null;
+  // Bei einer Datenbank gehören die Schalter und die Migrationen, die hinausgehen, zum Inhalt.
+  if (kind) return isTest(settings, names()) ? [] : [{ kind, target: `${kind} ${program} ${linkedTo(cwd)[0] ?? cwd}`, dir: cwd, content: kind === "database" ? [...words, migrationsIn(cwd)].join(" ") : content }];
+  const run = SCRIPT_RUNNERS.has(program) ? lines.find((line) => /^run(?:-script)?$/u.test(line[0] ?? "") && line[1]) : null;
+  if (run) {
+    const own = words[words.findIndex((word) => /^(?:--prefix|--dir|--cwd|-C)$/u.test(word)) + 1];
+    const dir = own === words[0] ? cwd : path.resolve(cwd, own);
     let scripts = null;
-    try { scripts = readJson(path.join(cwd, "package.json"))?.scripts; } catch { /* unlesbar: dann zählt der Name */ }
-    const lines = ["pre", "", "post"].map((when) => scripts?.[`${when}${verbs[1]}`]).filter(Boolean);
-    if (lines.length && depth < 3) return (await Promise.all(lines.map((line) => actionsIn(line, cwd, tools, depth + 1)))).flat();
-    return !lines.length && PUBLISHING.test(verbs[1]) ? [{ kind: "live", target: `live ${verbs[1]} ${cwd}`, dir: cwd, once: true }] : [];
+    try { scripts = readJson(path.join(dir, "package.json"))?.scripts; } catch { /* unlesbar: dann zählt der Name */ }
+    const steps = ["pre", "", "post"].map((when) => scripts?.[`${when}${run[1]}`]).filter(Boolean);
+    if (steps.length && depth < 3) return (await Promise.all(steps.map((line) => actionsIn(line, dir, tools, depth + 1)))).flat();
+    return !steps.length && PUBLISHING.test(run[1]) ? [{ kind: "live", target: `live ${run[1]} ${dir}`, dir, content }] : [];
   }
-  const script = INTERPRETERS.has(program) ? verbs[0] : /\.(?:sh|ps1|cmd|bat)$/iu.test(words[0] ?? "") ? words[0] : null;
+  const script = INTERPRETERS.has(program) ? lines.map((line) => line[0]).find((word) => /\.\w{1,4}$/u.test(word ?? "")) : /\.(?:sh|ps1|cmd|bat)$/iu.test(words[0] ?? "") ? words[0] : null;
   return script && /\.\w{1,4}$/u.test(script) && /^(?:deploy|release|publish|veroeffentlich|ausliefer)/iu.test(path.basename(script)) && !isTest(settings, names())
-    ? [{ kind: "live", target: `live ${path.basename(script)} ${cwd}`, dir: cwd, once: true }] : [];
+    ? [{ kind: "live", target: `live ${path.basename(script)} ${cwd}`, dir: cwd, content }] : [];
 }
 
 /** Das Prüfgate von super-board führt selbst zusammen, wenn die Einstellung des Boards das ohne Menschen erlaubt; sonst wartet es auf ihn. */
@@ -204,19 +256,19 @@ function gateActions({ words, cwd }) {
   const after = (name) => { const at = words.indexOf(name); return at > 0 ? words[at + 1] : null; };
   let config = null;
   try { config = readJson(path.resolve(cwd, after("--config") ?? "")); } catch { /* ohne Einstellung bricht das Gate selbst ab */ }
-  return !config || (config.merge_policy?.default ?? "human") === "human" ? [] : [mergeAction(pullOf(after("--pr"), after("--repo")), cwd)];
+  return !config || (config.merge_policy?.default ?? "human") === "human" ? [] : [mergeAction(pullOf(after("--pr"), after("--repo")), cwd, words.join(" "))];
 }
 
 async function actionsIn(line, cwd, tools, depth) {
-  const list = await withAliases(commands(line, cwd), tools.git.alias);
+  const list = followBranches(await withAliases(commands(line, cwd), tools.git.alias));
   // Ändert dieselbe Zeile erst den Stand, steht der Commit, der hochgeht, noch nicht fest.
   const own = { ...tools, moving: list.some((command) => command.program === "git" && command.words.some((word) => CHANGES_HEAD.has(word))) };
   const actions = [];
-  for (const command of list) actions.push(...await pushActions(command, own), ...await ghActions(command, own), ...await serviceActions(command, own, depth));
+  for (const command of list) actions.push(...await pushActions(command, own), ...await ghActions(command, own), ...localActions(command, own), ...await serviceActions(command, own, depth));
   return actions;
 }
 
-/** Was eine Befehlszeile hinausträgt: [{ kind, target, dir, commit, after, parents, once, pull }]; `kind` steht in approval.mjs. */
+/** Was eine Befehlszeile ausliefert: [{ kind, target, dir, commit, after, parents, content, pull }]; `kind` steht in consent.mjs, dazu „local“ (localActions). */
 export const releaseActions = (line, cwd, env = process.env, settings = null) => actionsIn(line, cwd, { git: gitOf(env), branches: branchesOf(settings), settings }, 0);
 
 const WRITES = /\b(?:insert|update|delete|drop|alter|create|truncate|grant|revoke|merge|call|do|copy|refresh|reindex|vacuum|comment|set)\b/iu;
@@ -236,11 +288,11 @@ const SERVICE_TOOLS = [
 
 function toolActions(name, input, ctx) {
   const dir = ctx.cwd;
-  if (/^mcp__ccd_pr__set_auto_merge$/u.test(name)) return input.enabled ? [mergeAction(pullOf(input.url), dir)] : [];
-  if (/__merge_pull_request$/u.test(name)) return [mergeAction({ repo: input.owner && input.repo ? `${input.owner}/${input.repo}` : null, nummer: Number(input.pull_number ?? input.pullNumber) || null }, dir)];
+  if (/^mcp__ccd_pr__set_auto_merge$/u.test(name)) return input.enabled ? [mergeAction(pullOf(input.url), dir, JSON.stringify(input))] : [];
+  if (/__merge_pull_request$/u.test(name)) return [mergeAction({ repo: input.owner && input.repo ? `${input.owner}/${input.repo}` : null, nummer: Number(input.pull_number ?? input.pullNumber) || null }, dir, JSON.stringify(input))];
   const kind = SERVICE_TOOLS.find(([pattern]) => pattern.test(name))?.[1](input, branchesOf(ctx.settings));
   const named = [input.project_id, input.projectId, input.idOrName, input.name, input.project].filter((entry) => typeof entry === "string");
-  return kind && !isTest(ctx.settings, named) ? [{ kind, target: `${kind} ${named[0] ?? name}`, dir, once: true }] : [];
+  return kind && !isTest(ctx.settings, named) ? [{ kind, target: `${kind} ${named[0] ?? name}`, dir, content: `${name} ${JSON.stringify(input)}` }] : [];
 }
 
 const pulls = new WeakMap();
@@ -252,7 +304,7 @@ export function readPullOf(ctx, { pull, dir }) {
   return known.get(key);
 }
 
-/** Was ein Werkzeugaufruf hinausträgt, egal ob er eine Befehlszeile ist oder eine Verbindung zu einem Dienst. `zweige`: auch Zweige einzelner Karten, wo das Projekt sie nicht erlaubt. */
+/** Was ein Werkzeugaufruf ausliefert, egal ob er eine Befehlszeile ist oder eine Verbindung zu einem Dienst; „local“ bleibt dabei auf diesem Rechner. `zweige`: auch Zweige einzelner Karten, wo das Projekt sie nicht erlaubt. */
 export async function deliveries(input, ctx, { zweige = false } = {}) {
   const line = input.tool_input?.command;
   const all = typeof line === "string" ? await releaseActions(line, ctx.cwd, ctx.env, ctx.settings) : String(input.tool_name ?? "").startsWith("mcp__") ? toolActions(input.tool_name, input.tool_input ?? {}, ctx) : [];
@@ -270,9 +322,9 @@ export async function deliveries(input, ctx, { zweige = false } = {}) {
 export async function handle(input, ctx) {
   const level = ctx.settings.sperren.freigabe;
   if (level === "aus") return null;
-  const actions = await deliveries(input, ctx, { zweige: true });
+  const actions = (await deliveries(input, ctx, { zweige: true })).filter((action) => action.kind !== "local");
   if (!actions.length) return null;
   if (level === "hinweis") return answer(level, `${WHAT[actions[0].kind](branchesOf(ctx.settings)).replace("Angehalten", "Hinweis")}.`);
-  const result = await permit(ctx, actions, { transcript: input.transcript_path });
+  const result = await permit(ctx, actions, { transcript: input.transcript_path, call: input.tool_use_id });
   return result.ok ? null : answer(level, refusal(result, ctx.settings));
 }

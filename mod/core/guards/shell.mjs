@@ -57,6 +57,7 @@ function split(input) {
       else endPart();
     } else if (char === "|" || char === ";" || char === "\n" || char === "\r") endPart();
     else if ((char === "{" || char === "(") && word === null) endPart();
+    else if (char === "}" && /\{[^}]*$/u.test(word ?? "")) word += char; // @{u}, {a,b}
     else if ((char === "}" || char === ")") && /^[\s;&|)}]?$/u.test(next ?? "")) endPart();
     else if (/\s/u.test(char)) endWord();
     else word = (word ?? "") + char;
@@ -128,9 +129,12 @@ function inner(program, words) {
 }
 
 /** Ein Pfad, wie Bash ihn unter Windows schreibt (/c/Ordner), als Pfad, den Node versteht. */
-const nativePath = (word) => (process.platform === "win32" ? word.replace(/^\/([a-z])(?=\/|$)/iu, (_, drive) => `${drive.toUpperCase()}:`) : word);
+export const nativePath = (word) => (process.platform === "win32" ? word.replace(/^\/([a-z])(?=\/|$)/iu, (_, drive) => `${drive.toUpperCase()}:`) : word);
 
-const LAST_IS_TARGET = new Set(["cp", "mv", "copy", "move", "copy-item", "move-item", "cpi", "mi", "install"]);
+/** Programme, die nur ihr Ziel ändern und den Rest lesen. */
+export const COPIES = new Set(["cp", "copy", "copy-item", "cpi", "install"]);
+export const MOVES = new Set(["mv", "move", "move-item", "mi"]);
+const LAST_IS_TARGET = new Set([...COPIES, ...MOVES]);
 const WRITES_PATH = new Set(["set-content", "add-content", "clear-content", "out-file", "new-item", "tee-object", "sc", "ac", "clc", "ni"]);
 /** Die Dateien, in die ein Aufruf aus `commands` schreibt, als ganze Pfade. Ein Ziel, das erst beim Lauf feststeht ($DATEI), fehlt. */
 export function writtenFiles({ program, words, cwd, redirects }) {
@@ -144,7 +148,7 @@ export function writtenFiles({ program, words, cwd, redirects }) {
   return found.filter((word) => word && !/[$`%*?]|^(?:nul|\/dev\/\w+)$/iu.test(word)).map((word) => path.resolve(cwd, nativePath(word)));
 }
 
-const GIT_VALUE_FLAGS = /^(?:-C|-c|--git-dir|--work-tree|--namespace)$/u;
+const GIT_VALUE_FLAGS = /^(?:-C|-c|--git-dir|--work-tree|--namespace|--config-env)$/u;
 const PRINTS = new Set(["echo", "printf", "write-output", "write-host", "write-error", "write-verbose"]);
 const SEARCHES = new Set(["grep", "egrep", "fgrep", "rg", "ag", "ack", "findstr", "select-string", "sls", "sed", "awk", "jq", "tr"]);
 const RUNS_TEXT = new Set(["node", "python", "python3", "py", "perl", "ruby", "deno", "bun", "awk", "sed", "osascript"]);
@@ -166,12 +170,46 @@ export function fileWords({ program, words, before = [], redirects = [] }) {
   return [...before, words[0] ?? "", ...kept, ...redirects];
 }
 
-/** Der Ordner, in dem `git [-C d] …` arbeitet. */
-export function gitFolder({ words, cwd }) {
-  let dir = cwd;
-  for (let i = 1; i < words.length && words[i].startsWith("-"); i += GIT_VALUE_FLAGS.test(words[i]) ? 2 : 1) if (words[i] === "-C") dir = path.resolve(dir, nativePath(words[i + 1] ?? ""));
-  return dir;
+/** Wo ein Git-Aufruf arbeitet und an welcher Stelle sein Verb steht: { dir, at }. Es zählen -C, --git-dir und GIT_DIR davor. */
+export function gitCall({ words, cwd, before = [] }) {
+  let dir = cwd; let at = 1;
+  let own = before.map((word) => /^GIT_DIR=(.+)$/u.exec(word)?.[1]).find(Boolean);
+  for (; at < words.length && words[at].startsWith("-"); at += GIT_VALUE_FLAGS.test(words[at]) ? 2 : 1) {
+    if (words[at] === "-C") dir = path.resolve(dir, nativePath(words[at + 1] ?? ""));
+    else if (/^--git-dir(?:=|$)/u.test(words[at])) own = words[at].slice("--git-dir=".length) || words[at + 1];
+  }
+  if (own) dir = path.resolve(dir, nativePath(own));
+  return { dir: own && path.basename(dir) === ".git" ? path.dirname(dir) : dir, at };
 }
+export const gitFolder = (command) => gitCall(command).dir;
+
+/** Der Zweig, auf den `git checkout` oder `git switch` wechselt: undefined, wenn der Aufruf nicht wechselt; null, wenn er nicht dasteht; leer ohne Zweig (--detach). */
+function switchesTo([verb, ...rest], dir) {
+  if (verb !== "checkout" && verb !== "switch") return undefined;
+  const made = rest.findIndex((word) => /^(?:-[bBcC]|--create|--force-create|--orphan)$/u.test(word));
+  if (made >= 0) return rest[made + 1] ?? null;
+  const plain = rest.filter((word) => word === "-" || !word.startsWith("-"));
+  // „git checkout main datei“ holt nur eine Datei.
+  if (plain.length !== 1 || rest.includes("--") || (verb === "checkout" && fs.existsSync(path.join(dir, plain[0])))) return undefined;
+  if (rest.some((word) => word === "--detach" || word === "-d")) return "";
+  if (plain[0] === "-" || /[$`]/u.test(plain[0])) return null;
+  return rest.some((word) => word === "-t" || word === "--track") ? plain[0].replace(/^[^/]+\//u, "") : plain[0];
+}
+/** Trägt an jedem Git-Aufruf `branch` ein, wenn dieselbe Zeile davor den Zweig wechselt: „git switch main && git merge x“. */
+export function followBranches(list) {
+  const now = new Map();
+  return list.map((command) => {
+    if (command.program !== "git") return command;
+    const { dir, at } = gitCall(command);
+    const repo = gitDirOf(dir) ?? dir;
+    const seen = now.has(repo) ? { ...command, branch: now.get(repo) } : command;
+    const target = switchesTo(command.words.slice(at), dir);
+    if (target !== undefined) now.set(repo, target);
+    return seen;
+  });
+}
+/** Der Zweig, auf dem ein Git-Aufruf aus `followBranches` läuft. */
+export const branchOf = (command) => ("branch" in command ? command.branch : currentBranch(gitFolder(command)));
 
 /** `gh …` gelesen: die Wörter ohne Schalter und je Schalter sein Wert (null: fehlt); null, wenn es kein gh ist. `valued`: Schalter, denen ein Wert folgt. */
 export function readGh({ program, words }, valued) {
@@ -187,6 +225,21 @@ export function readGh({ program, words }, valued) {
   return { verbs: rest.filter((word, i) => !word.startsWith("-") && !takes.has(rest[i - 1])), flag, has: (...names) => rest.some((word) => names.includes(word)), rest };
 }
 
+const API_FLAGS = ["-X", "--method", "-f", "-F", "--field", "--raw-field", "-H", "--header", "-q", "--jq", "-t", "--template", "--input", "-p", "--preview", "--cache"];
+const HTTP = new Set(["curl", "wget", "http", "https", "xh", "invoke-restmethod", "irm", "invoke-webrequest", "iwr"]);
+const GITHUB_API = /^(?:--url=)?https?:\/\/api\.github\.com\//iu;
+const METHOD = /^(?:-[a-z]*X|--?(?:request|method)[=:])?(GET|POST|PUT|PATCH|DELETE)$/iu;
+/** Ein Aufruf der Schnittstelle von GitHub, über `gh api` oder ein Programm wie curl: { method, path, text }; sonst null. */
+export function readApi(command) {
+  const { program, words } = command;
+  const call = readGh(command, API_FLAGS);
+  const address = call ? (call.verbs[0] === "api" ? call.verbs[1] : null) : HTTP.has(program) ? words.find((word) => GITHUB_API.test(word)) : null;
+  if (!address) return null;
+  const sends = words.some((word) => (call ? /^(?:-f|-F|--field|--raw-field|--input)/u : /^(?:-d|--data|--json|-F|--form|--post|--body|-body)/iu).test(word));
+  const method = call ? call.flag("-X", "--method") : words.map((word) => METHOD.exec(word)?.[1]).find(Boolean);
+  return { method: (method || (sends ? "POST" : "GET")).toUpperCase(), path: address.replace(GITHUB_API, "").replace(/^\/|\?.*$/gu, ""), text: words.join(" ") };
+}
+
 /** Setzt ein, was dieselbe Zeile vorher zugewiesen hat (G=git; $G push); alles andere bleibt stehen, wie es da steht. */
 const filled = (word, vars) => word.replace(/\$(?:\{(?:env:)?(\w+)\}|(?:env:)?(\w+))/giu, (whole, braced, bare) => vars.get((braced ?? bare).toLowerCase()) ?? whole);
 function remember(vars, { words, before }) {
@@ -197,13 +250,33 @@ function remember(vars, { words, before }) {
   if (before.at(-1) === "=") vars.set(before.at(-2).replace(/^\$(?:env:)?/iu, "").toLowerCase(), words.join(" "));
 }
 
+/** Der Kopf einer Schleife: { name, values }, oder null. PowerShell schreibt „foreach ($f in a, b)“, davon bleibt „$f in a,b“. */
+function loopHead(part) {
+  const words = part[0] === "do" || part[0] === "then" ? part.slice(1) : part;
+  if (words[0] === "for" && words[2] === "in") return { name: words[1], values: words.slice(3) };
+  return /^\$\w+$/u.test(words[0] ?? "") && words[1] === "in" ? { name: words[0].slice(1), values: words.slice(2).flatMap((word) => word.replace(/^@?\(/u, "").split(",")).filter(Boolean) } : null;
+}
+/** Rollt Schleifen auf: Der Körper steht je Wert einmal da, davor die Zuweisung. Stehen die Werte erst beim Lauf fest, bleibt er, wie er ist. */
+function unrolled(parts) {
+  const at = parts.findIndex((part) => loopHead(part)?.values.length);
+  if (at < 0) return parts;
+  const { name, values } = loopHead(parts[at]);
+  let end = at + 1;
+  for (let depth = 1; end < parts.length; end += 1) {
+    if (parts[end].slice(0, 2).some((word) => /^(?:for|while|until|select)$/u.test(word))) depth += 1;
+    if (parts[end][0] === "done" && (depth -= 1) === 0) break;
+  }
+  const body = parts.slice(at + 1, end);
+  return [...parts.slice(0, at), ["for", ...parts[at]], ...values.slice(0, 50).flatMap((value) => [[`${name}=${value}`], ...unrolled(body)]), ...unrolled(parts.slice(end))];
+}
+
 /**
  * Alle Aufrufe einer Befehlszeile in der Reihenfolge ihres Auftretens: { program, words, before, cwd, redirects }. `words` beginnt beim Programm, `before` ist, was davor stand (Zuweisungen,
  * Hüllen); `cwd` folgt jedem `cd` davor. Eine Zuweisung oder Umleitung ohne Programm steht mit leerem `program` da.
  */
 export function commands(line, cwd = process.cwd(), depth = 0, found = [], vars = new Map()) {
   let dir = path.resolve(cwd);
-  for (const given of split(line)) {
+  for (const given of unrolled(split(line))) {
     const raw = given.map((word) => filled(word, vars));
     // Eine Variable vor allen Argumenten kann Programm und Schalter zusammen enthalten.
     const first = raw[0] === "&" ? 1 : 0;
@@ -232,14 +305,13 @@ export async function withAliases(list, lookup) {
   const result = [];
   for (const command of list) {
     const { words } = command;
-    let at = 1;
-    while (command.program === "git" && at < words.length && words[at].startsWith("-")) at += GIT_VALUE_FLAGS.test(words[at]) ? 2 : 1;
+    const { at, dir } = command.program === "git" ? gitCall(command) : { at: 1, dir: command.cwd };
     const verb = command.program === "git" ? words[at] : undefined;
     const set = verb === "config" ? words.findIndex((word) => /^alias\.\S/iu.test(word)) : -1;
     if (set > 0 && words[set + 1]) own.set(words[set].slice(6).toLowerCase(), words.slice(set + 1).join(" "));
     if (!verb || GIT_OWN.has(verb)) { result.push(command); continue; }
     const inline = words.slice(1, at).map((word) => /^alias\.([^=]+)=(.+)$/isu.exec(word)).find((match) => match?.[1].toLowerCase() === verb.toLowerCase())?.[2];
-    const meant = inline ?? own.get(verb.toLowerCase()) ?? await lookup(gitFolder(command), verb);
+    const meant = inline ?? own.get(verb.toLowerCase()) ?? await lookup(dir, verb);
     if (!meant) result.push(command);
     else if (meant.startsWith("!")) result.push(...commands([meant.slice(1), ...words.slice(at + 1)].join(" "), command.cwd));
     else result.push({ ...command, words: [...words.slice(0, at), ...meant.split(/\s+/u), ...words.slice(at + 1)] });
@@ -247,23 +319,26 @@ export async function withAliases(list, lookup) {
   return result;
 }
 
-/** Der ausgecheckte Zweig eines Ordners, ohne Git zu starten; null bei losgelöstem Stand oder ohne Repo. */
-export function currentBranch(cwd) {
+/** Der Git-Ordner, der für `cwd` gilt, ohne Git zu starten, oder null. */
+function gitDirOf(cwd) {
   try {
     for (let directory = path.resolve(cwd); ; directory = path.dirname(directory)) {
       const marker = path.join(directory, ".git");
       if (fs.existsSync(marker)) {
-        let gitDir = marker;
-        if (fs.statSync(marker).isFile()) {
-          const target = /^gitdir:\s*(.+)$/mu.exec(fs.readFileSync(marker, "utf8"))?.[1]?.trim();
-          if (!target) return null;
-          gitDir = path.resolve(directory, target);
-        }
-        return /^ref:\s*refs\/heads\/(.+)$/u.exec(fs.readFileSync(path.join(gitDir, "HEAD"), "utf8").trim())?.[1] ?? null;
+        if (!fs.statSync(marker).isFile()) return marker;
+        const target = /^gitdir:\s*(.+)$/mu.exec(fs.readFileSync(marker, "utf8"))?.[1]?.trim();
+        return target ? path.resolve(directory, target) : null;
       }
+      // Der Ordner ist selbst ein Git-Ordner (--git-dir, ein Repo ohne Arbeitsordner).
+      if (fs.existsSync(path.join(directory, "HEAD")) && fs.existsSync(path.join(directory, "refs"))) return directory;
       if (path.dirname(directory) === directory) return null;
     }
   } catch { return null; }
+}
+/** Der ausgecheckte Zweig eines Ordners, ohne Git zu starten; null bei losgelöstem Stand oder ohne Repo. */
+export function currentBranch(cwd) {
+  const own = gitDirOf(cwd);
+  try { return own && (/^ref:\s*refs\/heads\/(.+)$/u.exec(fs.readFileSync(path.join(own, "HEAD"), "utf8").trim())?.[1] ?? null); } catch { return null; }
 }
 
 // Alle langen Optionen von `git push`; git nimmt jede eindeutige Abkürzung (--mir, --del).
@@ -285,21 +360,14 @@ function expandFlag(word) {
 }
 
 /** `git [-C d] [-c k=v] push ARGS` gelesen: Ordner, Remote, Refspecs und was der Aufruf tut; null, wenn es kein Push ist. */
-export function readPush({ program, words, cwd }) {
+export function readPush(command) {
+  const { program, words } = command;
   if (program !== "git") return null;
-  let dir = cwd;
-  let i = 1;
-  while (i < words.length) {
-    const word = words[i];
-    if (word === "-C") { dir = path.resolve(dir, nativePath(words[i + 1] ?? "")); i += 2; }
-    else if (word === "-c" || word === "--git-dir" || word === "--work-tree" || word === "--namespace") i += 2;
-    else if (word.startsWith("-")) i += 1;
-    else break;
-  }
-  if (words[i] !== "push") return null;
+  const { dir, at } = gitCall(command);
+  if (words[at] !== "push") return null;
   const flags = []; const positional = [];
   let afterOptions = false; let repoOption = null;
-  for (i += 1; i < words.length; i += 1) {
+  for (let i = at + 1; i < words.length; i += 1) {
     const word = words[i];
     if (!afterOptions && word === "--") afterOptions = true;
     else if (!afterOptions && word.startsWith("-")) {

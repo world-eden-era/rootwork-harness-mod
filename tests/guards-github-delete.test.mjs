@@ -43,6 +43,9 @@ const TABLE = [
   ["env -u HOME git push origin --delete x", true], ["timeout 30 git push origin --delete x", true], ["Start-Process git -ArgumentList 'push','origin','--delete','x'", true],
   ["iex \"git push origin --delete x\"", true], ["cmd /c git push origin --delete x", true], ["pwsh -c \"& { git push origin --delete x }\"", true],
   ["$out = git push origin --delete x", true], ["echo ok\ngit push origin --delete x", true], ["git push origin `\n --delete x", true],
+  // Die Schnittstelle von GitHub ohne gh und der Zweigwechsel in derselben Zeile
+  ["curl -X DELETE https://api.github.com/repos/a/b", true], ["curl -XDELETE 'https://api.github.com/repos/a/b/issues/7'", true], ["Invoke-RestMethod -Method Delete -Uri https://api.github.com/repos/a/b/git/refs/heads/x", true], ["curl https://api.github.com/repos/a/b", false],
+  ["git switch main && git push --force", true], ["git switch main && git switch -c neu && git push --force", false, "main"],
   ["bash <<'EOF'\ngit push origin --delete x\nEOF", true], ["cat > a.txt <<'EOF'\ngit push origin --delete x\nEOF", false],
 ];
 
@@ -61,7 +64,7 @@ test("verlangt die Person das Löschen im Chat, geht genau dieser Befehl durch",
   s.say(said("Lösch den Zweig feature auf GitHub."));
   assert.equal(await handle(s.call("git push origin --delete feature"), s.ctx), null);
   assert.equal(await handle(s.call("git push origin --delete feature"), s.ctx), null);
-  assert.match((await handle(s.call("git push origin --delete anderer"), s.ctx)).block, /verbraucht/u);
+  assert.match((await handle(s.call("git push origin --delete anderer"), s.ctx)).block, /Soll ich den Zweig anderer auf GitHub löschen\?/u, "ein anderer Zweig ist eine andere Sache");
   s.say(claude("Soll ich das Repo auf GitHub löschen?"), said("Nein, auf keinen Fall."));
   assert.ok((await handle(s.call("gh repo delete a/b --yes"), s.ctx)).block);
 });
