@@ -5,10 +5,9 @@ import fs from "node:fs";
 import path from "node:path";
 import test from "node:test";
 import { checkFile, currentPoints, lastCheck, selfCheck } from "../mod/core/system/check.mjs";
-import { handle as sessionStart } from "../mod/core/system/session-start.mjs";
 import { readSettings } from "../mod/core/lib/settings.mjs";
 import { logins } from "./accounts-helpers.mjs";
-import { command, installer, pluginOf, sandbox } from "./install-helpers.mjs";
+import { command, installer, pluginOf, sandbox, sessionText } from "./install-helpers.mjs";
 import { makeRepo, read, write } from "./helpers.mjs";
 
 const byId = (points) => Object.fromEntries(points.map((entry) => [entry.id, entry]));
@@ -89,17 +88,16 @@ test("Steuert der alte Harness noch mit, ist das ein Fehler mit dem Befehl zum U
 
 test("Der Sitzungsstart nennt Fehler einmal je Sitzung mit dem Weg zur Lösung; die lange Prüfung läuft im Hintergrund", async (t) => {
   const { box } = ready(t);
-  assert.equal(sessionStart({ source: "startup" }, ctxOf(box)), null, "Ohne Fehler ist es still");
+  assert.doesNotMatch(sessionText(box), /Selbstprüfung/u, "Ohne Fehler ist es still");
   fs.rmSync(path.join(box.harness, ".accounts", "person", "git", "gitconfig"));
-  const told = sessionStart({ source: "startup" }, ctxOf(box)).context;
+  const told = sessionText(box);
   assert.match(told, /hat einen Fehler gefunden/u);
   assert.match(told, /Name und E-Mail des Kontos person .* Lösung: node .*rechner anschliessen/u);
-  assert.equal(sessionStart({ source: "resume" }, ctxOf(box)), null);
-  assert.equal(sessionStart({ source: "compact" }, ctxOf(box)), null);
+  for (const source of ["resume", "compact"]) assert.doesNotMatch(sessionText(box, { source }), /Selbstprüfung/u, source);
 
   // Ist die letzte Prüfung zu alt, startet eine neue für sich; das Ergebnis liest die nächste Sitzung und das Fenster.
   write(checkFile(box.harness), { ...read(checkFile(box.harness)), zeit: "2020-01-01T00:00:00.000Z", punkte: [] });
-  sessionStart({ source: "startup" }, ctxOf(box));
+  sessionText(box);
   await until(() => read(checkFile(box.harness)).zeit > "2021");
   assert.ok(byId(lastCheck(box.harness))["git-name-person"]);
 });

@@ -59,6 +59,13 @@ test("konto check: eine nicht angeschlossene Anmeldung und fehlende Git-Angaben 
   assert.match(found.GIT_ANGABEN, /Name und E-Mail.*Anmeldefenster.*rechner anschliessen --git-name .* --git-email /u);
   assert.equal(containsSecret(JSON.stringify(before)), false);
 
+  // Auch wenn das angemeldete Konto anders heißt als das Standardkonto.
+  const other = makeHarness(t);
+  logins(other.harness, "firma", { gh: "firmen-konto" });
+  const named = other.cli(["konto", "check"]);
+  assert.equal(named.ausgang, 1);
+  assert.ok(named.daten.befunde.some((entry) => entry.code === "NICHT_GEBUNDEN" && entry.stufe === "fehler" && entry.text.includes("Konto firma")), named.satz);
+
   h.env.ROOTWORK_GH = write(path.join(h.base, "gh.mjs"), "process.exit(1);");
   const fixed = h.cli(["rechner", "anschliessen", "--git-name", "Erika Muster", "--git-email", "erika@example.invalid"]);
   assert.equal(fixed.ok, true, fixed.satz);

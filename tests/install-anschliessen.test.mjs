@@ -139,6 +139,26 @@ test("Angaben vor der ersten Anmeldung warten und gelten, sobald jemand angemeld
   assert.equal(own.roadmap.adresse, "https://roadmap.example.invalid");
 });
 
+test("Auch das Aktualisieren schließt an, was seither angemeldet ist; ein genanntes Konto geht vor", (t) => {
+  const box = sandbox(t);
+  assert.equal(installer(box, ["install", "--agentenkonto", "agent-konto"]).ok, true);
+  write(path.join(box.home, ".gitconfig"), "[user]\n\tname = Erika Muster\n\temail = erika@example.invalid\n");
+  logins(box.harness, "person", { gh: "mensch-konto" });
+  const updated = installer(box, ["update"]);
+  assert.equal(updated.ok, true, updated.satz);
+  assert.deepEqual(errors(updated.daten.fehlt), [], JSON.stringify(updated.daten.fehlt));
+  assert.equal(read(localOf(box.harness)).env.GH_CONFIG_DIR, path.join(box.harness, ".accounts", "person", "gh"));
+
+  logins(box.harness, "firma", { gh: "firmen-konto" });
+  const named = installer(box, ["install", "--konto", "firma", "--git-name", "Firma Muster", "--git-email", "firma@example.invalid"]);
+  assert.equal(named.ok, true, named.satz);
+  assert.equal(read(localOf(box.harness)).env.GH_CONFIG_DIR, path.join(box.harness, ".accounts", "firma", "gh"));
+  assert.deepEqual(gitOf(box, "firma"), { name: "Firma Muster", email: "firma@example.invalid" });
+  assert.deepEqual(gitOf(box, "person"), { name: "Erika Muster", email: "erika@example.invalid" }, "Das andere Konto behält seinen Namen");
+  assert.deepEqual(settingsOf(box).profile.map((profile) => profile.name), ["Person", "Firma"]);
+  assert.equal(settingsOf(box).harness.profil, "person", "Eine getroffene Wahl bleibt");
+});
+
 test("Ein kaputtes Projekt wird übersprungen und genannt, der Rest ist fertig; nach dem Reparieren kommt es dazu", (t) => {
   const box = sandbox(t);
   const good = makeRepo(path.join(box.harness, "user-projects", "gut"));

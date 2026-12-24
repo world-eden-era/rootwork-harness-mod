@@ -100,7 +100,7 @@ function previous({ harness, settings }) {
   return [...points, ...pendingOld(harness).punkte];
 }
 
-/** Nur Dateien, in wenigen Millisekunden: Das rechnet auch der Start einer Sitzung neu. */
+/** Liest nur Dateien und startet kein Programm (gemessen rund 50 Millisekunden): Das rechnet auch der Start einer Sitzung neu. */
 export function quickCheck(ctx) {
   const broken = files(ctx);
   // Ohne lesbare Einstellungen wäre jeder weitere Punkt geraten.

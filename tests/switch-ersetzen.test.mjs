@@ -10,6 +10,7 @@ import { commands as cards } from "../mod/core/cards/commands.mjs";
 import { commands as repoCommands } from "../mod/core/repo/commands.mjs";
 import { commands as sessions } from "../mod/core/sessions/commands.mjs";
 import { RENAMED } from "../mod/core/switch/compare.mjs";
+import { logins } from "./accounts-helpers.mjs";
 import { command, installer, sandbox, snapshot } from "./install-helpers.mjs";
 import { git, makeRepo, read, write } from "./helpers.mjs";
 
@@ -104,6 +105,31 @@ test("Stand und Umstellen nennen, was nur im alten Harness liegt und was es im n
   check(command(box, ["umstellung", "einschalten"]), "beim Umstellen");
   check(command(box, ["umstellung", "stand"]), "danach, aus der Sicherung");
   assert.equal(fs.existsSync(at(".claude", "skills")), false, "Kopiert wird nichts");
+});
+
+test("Nach dem Umstellen ist der Harness fertig: Anmeldung angeschlossen, Arbeitsweg, Adressen und Agentenkonto übernommen, und die Selbstprüfung findet keinen Fehler mehr", (t) => {
+  const { box, at } = oldHarness(t);
+  write(at(".rootwork-harness.local.json"), { agentenkonto: { login: "agent-konto" }, firm: { rootworkUrl: "https://rootwork.example.invalid" }, roadmap: { adresse: "https://roadmap.example.invalid" } });
+  write(at(".claude", "state", "arbeitsweg", "s.json"), { choice: { way: "direkt", source: "fenster", at: "2026-02-01T10:00:00Z" } });
+  logins(box.harness, "person", { gh: "mensch-konto" });
+  write(path.join(box.home, ".gitconfig"), "[user]\n\tname = Erika Muster\n\temail = erika@example.invalid\n");
+  const before = installer(box, ["doctor"]);
+  assert.equal(before.ok, false);
+  assert.ok(before.daten.punkte.some((entry) => entry.id === "alter-harness" && entry.stufe === "fehler"), before.satz);
+  const on = command(box, ["umstellung", "einschalten"]);
+  assert.equal(on.ok, true, on.satz);
+  assert.ok(on.daten.schritte.some((step) => step.startsWith("Anmeldungen angeschlossen")), JSON.stringify(on.daten.schritte));
+  const after = installer(box, ["doctor"]);
+  assert.deepEqual(after.daten.probleme, []);
+  assert.match(after.satz, /^Alles in Ordnung\./u);
+  const own = read(at(".rootwork-harness", "settings.json"));
+  assert.equal(own.harness.arbeitsweg, "einfach", "der direkte Weg des alten Harness heißt jetzt einfach");
+  assert.equal(own.roadmap.adresse, "https://roadmap.example.invalid");
+  assert.equal(own.board.agentenkonto, "agent-konto");
+  assert.equal(own.profile[0].dienste.rootwork.adresse, "https://rootwork.example.invalid");
+  const only = after.daten.punkte.find((entry) => entry.id === "nur-im-alten");
+  assert.equal(only.stufe, "hinweis", "Arbeit, die es nur im alten gibt, bleibt genannt");
+  assert.ok(only.satz.includes(on.daten.sicherung) && /1 Commit/u.test(only.satz), only.satz);
 });
 
 test("Hält ein Programm den alten Ordner fest, ist nach dem abgebrochenen Umstellen alles wie vorher", { skip: process.platform !== "win32" && "nur unter Windows sperrt ein Arbeitsordner das Verschieben" }, async (t) => {

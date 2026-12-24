@@ -93,6 +93,13 @@ export function terminal(box, args, { harness = box.harness } = {}) {
   return { ausgang: ran.status, text: `${ran.stdout}${ran.stderr}` };
 }
 
+/** Der Start einer Sitzung, wie Claude ihn meldet: der Text, den die Sitzung vom eingerichteten Plugin bekommt. */
+export function sessionText(box, { source = "startup", session = "s-1" } = {}) {
+  const input = JSON.stringify({ hook_event_name: "SessionStart", source, session_id: session, cwd: box.harness });
+  const ran = spawnSync(process.execPath, [path.join(pluginOf(box.harness), "core", "hook.mjs")], { cwd: box.harness, input, env: box.env, encoding: "utf8" });
+  return ran.stdout ? JSON.parse(ran.stdout).hookSpecificOutput?.additionalContext ?? "" : "";
+}
+
 export const claudeState = (dir) => { try { return JSON.parse(fs.readFileSync(path.join(dir, "fake-claude.json"), "utf8")); } catch { return { markets: {}, installed: [] }; } };
 
 /** Alle Dateien unter `dir` mit ihrer Prüfsumme (ohne Git-Interna), um „nichts geändert“ zu messen. */

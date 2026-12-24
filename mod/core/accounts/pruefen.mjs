@@ -81,12 +81,14 @@ export function pruefen(wurzel, optionen = {}) {
   let register;
   let einstellungen;
   let kontenRegister;
-  let slug;
+  let slug; let konten;
   try {
     register = liesRegister({ wurzel });
     einstellungen = kontenEinstellungen(wurzel);
     kontenRegister = liesKontenRegister(kontenWurzel(wurzel, einstellungen));
-    slug = kontoSlug(optionen.konto ?? kontenRegister.bindung?.konto ?? standardKonto(wurzel, { kontenRegister, einstellungen, register }).slug); // ohne Angabe das Konto, das `bind` zuletzt gebunden hat
+    konten = accountsOf(wurzel);
+    // Ohne Angabe das Konto, das `bind` zuletzt gebunden hat; ist noch keins gebunden, das, mit dem Sitzungen arbeiten sollen.
+    slug = kontoSlug(optionen.konto ?? kontenRegister.bindung?.konto ?? konten.haupt ?? standardKonto(wurzel, { kontenRegister, einstellungen, register }).slug);
   } catch (fehler) {
     if (!(fehler instanceof KontenFehler)) throw fehler;
     for (const problem of fehler.probleme) melde("fehler", fehler.code, problem);
@@ -120,7 +122,6 @@ export function pruefen(wurzel, optionen = {}) {
     melde("fehler", "GH_KONFIG", `${ghDir} hat hosts.yml, aber keine config.yml: gh zöge die Tokens in den Windows-Tresor um und überschriebe dort einen Eintrag; harness konto bind oder harness konto run legt config.yml mit version: "1" an`);
   }
   // Git gehört zum GitHub-Konto: Ohne Name und E-Mail nähme es die Einstellung des Rechners. Ohne genanntes Konto zählt jedes, das bei GitHub angemeldet ist.
-  const konten = accountsOf(wurzel);
   const mitGithub = konten.konten.filter((konto) => konto.github && (!optionen.konto || konto.slug === slug));
   for (const konto of mitGithub) {
     if (belegPruefen("git", cliOrdner(konten.folder(konto.slug), register.clis.git), { register }).angemeldet === true) continue;

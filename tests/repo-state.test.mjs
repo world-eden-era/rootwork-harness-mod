@@ -86,21 +86,22 @@ test("Dasselbe Fremdmaterial meldet sich nicht bei jedem Start, nur was dazukomm
   const ctx = { harness: h.harness, env: h.env, settings: defaults(), cwd: h.harness };
   const memory = path.join(h.home, ".claude", "projects", h.harness.replace(/[^A-Za-z0-9]/gu, "-"), "memory");
   const skill = (name) => write(path.join(h.home, ".claude", "skills", name, "SKILL.md"), "x\n");
+  const start = () => h.hook({ hook_event_name: "SessionStart", source: "startup" })?.hookSpecificOutput?.additionalContext ?? "";
   skill("erster");
   write(path.join(memory, "MEMORY.md"), "- [Weg](weg.md) — nie ohne geheim ein merge\n");
   write(path.join(memory, "weg.md"), "nichts\n");
-  const first = sessionStart({}, ctx).context;
+  const first = start();
   assert.match(first, /fremde Skills erster/u);
   assert.match(first, /MEMORY\.md Zeile 1: Git-Weg/u);
   assert.match(first, /fenster ordner/u, "ein Weg: den Ordner öffnen");
   assert.match(first, /harness repo so-lassen/u, "der andere: so lassen");
-  assert.equal(sessionStart({}, ctx), null, "Beim nächsten Start ist es nicht mehr neu");
+  assert.doesNotMatch(start(), /fremde Skills|Gedächtnis/u, "Beim nächsten Start ist es nicht mehr neu");
 
   // Eine neue Zeile davor verschiebt die Nummern; gemeldet wird trotzdem nur die neue.
   write(path.join(memory, "MEMORY.md"), "- [Modell](modell.md) — nimm haiku\n- [Weg](weg.md) — nie ohne geheim ein merge\n");
   write(path.join(memory, "modell.md"), "nichts\n");
   skill("zweiter");
-  const second = sessionStart({}, ctx).context;
+  const second = start();
   assert.match(second, /fremde Skills zweiter/u);
   assert.doesNotMatch(second, /erster|Git-Weg/u);
   assert.match(second, /Zeile 1: Modell/u);
