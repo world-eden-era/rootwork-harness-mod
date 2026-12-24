@@ -97,7 +97,7 @@ test("Das Fenster bekommt die Startfrage und die Rolle", async (t) => {
 });
 
 test("Das Modell des Bauers richtet sich nach der Schwere der Karte", async (t) => {
-  const s = setup(t);
+  const s = setup(t, { settings: { projekte: { alpha: {} } } });
   const at = { projekt: "alpha" };
   assert.deepEqual(["leicht", null, "schwer"].map((schwere) => effectiveAgent(readSettings(s.harness), at, "bauer", schwere).modell), ["claude-haiku", "claude-sonnet", "claude-opus"]);
   await s.run(["einstellung", "setzen", "--feld", "agenten.bauer.schwer", "--wert", "claude-sonnet", "--projekt", "alpha"]);
