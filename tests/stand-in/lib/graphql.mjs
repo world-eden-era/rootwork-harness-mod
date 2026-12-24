@@ -61,7 +61,8 @@ function reader(source) {
   const peek = (offset = 0) => tokens[at + offset];
   const fail = (expected) => {
     const token = peek();
-    const where = token ?? tokens.end;
+    // Am Textende nennt GitHub die Stelle des letzten Zeichens, das noch dazugehört.
+    const where = token ?? tokens.at(-1) ?? tokens.end;
     stop(`Expected ${expected}, actual: ${token ? token.kind : "(none)"} (${JSON.stringify(token?.value ?? "")}) at [${where.line}, ${where.column}]`, where);
   };
   const is = (kind) => peek()?.kind === kind;

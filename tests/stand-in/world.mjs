@@ -2,7 +2,6 @@
 // Baut eine Testwelt in einem leeren Ordner: gh, Stand mit zwei Konten, ein Repo mit verbundenem Board, ein Bare-Repo als origin und
 // eine Arbeitskopie, die nach außen auf GitHub zeigt und in Wahrheit dort landet. Außerhalb des Ordners ändert sich nichts.
 import { execFileSync } from "node:child_process";
-import { randomBytes } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -68,9 +67,12 @@ export function buildWorld(target, { withCode = true, cards = [], accounts = ["m
     "[credential]", "\thelper =", "",
   ].join("\n"));
 
+  // Erkennbar erfunden. Er steht auch in der Umgebung: Gerät doch einmal das echte gh an die Reihe, nimmt es diesen Wert statt der Anmeldung
+  // des Rechners und wird von GitHub abgewiesen.
+  const tokenOf = (login) => `standin-${login}-kein-echtes-token`;
   const pathKey = Object.keys(process.env).find((key) => key.toUpperCase() === "PATH") ?? "PATH";
   const env = {
-    PATH: `${bin}${path.delimiter}${process.env[pathKey] ?? ""}`, GH_STANDIN: at("state"), GH_CONFIG_DIR: ghConfig(first),
+    PATH: `${bin}${path.delimiter}${process.env[pathKey] ?? ""}`, GH_STANDIN: at("state"), GH_CONFIG_DIR: ghConfig(first), GH_TOKEN: tokenOf(first),
     GIT_CONFIG_GLOBAL: gitconfig, GIT_CONFIG_NOSYSTEM: "1", GIT_TERMINAL_PROMPT: "0", GCM_INTERACTIVE: "never",
   };
   const clean = Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^(PATH|GIT_|GH_|GITHUB_)/iu.test(key)));
@@ -101,7 +103,7 @@ export function buildWorld(target, { withCode = true, cards = [], accounts = ["m
   const state = { host: "github.com", sequence: 0, defaultLogin: first, accounts: {}, orgs: {}, repos: {}, projects: [], configDirs: {}, konten: {}, tools: { jq: findJq() } };
   const world = { state, viewer: first };
   for (const [index, login] of accounts.entries()) {
-    state.accounts[login] = { login, type: "User", name: login, email: `${login}@users.noreply.github.com`, ...m.newId(world, "U"), createdAt: m.now(), token: `gho_standin${randomBytes(18).toString("hex")}` };
+    state.accounts[login] = { login, type: "User", name: login, email: `${login}@users.noreply.github.com`, ...m.newId(world, "U"), createdAt: m.now(), token: tokenOf(login) };
     state.configDirs[ghConfig(login)] = login;
     state.konten[login] = login;
   }
@@ -131,13 +133,13 @@ export function buildWorld(target, { withCode = true, cards = [], accounts = ["m
   fs.writeFileSync(at("env.sh"), [
     `export PATH=${quote(shellPath(bin))}:"$PATH"`,
     ...Object.entries(env).filter(([key]) => key !== "PATH").map(([key, value]) => `export ${key}=${quote(value)}`),
-    "unset GH_TOKEN GITHUB_TOKEN", "",
+    "unset GITHUB_TOKEN", "",
   ].join("\n"));
 
   return {
     gh, env, state: env.GH_STANDIN, origin: bare, projekt: work, repo: `${OWNER}/${REPO}`,
     board: { owner: OWNER, number: project.number, url: m.projectUrl(world, project) }, karten: numbers,
-    konten: Object.fromEntries(accounts.map((login) => [login, { GH_STANDIN_LOGIN: login, GH_CONFIG_DIR: ghConfig(login) }])),
+    konten: Object.fromEntries(accounts.map((login) => [login, { GH_STANDIN_LOGIN: login, GH_CONFIG_DIR: ghConfig(login), GH_TOKEN: tokenOf(login) }])),
     envsh: at("env.sh"),
   };
 }

@@ -93,7 +93,8 @@ export function mergePull(repo, { base, head, method, headline, body, login }) {
     try {
       if (method === "rebase") {
         git("checkout", "--quiet", "--detach", head);
-        git("rebase", "--quiet", `origin/${base}`);
+        // Wie GitHub: Jeder Commit wird neu geschrieben, auch wenn er schon auf dem Ziel aufsitzt.
+        git("rebase", "--quiet", "--force-rebase", `origin/${base}`);
       } else {
         git("checkout", "--quiet", "-B", base, `origin/${base}`);
         if (method === "squash") { git("merge", "--quiet", "--squash", head); git("commit", "--quiet", "--allow-empty", ...message); }

@@ -34,6 +34,12 @@ const reactions = (url) => ({ url: `${url}/reactions`, total_count: 0, "+1": 0, 
 const labelsOf = (env, repo, item) => m.labelsOf(repo, item).map((label) => labelJson(env, repo, label));
 const reason = (value) => (value ? value.toLowerCase() : null);
 
+function dependencies(env, repo, item) {
+  const open = (entry) => entry?.item.state === "OPEN";
+  const blockedBy = item.blockedBy ?? [];
+  const blocking = m.blockingOf(env, repo, item);
+  return { blocked_by: blockedBy.filter((ref) => open(m.resolveRef(env, ref))).length, total_blocked_by: blockedBy.length, blocking: blocking.filter(open).length, total_blocking: blocking.length };
+}
 export function issueJson(env, repo, item) {
   const url = `${repoBase(repo)}/issues/${item.number}`;
   const done = (item.subIssues ?? []).filter((ref) => m.resolveRef(env, ref)?.item.state === "CLOSED").length;
@@ -42,7 +48,7 @@ export function issueJson(env, repo, item) {
     url, repository_url: repoBase(repo), labels_url: `${url}/labels{/name}`, comments_url: `${url}/comments`, events_url: `${url}/events`, html_url: m.itemUrl(env, repo, item), id: item.databaseId, node_id: item.id, number: item.number,
     title: item.title, user: userJson(env, item.author), labels: labelsOf(env, repo, item), state: item.state.toLowerCase(), locked: false, assignees: item.assignees.map((login) => userJson(env, login)),
     milestone: milestoneJson(env, repo, repo.milestones.find((one) => one.id === item.milestone)), comments: item.comments.length, created_at: item.createdAt, updated_at: item.updatedAt, closed_at: item.closedAt, assignee: userJson(env, item.assignees[0]),
-    author_association: association(env, repo, item.author), active_lock_reason: null,
+    author_association: association(env, repo, item.author), active_lock_reason: null, type: null, pinned_comment: null, issue_field_values: [], issue_dependencies_summary: dependencies(env, repo, item),
     ...(item.pr ? { draft: item.pr.isDraft, pull_request: { url: `${repoBase(repo)}/pulls/${item.number}`, html_url: m.itemUrl(env, repo, item), diff_url: `${m.itemUrl(env, repo, item)}.diff`, patch_url: `${m.itemUrl(env, repo, item)}.patch`, merged_at: item.pr.mergedAt } }
       : { sub_issues_summary: { total, completed: done, percent_completed: total ? Math.floor((done * 100) / total) : 0 } }),
     body: item.body || null, closed_by: userJson(env, item.closedBy), reactions: reactions(url), timeline_url: `${url}/timeline`, performed_via_github_app: null, state_reason: reason(item.stateReason),

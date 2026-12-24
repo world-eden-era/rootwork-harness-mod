@@ -562,8 +562,6 @@ export function mergePull(env, repo, item, { method = "merge", headline, body, e
 }
 
 // ── Reviews und Fäden ───────────────────────────────────────────────────────
-function demandOpen(item) { if (item.state !== "OPEN") throw new ApiError("Pull request is closed"); }
-
 export function addReview(env, repo, item, { event: kind = "COMMENT", body = "", pending = false }) {
   const state = pending ? "PENDING" : { APPROVE: "APPROVED", COMMENT: "COMMENTED", REQUEST_CHANGES: "CHANGES_REQUESTED", DISMISS: "DISMISSED" }[kind];
   if (!state) throw new ApiError(`Invalid review event ${kind}`);
@@ -613,7 +611,6 @@ function diffHunk(repo, item, path, line, side) {
 }
 
 export function addThread(env, repo, item, { path, line = null, startLine = null, side = "RIGHT", body, subjectType = "LINE", review = null }) {
-  demandOpen(item);
   if (!String(body ?? "").trim()) throw new ApiError("Body can't be blank");
   const file = subjectType === "FILE";
   if (!file && !line) throw new ApiError("Line can't be blank");
