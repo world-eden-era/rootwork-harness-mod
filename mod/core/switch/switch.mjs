@@ -26,11 +26,11 @@ export function status(harness) {
   return { umgestellt: record?.aktiv === true && !here && !calls.length, alterHarnessAktiv: calls.length > 0 || here, alteAufrufe: calls.length, zeit: record?.aktiv ? record.zeit : null, sicherung: backupOf(harness, record) };
 }
 
-/** Was im Harness-Ordner vom alten Harness noch mitsteuert: { aufrufe, anweisungen, skills, befehle, agenten, regeln }. Nach dem Umstellen zählt nur, was auch in der Sicherung liegt, also zurückgekommen ist. */
+/** Was im Harness-Ordner vom alten Harness noch mitsteuert: { aufrufe, anweisungen, skills, befehle, agenten, regeln }. Nach dem Umstellen zählt nur, was auch in der Sicherung liegt, also zurückgekommen ist; Regeln, die der Mensch geholt hat, nicht. */
 export function steering(harness, { settings = readSettings(harness), record = readRecord(harness) } = {}) {
   const aufrufe = SETTINGS_FILES.flatMap((name) => strip(path.join(harness, name), settings)?.removed ?? []).length;
   const backup = backupOf(harness, record);
-  const from = isOldHarness(harness) || aufrufe ? () => true : backup ? (name) => fs.existsSync(at(backup, name)) : () => false;
+  const from = isOldHarness(harness) || aufrufe ? () => true : backup ? (name) => !record.uebernommen.includes(name) && fs.existsSync(at(backup, name)) : () => false;
   return { aufrufe, ...Object.fromEntries(Object.entries(materialOf(harness)).map(([art, names]) => [art, names.filter(from)])) };
 }
 

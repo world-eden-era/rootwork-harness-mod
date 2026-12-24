@@ -39,7 +39,7 @@ Läuft im Ordner noch der alte Harness, ersetzt ihn das Umstellen. Was zum alten
 node .rootwork-harness/plugin/rootwork-harness/core/cli.mjs umstellung einschalten
 ```
 
-`umstellung stand` zeigt vorher, was der alte Harness hatte und der neue nicht hat; `umstellung zurueck` stellt ihn wieder her.
+`umstellung stand` zeigt vorher, was der alte Harness hatte und der neue nicht hat; `umstellung regeln` holt danach deine eigenen Regeldateien als Kopie, von allein kommen sie nicht mit; `umstellung zurueck` stellt ihn wieder her.
 
 ## Auf einem Firmenrechner
 
