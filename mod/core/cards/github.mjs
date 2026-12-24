@@ -34,7 +34,7 @@ export async function gh(ctx, args, { cwd, input, projekt } = {}) {
   if (result.timedOut) throw new HarnessError("GitHub hat nicht rechtzeitig geantwortet.", "KEIN_NETZ");
   if (result.code !== 0) {
     const line = (result.stderr.trim() || result.stdout.trim()).split("\n").pop();
-    const [, code, satz] = PROBLEME.find(([pattern]) => pattern.test(result.stderr + result.stdout)) ?? [null, "GH_FEHLER", `GitHub meldet: ${line}`];
+    const [, code, satz] = PROBLEME.find(([pattern]) => pattern.test(result.stderr + result.stdout)) ?? [null, "GH_FEHLER", line ? `GitHub meldet: ${line}` : "Das Programm gh ist abgebrochen, ohne einen Grund zu nennen. Versuch es noch einmal."];
     throw new HarnessError(satz, code, { gh: line });
   }
   return result.stdout;

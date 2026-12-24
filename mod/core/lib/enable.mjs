@@ -4,9 +4,9 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { run } from "./exec.mjs";
-import { comparable, isDirectory, readJson, readText, writeJson } from "./files.mjs";
+import { comparable, isDirectory, isInside, readJson, readText, writeJson } from "./files.mjs";
 import { HarnessError } from "./result.mjs";
-import { PLUGIN_NAME, projectDir } from "./root.mjs";
+import { inOtherHarness, PLUGIN_NAME, projectDir } from "./root.mjs";
 
 const LOCAL = ".claude/settings.local.json";
 
@@ -57,17 +57,20 @@ export function disableFolder(harness, dir) {
 
 const unique = (dirs) => [...new Map(dirs.map((dir) => [comparable(dir), dir])).values()];
 
-/** Der Ordner selbst und, wenn er ein eigenes Git hat, seine Arbeitskopien, soweit es sie gibt. Ohne eigenes Git nennte git die Arbeitskopien des Repos darüber. */
-export async function repoFolders(dir) {
+/**
+ * Der Ordner selbst und, wenn er ein eigenes Git hat, seine Arbeitskopien, soweit es sie gibt und sie nicht im Ordner eines anderen Harness liegen. Ohne eigenes Git nennte git die
+ * Arbeitskopien des Repos darüber.
+ */
+export async function repoFolders(harness, dir) {
   if (!fs.existsSync(path.join(dir, ".git"))) return [dir];
   const list = await run("git", ["-C", dir, "worktree", "list", "--porcelain"], { timeoutMs: 15000 });
   const copies = list.code === 0 ? [...list.stdout.matchAll(/^worktree (.+)$/gmu)].map((match) => path.resolve(match[1].trim())) : [];
-  return unique([dir, ...copies.filter(isDirectory)]);
+  return unique([dir, ...copies.filter((copy) => isDirectory(copy) && (isInside(copy, dir) || !inOtherHarness(harness, copy)))]);
 }
 
 /** Alle Ordner, in denen das Plugin eingeschaltet sein soll und die es gibt: Harness, bekannte Projekte, ihre Arbeitskopien. */
 export async function foldersOf(harness, settings) {
   const roots = [harness, ...Object.keys(settings.projekte).map((id) => projectDir(harness, settings, id))].filter(isDirectory);
-  return unique((await Promise.all(roots.map(repoFolders))).flat());
+  return unique((await Promise.all(roots.map((dir) => repoFolders(harness, dir)))).flat());
 }
 export const missingFolders = async (harness, settings) => (await foldersOf(harness, settings)).filter((dir) => !isEnabled(harness, dir));

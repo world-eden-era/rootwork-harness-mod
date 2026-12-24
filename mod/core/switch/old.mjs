@@ -7,6 +7,7 @@ import { ghBenutzerLesen } from "../accounts/env.mjs";
 import { COLUMNS, READY as READY_VALUES } from "../lib/defaults.mjs";
 import { comparable, isDirectory, isFile, readJson, readText } from "../lib/files.mjs";
 import { HarnessError } from "../lib/result.mjs";
+import { OLD_FILES } from "../lib/root.mjs";
 import { readOwn, settingsFile, value } from "../lib/settings.mjs";
 import { hooksDir } from "../update/repos.mjs";
 import { backupOf } from "./record.mjs";
@@ -19,8 +20,7 @@ export const SETTINGS_FILES = [path.join(".claude", "settings.json"), path.join(
 const pattern = (settings) => new RegExp(`[\\\\/]\\.claude[\\\\/](${[...OLD_HOOKS, ...value(settings, "umstellung.alteHooks")].join("|")})\\.js(?![\\w-])`, "u");
 const isPlain = (own) => own !== null && typeof own === "object" && !Array.isArray(own);
 
-// Zwei Dateien und ein Ordner, die es nur beim alten Harness gibt. Der Ordner .rootwork-harness zählt nicht: Den teilt er sich mit dem neuen.
-export const OLD_FILES = [".rootwork-harness.json", ".rootwork-harness.local.json"];
+// Zwei Dateien (OLD_FILES) und ein Ordner, die es nur beim alten Harness gibt. Der Ordner .rootwork-harness zählt nicht: Den teilt er sich mit dem neuen.
 export const isOldHarness = (dir) => OLD_FILES.some((name) => isFile(path.join(dir, name))) || isDirectory(path.join(dir, "harness-core"));
 
 /** Der alte Harness zu diesem Ordner: { ordner, ort } mit ort „hier“, „sicherung“, „daneben“ oder „genannt“; null, wenn es keinen gibt. `from` ist ein genannter Ordner. */

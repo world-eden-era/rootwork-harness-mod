@@ -63,6 +63,18 @@ export function repoRoot(dir, stop = null) {
   }
 }
 
+/** Zwei Dateien, die es nur beim alten Harness gibt. */
+export const OLD_FILES = [".rootwork-harness.json", ".rootwork-harness.local.json"];
+
+/** Ob der Ordner im Ordner eines anderen Harness liegt, alt oder neu: Dort gilt dessen Einrichtung, und dieser hier fasst ihn nicht an. */
+export function inOtherHarness(harness, dir) {
+  if (isInside(dir, harness)) return false;
+  for (let at = path.dirname(path.resolve(dir)); path.dirname(at) !== at; at = path.dirname(at)) {
+    if ([settingsFile(at), ...OLD_FILES.map((name) => path.join(at, name))].some(isFile)) return true;
+  }
+  return false;
+}
+
 /** Die Kennung des Projekts, in dem `cwd` liegt (der Ordnername des Repos), oder null für den Harness selbst. */
 export function projectOf(harness, cwd) {
   const repo = repoRoot(cwd, harness);

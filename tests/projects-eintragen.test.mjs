@@ -41,6 +41,19 @@ test("Ein später eingetragenes Projekt bekommt mit dem Eintragen auch den Git-S
   assert.equal(git(gamma, "status", "--porcelain"), "");
 });
 
+test("Eine Arbeitskopie im Ordner eines anderen Harness gehört dorthin: Hier wird sie weder eingerichtet noch angemahnt", (t) => {
+  const box = eingerichtet(t);
+  const repo = makeRepo(projekt(box, "alpha"));
+  const alt = path.join(box.base, "harness-alt");
+  write(path.join(alt, ".rootwork-harness.json"), {});
+  const copy = path.join(alt, ".claude", "worktrees", "karte-1");
+  git(repo, "worktree", "add", "-q", "--detach", copy);
+  assert.equal(command(box, ["projekt", "eintragen", "--projekt", "alpha"]).ok, true);
+  assert.equal(enabled(repo), true);
+  assert.equal(enabled(copy), false);
+  assert.doesNotMatch(command(box, ["rechner", "pruefen"]).satz, /karte-1/u);
+});
+
 test("Der Import trägt ein Projekt mit Git-Schutz ein; was nicht ging, steht im Satz", async (t) => {
   const box = eingerichtet(t);
   const dir = makeRepo(projekt(box, "importiert"));

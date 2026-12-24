@@ -5,7 +5,8 @@ import path from "node:path";
 import { run } from "../lib/exec.mjs";
 import { comparable, isDirectory, isFile, isInside, readJson } from "../lib/files.mjs";
 import { HarnessError } from "../lib/result.mjs";
-import { isOldHarness, OLD_FILES } from "./old.mjs";
+import { OLD_FILES } from "../lib/root.mjs";
+import { isOldHarness } from "./old.mjs";
 
 /** Bleibt immer im Harness-Ordner: Projekte, Zugänge, Laufzeit, der neue Harness und die zwei Dateien, die auch er liest. */
 export const KEEP = ["user-projects", ".accounts", ".secrets", "runtime", ".rootwork-harness", ".mcp.json", ".rootwork-datenschutz.json"];

@@ -27,7 +27,7 @@ const notes = (results) => union(results.map((entry) => entry.problem ?? (entry.
 
 /** Schaltet das Plugin in einem Ordner und seinen Arbeitskopien ein und setzt dort die Git-Hooks ein. Gibt die Antworten je Repo zurück. */
 async function equip(ctx, dir) {
-  const folders = await repoFolders(dir);
+  const folders = await repoFolders(ctx.harness, dir);
   for (const folder of folders) await enableFolder(ctx.harness, folder);
   return protect(ctx, "install", folders);
 }
@@ -63,7 +63,7 @@ async function unprotect(ctx, folders) {
 export async function removeProject(ctx, id) {
   const { harness } = ctx;
   const dir = projectDir(harness, ctx.settings, id);
-  const folders = isDirectory(dir) ? await repoFolders(dir) : [];
+  const folders = isDirectory(dir) ? await repoFolders(harness, dir) : [];
   // Der Eintrag geht zuletzt: Scheitert etwas davor, lässt sich das Austragen wiederholen.
   await unprotect(ctx, folders);
   for (const folder of folders) disableFolder(harness, folder);
@@ -76,7 +76,7 @@ export async function catchUp(ctx) {
   const { harness, settings } = ctx;
   const folders = await missingFolders(harness, settings);
   for (const folder of folders) await enableFolder(harness, folder);
-  const repos = (await Promise.all(reposOf(harness, settings).map(repoFolders))).flat();
+  const repos = (await Promise.all(reposOf(harness, settings).map((repo) => repoFolders(harness, repo)))).flat();
   const results = await protect(ctx, "install", repos);
   await remember(harness, (record) => { record.hooks = union(record.hooks, hooked(results)); });
   return { ordner: folders, hinweise: union(results.flatMap((entry) => notes([entry]).map((note) => `${path.basename(entry.repo)}: ${note}`))) };
