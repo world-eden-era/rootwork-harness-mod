@@ -109,6 +109,7 @@ test("Befehl: eine JSON-Zeile, Fehler als Satz mit Ausgang 1, außerhalb eines H
   assert.equal(wrong.ausgang, 1);
   assert.match(wrong.satz, /Den Bereich „quatsch“ gibt es nicht/u);
   assert.match(cli(["einstellung", "quatsch"]).satz, /„einstellung quatsch“ gibt es nicht/u);
+  assert.match(cli(["--hilfe"]).satz, /^rechner: Arbeitsspeicher messen, Harness prüfen und Anmeldungen anschließen$/mu);
 });
 
 test("Befehl: eine Sitzung darf keine Sperre und keinen Arbeitsweg umstellen, das Fenster schon", (t) => {

@@ -22,7 +22,7 @@ export const AREAS = {
   konto: ["accounts", "Konten: Stand, Anmeldung, einen Befehl unter einem Konto starten"],
   profil: ["profiles", "Zugangs-Profile"],
   lesen: ["privacy", "Geschützte Daten über die Anmeldung der Firma lesen lassen"],
-  rechner: ["system", "Arbeitsspeicher messen"],
+  rechner: ["system", "Arbeitsspeicher messen, Harness prüfen und Anmeldungen anschließen"],
   repo: ["repo", "Stand des Repos und Hinweise"],
   modell: ["models", "Modelle, die zur Wahl stehen"],
   software: ["software", "super-board in einem Projekt einrichten"],
