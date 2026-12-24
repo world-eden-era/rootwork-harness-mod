@@ -29,6 +29,7 @@ export const AREAS = {
   aktualisierung: ["update", "Den Harness aktualisieren"],
   umstellung: ["switch", "Vom alten Harness umstellen und zurück"],
   fenster: ["window", "Die Daten des Fensters"],
+  runner: ["runner", "Den Agenten auf einem Firmenrechner einrichten und starten"],
 };
 
 /** Was jeder Befehl bekommt. `person`: der Aufruf kommt aus dem Fenster oder aus dem Terminal eines Menschen, nicht aus einer Sitzung. */
