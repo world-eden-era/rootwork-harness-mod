@@ -63,21 +63,25 @@ export function ansichtenLesen(p, datei) {
 /**
  * Die Seite öffnet gleich beim gewünschten Projekt und, wenn genannt, bei der Karte; der Wunsch steht in der Adresse: „…#<Projekt-ID>“ oder „…#<Projekt-ID>/<Nummer der Karte auf GitHub>“.
  * Gewählt wird mit einem Klick auf den Projektknopf; die Karte öffnet die Eingabetaste auf ihrem Feld im Board. Das Board zählt seine Karten durch: Ihr Feld heißt nach dem Platz in KARTEN, nicht
- * nach der Nummer auf GitHub. Gibt es die Karte dort nicht, bleibt das Board offen.
+ * nach der Nummer auf GitHub. Gibt es die Karte dort nicht, bleibt das Board offen. Das Feld steht schon da, bevor die Seite Tasten annimmt; darum wird gedrückt, bis die Karte wirklich offen ist.
  */
 export const PROJEKT_WAHL = `<script data-projekt-wahl>
 (function () {
   var norm = function (s) { return String(s).toLowerCase().replace(/[^a-z0-9-]/g, "-"); };
-  var spaeter = function (versuch, ende) { if (Date.now() < ende) setTimeout(versuch, 100); };
+  var spaeter = function (versuch, ende, pause) { if (Date.now() < ende) setTimeout(versuch, pause || 100); };
   var oeffne = function (projekt, karte) {
     var platz = projekt.KARTEN.findIndex(function (k) { return k.issue === Number(karte); }) + 1;
     if (!platz) return;
-    var ende = Date.now() + 15000;
+    var ende = Date.now() + 15000, offen = false;
     (function versuch() {
+      var schon = offen;
+      offen = !!document.querySelector('[role="dialog"][aria-modal="true"]');
+      if (offen) return schon || spaeter(versuch, ende);
       var feld = document.querySelector('[data-kanban-card="' + projekt.ID + ':karte-' + platz + '"]');
       if (!feld) return spaeter(versuch, ende);
       feld.focus();
       feld.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", code: "Enter", bubbles: true }));
+      spaeter(versuch, ende, 400);
     })();
   };
   var waehle = function (name, karte) {

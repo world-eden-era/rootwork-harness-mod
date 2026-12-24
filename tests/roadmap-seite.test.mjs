@@ -130,13 +130,29 @@ test("Die Adresse #Projekt/Nummer öffnet das Projekt und die Karte mit dieser N
   const document = {
     getElementById: () => ({ textContent: JSON.stringify({ PROJEKTE: [{ ID: "alpha", TITEL: "Alpha", KARTEN: [{ issue: 3 }, { issue: 12 }] }] }) }),
     querySelectorAll: () => [knopf],
-    querySelector: (selector) => (selector === '[data-kanban-card="alpha:karte-2"]' ? feld : null),
+    querySelector: (selector) => (selector === '[data-kanban-card="alpha:karte-2"]' ? feld : klicks.includes("Enter") && selector.includes("dialog") ? {} : null),
   };
   const sandbox = { window: {}, document, location: { hash: "#alpha/12" }, addEventListener: (name, run) => { listeners[name] = run; }, setTimeout, Date, KeyboardEvent: class { constructor(type, init) { Object.assign(this, init); } } };
   vm.runInNewContext(PROJEKT_WAHL.replace(/^<script[^>]*>|<\/script>$/gu, ""), sandbox);
   listeners.DOMContentLoaded();
   listeners.hashchange();
   assert.deepEqual(klicks, ["Projekt", "Fokus", "Enter"]);
+});
+
+test("Nimmt die Seite den ersten Tastendruck noch nicht an, wird gedrückt, bis die Karte offen ist, und dann nie wieder", async () => {
+  let tasten = 0;
+  const feld = { focus: () => {}, dispatchEvent: () => { tasten += 1; } };
+  const document = {
+    getElementById: () => ({ textContent: JSON.stringify({ PROJEKTE: [{ ID: "alpha", TITEL: "Alpha", KARTEN: [{ issue: 3 }] }] }) }),
+    querySelectorAll: () => [{ querySelector: () => ({ textContent: "Alpha" }), click: () => {} }],
+    querySelector: (selector) => (selector.startsWith("[data-kanban-card") ? feld : tasten >= 3 ? {} : null),
+  };
+  const listeners = {};
+  const sandbox = { window: {}, document, location: { hash: "#alpha/3" }, addEventListener: (name, run) => { listeners[name] = run; }, setTimeout: (run) => setTimeout(run, 1), Date, KeyboardEvent: class {} };
+  vm.runInNewContext(PROJEKT_WAHL.replace(/^<script[^>]*>|<\/script>$/gu, ""), sandbox);
+  listeners.DOMContentLoaded();
+  await new Promise((resolve) => { setTimeout(resolve, 100); });
+  assert.equal(tasten, 3);
 });
 
 test("Der Befehl baut die Seite, nennt Datei und Adresse und kennt ihren Stand", (t) => {
