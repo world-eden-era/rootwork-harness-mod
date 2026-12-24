@@ -27,7 +27,7 @@ if (first === "marketplace") {
 const enabled = () => read(local, {}).enabledPlugins || {};
 if (first === "list") done(state.installed.map((entry) => {
   const market = state.markets[entry.id.split("@")[1]];
-  return { ...entry, enabled: enabled()[entry.id] === true, folderVersion: market ? read(path.join(market, "rootwork-harness", ".claude-plugin", "plugin.json"), {}).version : null };
+  return { ...entry, enabled: enabled()[entry.id] === true, folderVersion: entry.stale ? entry.stale : market ? read(path.join(market, "rootwork-harness", ".claude-plugin", "plugin.json"), {}).version : null };
 }));
 if (first === "install") {
   if (!state.markets[second.split("@")[1]]) fail("Marktplatz unbekannt");
@@ -38,8 +38,19 @@ if (first === "uninstall") {
   state.installed = state.installed.filter((entry) => !(entry.id === second && entry.projectPath === process.cwd())); save(file, state);
   const own = read(local, null); if (own && own.enabledPlugins) { delete own.enabledPlugins[second]; save(local, own); } done({ outcome: "ok" });
 }
-if (first === "update") done({ outcome: "ok" });
+if (first === "update") { for (const entry of state.installed) if (entry.id === second) delete entry.stale; save(file, state); done({ outcome: "ok" }); }
 fail("unbekannt: " + args.join(" "));
+`;
+
+/** Ein nachgebautes gh für `gh api user`: Es antwortet je Anmeldeordner (GH_CONFIG_DIR) mit dem Konto aus `users` ({ Anmeldename: { id, name } }), sonst wie ohne Netz. */
+export const fakeGh = (users = {}) => `
+import fs from "node:fs";
+import path from "node:path";
+const users = ${JSON.stringify(users)};
+let login = null;
+try { login = /user: *(\\S+)/u.exec(fs.readFileSync(path.join(process.env.GH_CONFIG_DIR, "hosts.yml"), "utf8"))?.[1]; } catch { login = null; }
+if (process.argv.slice(2).join(" ") !== "api user" || !Object.hasOwn(users, login ?? "")) { process.stderr.write("kein Netz"); process.exit(1); }
+process.stdout.write(JSON.stringify({ login, ...users[login] }));
 `;
 
 /** Eine feste Kopie von Einrichtung und Plugin: So ändert sich die Quelle während eines Tests nicht, und ein Test kann an ihr eine neue Fassung bauen. */
@@ -55,7 +66,8 @@ export function copySource(to) {
 export function sandbox(t, { name = "harness" } = {}) {
   const base = tempDir(t);
   const home = path.join(base, "home");
-  const env = testEnv(home, { ROOTWORK_CLAUDE: write(path.join(base, "claude.mjs"), FAKE_CLAUDE), GIT_AUTHOR_NAME: "Test", GIT_AUTHOR_EMAIL: "test@example.invalid", GIT_COMMITTER_NAME: "Test", GIT_COMMITTER_EMAIL: "test@example.invalid" });
+  // Kein Test fragt das echte GitHub: Ohne eigene Vorgabe antwortet das nachgebaute gh wie ohne Netz.
+  const env = testEnv(home, { ROOTWORK_CLAUDE: write(path.join(base, "claude.mjs"), FAKE_CLAUDE), ROOTWORK_GH: write(path.join(base, "gh.mjs"), fakeGh()), GIT_AUTHOR_NAME: "Test", GIT_AUTHOR_EMAIL: "test@example.invalid", GIT_COMMITTER_NAME: "Test", GIT_COMMITTER_EMAIL: "test@example.invalid" });
   return { base, home, env, harness: path.join(base, name), source: copySource(path.join(base, "quelle")) };
 }
 
@@ -73,6 +85,12 @@ export const pluginOf = (harness) => path.join(harness, ".rootwork-harness", "pl
 export function command(box, args, { harness = box.harness, session = false } = {}) {
   const ran = spawnSync(process.execPath, [path.join(pluginOf(harness), "core", "cli.mjs"), ...args, "--json"], { cwd: harness, env: { ...box.env, ...(session ? { CLAUDECODE: "1" } : {}) }, encoding: "utf8" });
   return { ...lastLine(ran), ausgang: ran.status };
+}
+
+/** Die Einrichtung wie im Terminal, ohne --json: { ausgang, text }. */
+export function terminal(box, args, { harness = box.harness } = {}) {
+  const ran = spawnSync(process.execPath, [path.join(box.source, "install.mjs"), ...args, "--target", harness], { env: box.env, encoding: "utf8" });
+  return { ausgang: ran.status, text: `${ran.stdout}${ran.stderr}` };
 }
 
 export const claudeState = (dir) => { try { return JSON.parse(fs.readFileSync(path.join(dir, "fake-claude.json"), "utf8")); } catch { return { markets: {}, installed: [] }; } };

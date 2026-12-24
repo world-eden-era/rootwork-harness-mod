@@ -1,7 +1,8 @@
-// Bereich „repo“: der Stand des eigenen Repos, die Hinweise der Kachel und der Auftrag zum Knopf „Jetzt sichern“.
+// Bereich „repo“: der Stand des eigenen Repos, die Hinweise der Kachel, „so lassen“ und der Auftrag zum Knopf „Jetzt sichern“.
 import { done } from "../lib/result.mjs";
 import { value } from "../lib/settings.mjs";
-import { foreignMaterial } from "./foreign.mjs";
+import { terminalCommand } from "../lib/root.mjs";
+import { foreignMaterial, readLeft, rememberState } from "./foreign.mjs";
 import { countFiles, naming, repoState } from "./state.mjs";
 
 // Frage 30: Ein Befehl, der alles sichert, nähme fremde Arbeit mit. Welche Dateien zu ihr gehören, weiß nur die Sitzung selbst.
@@ -14,7 +15,7 @@ async function notices(ctx) {
     const grund = `${countFiles(state.ungesichert)} nicht gesichert`;
     list.push({ art: "ungesichert", grund, satz: `${grund}: ${naming(state.namen, state.weitere)}.`, namen: state.namen, weitere: state.weitere });
   }
-  const found = foreignMaterial(ctx);
+  const found = foreignMaterial(ctx, readLeft(ctx.harness).gelassen);
   if (found.length) {
     const shown = value(ctx.settings, "hinweise.namen");
     const namen = found.slice(0, shown).map((entry) => entry.satz);
@@ -38,7 +39,14 @@ export const commands = {
     hilfe: "ungesicherte Arbeit und Fremdmaterial im Benutzerordner",
     async run(ctx) {
       const list = await notices(ctx);
-      return { ...done(list.length ? `${list.length === 1 ? "1 Hinweis" : `${list.length} Hinweise`}.` : "Keine Hinweise.", { hinweise: list }), text: list.map((entry) => entry.satz).join("\n") };
+      return { ...done(list.length ? `${list.length === 1 ? "1 Hinweis" : `${list.length} Hinweise`}.` : "Keine Hinweise.", { hinweise: list }), text: list.flatMap((entry) => (entry.art === "fremdmaterial" ? [entry.satz, `  → Den Ordner öffnen: ${terminalCommand(["fenster", "ordner"])}`, `  → So lassen, bis etwas dazukommt: ${terminalCommand(["repo", "so-lassen"])}`] : [entry.satz])).join("\n") };
+    },
+  },
+  "so-lassen": {
+    hilfe: "merkt sich fremde Skills, Regeln und Gedächtnis-Einträge, wie sie jetzt sind; gemeldet wird erst wieder, was dazukommt. Gelöscht wird nichts",
+    run(ctx) {
+      const number = rememberState(ctx, { gelassen: true });
+      return done(number ? `${number === 1 ? "Ein Fund bleibt" : `${number} Funde bleiben`}, wie ${number === 1 ? "er ist" : "sie sind"}. Der Harness meldet sich erst wieder, wenn etwas dazukommt.` : "Es gibt gerade nichts, was gemeldet würde.", { gelassen: number });
     },
   },
   sichern: {

@@ -5,7 +5,8 @@
 //   GH_KONFIG       hosts.yml ohne config.yml (gh zöge die Tokens in den Windows-Tresor um)
 //   BELEG_FEHLT     ein benutztes CLI hat keine Anmeldung im Konten-Ordner (fehler im Modus strikt, sonst hinweis)
 //   KONTO_ABWEICHUNG der angemeldete Name weicht vom erwarteten Namen in accounts.json ab
-//   NICHT_GEBUNDEN  der env-Block in settings.local.json fehlt oder ist unvollständig
+//   NICHT_GEBUNDEN  eine Anmeldung ist da, aber nicht angeschlossen (fehler); oder der env-Block nennt etwas, das nicht mehr zur Bindung gehört (warnung)
+//   GIT_ANGABEN     ein Konto ist bei GitHub angemeldet, aber Git hat dafür keinen Namen oder keine E-Mail (Windows öffnet dann ein Anmeldefenster)
 //   ABWEICHUNG      der env-Block nennt einen anderen Pfad als die Bindung
 //   UEBERDECKT      die Umgebung dieses Prozesses setzt eine Variable anders als der env-Block (Grenze G3: Benutzervariablen schlagen ihn)
 //   FREMDVARIABLE   eine Variable (GH_TOKEN, ...) überdeckt die Anmeldung im Konten-Ordner
@@ -29,6 +30,9 @@ import { baselineDatei, baselineLesen, baselineSchreiben, globaleAenderungen, gl
 import { cliOrdner, kontenOrdner, kontenWurzel, liegtInnerhalb, runtimeOrdner } from "./paths.mjs";
 import { liesRegister } from "./register.mjs";
 import { schutzOrte } from "./bind.mjs";
+import { accountsOf } from "../system/accounts.mjs";
+import { gitPoint, missingIdentity } from "../system/connect.mjs";
+import { ownCommand } from "../system/words.mjs";
 
 const gleichePfade = (a, b, plattform) => {
   const norm = (wert) => { const text = path.normalize(String(wert)); return plattform === "win32" ? text.toLowerCase() : text; };
@@ -115,7 +119,16 @@ export function pruefen(wurzel, optionen = {}) {
   if (fs.existsSync(path.join(ghDir, "hosts.yml")) && !fs.existsSync(path.join(ghDir, "config.yml"))) {
     melde("fehler", "GH_KONFIG", `${ghDir} hat hosts.yml, aber keine config.yml: gh zöge die Tokens in den Windows-Tresor um und überschriebe dort einen Eintrag; harness konto bind oder harness konto run legt config.yml mit version: "1" an`);
   }
+  // Git gehört zum GitHub-Konto: Ohne Name und E-Mail nähme es die Einstellung des Rechners. Ohne genanntes Konto zählt jedes, das bei GitHub angemeldet ist.
+  const konten = accountsOf(wurzel);
+  const mitGithub = konten.konten.filter((konto) => konto.github && (!optionen.konto || konto.slug === slug));
+  for (const konto of mitGithub) {
+    if (belegPruefen("git", cliOrdner(konten.folder(konto.slug), register.clis.git), { register }).angemeldet === true) continue;
+    const punkt = gitPoint(wurzelAbs, konto, missingIdentity(konto.git) || "Name und E-Mail", konto.slug === konten.haupt);
+    melde("fehler", "GIT_ANGABEN", `${punkt.satz} ${missingIdentity(konto.git) ? punkt.tun : ownCommand(wurzelAbs, ["rechner", "anschliessen"])}`);
+  }
   for (const id of benutzteClis(kontoEintrag)) {
+    if (id === "git" && mitGithub.some((konto) => konto.slug === slug)) continue;
     const cli = register.clis[id];
     if (!cli) { melde("fehler", "CLI_UNBEKANNT", `konten.${slug}.benutzt nennt ${id}, das steht nicht im Register`); continue; }
     const beleg = id === "git" && istObjekt(kontoEintrag.git) && kontoEintrag.git.name && kontoEintrag.git.email
@@ -142,10 +155,12 @@ export function pruefen(wurzel, optionen = {}) {
   const datei = path.join(wurzelAbs, ".claude", "settings.local.json");
   const lokal = leseJsonLose(datei);
   const block = istObjekt(lokal?.env) ? lokal.env : {};
+  // Ein anderes als das gebundene Konto steht mit Absicht nicht im env-Block.
+  const fehlend = Object.keys(erwartet).filter((name) => wertVon(block, name, plattform) === undefined);
+  if (fehlend.length) melde([undefined, null, slug].includes(kontenRegister.bindung?.konto) ? "fehler" : "warnung", "NICHT_GEBUNDEN", `Die Anmeldungen im Konto ${slug} sind da, aber nicht angeschlossen (in .claude/settings.local.json fehlt ${fehlend.join(", ")}): ${ownCommand(wurzelAbs, ["konto", "bind", "--konto", slug])}`);
   for (const [name, soll] of Object.entries(erwartet)) {
     const ist = wertVon(block, name, plattform);
-    if (ist === undefined) melde("warnung", "NICHT_GEBUNDEN", `${name} fehlt im env-Block von .claude/settings.local.json (harness konto bind --konto ${slug})`);
-    else if (!gleichePfade(ist, soll, plattform)) melde("fehler", "ABWEICHUNG", `${name} im env-Block nennt ${ist}, die Bindung von Konto ${slug} erwartet ${soll}`);
+    if (ist !== undefined && !gleichePfade(ist, soll, plattform)) melde("fehler", "ABWEICHUNG", `${name} im env-Block nennt ${ist}, die Bindung von Konto ${slug} erwartet ${soll}`);
     const prozess = wertVon(env, name, plattform);
     // Ein anderes Konto desselben Harness in der Umgebung ist gewollt (ein Zugangs-Profil), keine Überdeckung.
     if (prozess !== undefined && !gleichePfade(prozess, soll, plattform) && !liegtInnerhalb(prozess, kontenDir, plattform)) melde("warnung", "UEBERDECKT", `${name} ist in der Umgebung dieses Prozesses anders gesetzt als der env-Block (${prozess}); Benutzervariablen und die Startumgebung der App schlagen den env-Block (Grenze G3)`);

@@ -23,6 +23,7 @@ export const HANDLERS = {
     { file: "rules/session-start.mjs" },
     { file: "repo/session-start.mjs" },
     { file: "update/session-start.mjs", beside: true },
+    { file: "system/session-start.mjs", beside: true },
   ],
   UserPromptSubmit: [{ file: "rules/prompt.mjs" }],
   SubagentStart: [{ file: "rules/subagent-start.mjs" }],

@@ -81,6 +81,46 @@ test("Fremdmaterial: Regeln und fremde Skills im Benutzerordner, eigene bleiben 
   assert.ok(fs.existsSync(rule));
 });
 
+test("Dasselbe Fremdmaterial meldet sich nicht bei jedem Start, nur was dazukommt; „so lassen“ nimmt es auch aus den Hinweisen, und nichts wird gelöscht", (t) => {
+  const h = makeHarness(t);
+  const ctx = { harness: h.harness, env: h.env, settings: defaults(), cwd: h.harness };
+  const memory = path.join(h.home, ".claude", "projects", h.harness.replace(/[^A-Za-z0-9]/gu, "-"), "memory");
+  const skill = (name) => write(path.join(h.home, ".claude", "skills", name, "SKILL.md"), "x\n");
+  skill("erster");
+  write(path.join(memory, "MEMORY.md"), "- [Weg](weg.md) — nie ohne geheim ein merge\n");
+  write(path.join(memory, "weg.md"), "nichts\n");
+  const first = sessionStart({}, ctx).context;
+  assert.match(first, /fremde Skills erster/u);
+  assert.match(first, /MEMORY\.md Zeile 1: Git-Weg/u);
+  assert.match(first, /fenster ordner/u, "ein Weg: den Ordner öffnen");
+  assert.match(first, /harness repo so-lassen/u, "der andere: so lassen");
+  assert.equal(sessionStart({}, ctx), null, "Beim nächsten Start ist es nicht mehr neu");
+
+  // Eine neue Zeile davor verschiebt die Nummern; gemeldet wird trotzdem nur die neue.
+  write(path.join(memory, "MEMORY.md"), "- [Modell](modell.md) — nimm haiku\n- [Weg](weg.md) — nie ohne geheim ein merge\n");
+  write(path.join(memory, "modell.md"), "nichts\n");
+  skill("zweiter");
+  const second = sessionStart({}, ctx).context;
+  assert.match(second, /fremde Skills zweiter/u);
+  assert.doesNotMatch(second, /erster|Git-Weg/u);
+  assert.match(second, /Zeile 1: Modell/u);
+
+  const shown = h.cli(["repo", "hinweise"]);
+  assert.deepEqual(shown.daten.hinweise.map((entry) => entry.art), ["fremdmaterial"], "Auf Nachfrage steht alles noch da");
+  assert.match(shown.text, /Den Ordner öffnen: .*fenster ordner[^]*So lassen, bis etwas dazukommt: .*repo so-lassen/u);
+  const left = h.cli(["repo", "so-lassen"]);
+  assert.equal(left.ok, true, left.satz);
+  assert.match(left.satz, /^4 Funde bleiben/u);
+  assert.equal(h.cli(["repo", "hinweise"]).satz, "Keine Hinweise.");
+  assert.equal(sessionStart({}, ctx), null);
+  assert.ok(fs.existsSync(path.join(h.home, ".claude", "skills", "erster", "SKILL.md")), "Gelöscht wird nichts");
+  assert.doesNotMatch(fs.readFileSync(path.join(h.harness, "runtime", "harness", "repo-hinweise.json"), "utf8"), /geheim/u, "Gemerkt wird nie der Inhalt");
+
+  skill("dritter");
+  assert.match(sessionStart({}, ctx).context, /fremde Skills dritter/u);
+  assert.equal(h.cli(["repo", "hinweise"]).daten.hinweise[0].grund, "1 Fund im Benutzerordner");
+});
+
 test("Gedächtnis: Einträge zu Modell oder Git und tote Verweise werden gemeldet, ohne ihren Inhalt", (t) => {
   const h = makeHarness(t);
   const ctx = { harness: h.harness, env: h.env, settings: defaults(), cwd: h.harness };
