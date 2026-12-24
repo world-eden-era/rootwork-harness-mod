@@ -6,7 +6,7 @@ import type { EngineInterface, RenderInput } from 'claude-code'
 
 import type { ImportArbeit, ImportKarte, Lokal } from '../types'
 import { fensterBreite, imAbschnitt } from './breite'
-import { getippterPfad, getippterText, tippe } from './eingaben'
+import { getippterPfad, getippterText, leereFeld, tippe } from './eingaben'
 import { verbindungFuer } from './erbe'
 import { aendern, befehl, gibAuftrag } from './harness'
 import { oeffne } from './oeffnen'
@@ -50,12 +50,14 @@ export async function importiere($: EngineInterface): Promise<void> {
   const vorschau = arbeit.vorschau
   if (vorschau === null) return
   const antwort = await aendern($, ['import', 'ausfuehren', ...ziel(arbeit)], 'langSek')
-  if (!antwort.ok) return
-  const daten = antwort.daten as { fehler?: { titel: string; grund: string }[]; ohnePhase?: unknown[]; unterbrochen?: string | null }
+  const daten = (antwort.daten ?? {}) as { angelegt?: unknown; fehler?: { titel: string; grund: string }[]; ohnePhase?: unknown[]; weiter?: string | null }
+  // Auch ein halber Import ist ein Fehler, hat aber schon Karten angelegt; ohne sein Ergebnis fehlte der Knopf zum Weitermachen.
+  if (!antwort.ok && daten.angelegt === undefined) return
+  const weiter = daten.weiter != null
   const zeilen = (daten.fehler ?? []).map(f => W.import.fehlerZeile(f.titel, f.grund))
-  await aendereImportArbeit($, { schritt: 'fertig', ergebnis: { projekt: vorschau.id, satz: antwort.satz, zeilen, unterbrochen: Boolean(daten.unterbrochen) } })
+  await aendereImportArbeit($, { schritt: 'fertig', ergebnis: { projekt: vorschau.id, satz: antwort.satz, zeilen, weiter } })
   const offen = daten.ohnePhase?.length ?? 0
-  if (offen > 0) gibAuftrag($, W.import.sortierAuftrag(vorschau.id, offen))
+  if (!weiter && offen > 0) gibAuftrag($, W.import.sortierAuftrag(vorschau.id, offen))
 }
 
 export async function zeichneImport($: EngineInterface, e: RenderInput<'Pane'>, lokal: Lokal) {
@@ -63,7 +65,11 @@ export async function zeichneImport($: EngineInterface, e: RenderInput<'Pane'>, 
   const arbeit = await leseImportArbeit($)
   const klein = { size: SCHRIFT.klein, dimColor: true } as const
   const innen = imAbschnitt(fensterBreite(e))
-  const vonVorne = () => aendereImportArbeit($, { schritt: 'wahl', vorschau: null, ergebnis: null })
+  // Ganz von vorn, auch ohne das alte Projekt und den alten Pfad: Sonst kämen die nächsten Karten in das falsche Projekt.
+  const vonVorne = () => {
+    leereFeld(FELD)
+    return aendereImportArbeit($, { schritt: 'wahl', quelle: '', vorschau: null, ergebnis: null })
+  }
 
   const inhalt = () => {
     const { schritt, vorschau, ergebnis } = arbeit
@@ -77,10 +83,20 @@ export async function zeichneImport($: EngineInterface, e: RenderInput<'Pane'>, 
             <Text {...klein} wrap="wrap">
               {`${k.phase ?? W.import.ohnePhase(k.vorschlag)} · ${W.import.planpunkte(k.planpunkte)}`}
             </Text>
+            {k.quelle !== undefined && (
+              <Text {...klein} wrap="wrap">
+                {W.import.aus(k.quelle)}
+              </Text>
+            )}
             {k.status === 'fehler' ? (
               zustandsZeile($, e, FEHLER_STIL, `${W.import.status.fehler}: ${k.hinweis ?? ''}`, { schluessel: `import-karte-${i}-fehler`, klein: true, umbrechen: true })
             ) : (
               <Text {...klein}>{W.import.status[k.status]}</Text>
+            )}
+            {k.status !== 'fehler' && k.hinweis !== null && (
+              <Text {...klein} wrap="wrap">
+                {k.hinweis}
+              </Text>
             )}
           </Box>
         ),
@@ -119,7 +135,7 @@ export async function zeichneImport($: EngineInterface, e: RenderInput<'Pane'>, 
             </Text>
           ))}
           <Box key="import-ende" columnGap={ABSTAND.knoepfe} alignItems="center" flexWrap="wrap">
-            {ergebnis.unterbrochen === true && knopf($, e, 'import-weiter', 'import', W.import.weitermachen, () => importiere($), { platz: innen, variant: 'primary' })}
+            {ergebnis.weiter && knopf($, e, 'import-weiter', 'import', W.import.weitermachen, () => importiere($), { platz: innen, variant: 'primary' })}
             {knopf($, e, 'import-oeffnen', 'external-link', W.oeffnen.wo(verbindungFuer(lokal, ergebnis.projekt).verbunden), () => oeffne($, lokal, { projekt: ergebnis.projekt }), { platz: innen })}
             {knopf($, e, 'import-nochmal', 'plus', W.import.nochEins, vonVorne, { platz: innen })}
           </Box>

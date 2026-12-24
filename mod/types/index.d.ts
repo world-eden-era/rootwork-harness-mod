@@ -139,7 +139,8 @@ export type Hinweis = { art: 'ungesichert' | 'fremdmaterial'; grund: string; sat
 
 /** Eine Karte, die ein Import aus einem Projekt anlegen würde. */
 export type ImportStatus = 'neu' | 'schonDa' | 'fehler'
-export type ImportKarte = { titel: string; phase: string | null; vorschlag: string | null; planpunkte: number; status: ImportStatus; hinweis: string | null }
+/** `quelle`: die Datei, aus der die Karte kommt; `hinweis`: was an ihr zu beachten ist, bei `fehler` der Grund. */
+export type ImportKarte = { titel: string; phase: string | null; vorschlag: string | null; planpunkte: number; status: ImportStatus; hinweis: string | null; quelle?: string }
 /** Ein Projekt, das sich importieren lässt, mit der Vorschau seiner Karten. `hinweise`: je ein Satz, was der Import aus dieser Quelle nicht übernimmt. */
 export type ImportQuelle = { id: string; name: string; phasen: readonly string[]; karten: readonly ImportKarte[]; hinweise?: readonly string[] }
 
@@ -207,8 +208,8 @@ export type ImportArbeit = {
   schritt: 'wahl' | 'vorschau' | 'fertig'
   quelle: string
   vorschau: ImportQuelle | null
-  /** `zeilen`: je Eintrag, der sich nicht anlegen ließ, Titel und Grund. */
-  ergebnis: { projekt: string; satz: string; zeilen: string[]; unterbrochen?: boolean } | null
+  /** `zeilen`: je Eintrag, der sich nicht anlegen ließ, Titel und Grund; `weiter`: es fehlt noch etwas. */
+  ergebnis: { projekt: string; satz: string; zeilen: string[]; weiter: boolean } | null
 }
 
 /** Eine Sperre, deren Abschwächen auf den zweiten Druck wartet. */

@@ -350,6 +350,7 @@ export const W = {
     zielRootwork: (konto: string): string => `Rootwork (${konto})`,
     zielRoadmap: 'Roadmap des Harness',
     phasen: (namen: string): string => `Projektphasen: ${namen}`,
+    aus: (quelle: string): string => `aus ${quelle}`,
     planpunkte: (n: number): string => (n === 1 ? '1 Planpunkt' : `${n} Planpunkte`),
     ohnePhase: (vorschlag: string | null): string => (vorschlag === null ? 'ohne Phase' : `ohne Phase, kommt unter „${vorschlag}“`),
     status: { neu: 'neu', schonDa: 'schon vorhanden', fehler: 'Fehler' } satisfies Record<ImportStatus, string>,
