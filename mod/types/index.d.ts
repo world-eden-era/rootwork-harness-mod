@@ -141,8 +141,8 @@ export type Hinweis = { art: 'ungesichert' | 'fremdmaterial'; grund: string; sat
 export type ImportStatus = 'neu' | 'schonDa' | 'fehler'
 /** `quelle`: die Datei, aus der die Karte kommt; `hinweis`: was an ihr zu beachten ist, bei `fehler` der Grund. */
 export type ImportKarte = { titel: string; phase: string | null; vorschlag: string | null; planpunkte: number; status: ImportStatus; hinweis: string | null; quelle?: string }
-/** Ein Projekt, das sich importieren lässt, mit der Vorschau seiner Karten. `hinweise`: je ein Satz, was der Import aus dieser Quelle nicht übernimmt. */
-export type ImportQuelle = { id: string; name: string; phasen: readonly string[]; karten: readonly ImportKarte[]; hinweise?: readonly string[] }
+/** Ein Projekt, das sich importieren lässt, mit der Vorschau seiner Karten. `hinweise`: je ein Satz, was der Import aus dieser Quelle nicht übernimmt; `pfad`: die eigene Quelle, die gelesen wurde, auch die gemerkte eines unterbrochenen Imports. */
+export type ImportQuelle = { id: string; name: string; phasen: readonly string[]; karten: readonly ImportKarte[]; hinweise?: readonly string[]; pfad?: string | null }
 
 /** Ein Punkt der Selbstprüfung: was fehlt oder falsch ist, und was dagegen zu tun ist (null: nichts, nur zur Kenntnis). */
 export type Pruefpunkt = { id: string; stufe: 'fehler' | 'hinweis'; satz: string; tun: string | null }

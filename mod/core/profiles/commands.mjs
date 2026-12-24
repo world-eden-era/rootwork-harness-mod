@@ -5,7 +5,7 @@ import { kontenWurzel } from "../accounts/paths.mjs";
 import { liesRegister } from "../accounts/register.mjs";
 import { done, HarnessError } from "../lib/result.mjs";
 import { updateOwn } from "../lib/settings.mjs";
-import { read } from "../sessions/store.mjs";
+import { all } from "../sessions/store.mjs";
 import { assignAccount } from "./assign.mjs";
 import { profileFor, state } from "./index.mjs";
 
@@ -69,11 +69,8 @@ async function umbenennen(ctx, args) {
   return done(`Das Profil heißt jetzt „${name}“.`, { id, name });
 }
 
-/** Läuft diese Sitzung noch? Beendet, ohne Merker oder lange still heißt nein: Dann hält ihre alte Wahl nichts mehr fest. */
-function running(ctx, id) {
-  const record = read(ctx.harness, id);
-  return id === ctx.session || Boolean(record && !record.ende && record.benutzt > Date.now() - ctx.settings.live.stillMinuten * 60_000);
-}
+/** Läuft diese Sitzung noch? Wenn nicht, hält ihre alte Wahl nichts mehr fest. */
+const running = (ctx, id) => id === ctx.session || all(ctx.harness).some((record) => record.id === id && !record.ende);
 
 async function loeschen(ctx, args) {
   const profile = find(ctx, args._[0]);

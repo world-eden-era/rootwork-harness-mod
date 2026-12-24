@@ -149,6 +149,19 @@ test("Eine Sitzung, die gebaut hat, bekommt ihre Karte mit eigenen Berichten nic
   assert.equal(s.github.issues.get(1).offen, false, "mit den Berichten zweier eigener Agenten geht sie zu");
 });
 
+test("Steht die Sperre auf Hinweis, landen die eigenen Berichte auf GitHub; die Karte geht damit trotzdem nicht zu", async (t) => {
+  const s = await built(t, { stufe: "hinweis" });
+  await s.run(["karte", "haken", "1", "2"]);
+  const send = async (text, who) => { await s.post(`gh issue comment 1 --body "${text}"`, who); s.github.comment(1, text); };
+  await send(QA);
+  await send(REVIEW);
+  await assert.rejects(s.run(["karte", "abschliessen", "1"]), { code: "KEIN_TEST" });
+  await send("[qa] [report] ✅ Test vom Agenten", agent("a-1"));
+  await send("[reviewer] [report] ✅ Prüfung vom Agenten", agent("a-2"));
+  await s.run(["karte", "abschliessen", "1"]);
+  assert.equal(s.github.issues.get(1).offen, false);
+});
+
 test("Weiß der Harness nicht, wer einen Bericht schrieb, zählt er weiter; auf dem einfachen Weg ändert sich nichts", async (t) => {
   const s = await built(t, { stufe: "aus" });
   const key = { repo: "acme/alpha", nummer: 1 };

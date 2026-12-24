@@ -26,7 +26,7 @@ export function saidByOwner(ctx, quote) {
   if (parts.join("").replace(/ /gu, "").length < 6) return false;
   const holds = (texts) => { const all = flat(texts.join(" \n ")); return parts.every((part) => all.includes(part)); };
   if (holds(own(ctx))) return true;
-  return sessions.all(ctx.harness).filter((record) => record.id !== ctx.session && record.transcript).sort((a, b) => (b.benutzt ?? 0) - (a.benutzt ?? 0)).slice(0, 20)
+  return sessions.remembered(ctx.harness).filter((record) => record.id !== ctx.session && record.transcript).sort((a, b) => (b.benutzt ?? 0) - (a.benutzt ?? 0)).slice(0, 20)
     .some((record) => holds(spoken(record.transcript)));
 }
 

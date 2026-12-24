@@ -61,6 +61,10 @@ test("fenster karten zeigt an der Karte den Weg der Sitzung, die daran arbeitet;
   const card = (nummer, labels = []) => ({ nummer, projekt: "shop", repo: "Konto/shop", labels, eltern: null, weg: "einfach", danach: "einfach" });
   const { karten } = await cards(ctx({ harness, settings, cwd: harness }), async () => ({ karten: [card(1), card(2), card(3), card(1, ["weg:einfach"])], meldungen: [] }));
   assert.deepEqual(karten.map((k) => [k.weg, k.danach]), [["software", "software"], ["erweitert", "erweitert"], ["einfach", "einfach"], ["einfach", "einfach"]]);
+  // Hat der Mensch die Sitzung auf „Direkt“ gestellt, sagt das Etikett nur noch, wie die Karte getestet und geprüft wird.
+  settings.sitzungen["s-1"].arbeitsweg = "direkt";
+  const direkt = await cards(ctx({ harness, settings, cwd: harness }), async () => ({ karten: [card(1), card(1, ["weg:software"])], meldungen: [] }));
+  assert.deepEqual(direkt.karten.map((k) => [k.weg, k.danach]), [["direkt", "einfach"], ["direkt", "software"]]);
 });
 
 test("andere Sitzungen heißen nach ihrem Titel in der App, sonst nach ihrer Karte oder ihrem Auftrag, und nennen ihren Beginn", async (t) => {

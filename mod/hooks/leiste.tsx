@@ -13,7 +13,7 @@ import { geltend, geltendAgent, zielDerSitzung } from './erbe'
 import { oeffneFenster } from './fensteroeffnen'
 import { neuLaden } from './harness'
 import { kurzeHinweise } from './hinweise'
-import { sitzungsEinsatz } from './modell'
+import { modellTyp, sitzungsEinsatz } from './modell'
 import { oeffne } from './oeffnen'
 import { ABSTAND, HINWEIS_STIL, LEISTE, SCHRIFT, setzeAussehen } from './stil'
 import { knopf, knopfRand, setzeSymbole, symbol, symbolFuer, symbolRand } from './symbole'
@@ -133,7 +133,7 @@ async function sammleAngaben($: EngineInterface, lokal: Lokal): Promise<Angabe[]
   // Womit die Sitzung läuft. Solange das niemand weiß, nur, was der Harness wirklich einsetzt; sonst wählt Claude das Modell, und die Einstellung dafür gälte hier nicht.
   const lauf = await leseLauf($)
   const einsatz = await sitzungsEinsatz($)
-  const modell = lauf?.modell ?? (einsatz.model === undefined || typ === 'sitzung' ? null : geltendAgent(lokal, ziel, typ).modell.wert)
+  const modell = lauf?.modell ?? (einsatz.model === undefined ? null : geltendAgent(lokal, ziel, modellTyp(typ)).modell.wert)
   const aufwand = lauf?.aufwand ?? einsatz.effort ?? null
   const mitAufwand = lokal.modelle.find(m => modellKurz(m.wert) === modellKurz(modell ?? ''))?.mitAufwand ?? true
   const aufwandWort = aufwand === null || !mitAufwand ? null : (W.aufwand as Record<string, string>)[aufwand]

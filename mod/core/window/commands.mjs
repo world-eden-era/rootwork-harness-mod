@@ -19,8 +19,7 @@ async function ask(ctx, folder, command) {
 async function ownCard(ctx, sessions) {
   const own = ctx.session ? await sessions.current(ctx, ctx.session) : null;
   if (!own) return null;
-  const { wayOf } = await load("cards", "way.mjs");
-  return { ...own, weg: wayOf(ctx, { labels: own.labels, eltern: own.eltern?.labels, projekt: own.projekt, sitzung: ctx.session }).weg };
+  return { ...own, weg: sessions.cardWay(ctx, { labels: own.labels, eltern: own.eltern?.labels, projekt: own.projekt }).weg };
 }
 
 /** Der erlaubte Bereich jeder Zahl, die man im Fenster einstellt: { "hinweise.dateien": { von, bis } }. Er steht nur bei den Vorgaben. */
@@ -116,14 +115,14 @@ const listInWork = async (ctx) => (await load("cards", "index.mjs")).listInWork(
 
 /** Arbeitet hier eine Sitzung an der Karte, gilt deren Weg: Eine Wahl nur für die Sitzung steht nicht beim Projekt. Ein Etikett an der Karte geht weiter vor. */
 async function withSessionWay(ctx, karten) {
-  const [{ all, cardsOf }, { cardRef }, { wayOf }] = [await load("sessions", "store.mjs"), await load("sessions", "index.mjs"), await load("cards", "way.mjs")];
+  const [{ all, cardsOf }, { cardRef, cardWay }] = [await load("sessions", "store.mjs"), await load("sessions", "index.mjs")];
   const mine = ctx.session ? cardRef(ctx) : null;
   const working = [...(mine ? [[ctx.session, mine]] : []), ...all(ctx.harness).filter((record) => !record.ende).flatMap((record) => cardsOf(record).map((entry) => [record.id, entry]))];
   const same = (card, entry) => entry.nummer === card.nummer && (entry.repo && card.repo ? entry.repo.toLowerCase() === card.repo.toLowerCase() : entry.projekt === card.projekt);
   return karten.map((card) => {
     const sitzung = working.find(([, entry]) => same(card, entry))?.[0];
     if (!sitzung) return card;
-    const { weg, danach } = wayOf(ctx, { labels: card.labels, eltern: card.eltern?.labels, projekt: card.projekt, sitzung });
+    const { weg, danach } = cardWay(ctx, { labels: card.labels, eltern: card.eltern?.labels, projekt: card.projekt, sitzung });
     return { ...card, weg, danach };
   });
 }

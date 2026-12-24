@@ -8,16 +8,20 @@ const LANE = /^Karte #(\d+), Rolle (bauer|tester|pruefer)\.$/mu;
 export async function handle(input, ctx) {
   const record = ctx.session ? store.read(ctx.harness, ctx.session) : null;
   if (!record) return null;
-  const fresh = Boolean(ctx.agent && record.lauf && !record.lauf.gesehen.includes(ctx.agent));
+  const unseen = (entry) => store.runsOf(entry).filter((lauf) => !lauf.gesehen.includes(ctx.agent));
+  const fresh = Boolean(ctx.agent && unseen(record).length === store.runsOf(record).length && record.lauf);
   if (!fresh && Date.now() - (record.benutzt ?? 0) < ctx.settings.live.taktSekunden * 1000) return null;
   const lane = fresh ? LANE.exec(store.startPrompt(store.agentFile(input.transcript_path ?? record.transcript, ctx.agent))) : null;
   await store.update(ctx.harness, ctx.session, (entry) => {
     store.seeProcess(entry, ctx.env);
     if (!fresh || !entry.lauf) return;
-    const { projekt, repo, titel } = entry.lauf;
-    entry.lauf.gesehen = [...new Set([...entry.lauf.gesehen, ctx.agent])];
     const nummer = Number(lane?.[1]);
-    if (store.inRun(entry, { projekt, nummer })) store.openCard(entry, { projekt, repo, nummer, titel: titel[nummer], agent: ctx.agent, typ: lane[2], seit: Date.now() });
+    // Laufen zwei Läufe in zwei Projekten, sagt der Ordner des Agenten, zu welchem er gehört.
+    const mine = store.runsOf(entry).filter((lauf) => lauf.karten.includes(nummer));
+    const lauf = mine.find((run) => run.projekt === ctx.project) ?? mine[0] ?? entry.lauf;
+    lauf.gesehen = [...new Set([...lauf.gesehen, ctx.agent])];
+    const { projekt, repo, titel } = lauf;
+    if (mine.length) store.openCard(entry, { projekt, repo, nummer, titel: titel[nummer], agent: ctx.agent, typ: lane[2], seit: Date.now() });
   });
   return null;
 }

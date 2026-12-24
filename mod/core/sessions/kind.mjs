@@ -1,11 +1,11 @@
 // Wofür eine Sitzung da ist. Der Harness fragt das einmal am Anfang, mit genau diesen vier Möglichkeiten (Owner 23.12.2026: „er fragt mich nicht was das für eine sitzung ist (neues projekt,
 // bestehendes projekt, recherche, oder direkt“). Die Antwort steht mit dem Projekt bei den Einstellungen der Sitzung: Ab dann gelten hier die Einstellungen dieses Projekts, auch wenn die
 // Sitzung im Ordner des Harness läuft. „Direkt“ heißt, dass sie Arbeit an einer Karte erledigt, die es schon gibt; darum gilt dann für diese eine Sitzung der direkte Weg.
-import fs from "node:fs";
 import { KINDS } from "../lib/defaults.mjs";
-import { comparable, isDirectory, isInside } from "../lib/files.mjs";
+import { comparable, isInside } from "../lib/files.mjs";
 import { HarnessError } from "../lib/result.mjs";
-import { projectDir, projectOf, projectsDir, repoRoot } from "../lib/root.mjs";
+import { projects, spelled } from "../lib/projects.mjs";
+import { projectDir, projectOf, repoRoot } from "../lib/root.mjs";
 import { updateOwn } from "../lib/settings.mjs";
 import { readRecord } from "../update/record.mjs";
 import * as store from "./store.mjs";
@@ -37,20 +37,8 @@ export async function settle(ctx, record) {
   ctx.project ??= settings.sitzungen[ctx.session].projekt;
 }
 
-/** Die Projekte, die zur Wahl stehen: die eingetragenen und jeder Ordner unter user-projects, soweit es sie auf diesem Rechner gibt. */
-export function projects(ctx) {
-  let folders = [];
-  try { folders = fs.readdirSync(projectsDir(ctx.harness), { withFileTypes: true }).filter((entry) => entry.isDirectory() && !entry.name.startsWith(".")).map((entry) => entry.name); } catch { /* noch kein Ordner */ }
-  return [...new Set([...Object.keys(ctx.settings.projekte), ...folders])].filter((id) => isDirectory(projectDir(ctx.harness, ctx.settings, id))).sort((a, b) => a.localeCompare(b, "de"));
-}
 const listed = (names) => names.join(", ") || "noch keines";
 
-/** Das genannte Projekt in seiner richtigen Schreibweise oder null: Unter Windows öffnet „Alpha“ denselben Ordner wie „alpha“, die Einstellungen kennen aber nur einen Namen. */
-export function spelled(ctx, name) {
-  if (!name) return null;
-  const all = projects(ctx);
-  return all.find((id) => id === name) ?? all.find((id) => id.toLowerCase() === String(name).toLowerCase()) ?? null;
-}
 export function demandProject(ctx, name) {
   const found = spelled(ctx, name);
   if (!found) throw new HarnessError(`Das Projekt „${name}“ gibt es nicht. Es gibt: ${listed(projects(ctx))}.`, "PROJEKT_UNBEKANNT");

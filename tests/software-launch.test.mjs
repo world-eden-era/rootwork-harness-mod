@@ -304,6 +304,24 @@ test("Im Lauf hat jeder Agent seine Karte von selbst, obwohl sie für das Agente
   assert.deepEqual(all(), [[2, "a-2", "tester"]]);
 });
 
+test("Meldet sich ein Agent des ersten Laufs erst, wenn die Sitzung schon einen zweiten gestartet hat, bekommt er trotzdem seine Karte", async (t) => {
+  const s = await ready(t);
+  const other = second(s, "s-1");
+  await s.go(cards(1));
+  await other.go(cards(1));
+  const transcript = path.join(s.h.base, "protokoll", "s-1.jsonl");
+  write(transcript, "");
+  const start = (id, dir) => {
+    write(path.join(transcript.replace(/\.jsonl$/u, ""), "subagents", "workflows", "wf_1", `agent-${id}.jsonl`), `${JSON.stringify({ type: "user", message: { role: "user", content: "Karte #1, Rolle bauer.\nYou are the build lane." } })}\n`);
+    s.h.hook({ hook_event_name: "PreToolUse", session_id: "s-1", transcript_path: transcript, agent_id: id, agent_type: "workflow-subagent", tool_name: "Read", tool_input: { file_path: path.join(dir, "README.md") } }, { cwd: dir });
+  };
+  start("a-spaet", s.dir);
+  start("a-neu", other.dir);
+  const runs = store.runsOf(store.read(s.h.harness, "s-1"));
+  const mine = Object.fromEntries(store.cardsOf(store.read(s.h.harness, "s-1")).map((card) => [card.agent, card.projekt]));
+  assert.deepEqual(mine, { "a-spaet": runs[1].projekt, "a-neu": runs[0].projekt });
+});
+
 test("Eine Karte außerhalb des Laufs bleibt fremd, auch wenn sie dasselbe Agentenkonto hat", async (t) => {
   const s = await ready(t);
   for (const nummer of [1, 3]) s.github.issues.get(nummer).zustaendige = ["my-agent"];

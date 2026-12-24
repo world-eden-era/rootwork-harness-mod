@@ -94,6 +94,22 @@ test("zwei gleichzeitige Haken an derselben Karte bleiben beide stehen", async (
   assert.deepEqual(checklist(s.github.issues.get(1).body).map((step) => step.done), [true, true]);
 });
 
+test("ein importierter Schritt lässt sich mit seinem abgetippten Text abhaken; das unsichtbare Zeichen hinter @ und # tippt niemand mit", async (t) => {
+  const s = setup(t);
+  await s.run(s.karte());
+  const issue = s.github.issues.get(1);
+  issue.body = issue.body.replace("- [ ] Erster Schritt", "- [ ] @\u2060bea fragen wegen #\u20602");
+  assert.match(issue.body, /\u2060/u);
+  assert.match((await s.run(["karte", "haken", "1", "@bea fragen wegen #2"])).satz, /Abgehakt an Karte 1/u);
+  assert.equal(checklist(s.github.issues.get(1).body)[0].done, true);
+});
+
+test("ein anders geschriebener Projektname meint das eingetragene Projekt", async (t) => {
+  const s = setup(t);
+  await s.run(s.karte());
+  assert.equal((await s.run(["karte", "zeigen", "1", "--projekt", "ALPHA"])).daten.karte.projekt, "alpha");
+});
+
 test("mehrere Schritte hakt ein Befehl in einem Zug ab; gibt es einen davon nicht, bleibt alles, wie es war", async (t) => {
   const s = setup(t);
   await s.run(s.karte());

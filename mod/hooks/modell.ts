@@ -12,7 +12,7 @@ export type Einsatz = { model?: string; effort?: Aufwand }
 const kurzname = (wert: string | null): string | null => /^claude-(opus|sonnet|haiku)$/.exec(wert ?? '')?.[1] ?? null
 
 /** Bei welchem Typ Modell und Aufwand einer Sitzung stehen: Auf dem einfachen und dem direkten Weg hat sie keinen eigenen; dort gilt wie auf den anderen Wegen, was beim Orchestrator steht. */
-const modellTyp = (typ: Sitzung['agententyp']): Agententyp => (typ === 'sitzung' ? 'orchestrator' : typ)
+export const modellTyp = (typ: Sitzung['agententyp']): Agententyp => (typ === 'sitzung' ? 'orchestrator' : typ)
 
 /** Was in die nächste Anfrage der Sitzung eingesetzt wird; leer: nichts. */
 export async function sitzungsEinsatz($: EngineInterface): Promise<Einsatz> {

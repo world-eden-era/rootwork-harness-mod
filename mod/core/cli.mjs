@@ -5,6 +5,7 @@
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { isFile } from "./lib/files.mjs";
+import { spelled } from "./lib/projects.mjs";
 import { failed, HarnessError } from "./lib/result.mjs";
 import { pluginRoot, projectOf, requireHarness, terminalCommand, version } from "./lib/root.mjs";
 import { readSettings } from "./lib/settings.mjs";
@@ -33,6 +34,11 @@ export const AREAS = {
 };
 
 /** Was jeder Befehl bekommt. `person`: der Aufruf kommt aus dem Fenster oder aus dem Terminal eines Menschen, nicht aus einer Sitzung. */
+/** Ein Projekt heißt, wie es eingetragen ist, auch wenn es jemand anders groß oder klein schreibt; ein unbekannter Name bleibt, wie er ist. */
+function registered(harness, name) {
+  try { return spelled({ harness, settings: readSettings(harness) }, name) ?? name; } catch { return name; /* Kaputte Einstellungen melden sich dort, wo sie gebraucht werden. */ }
+}
+
 export function context({ cwd = process.cwd(), env = process.env, args = {} } = {}) {
   const harness = requireHarness({ cwd, env });
   const session = typeof args.sitzung === "string" ? args.sitzung : env.CLAUDE_CODE_SESSION_ID ?? null;
@@ -83,6 +89,7 @@ export async function execute(argv, { cwd, env, adapt = (ctx) => ctx } = {}) {
   const entry = Object.hasOwn(commands, command ?? "") ? commands[command] : null;
   if (!entry) throw new HarnessError(`„${area} ${command ?? ""}“ gibt es nicht. Es gibt: ${Object.keys(commands).map((name) => `${area} ${name}`).join(", ")}.`, "BEFEHL_UNBEKANNT");
   const args = parseArgs(line, { ...GLOBAL, ...switchesOf(entry.hilfe) }, `„${area} ${command}“`);
+  if (typeof args.projekt === "string" && !entry.ohneHarness) args.projekt = registered(requireHarness({ cwd, env }), args.projekt);
   const ctx = entry.ohneHarness ? { cwd, env, pluginRoot, version: version() } : adapt(context({ cwd, env, args }));
   if (entry.person && !ctx.person) throw new HarnessError(`Das macht nur ein Mensch, in seinem eigenen Terminal: ${terminalCommand(argv.filter((word) => word !== "--json"))}`, "NUR_PERSON");
   return entry.run(ctx, args);

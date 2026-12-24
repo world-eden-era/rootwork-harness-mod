@@ -5,7 +5,7 @@ import { done, HarnessError } from "../lib/result.mjs";
 import { startCard } from "../sessions/index.mjs";
 import { connectBoard } from "./board.mjs";
 import { WAY_NAMES, WAYS } from "../lib/defaults.mjs";
-import { addSubSteps, columnName, comment, completeCard, createCard, finish, listColumn, listInWork, move, readCard, report, sendBack, setStatus, setWay, tickStep } from "./index.mjs";
+import { addSubSteps, columnName, comment, completeCard, createCard, findStep, finish, listColumn, listInWork, move, readCard, report, sendBack, setStatus, setWay, tickStep } from "./index.mjs";
 import { KINDS } from "./github.mjs";
 import { saidByOwner } from "./owner.mjs";
 import { quality } from "./quality.mjs";
@@ -21,13 +21,13 @@ const text = (value) => (typeof value === "string" ? value.trim() : "");
 const card = (ctx, args) => ({ projekt: ctx.project, nummer: word(args), typ: text(args.typ) || undefined });
 const marks = { erledigt: "[x]", laeuft: "[>]", fehlgeschlagen: "[!]", offen: "[ ]" };
 
-const shown = (k) => [
+const shown = (k, notizen) => [
   `#${k.nummer} ${k.titel}${k.spalte ? ` (${k.spalte})` : ""}${k.offen ? "" : ", geschlossen"}`,
   `Weg: ${WAY_NAMES[k.weg]}${k.danach === k.weg ? "" : `, getestet und geprüft nach: ${WAY_NAMES[k.danach]}`}`,
   ...(k.eltern ? [`Unterkarte von #${k.eltern.nummer} ${k.eltern.titel}`] : []),
   ...(k.unterkarten.gesamt ? [`Unterkarten: ${k.unterkarten.fertig} von ${k.unterkarten.gesamt} fertig`] : []),
   ...k.plan.map((step, index) => `${marks[step.stand]} ${index + 1}. ${step.text}`),
-  ...k.kommentare.slice(-5).map((entry) => `— ${entry.sitzung}: ${entry.text}`),
+  ...k.kommentare.slice(-notizen).map((entry) => `— ${entry.sitzung}: ${entry.text}`),
   k.url,
 ].join("\n");
 
@@ -111,7 +111,7 @@ export const commands = {
     hilfe: `<Nummer> ${PROJECT}`,
     async run(ctx, args) {
       const found = await readCard(ctx, card(ctx, args));
-      return { ...done(`Karte ${found.nummer}: ${found.titel}`, { karte: found }), text: shown(found) };
+      return { ...done(`Karte ${found.nummer}: ${found.titel}`, { karte: found }), text: shown(found, ctx.settings.board.notizen) };
     },
   },
   liste: {
@@ -188,8 +188,7 @@ export const commands = {
       if (!steps.length) throw new HarnessError("Es fehlt, welcher Schritt erledigt ist: seine Nummer oder sein Text.", "SCHRITT_FEHLT");
       if (args.fehlgeschlagen !== undefined) {
         const found = await readCard(ctx, { projekt, nummer });
-        const index = /^\d+$/u.test(steps[0]) ? Number(steps[0]) - 1 : found.plan.findIndex((step) => step.text === steps[0]);
-        if (!found.plan[index]) throw new HarnessError(`Diesen Schritt gibt es an Karte ${found.nummer} nicht: „${steps[0]}“.`, "SCHRITT_UNBEKANNT");
+        const index = findStep(found.plan, steps[0]);
         await setStatus(ctx, { projekt, nummer, typ, stand: "fehlgeschlagen", schritt: index + 1, text: text(args.fehlgeschlagen) || found.plan[index].text });
         return done(`An Karte ${found.nummer} steht jetzt: Schritt ${index + 1} ist fehlgeschlagen.`, { nummer: found.nummer, schritt: index + 1 });
       }

@@ -19,11 +19,6 @@ import { aendereImportArbeit, leseImportArbeit, setzeMeldung } from './zustand'
 /** Der Wert der Auswahl „Projekt wählen …“, solange nichts gewählt ist. */
 const KEINES = '__keines__'
 const FELD = 'import-pfad'
-/** Steht nur da, wenn der Auftrag wirklich an die Sitzung geht; der Satz des Befehls verspricht es nicht, weil er auch im Terminal steht. */
-const SORTIERT = 'Claude sortiert sie jetzt nach ihrem Inhalt ein.'
-
-/** Die Vorschau samt der Quelle, die sie gelesen hat: ein eigener Pfad, auch der gemerkte eines unterbrochenen Imports. Er bleibt so auch erhalten, wenn der Mod neu geladen wird. */
-type Vorschau = ImportQuelle & { pfad?: string | null }
 
 const zaehle = (karten: readonly ImportKarte[], status: ImportKarte['status']): number => karten.filter(k => k.status === status).length
 
@@ -42,7 +37,7 @@ export async function zeigeVorschau($: EngineInterface): Promise<void> {
   await setzeMeldung($, W.laeuft)
   const antwort = await befehl($, ['import', 'vorschau', ...worum], 'langSek')
   await setzeMeldung($, antwort.satz)
-  if (antwort.ok) await aendereImportArbeit($, { schritt: 'vorschau', vorschau: antwort.daten as Vorschau })
+  if (antwort.ok) await aendereImportArbeit($, { schritt: 'vorschau', vorschau: antwort.daten as ImportQuelle })
 }
 
 async function vorschauMit($: EngineInterface, pfad: string): Promise<void> {
@@ -52,7 +47,7 @@ async function vorschauMit($: EngineInterface, pfad: string): Promise<void> {
 
 /** Importiert, was die Vorschau gelesen hat. Beim Weitermachen nennt das Fenster keinen Pfad: Der Harness hat sich gemerkt, welche Quelle offen ist, auch wenn es eine andere als die der Vorschau ist. */
 export async function importiere($: EngineInterface, weitermachen = false): Promise<void> {
-  const vorschau: Vorschau | null = (await leseImportArbeit($)).vorschau
+  const vorschau: ImportQuelle | null = (await leseImportArbeit($)).vorschau
   if (vorschau === null) return
   const pfad = weitermachen ? null : vorschau.pfad
   const antwort = await aendern($, ['import', 'ausfuehren', '--projekt', vorschau.id, ...(pfad ? ['--pfad', pfad] : [])], 'langSek')
@@ -63,7 +58,7 @@ export async function importiere($: EngineInterface, weitermachen = false): Prom
   const zeilen = (daten.fehler ?? []).map(f => W.import.fehlerZeile(f.titel, f.grund))
   // Ohne eine Projektphase im Projekt gibt es nichts, worunter Claude die Karten hängen könnte.
   const offen = weiter || daten.phasen === 0 ? 0 : (daten.ohnePhase?.length ?? 0)
-  await aendereImportArbeit($, { schritt: 'fertig', ergebnis: { projekt: vorschau.id, satz: antwort.satz, zeilen: offen > 0 ? [...zeilen, SORTIERT] : zeilen, weiter } })
+  await aendereImportArbeit($, { schritt: 'fertig', ergebnis: { projekt: vorschau.id, satz: antwort.satz, zeilen: offen > 0 ? [...zeilen, W.import.sortiert] : zeilen, weiter } })
   if (offen > 0) gibAuftrag($, W.import.sortierAuftrag(vorschau.id, offen))
 }
 

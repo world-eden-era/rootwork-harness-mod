@@ -8,10 +8,11 @@ import { demandRelease, move, readCard, remember, setStatus, typeFor } from "../
 import { quality, REPAIR } from "../cards/quality.mjs";
 import { onBoard, wayOf } from "../cards/way.mjs";
 import { currentBranch } from "../guards/shell.mjs";
+import { spelled } from "../lib/projects.mjs";
 import { projectDir, projectOf } from "../lib/root.mjs";
 import { gap } from "../software/config.mjs";
 import { describe } from "../window/names.mjs";
-import { settle, spelled } from "./kind.mjs";
+import { settle } from "./kind.mjs";
 import * as store from "./store.mjs";
 
 export { typeOf } from "./store.mjs";
@@ -75,14 +76,20 @@ function notesWords(card, max) {
   return [`An Karte ${card.nummer} ${head}:`, ...shown].join("\n");
 }
 
+/** Der Weg einer Karte ({ weg, danach }), wie er für die Sitzung gilt, die an ihr arbeitet: Steht diese auf „Direkt“, sagt das Etikett nur noch, wie getestet und geprüft wird. */
+export function cardWay(ctx, { labels, eltern, projekt, sitzung = ctx.session }) {
+  const way = wayOf(ctx, { labels, eltern, projekt, sitzung });
+  return { ...way, weg: chosenDirect(effective(ctx.settings, { sitzung, projekt }, "arbeitsweg")) ? "direkt" : way.weg };
+}
+
 /** Eine Sitzung beginnt eine Karte: Zuständigkeit, Spalte, Statuskommentar, Merker. `mehr` ist, was sie dabei wissen muss: wer noch daran arbeitet und welche Notizen schon daran stehen. */
 export async function startCard(ctx, { card, type }) {
   const typ = typeFor(ctx, type);
   const projekt = spelled(ctx, card.projekt) ?? card.projekt ?? ctx.project;
   const read = await readCard(ctx, { projekt, nummer: card.nummer });
   // Es zählt, was für diese Sitzung gilt, nicht für die, die zuletzt an der Karte war.
-  const way = wayOf(ctx, { labels: read.labels, eltern: read.eltern?.labels, projekt });
-  const found = { ...read, danach: way.danach, weg: chosenDirect(effective(ctx.settings, { sitzung: ctx.session, projekt }, "arbeitsweg")) ? "direkt" : way.weg };
+  const { weg, danach } = cardWay(ctx, { labels: read.labels, eltern: read.eltern?.labels, projekt });
+  const found = { ...read, danach, weg };
   if (!found.offen) throw new HarnessError(`Karte ${found.nummer} ist geschlossen.`, "KARTE_ZU");
   if (found.spalte === "Blocked" && !ctx.person) throw new HarnessError(`Karte ${found.nummer} liegt in Blocked und wartet auf den Owner. Zieh sie erst nach Ready, wenn das geklärt ist.`, "BLOCKIERT");
   const builds = ["orchestrator", "bauer", "sitzung"].includes(typ);

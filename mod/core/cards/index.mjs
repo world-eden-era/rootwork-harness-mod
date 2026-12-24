@@ -10,7 +10,7 @@ import { effective, value } from "../lib/settings.mjs";
 import * as sessions from "../sessions/store.mjs";
 import * as gitHub from "./github.mjs";
 import { namesCard, saidByOwner } from "./owner.mjs";
-import { demandProof, evidence, nextRound, valid } from "./proof.mjs";
+import { demandProof, evidences, nextRound, valid } from "./proof.mjs";
 import { quality } from "./quality.mjs";
 import { addSteps, checklist, fromOwner, markOf, missing, points, supplement, tickLine, withMark, withoutMarks } from "./text.mjs";
 import { labelLook, mayLabel, onBoard, wayLabel, wayOf, waysOn } from "./way.mjs";
@@ -320,9 +320,11 @@ export async function remember(ctx, key) {
   await sessions.update(ctx.harness, ctx.session, (record) => { record.gebaut = { ...record.gebaut, [key]: [...new Set([...(record.gebaut?.[key] ?? []), ctx.agent ?? ""])] }; });
 }
 
-/** Ein Schritt als Nummer (ab 1) oder sein Text, auch ein eindeutiger Teil davon. */
-function findStep(steps, schritt) {
-  const wanted = String(schritt ?? "").trim();
+/** Ein Schritt als Nummer (ab 1) oder sein Text, auch ein eindeutiger Teil davon. Das unsichtbare Zeichen, mit dem der Import @Namen und #Nummern stumm macht, tippt niemand mit ab. */
+export function findStep(plan, schritt) {
+  const plain = (text) => String(text ?? "").replaceAll("\u2060", "").trim();
+  const steps = plan.map((step) => ({ ...step, text: plain(step.text) }));
+  const wanted = plain(schritt);
   if (/^\d+$/u.test(wanted) && steps[Number(wanted) - 1]) return Number(wanted) - 1;
   const exact = steps.findIndex((step) => step.text === wanted);
   if (exact >= 0) return exact;
@@ -481,7 +483,7 @@ export async function move(ctx, { projekt = ctx.project, nummer, spalte, grund, 
 /** Berichte und Rückgaben der Karte, die ältesten zuerst; reicht das Fenster der letzten 20 Kommentare nicht, alle. */
 async function proofs(ctx, raw, projekt) {
   const comments = raw.mehrKommentare ? await gitHub.allComments(ctx, raw.repo, raw.nummer, { projekt }) : raw.kommentare;
-  return comments.map(evidence).filter(Boolean);
+  return evidences(ctx, raw, comments);
 }
 
 /** Die Rückgabe durch Tester und Prüfer (Frage 42): Fehler an der Arbeit nach Ready, Fehler am Test nach QA; nach `board.runden` Runden nach Blocked. */

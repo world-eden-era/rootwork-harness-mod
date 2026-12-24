@@ -207,7 +207,7 @@ export const W = {
     spaltenWarnung: (namen: string): string => `Ungewöhnlich: Aus ${namen} nach Ready nimmt laufende oder fertige Arbeit zurück.`,
     zweige: 'Zweig je Karte hochladen',
     prueflaeufe: (projekt: string, satz: string): string => `${projekt}: ${satz}`,
-    zweigeSatz: 'Nur für super-board im Software-Weg: Jede Karte darf ihren eigenen Zweig auf GitHub hochladen, nie main. Ohne dein Ja warten Vorhaben ab sechs Karten im Backlog.',
+    zweigeSatz: 'Nur für super-board im Software-Weg: Jede Karte darf ihren eigenen Zweig auf GitHub hochladen, nie main. Ohne dein Ja beginnt dort kein Lauf, auch nicht mit einer einzelnen Karte.',
     an: 'An',
     aus: 'Aus',
     zustaendige: 'Zuständige für neue Karten',
@@ -357,6 +357,8 @@ export const W = {
     projekt: 'Projekt',
     liest: 'Die Projekte werden gelesen …',
     keine: 'Alle Projekte unter user-projects sind schon importiert.',
+    /** Steht nur da, wenn der Auftrag wirklich an die Sitzung geht; der Satz des Befehls verspricht es nicht, weil er auch im Terminal steht. */
+    sortiert: 'Claude sortiert sie jetzt nach ihrem Inhalt ein.',
     pfad: 'Eigener Ordner oder Datei',
     pfadFeld: 'C:\\Pfad\\zum\\Projekt',
     vorschau: 'Vorschau zeigen',
