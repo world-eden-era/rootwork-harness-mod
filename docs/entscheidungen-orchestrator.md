@@ -261,7 +261,7 @@ Fehlt dir ein Dienst, sagst du es Claude, und er trägt ihn mit einem Befehl in 
 ## 29. Woher kommt die Liste der Projekte zum Importieren?
 
 **Frage:** Der alte Importer nimmt nur Pfade und kennt keine Phasen. Was zeigt die Vorschau?
-**Entscheidung:** Zur Wahl stehen die Ordner unter `user-projects`, die der Harness noch nicht kennt, dazu ein Feld für einen eigenen Pfad. Die Vorschau liest Arbeitspakete, Aufgabenlisten und die Projektdatei der Roadmap und zeigt je Karte Titel, Phase und Zahl der Planpunkte. Steht in der Quelle keine Phase, sortiert Claude die Karten nach dem Import nach ihrem Inhalt ein. Angelegt wird erst nach deinem Klick auf „Importieren“; doppelte Karten werden erkannt.
+**Entscheidung:** Zur Wahl stehen die Ordner unter `user-projects`, die der Harness noch nicht kennt, und jedes Projekt, dessen Import unterbrochen ist, dazu ein Feld für einen eigenen Pfad. Die Vorschau liest Arbeitspakete, Aufgabenlisten und die Projektdatei der Roadmap und zeigt je Karte Titel, Phase und Zahl der Planpunkte. Steht in der Quelle keine Phase, sortiert Claude die Karten nach dem Import nach ihrem Inhalt ein. Angelegt wird erst nach deinem Klick auf „Importieren“; doppelte Karten werden erkannt.
 **Warum:** Dein Wort vom 17.12.2026: „Es muss auf jeden Fall einen Import-Skill für Projekte geben … der das dann schön in der Roadmap und mit den ganzen Karten … anlegt und dann auch vernünftig einsortiert.“ Lesen und Doppelte erkennen kann der alte Importer schon; Phase und Projektdatei kommen neu dazu. Von mir abgeleitet: die Ordnerliste und das Pfadfeld.
 **Zurücknehmen:** Das Pfadfeld weglassen oder einen anderen Ordner eintragen.
 **Prüfung:** Trägt, beim ersten Mal.
@@ -510,7 +510,7 @@ Beim Zuständigen ist „wer die Karte anlegt“ voreingestellt, also das GitHub
 
 # Teil 5: Was seit dem 24.12.2026 anders gilt
 
-Du hast die Arbeitswege, die Sperre und die Leiste neu festgelegt. Die Vorlage für die Wege ist die Grafik „Vier Arbeitswege“, die du am 24.12.2026 mit der anderen Sitzung durchgegangen bist.
+Du hast die Arbeitswege, die Sperre und die Leiste neu festgelegt. Die Vorlage für die Wege ist die Grafik „Vier Arbeitswege“, die du am 24.12.2026 mit der anderen Sitzung durchgegangen bist. Sie liegt hier als [Bild](grafik/vier-arbeitswege.png) und als [Seite](grafik/vier-arbeitswege.html), daneben deine ursprüngliche Grafik [„Drei Arbeitswege“](grafik/drei-arbeitswege-original.html), nach der das Plugin zuerst gebaut werden sollte.
 
 ## Änderung A: Es gibt vier Wege, und ihr Etikett hängt an der Karte (ersetzt Frage 41, ergänzt Frage 4)
 

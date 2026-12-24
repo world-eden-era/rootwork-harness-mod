@@ -141,6 +141,51 @@ test('Harness: ein unterbrochener Import macht auf Knopfdruck weiter', async ($,
   await ui.unmount()
 })
 
+test('Harness: importiert wird genau das, was die Vorschau gelesen hat; „Weitermachen“ überlässt die Quelle dem Harness', async ($, on) => {
+  const w = await starte($, on, {
+    antworten: args => {
+      if (args[1] === 'vorschau') return { ok: true, satz: 'Vorschau gelesen.', daten: { ...VORSCHAU, id: 'verein', pfad: 'D:/Ablage/verein.json' } }
+      if (args[1] === 'ausfuehren') return { ok: false, satz: 'Der Import ist noch nicht fertig.', daten: { angelegt: { karten: 1, phasen: 0, abnahmen: 0 }, ohnePhase: [], weiter: 'harness import ausfuehren' } }
+      return undefined
+    },
+  })
+  const ui = await oeffne($, w)
+  await zuReiter(ui, 'harness')
+  await w.warte()
+  // Was im Feld stand, geht mit dem Neuladen des Mods verloren; der Pfad der Vorschau nicht. Darum steht hier ein anderer.
+  await ui.input({ key: 'import-pfad', text: 'verein.json' })
+  befehle(w.log)
+  await ui.press({ key: 'import-ja' })
+  expect(befehle(w.log)).toEqual([mit('import ausfuehren --projekt verein --pfad D:/Ablage/verein.json')])
+  await ui.press({ key: 'import-weiter' })
+  expect(befehle(w.log)).toEqual([mit('import ausfuehren --projekt verein')])
+  await ui.unmount()
+})
+
+test('Harness: Claude bekommt den Auftrag zum Einsortieren nur, wenn es Projektphasen gibt, und das Ergebnis sagt es', async ($, on) => {
+  let phasen = 0
+  const w = await starte($, on, {
+    antworten: args => {
+      if (args[1] === 'vorschau') return { ok: true, satz: 'Vorschau gelesen.', daten: VORSCHAU }
+      if (args[1] === 'ausfuehren') return { ok: true, satz: '1 Karte angelegt.', daten: { phasen, ohnePhase: [{ nummer: 4, titel: 'Spendenziele' }], weiter: null } }
+      return undefined
+    },
+  })
+  const ui = await oeffne($, w)
+  await zuReiter(ui, 'harness')
+  await w.warte()
+  for (phasen of [0, 2]) {
+    await ui.select({ key: 'import-quelle', value: 'wee-business-plan' })
+    await ui.press({ key: 'import-vorschau' })
+    await ui.press({ key: 'import-ja' })
+    await w.warte()
+    expect(w.log.auftraege).toEqual(phasen === 0 ? [] : [W.import.sortierAuftrag('wee-business-plan', 1)])
+    expect((await text(ui)).includes('Claude sortiert sie jetzt nach ihrem Inhalt ein.')).toBe(phasen > 0)
+    await ui.press({ key: 'import-nochmal' })
+  }
+  await ui.unmount()
+})
+
 test('Harness: scheitert der Import, bevor etwas angelegt ist, bleibt die Vorschau stehen', async ($, on) => {
   const w = await starte($, on, {
     antworten: args => (args[1] === 'vorschau' ? { ok: true, satz: 'Vorschau gelesen.', daten: VORSCHAU } : args[1] === 'ausfuehren' ? { ok: false, satz: 'Das Projekt hat noch kein Repo auf GitHub.', code: 'KEIN_REPO' } : undefined),

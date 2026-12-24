@@ -241,3 +241,87 @@ test("Auf dem einfachen Weg sagt der Import nichts von super-board", async (t) =
   assert.equal(answer.daten.softwareWeg, null);
   assert.doesNotMatch(answer.satz, /super-board/u);
 });
+
+const VEREIN = {
+  name: "Verein", lists: [{ id: "l1", name: "Offen" }, { id: "l2", name: "Fertig" }],
+  cards: ["Flyer drucken", "Kuchen backen", "Halle mieten", "Musik bestellen", "Kasse zählen", "Danke sagen"].map((name, pos) => ({ id: `c${pos}`, name, idList: name === "Halle mieten" ? "l2" : "l1", pos })),
+};
+/** Ein Projekt ohne eigene Quellen und daneben ein Export aus Trello. */
+function mitTrello(t) {
+  const h = leererHarness(t);
+  const dir = projekt(h, "trello");
+  return { h, dir, github: fakeGitHub({ repo: "test/trello" }), datei: write(path.join(h.base, "ablage", "verein.json"), VEREIN) };
+}
+const zurWahl = async (h, github) => (await harnessImport(h, github, ["quellen"])).daten.quellen;
+const standVon = (h, github) => harnessImport(h, github, ["stand", "--projekt", "trello"]);
+
+test("Ein abgebrochener Trello-Import macht ohne Pfad mit seiner Datei weiter; fehlt sie, hält er an", async (t) => {
+  const { h, github, datei } = mitTrello(t);
+  // Der Lauf wird hart beendet: Es bleibt die Notiz, die in diesem Augenblick da war.
+  let notiz = null;
+  github.stoerung = (aufruf) => { if (aufruf === "addProjectV2ItemById" && github.issues.length === 3) { notiz ??= fs.readFileSync(notizVon(h, "trello")); throw offline(); } };
+  assert.equal((await harnessImport(h, github, ["ausfuehren", "--projekt", "trello", "--pfad", datei])).ok, false);
+  fs.writeFileSync(notizVon(h, "trello"), notiz);
+  github.stoerung = null;
+
+  assert.deepEqual((await zurWahl(h, github)).map((q) => [q.id, q.name, q.karten.length]), [["trello", "trello", 6]]);
+  const vorschau = await harnessImport(h, github, ["vorschau", "--projekt", "trello"]);
+  assert.match(vorschau.satz, /Ein früherer Import ist nicht fertig geworden; hier geht er weiter\. Gelesen aus .*verein\.json/u);
+  assert.deepEqual([vorschau.daten.pfad, vorschau.daten.karten.length], [datei, 6]);
+
+  fs.renameSync(datei, `${datei}.weg`);
+  for (const befehl of ["vorschau", "ausfuehren"]) {
+    const ohne = await harnessImport(h, github, [befehl, "--projekt", "trello"]);
+    assert.deepEqual([ohne.ok, ohne.code, github.issues.length], [false, "QUELLE_FEHLT", 3], ohne.satz);
+    assert.ok(ohne.satz.includes(datei), ohne.satz);
+  }
+  assert.match((await standVon(h, github)).satz, /unterbrochen und noch nicht fertig/u);
+  assert.deepEqual((await zurWahl(h, github)).map((q) => [q.id, q.hinweise.some((satz) => satz.includes(datei))]), [["trello", true]]);
+
+  fs.renameSync(`${datei}.weg`, datei);
+  const zweiter = await anlegen(h, github, "trello");
+  assert.equal(zweiter.ok, true, zweiter.satz);
+  assert.match(zweiter.satz, /Damit ist der unterbrochene Import aus .*verein\.json fertig\./u);
+  assert.equal(github.issues.length, 6);
+  assert.deepEqual([github.issues[2].title.split(": ")[1], github.issues[2].state, github.issues[2].status], ["Halle mieten", "CLOSED", "Done"]);
+  assert.match((await standVon(h, github)).satz, /importiert am/u);
+  assert.deepEqual(await zurWahl(h, github), []);
+});
+
+test("Solange Karten der abgebrochenen Quelle fehlen, macht auch eine andere Quelle den Import nicht fertig", async (t) => {
+  const { h, dir, github, datei } = mitTrello(t);
+  github.stoerung = (aufruf) => { if (aufruf === "issue create" && github.issues.length === 3) throw offline(); };
+  assert.equal((await harnessImport(h, github, ["ausfuehren", "--projekt", "trello", "--pfad", datei])).ok, false);
+  github.stoerung = null;
+
+  const liste = write(path.join(dir, "TODO.md"), "- [ ] Impressum\n");
+  const andere = await harnessImport(h, github, ["ausfuehren", "--projekt", "trello", "--pfad", liste]);
+  assert.deepEqual([andere.ok, andere.code, andere.daten.fertig.karten], [false, "IMPORT_UNVOLLSTAENDIG", [1, 1]], andere.satz);
+  assert.match(andere.satz, /ein früherer Import aus .*verein\.json aber noch nicht\..*--pfad .*verein\.json/u);
+  assert.equal((await standVon(h, github)).daten.importiert, null);
+
+  // Ein neuer Export desselben Boards liegt woanders und heißt anders: Es sind dieselben Karten, danach fehlt keine mehr.
+  fs.rmSync(datei);
+  const neu = write(path.join(h.base, "neu", "verein (1).json"), VEREIN);
+  const fertig = await harnessImport(h, github, ["ausfuehren", "--projekt", "trello", "--pfad", neu]);
+  assert.equal(fertig.ok, true, fertig.satz);
+  assert.equal(github.issues.length, 7);
+  assert.equal((await standVon(h, github)).daten.unterbrochen, null);
+});
+
+test("Bricht der Import schon beim Anlegen des Boards ab, bleibt das Projekt zur Wahl, auch wenn es woanders liegt", async (t) => {
+  const h = leererHarness(t);
+  const anderswo = path.join(h.base, "anderswo", "trello");
+  fs.mkdirSync(path.dirname(anderswo));
+  fs.renameSync(projekt(h, "trello"), anderswo);
+  const datei = write(path.join(h.base, "ablage", "verein.json"), VEREIN);
+  const github = fakeGitHub({ repo: "test/trello" });
+  assert.equal((await harnessImport(h, github, ["vorschau", "--pfad", anderswo])).ok, true);
+  // Eingetragen wird das Projekt beim ersten Import; der zweite, aus Trello, kommt nicht einmal bis zum Board.
+  github.stoerung = (aufruf) => { if (aufruf === "project create") throw offline(); };
+  assert.equal((await harnessImport(h, github, ["ausfuehren", "--pfad", anderswo])).ok, false);
+  assert.equal((await harnessImport(h, github, ["ausfuehren", "--projekt", "trello", "--pfad", datei])).ok, false);
+  github.stoerung = null;
+  assert.deepEqual((await zurWahl(h, github)).map((q) => [q.id, q.karten.length]), [["trello", 6]]);
+  assert.equal((await anlegen(h, github, "trello")).daten.angelegt.karten, 6);
+});

@@ -10,8 +10,7 @@ const TRELLO = { Backlog: ["backlog", "ideen", "offen", "to do", "todo", "to-do"
 
 const nachPlatz = (rows) => [...(rows ?? [])].sort((a, b) => (a.pos ?? 0) - (b.pos ?? 0));
 const tag = (zeit) => (zeit ? String(zeit).slice(0, 10) : null);
-// Ein @Name aus Trello ist auf GitHub ein fremdes Konto, das eine Nachricht bekäme; das unsichtbare Zeichen verhindert es.
-const ohneRuf = (text) => String(text).replace(/@(?=[\p{L}\p{N}])/gu, "@\u2060");
+
 
 function spalten(ctx, hinweise) {
   const eigene = new Map();
@@ -49,7 +48,7 @@ export function trelloLesen(ctx, daten, datei, { aufnehmen, hinweise, ausgelasse
     if (!spalte && !erledigt) merken(hinweise, "Der Name der Trello-Liste sagt nicht, welche Spalte gemeint ist; die Karten kommen nach Backlog (eigene Zuordnung: import.trelloListen).", list?.name ?? "ohne Liste");
 
     const eigene = checklists.filter((c) => c.idCard === card.id);
-    const plan = eigene.flatMap((c) => nachPlatz(c.checkItems).map((item) => ({ text: ohneRuf(`${eigene.length > 1 ? `${c.name}: ` : ""}${item.name}${item.due ? ` · bis ${tag(item.due)}` : ""}`), done: item.state === "complete" })));
+    const plan = eigene.flatMap((c) => nachPlatz(c.checkItems).map((item) => ({ text: `${eigene.length > 1 ? `${c.name}: ` : ""}${item.name}${item.due ? ` · bis ${tag(item.due)}` : ""}`, done: item.state === "complete" })));
     const wer = [...(card.idMembers ?? []), ...eigene.flatMap((c) => (c.checkItems ?? []).map((item) => item.idMember).filter(Boolean))];
     const namen = [...new Set(wer.map((id) => personen.get(id) ?? "unbekannt"))];
     const anhaenge = card.attachments ?? [];
@@ -63,14 +62,14 @@ export function trelloLesen(ctx, daten, datei, { aufnehmen, hinweise, ausgelasse
     if (card.cover?.idAttachment || card.stickers?.length || card.idMembersVoted?.length || card.locationName || card.address) merken(hinweise, "Titelbild, Aufkleber, Stimmen und Ort einer Trello-Karte kommen nicht mit.", card.name);
 
     aufnehmen({
-      kennung: `trello:${card.id}`, titel: card.name, spalte: erledigt ? "Done" : spalte ?? "Backlog", erledigt, auftrag: card.desc?.trim() ? ohneRuf(card.desc.trim()) : null, plan,
+      kennung: `trello:${card.id}`, titel: card.name, spalte: erledigt ? "Done" : spalte ?? "Backlog", erledigt, auftrag: card.desc?.trim() || null, plan,
       kontext: spalte ? null : `Trello-Liste „${list?.name ?? "?"}“`, quelle: `Trello-Export ${path.basename(datei)}`,
       angaben: [
         ["Fällig", card.due && `${tag(card.due)}${card.dueComplete ? " (erledigt)" : ""}`], ["Beginn", tag(card.start)],
-        ["Etiketten in Trello", (card.labels ?? []).map((label) => label.name || label.color).filter(Boolean).join(", ")], ["Zuständig in Trello", ohneRuf(namen.join(", "))],
+        ["Etiketten in Trello", (card.labels ?? []).map((label) => label.name || label.color).filter(Boolean).join(", ")], ["Zuständig in Trello", namen.join(", ")],
         ...weitere.map(([name, wert]) => [name, String(wert)]),
         ["Dateien in Trello", anhaenge.map((a) => (a.url ? `[${String(a.name || a.url).replace(/[[\]]/gu, " ").trim()}](${a.url})` : a.name)).join(", ")],
-        ["Kommentare aus Trello", worte.map((action) => `${tag(action.date)}, ${action.memberCreator?.fullName ?? action.memberCreator?.username ?? "unbekannt"}: ${ohneRuf(action.data.text)}`).join("\n\n")],
+        ["Kommentare aus Trello", worte.map((action) => `${tag(action.date)}, ${action.memberCreator?.fullName ?? action.memberCreator?.username ?? "unbekannt"}: ${action.data.text}`).join("\n\n")],
       ].filter(([, text]) => text).map(([name, text]) => ({ name, text })),
     });
   }

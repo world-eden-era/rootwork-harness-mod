@@ -73,11 +73,36 @@ const JA = /^(?:(?:goal\s+)?erf(?:ue|ü)llt|(?:ab)?geschlossen|closed)(?![\p{L}]
 const WEG = /^(?:stillgelegt|verworfen|gestrichen|eingestellt|aufgegangen|zusammengef(?:ue|ü)hrt|abgel(?:oe|ö)st|abgebrochen)(?![\p{L}])/iu;
 const NEIN = /^(?:$|[-–—]+$|offen|nicht|noch|teilweise|in arbeit|geplant|laufend|l(?:ae|ä)uft|wartet|pausiert|bereit|entwurf|vorschlag|aktiv|open|todo|building|ready|backlog|review|blocked|blockiert|keine|unbekannt)(?![\p{L}])/iu;
 const RESTE = /(?<![\p{L}])(?:offen|ausstehend|steht aus|fehlt|nicht erf(?:ue|ü)llt|außer|ausser|bis auf)(?![\p{L}])/iu;
+const deutbar = (wert) => wert !== "" && [JA, WEG, NEIN].some((muster) => muster.test(wert));
+const ohneBetonung = (text) => text.trim().replace(/^[*_`]+|[*_`]+$/gu, "").trim();
+
+/**
+ * Was die Zeilen zu `name` sagen: „Status: …“, auch fett, als Listenpunkt oder in einer Tabelle. Dort zählt die Zeile, die mit dem Namen beginnt, oder die Spalte, die so heißt, wenn genau
+ * eine Zeile darunter steht; mehrere führen etwas anderes auf als dieses Paket. Wo der Name auch eine Überschrift sein kann, zählt nur ein Wert, der wirklich ein Stand ist.
+ */
+function werte(lines, name) {
+  const zeile = new RegExp(`^(?:\\s*| ?(?:[-*+]|\\d+[.)])\\s+)\\**${name}\\**:\\**\\s*(.*)$`, "iu");
+  const heisst = (zelle) => zelle?.replace(/[*_`:]+$/u, "").toLowerCase() === name.toLowerCase();
+  const gefunden = [];
+  let tabelle = [];
+  for (const line of [...lines, ""]) {
+    if (/^\s*\|/u.test(line)) { tabelle.push(line.trim().replace(/^\||\|$/gu, "").split("|").map(ohneBetonung)); continue; }
+    const mitKopf = tabelle[1]?.every((zelle) => /^:?-+:?$/u.test(zelle));
+    const reihen = mitKopf ? tabelle.slice(2) : tabelle;
+    const spalte = mitKopf ? tabelle[0].findIndex(heisst) : -1;
+    if (spalte === 0 && deutbar(tabelle[0][1] ?? "")) gefunden.push(tabelle[0][1]);
+    else if (spalte >= 0 && reihen.length === 1) gefunden.push(reihen[0][spalte] ?? "");
+    gefunden.push(...reihen.filter((zellen) => heisst(zellen[0]) && ((mitKopf && zellen.length === 2) || deutbar(zellen[1] ?? ""))).map((zellen) => zellen[1]));
+    tabelle = [];
+    const wert = zeile.exec(line)?.[1];
+    if (wert !== undefined) gefunden.push(ohneBetonung(wert));
+  }
+  return gefunden;
+}
 
 /** Was ein Paket selbst über seinen Abschluss sagt: { erledigt, verworfen, zweifel }. `zweifel` ist die Zeile, die nicht dazu passt oder nicht zu deuten ist. */
 function abschlussLesen(text, sections) {
   const frei = (part) => zeilenMitZaun(part).filter((l) => !l.inFence).map((l) => l.line);
-  const werte = (lines, name) => lines.map((line) => new RegExp(`^\\s*\\**${name}\\**:\\**\\s*(.*)$`, "iu").exec(line)?.[1].trim()).filter((wert) => wert !== undefined);
   const zeilen = frei(text);
   const status = werte(zeilen, "Status");
   const erfuellt = werte(frei(abschnittMit(sections, /^Abschluss\b/iu) ?? text), "Fulfillment").slice(0, 1);

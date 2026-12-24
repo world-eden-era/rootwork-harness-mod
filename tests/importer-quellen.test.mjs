@@ -1,5 +1,6 @@
 // Was die Quellen hergeben und was die Vorschau dazu sagt (Fehler 103) und dass Abgeschlossenes abgeschlossen ankommt (Fehler 105). Alles läuft über die Befehle, ersetzt ist nur gh.
 import assert from "node:assert/strict";
+import fs from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 import { write } from "./helpers.mjs";
@@ -161,4 +162,88 @@ test("Ein sehr langer Text wird gekürzt und angelegt, und die Vorschau sagt es"
   assert.ok(github.issues[0].body.length <= 65536);
   assert.match(github.issues[0].body, /gekürzt, vollständig in der Quelle/u);
   assert.equal((await anlegen(h, github)).daten.ergaenzt, 0);
+});
+
+test("Den Abschluss eines Pakets erkennt der Import auch als Listenpunkt und in einer Tabelle", async (t) => {
+  const { h, dir, github } = shop(t);
+  const faelle = [
+    ["- **Status:** geschlossen", "zu"], ["* Status: **erledigt**", "zu"], ["1. Fulfillment: erfüllt am 3. Dezember", "zu"],
+    ["| Status | geschlossen |\n| --- | --- |\n| Datum | 3. Dezember |", "zu"], ["| Feld | Wert |\n|---|---|\n| **Status:** | **geschlossen** |", "zu"],
+    ["| Paket | Status |\n|---|---|\n| Halle | verworfen |", "verworfen"], ["| Status | geschlossen |", "zu"], ["- Status: fertig gebaut, Abnahme offen", "unklar"], ["| Feld | Wert |\n|---|---|\n| Status | wird gerade geklärt |", "unklar"],
+    // Hier geht es nicht um den Stand des Pakets: ein Schritt, eine Erklärung der Wörter, eine Liste mehrerer Dinge und ein Beispiel.
+    ["- [ ] Status: geschlossen setzen", "offen"], ["| Status | Bedeutung |\n|---|---|\n| geschlossen | alles da |\n| offen | fehlt noch |", "offen"],
+    ["| Teil | Status |\n|---|---|\n| Tor | geschlossen |\n| Zaun | offen |", "offen"], ["```\n- Status: geschlossen\n| Status | geschlossen |\n```", "offen"],
+  ];
+  const name = (index) => `Paket ${"abcdefghijklm"[index]}`;
+  faelle.forEach(([zeilen], index) => paket(path.join(pakete(dir), `p${index}`), { titel: name(index), zusatz: `## Abschluss\n\n${zeilen}\n` }));
+  const { daten } = await vorschau(h, github);
+  assert.deepEqual(daten.karten.filter((k) => /nicht eindeutig darin/u.test(k.hinweis ?? "")).map((k) => k.titel), [name(7), name(8)]);
+  assert.equal((await anlegen(h, github)).ok, true);
+  const erwartet = { zu: ["CLOSED", "COMPLETED", "Done"], verworfen: ["CLOSED", "NOT_PLANNED", "Done"], offen: ["OPEN", null, "Backlog"], unklar: ["OPEN", null, "Backlog"] };
+  faelle.forEach(([zeilen, soll], index) => { const i = github.issues.find((issue) => issue.title.endsWith(name(index))); assert.deepEqual([i.state, i.stateReason, i.status], erwartet[soll], zeilen); });
+});
+
+test("Wird ein Titel gekürzt, steht der volle Titel in der Karte, und die Vorschau sagt es", async (t) => {
+  const { h, dir, github } = shop(t);
+  const lang = "Die Anmeldung für das Sommerfest so umbauen, dass auch Großeltern ohne E-Mail-Adresse mitmachen können";
+  paket(path.join(pakete(dir), "anmeldung"), { titel: lang });
+  paket(path.join(pakete(dir), "kurz"), { titel: "Kurzer Titel" });
+  assert.match(hinweis((await vorschau(h, github)).daten, /Titel ist länger/u), /Das betrifft „Die Anmeldung/u);
+  assert.equal((await anlegen(h, github)).ok, true);
+  const [gekuerzt, kurz] = ["…", "Kurzer Titel"].map((ende) => github.issues.find((i) => i.title.endsWith(ende)));
+  assert.ok([...gekuerzt.title].length <= 70);
+  assert.ok(gekuerzt.body.split("\n").includes(`**Voller Titel:** ${lang}`), gekuerzt.body);
+  assert.doesNotMatch(kurz.body, /Voller Titel/u);
+  assert.deepEqual([(await anlegen(h, github)).daten.ergaenzt, github.issues.length], [0, 2]);
+});
+
+/** Was GitHub in einem Text als Namen oder als Verweis auf eine Karte dieses Repos liest: nicht in Code, Adressen und Kommentaren, und nur, wenn kein Buchstabe davor steht. */
+const rufe = (body) => [...body.replace(/^```[\s\S]*?^```/gmu, "").replace(/`[^`\n]+`|https?:\/\/[^\s)]+|<!--.*?-->/gu, "").matchAll(/(?<![A-Za-z0-9]|[A-Za-z0-9]_)(?:@[a-z0-9][\w-]*|(?:#|GH-)\d+\b)/giu)].map(([hit]) => hit).filter((hit) => hit !== "#336699");
+
+test("Namen und Nummern aus den Quellen rufen auf GitHub niemanden und zeigen auf keine fremde Karte", async (t) => {
+  const { h, dir, github } = shop(t);
+  write(path.join(dir, "TODO.md"), [
+    "# Runde #3 mit @ben", "", "- [ ] Rechnung #7 an @octocat schicken", "  Frag @octocat, siehe #1 und GH-4 (#5). Kursiv: _@gina_.", "  Bleibt: anna@example.com, anna_@example.com, test/shop#12, https://example.com/@anna/#8, `npm i @types/node` und Farbe #336699.", "  - [ ] @bea fragen wegen #2", "",
+  ].join("\n"));
+  paket(path.join(pakete(dir), "zaun"), { titel: "Zaun bauen", problem: "Laut @carl fehlt er seit #9.", auftrag: "Sprich mit @dora über #10.", gates: "- [ ] G1: @emil hat #11 gesehen." });
+  paket(path.join(pakete(dir), "tor"), { titel: "Tor bauen", auftrag: "## So\n\nnpm i @types/node" });
+  const trello = write(path.join(h.base, "ablage", "verein.json"), { ...TRELLO, cards: [{ ...TRELLO.cards[0], desc: "Bitte @anna fragen, wie in #1." }] });
+  assert.equal((await anlegen(h, github)).ok, true);
+  assert.equal((await anlegen(h, github, "--pfad", trello)).ok, true);
+  for (const issue of github.issues) assert.deepEqual(rufe(issue.body), [], issue.body);
+
+  // Lesbar bleibt alles, und was niemanden ruft, bleibt Zeichen für Zeichen, wie es war.
+  const karte = (ende) => github.issues.find((i) => i.title.endsWith(ende));
+  const rechnung = karte("Rechnung #7 an @octocat schicken").body;
+  assert.match(rechnung.replaceAll("\u2060", ""), /Frag @octocat, siehe #1 und GH-4 \(#5\)\./u);
+  for (const bleibt of ["anna@example.com", "anna_@example.com", "test/shop#12", "https://example.com/@anna/#8", "`npm i @types/node`", "#336699"]) assert.ok(rechnung.includes(bleibt), `${bleibt} fehlt in:\n${rechnung}`);
+  assert.ok(karte("Tor bauen").body.includes("```\n## So\n\nnpm i @types/node\n```"), karte("Tor bauen").body);
+});
+
+test("Auch Projektphasen und die Beschreibung des Projekts rufen niemanden und behalten ihren Namen", async (t) => {
+  const datei = structuredClone(PROJEKTDATEI);
+  datei.PROJEKTPHASEN[0].name = "Runde #1 mit @ben";
+  datei.BESCHREIBUNG[0].text = "Frag @octocat, siehe #2.";
+  const h = beispiel(t, { datei });
+  const github = fakeGitHub();
+  for (const laeufe of [1, 2]) {
+    const answer = await harnessImport(h, github, ["ausfuehren", "--projekt", "beispiel"]);
+    assert.deepEqual([answer.ok, github.issues.length], [true, 10], `${laeufe}: ${answer.satz}`);
+  }
+  for (const text of [...github.issues.map((i) => i.body), github.boards[0].readme]) assert.deepEqual(rufe(text), [], text);
+  assert.equal(github.issues[0].title, "Runde #1 mit @ben");
+});
+
+test("Karten eines früheren Imports, in denen Namen und Nummern noch unverändert stehen, werden wiedererkannt", async (t) => {
+  const { h, dir, github } = shop(t);
+  write(path.join(dir, "TODO.md"), "## Runde #3 mit @ben\n\n- [ ] Rechnung #7 an @octocat\n  Frag @octocat, siehe #1.\n\n## Runde #4\n\n- [ ] Rechnung #7 an @octocat\n");
+  await anlegen(h, github);
+  const notiz = path.join(h.harness, "runtime", "harness", "import", "shop.json");
+  for (const ohneNotiz of [false, true]) {
+    if (ohneNotiz) fs.rmSync(notiz);
+    for (const issue of github.issues) Object.assign(issue, { body: issue.body.replaceAll("\u2060", ""), lastEditedAt: null });
+    const wieder = await anlegen(h, github);
+    assert.deepEqual([wieder.ok, wieder.daten.angelegt.karten, wieder.daten.ergaenzt, github.issues.length], [true, 0, 2, 2], wieder.satz);
+    for (const issue of github.issues) assert.deepEqual(rufe(issue.body), [], issue.body);
+  }
 });

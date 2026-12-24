@@ -4,11 +4,12 @@ import fs from "node:fs";
 import path from "node:path";
 import { comparable, isDirectory, isFile, isInside, readText } from "../lib/files.mjs";
 import { HarnessError } from "../lib/result.mjs";
-import { projectsDir } from "../lib/root.mjs";
+import { projectDir, projectsDir } from "../lib/root.mjs";
 import { value } from "../lib/settings.mjs";
 import { projektdateiFinden, projektFehler } from "../roadmap/page.mjs";
 import { merken } from "./hints.mjs";
 import { dateiLesen, istPaketDatei, istPaketOrdner, ordnerLesen } from "./packages.mjs";
+import { istUnterbrochen } from "./target.mjs";
 import { listeLesen } from "./tasks.mjs";
 import { trelloLesen } from "./trello.mjs";
 
@@ -20,19 +21,25 @@ export const titelNormal = (titel) => String(titel ?? "").replace(/^[^\p{L}\p{N}
 // Für Kennungen zählt der ganze Titel: Zwei Einträge, die sich nur im Vorsatz unterscheiden, sind zwei.
 const schluessel = (text) => String(text ?? "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
 
-/** Die Projekte, die zum Importieren zur Wahl stehen: Ordner unter user-projects, die noch nicht importiert sind (unbekannte immer, eingetragene nur mit Quellen). */
+/**
+ * Die Projekte, die zum Importieren zur Wahl stehen: Ordner unter user-projects, die noch nicht importiert sind (unbekannte immer, eingetragene nur mit Quellen), und jedes Projekt, dessen
+ * Import unterbrochen ist, auch wenn seine Quelle oder sein Ordner woanders liegt.
+ */
 export function kandidaten(ctx) {
   const base = projectsDir(ctx.harness);
   const entries = isDirectory(base) ? fs.readdirSync(base, { withFileTypes: true }) : [];
-  return entries.filter((entry) => entry.isDirectory() && !entry.name.startsWith(".")).map((entry) => {
-    const ordner = path.join(base, entry.name);
+  const ordnerVon = new Map(entries.filter((entry) => entry.isDirectory() && !entry.name.startsWith(".")).map((entry) => [entry.name, path.join(base, entry.name)]));
+  const halb = new Set([...ordnerVon.keys(), ...Object.keys(ctx.settings.projekte)].filter((id) => istUnterbrochen(ctx.harness, id)));
+  for (const id of halb) if (!ordnerVon.has(id)) ordnerVon.set(id, projectDir(ctx.harness, ctx.settings, id));
+  return [...ordnerVon].map(([id, ordner]) => {
     const arten = [
+      halb.has(id) && "unterbrochener Import",
       projektdateiFinden(ordner) && "Roadmap",
       isDirectory(path.join(ordner, "docs", "packages")) && "Arbeitspakete",
       listen(ctx).some((name) => isFile(path.join(ordner, name))) && "Aufgabenlisten",
     ].filter(Boolean);
-    return { id: entry.name, name: entry.name, ordner, arten };
-  }).filter((p) => !ctx.settings.projekte[p.id]?.importiert && (!ctx.settings.projekte[p.id] || p.arten.length))
+    return { id, name: id, ordner, arten };
+  }).filter((p) => halb.has(p.id) || (!ctx.settings.projekte[p.id]?.importiert && (!ctx.settings.projekte[p.id] || p.arten.length)))
     .sort((a, b) => b.arten.length - a.arten.length || a.id.localeCompare(b.id, "de"));
 }
 

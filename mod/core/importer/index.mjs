@@ -12,8 +12,8 @@ import { merken, saetze } from "./hints.mjs";
 import { alleKarten, eineKarte } from "./issues.mjs";
 import { fehlendes, zuordnen } from "./match.mjs";
 import { kandidaten, lesen, titelNormal } from "./sources.mjs";
-import { demandEigeneQuelle, stateOf } from "./target.mjs";
-import { kartenText, phasenText, titelBauen, wirdGekuerzt } from "./text.mjs";
+import { demandEigeneQuelle, fortsetzen, stateOf } from "./target.mjs";
+import { kartenText, phasenText, titelBauen, titelZuLang, wirdGekuerzt } from "./text.mjs";
 
 export { stateOf, ziel } from "./target.mjs";
 
@@ -34,8 +34,11 @@ export const format = (ctx) => ({ vorsatz: value(ctx.settings, "import.titelVors
 export function notizen(ctx, id, repo) {
   const alt = stateOf(ctx.harness, id);
   const gilt = alt && (!alt.repo || !repo || alt.repo.toLowerCase() === repo.toLowerCase());
-  return { projekt: id, repo, quellen: [], angelegt: {}, erkannt: {}, phasen: {}, abnahmen: {}, offen: {}, texte: {}, ...(gilt ? alt : {}) };
+  return { projekt: id, repo, quellen: [], angelegt: {}, erkannt: {}, phasen: {}, abnahmen: {}, offen: {}, texte: {}, unterbrochen: [], ...(gilt ? alt : {}) };
 }
+
+/** Das Ziel eines Laufs samt der Quelle: der genannten oder, ohne Angabe, der eines unterbrochenen Imports. */
+export const mitQuelle = async (ctx, target) => fortsetzen(target, notizen(ctx, target.id, await githubRepo(target.ordner)).unterbrochen);
 
 /** Das Board und was dort fehlt: { board, hindernisse }. Ein Hindernis hält das Anlegen auf, bevor die erste Karte entsteht. */
 async function boardLesen(ctx, repo, id) {
@@ -90,7 +93,7 @@ function eintraege(ctx, plan) {
     }, phase.issue, phase.issue?.marker?.kennung === kennung);
   }
   for (const k of plan.karten) {
-    dazu("karte", k.titel, k.kennung, titelBauen(k.titel, form), { text: kartenText(k, herkunft), spalte: k.spalte, eltern: k.phase, zu: k.erledigt, grund: k.verworfen ? "not planned" : "completed" }, k.vorhanden, k.woran === "kennung", { karte: k });
+    dazu("karte", k.titel, k.kennung, titelBauen(k.titel, form), { text: kartenText(k, { herkunft, format: form }), spalte: k.spalte, eltern: k.phase, zu: k.erledigt, grund: k.verworfen ? "not planned" : "completed" }, k.vorhanden, k.woran === "kennung", { karte: k });
   }
   for (const phase of phasen) {
     if (!phase.abnahme && !plan.karten.some((k) => k.phase === phase.name && !k.erledigt)) continue;
@@ -148,7 +151,8 @@ const NACHGEHOLT = { text: "Text", spalte: "Spalte", etikett: "Etikett", datum: 
 const nachgeholt = (eintrag) => eintrag?.schritte.map((schritt) => NACHGEHOLT[schritt]).join(", ") ?? "";
 
 /** Alles, was die Vorschau über die Zahlen hinaus sagen muss, je Art ein Satz mit Anzahl und Beispiel. */
-export function hinweiseVon(plan) {
+export function hinweiseVon(ctx, plan) {
+  const umfeld = { herkunft: plan.id, format: format(ctx) };
   const liste = plan.hindernisse.map((error) => ({ satz: error.message, beispiel: null, anzahl: 1 }));
   if (plan.repo && !plan.board && !plan.hindernisse.length) merken(liste, "Das Projekt hat noch kein Board auf GitHub; der Import legt eins an und verbindet es.");
   for (const { titel, grund } of plan.ausgelassen) merken(liste, grund, titel);
@@ -159,14 +163,15 @@ export function hinweiseVon(plan) {
     if (k.vorhanden && plan.karten.some((other) => other !== k && other.vorhanden === k.vorhanden)) merken(liste, "Mehrere Einträge der Quelle nennen dieselbe Karte auf GitHub; es entsteht keine weitere.", `${k.titel} (Karte ${k.vorhanden.nummer})`);
     if (k.vorhanden?.offen && k.erledigt && !plan.eintraege.find((e) => e.karte === k)?.schritte.includes("zustand")) merken(liste, "Eine Karte ist in der Quelle erledigt und auf GitHub noch offen; sie bleibt offen, weil dort schon jemand daran war oder sie nicht vom Import stammt.", `${k.titel} (Karte ${k.vorhanden.nummer})`);
     if (k.vorhanden && !k.vorhanden.offen && !k.erledigt) merken(liste, "Eine Karte ist auf GitHub schon geschlossen und in der Quelle noch offen; sie bleibt geschlossen.", `${k.titel} (Karte ${k.vorhanden.nummer})`);
-    if (!k.vorhanden && wirdGekuerzt(k, plan.id)) merken(liste, "Der Text einer Karte ist länger, als GitHub erlaubt, und wird gekürzt; vollständig steht er in der Quelle.", k.titel);
+    if (!k.vorhanden && titelZuLang(k.titel, umfeld.format)) merken(liste, "Ein Titel ist länger, als er auf einer Karte sein darf (board.titelMax), und wird dort gekürzt; voll steht er im Text der Karte.", k.titel);
+    if (!k.vorhanden && wirdGekuerzt(k, umfeld)) merken(liste, "Der Text einer Karte ist länger, als GitHub erlaubt, und wird gekürzt; vollständig steht er in der Quelle.", k.titel);
   }
   for (const eintrag of plan.eintraege) if (eintrag.schritte.length) merken(liste, "Eine vorhandene Karte ist noch nicht vollständig; der Import holt es nach.", `${eintrag.name}: ${nachgeholt(eintrag)}`);
   return saetze(liste);
 }
 
 /** Die Form, die das Fenster zeigt (ImportQuelle). */
-export function alsQuelle(plan) {
+export function alsQuelle(ctx, plan) {
   const phasen = [...plan.phasen.map((p) => p.name)];
   for (const issue of plan.daten?.issues ?? []) if (issue.art === "projektphase" && !phasen.some((n) => titelNormal(n) === titelNormal(issue.titel))) phasen.push(issue.titel);
   const form = (k, status, hinweis) => ({ titel: k.titel, phase: k.phase, vorschlag: null, planpunkte: k.plan.length, status, hinweis, ...(k.quelle ? { quelle: k.ort ? `${k.quelle}, ${k.ort}` : k.quelle } : {}) });
@@ -175,7 +180,7 @@ export function alsQuelle(plan) {
     return form(k, k.vorhanden ? "schonDa" : "neu", eintrag?.schritte.length ? `Wird nachgeholt: ${nachgeholt(eintrag)}.` : k.woran === "titel" ? "Am gleichen Titel erkannt." : k.erledigt && !k.vorhanden ? "Kommt abgeschlossen." : k.hinweis);
   };
   return {
-    id: plan.id, name: plan.titel ?? plan.id, phasen, hinweise: hinweiseVon(plan),
+    id: plan.id, name: plan.titel ?? plan.id, phasen, hinweise: hinweiseVon(ctx, plan),
     karten: [...plan.karten.map(vonKarte), ...plan.nurGithub.map((k) => form(k, "schonDa", "Liegt schon auf GitHub."))],
   };
 }
@@ -184,7 +189,12 @@ export function alsQuelle(plan) {
 export async function quellen(ctx) {
   const result = [];
   for (const k of kandidaten(ctx)) {
-    try { result.push(alsQuelle(await planen(ctx, { id: k.id, ordner: k.ordner, quelle: k.ordner, eigenerPfad: false }, { online: false }))); }
+    try {
+      const target = await mitQuelle(ctx, { id: k.id, ordner: k.ordner, quelle: k.ordner, eigenerPfad: false });
+      const quelle = alsQuelle(ctx, await planen(ctx, target, { online: false }));
+      // Auch wenn die gemerkte Quelle ein Trello-Board mit eigenem Namen ist: Zur Wahl steht das Projekt.
+      result.push(target.eigenerPfad ? { ...quelle, name: k.name } : quelle);
+    }
     catch (error) { result.push({ id: k.id, name: k.name, phasen: [], hinweise: [error.message], karten: [{ titel: k.name, phase: null, vorschlag: null, planpunkte: 0, status: "fehler", hinweis: error.message }] }); }
   }
   return result;
@@ -194,10 +204,10 @@ export async function quellen(ctx) {
 export async function stand(ctx, id) {
   const repo = await githubRepo(projectDir(ctx.harness, ctx.settings, id));
   const issues = repo ? (await alleKarten(fuer(ctx, id), repo)).issues : [];
-  const notiert = stateOf(ctx.harness, id);
+  const notiert = notizen(ctx, id, repo);
   const importiert = ctx.settings.projekte[id]?.importiert ?? null;
   return {
-    projekt: id, repo, importiert, angelegt: Object.keys(notiert?.angelegt ?? {}).length, unterbrochen: notiert?.ergebnis && !notiert.ergebnis.fertig ? notiert.ergebnis : null,
+    projekt: id, repo, importiert, angelegt: Object.keys(notiert.angelegt).length, unterbrochen: notiert.unterbrochen[0] ?? null,
     phasen: issues.filter((i) => i.art === "projektphase").map((i) => i.titel),
     ohnePhase: issues.filter((i) => i.offen && !i.eltern && !i.art).map((i) => ({ nummer: i.nummer, titel: i.titel })),
   };

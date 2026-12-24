@@ -1,7 +1,7 @@
 // Bereich „import“: ein Projekt mit Roadmap, Arbeitspaketen und Aufgaben nach GitHub übernehmen. Angelegt wird nur nach dem Klick eines Menschen.
 import { comparable } from "../lib/files.mjs";
 import { done, HarnessError } from "../lib/result.mjs";
-import { alsQuelle, einsortieren, planen, quellen, stand, ziel } from "./index.mjs";
+import { alsQuelle, einsortieren, mitQuelle, planen, quellen, stand, ziel } from "./index.mjs";
 import { ausfuehren } from "./run.mjs";
 
 const text = (args, name) => typeof args[name] === "string" ? args[name] : null;
@@ -28,32 +28,37 @@ export const commands = {
   vorschau: {
     hilfe: "--projekt <Name> | --pfad <Ordner oder Datei>  (legt nichts an)",
     async run(ctx, args) {
-      const target = zielAus(ctx, args);
+      const target = await mitQuelle(ctx, zielAus(ctx, args));
       const plan = await planen(ctx, target);
-      const quelle = alsQuelle(plan);
+      const quelle = alsQuelle(ctx, plan);
       // Liegt die Quelle nicht im Ordner des Projekts, nennt der Satz beide: Ein falsches Ziel fällt so vor dem Anlegen auf.
       const woher = comparable(target.quelle) === comparable(target.ordner) ? "" : ` Gelesen aus ${target.quelle}, die Karten kommen in das Projekt im Ordner ${target.ordner}.`;
       const fehlt = plan.repo ? "" : " Das Projekt hat noch kein Repo auf GitHub; ohne Repo lässt sich nichts anlegen.";
-      const satz = `${plan.id}: ${stueck(quelle.karten.length, "Karte", "Karten")}, davon ${zahlen(quelle.karten, "neu")} neu und ${zahlen(quelle.karten, "schonDa")} schon da, in ${stueck(quelle.phasen.length, "Projektphase", "Projektphasen")}.${woher}${fehlt}${hinweisSatz(quelle.hinweise)}`;
+      const satz = `${plan.id}: ${stueck(quelle.karten.length, "Karte", "Karten")}, davon ${zahlen(quelle.karten, "neu")} neu und ${zahlen(quelle.karten, "schonDa")} schon da, in ${stueck(quelle.phasen.length, "Projektphase", "Projektphasen")}.${target.fortgesetzt ? " Ein früherer Import ist nicht fertig geworden; hier geht er weiter." : ""}${woher}${fehlt}${hinweisSatz(quelle.hinweise)}`;
       const lines = quelle.karten.map((k) => `${k.status === "neu" ? "+" : "="} ${k.titel} (${[k.quelle, k.phase ?? "ohne Projektphase", `${k.planpunkte} Planpunkte`].filter(Boolean).join(", ")})${k.hinweis ? `: ${k.hinweis}` : ""}`);
-      return { ...done(satz, { ...quelle, ausgelassen: plan.ausgelassen, gelesen: plan.quellen, repo: plan.repo }), text: [...lines, ...(quelle.hinweise.length ? ["Hinweise:", ...punkte(quelle.hinweise)] : [])].join("\n") };
+      return { ...done(satz, { ...quelle, ausgelassen: plan.ausgelassen, gelesen: plan.quellen, repo: plan.repo, pfad: target.eigenerPfad ? target.quelle : null }), text: [...lines, ...(quelle.hinweise.length ? ["Hinweise:", ...punkte(quelle.hinweise)] : [])].join("\n") };
     },
   },
   ausfuehren: {
     hilfe: "--projekt <Name> | --pfad <Ordner oder Datei>  (legt Karten, Projektphasen und Abnahmen an)",
     person: true,
     async run(ctx, args) {
-      const result = await ausfuehren(ctx, zielAus(ctx, args));
+      const target = await mitQuelle(ctx, zielAus(ctx, args));
+      const result = await ausfuehren(ctx, target);
       const { karten, phasen, abnahmen } = result.angelegt;
       const getan = `${stueck(karten, "Karte", "Karten")}, ${stueck(phasen, "Projektphase", "Projektphasen")} und ${stueck(abnahmen, "Abnahme", "Abnahmen")} angelegt, ${stueck(result.schonDa, "Karte war", "Karten waren")} schon da${result.ergaenzt ? `, ${stueck(result.ergaenzt, "Eintrag ist", "Einträge sind")} ergänzt` : ""}.`;
-      const sortieren = result.ohnePhase.length ? ` ${stueck(result.ohnePhase.length, "Karte hat", "Karten haben")} noch keine Projektphase; Claude sortiert sie jetzt nach ihrem Inhalt ein.` : "";
+      // Einsortieren lässt sie nur das Fenster von selbst, mit einem Auftrag an seine Sitzung. Das Terminal druckt auch `lines`; dort steht, wie es hier geht.
+      const ohne = result.ohnePhase.length;
+      const phaseFehlt = !ohne ? "" : result.phasen ? ` ${stueck(ohne, "Karte hat", "Karten haben")} noch keine Projektphase.`
+        : ` ${stueck(ohne, "Karte hat", "Karten haben")} keine Projektphase, denn das Projekt hat noch keine. Auf der Roadmap ${ohne === 1 ? "steht sie" : "stehen sie"} unter „Ohne Projektphase“.`;
       const lines = [
+        ...(ohne && result.phasen && !result.weiter ? [`Einsortieren kann sie Claude: Sag in einer Sitzung „Sortiere die Karten von ${result.projekt} ein.“`] : []),
         ...(result.fehler.length ? ["Fehler:", ...gruende(result.fehler)] : []),
         ...(result.fehlt.length ? ["Es fehlt noch:", ...punkte(result.fehlt.map((f) => `${f.titel}: ${f.fehlt.map((schritt) => SCHRITTE[schritt]).join(", ")}`))] : []),
         ...(result.hinweise.length ? ["Hinweise:", ...punkte(result.hinweise)] : []),
       ];
       const mehr = lines.length ? { text: lines.join("\n") } : {};
-      if (!result.weiter) return { ...done(`${getan}${sortieren}${hinweisSatz(result.hinweise)}${result.softwareWeg ? ` ${result.softwareWeg.satz}` : ""}`, result), ...mehr };
+      if (!result.weiter) return { ...done(`${getan}${target.fortgesetzt ? ` Damit ist der unterbrochene Import aus ${target.quelle} fertig.` : ""}${phaseFehlt}${hinweisSatz(result.hinweise)}${result.softwareWeg ? ` ${result.softwareWeg.satz}` : ""}`, result), ...mehr };
       const grund = result.unterbrochen ?? (result.fehler.length ? `Bei „${result.fehler[0].titel}“ ging etwas schief: ${result.fehler[0].grund}${result.fehler.length > 1 ? ` Außerdem gab es ${stueck(result.fehler.length - 1, "weiteren Fehler", "weitere Fehler")}.` : ""}` : "Es sind noch nicht alle Schritte getan.");
       const satz = `Der Import von ${result.projekt} ist noch nicht fertig. Fertig sind ${fertigText(result.fertig)}${result.fehlt.length ? `; ${stueck(result.fehlt.length, "Eintrag fehlt noch oder ist", "Einträge fehlen noch oder sind")} unvollständig` : ""}. Der Grund: ${grund} Mach weiter mit dem Knopf im Fenster oder in deinem Terminal mit: ${result.weiter} (nichts wird doppelt angelegt).`;
       return { ok: false, satz, code: "IMPORT_UNVOLLSTAENDIG", daten: result, ...mehr };
