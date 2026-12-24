@@ -4,7 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { run } from "../lib/exec.mjs";
-import { isFile } from "../lib/files.mjs";
+import { isFile, readJson } from "../lib/files.mjs";
 import { HarnessError } from "../lib/result.mjs";
 import { pluginRoot, projectDir } from "../lib/root.mjs";
 import { value } from "../lib/settings.mjs";
@@ -70,11 +70,16 @@ const split = (repo) => { const [o, n] = repo.split("/"); return { o, n }; };
 
 const STATUS = "fieldValueByName(name:$status){... on ProjectV2ItemFieldSingleSelectValue{name}}";
 const COMMENT = "id body createdAt updatedAt author{login}";
-const ISSUE = `id number title url state body repository{nameWithOwner} assignees(first:10){nodes{login}} labels(first:20){nodes{name}} comments(last:20){totalCount nodes{${COMMENT}}}`;
+// Die Auftragskarte darüber, die Unterkarten darunter und wann der Text zuletzt geändert wurde (jeder Haken ändert ihn).
+const FAMILY = "lastEditedAt parent{number title repository{nameWithOwner} labels(first:20){nodes{name}}} subIssuesSummary{total completed}";
+const ISSUE = `id number title url state body repository{nameWithOwner} assignees(first:10){nodes{login}} labels(first:20){nodes{name}} ${FAMILY} comments(last:20){totalCount nodes{${COMMENT}}}`;
 
 const toIssue = (raw) => ({
   id: raw.id, nummer: raw.number, titel: String(raw.title ?? ""), url: raw.url, offen: raw.state === "OPEN", text: String(raw.body ?? ""),
   repo: raw.repository?.nameWithOwner ?? null, zustaendige: (raw.assignees?.nodes ?? []).map((a) => a.login), labels: (raw.labels?.nodes ?? []).map((l) => l.name),
+  geaendert: raw.lastEditedAt ?? null,
+  eltern: raw.parent ? { nummer: raw.parent.number, titel: String(raw.parent.title ?? ""), repo: raw.parent.repository?.nameWithOwner ?? null, labels: (raw.parent.labels?.nodes ?? []).map((l) => l.name) } : null,
+  unterkarten: { gesamt: raw.subIssuesSummary?.total ?? 0, fertig: raw.subIssuesSummary?.completed ?? 0 },
   kommentare: (raw.comments?.nodes ?? []).filter(Boolean), mehrKommentare: (raw.comments?.totalCount ?? 0) > (raw.comments?.nodes?.length ?? 0),
 });
 
@@ -89,36 +94,57 @@ export async function readIssue(ctx, repo, nummer, options) {
 
 /** Die Boards eines Repos mit dem Statusfeld, wenn sie es haben. */
 export async function boardsOf(ctx, repo, options) {
-  const data = await graphql(ctx, "query($o:String!,$n:String!,$status:String!){repository(owner:$o,name:$n){projectsV2(first:5){nodes{id number title url field(name:$status){... on ProjectV2SingleSelectField{id options{id name}}}}}}}",
+  const data = await graphql(ctx, "query($o:String!,$n:String!,$status:String!){repository(owner:$o,name:$n){projectsV2(first:20){nodes{id number title url field(name:$status){... on ProjectV2SingleSelectField{id options{id name}}}}}}}",
     { ...split(repo), status: statusField(ctx) }, options);
   if (!data?.repository) throw new HarnessError(`Das Repo ${repo} gibt es nicht, oder dein Konto darf es nicht sehen.`, "NICHT_DA");
   return (data.repository.projectsV2?.nodes ?? []).filter(Boolean);
 }
 
-/** Das Board eines Repos (das erste mit dem Statusfeld) oder null: { id, nummer, url, feld: { id, options } }. */
+/** Welches Board gilt, wenn das Repo mehrere hat: das im Harness gewählte, sonst das, mit dem super-board im Projekt eingerichtet ist. */
+function chosenBoard(ctx, repo, projekt) {
+  const own = Object.entries(value(ctx.settings, "board.gewaehlt") ?? {}).find(([name]) => name.toLowerCase() === repo.toLowerCase())?.[1];
+  if (own) return Number(own);
+  const folder = path.join(projekt ? projectDir(ctx.harness, ctx.settings, projekt) : ctx.harness, ".claude", "super-board", "configs");
+  let files = [];
+  try { files = fs.readdirSync(folder).filter((name) => name.endsWith(".json")); } catch { return null; }
+  const numbers = files.map((name) => { try { return readJson(path.join(folder, name))?.project?.number; } catch { return null; } }).filter(Boolean);
+  return numbers.length === 1 ? Number(numbers[0]) : null;
+}
+
+/**
+ * Das Board eines Repos oder null: { id, nummer, titel, url, feld: { id, options }, unklar }. `unklar` nennt alle, wenn das Repo mehrere hat und keins gewählt ist;
+ * gelesen wird dann das erste, geschrieben wird nicht (`demandBoard`).
+ */
 export async function boardOf(ctx, repo, options) {
-  const found = (await boardsOf(ctx, repo, options)).find((node) => node.field?.id);
-  return found ? { id: found.id, nummer: found.number, url: found.url, feld: found.field } : null;
+  const all = (await boardsOf(ctx, repo, options)).filter((node) => node.field?.id);
+  const number = chosenBoard(ctx, repo, options?.projekt);
+  const chosen = number ? all.find((node) => node.number === number) : null;
+  if (number && !chosen) throw new HarnessError(`Das gewählte Board ${number} ist nicht mehr mit ${repo} verbunden. Wähle im Fenster unter „Board“ ein anderes.`, "BOARD_WEG");
+  const found = chosen ?? all[0];
+  return found ? { id: found.id, nummer: found.number, titel: found.title, url: found.url, feld: found.field, unklar: chosen || all.length < 2 ? null : all.map((node) => ({ nummer: node.number, titel: node.title })) } : null;
 }
 
-/** Die Karten eines Boards in den Spalten, die `filter` nennt (höchstens 50), je { spalte, karte }. */
-export async function boardItems(ctx, boardId, filter, options) {
-  const data = await graphql(ctx, `query($id:ID!,$q:String!,$status:String!){node(id:$id){... on ProjectV2{items(first:50,query:$q){nodes{${STATUS} content{... on Issue{${ISSUE}}}}}}}}`,
-    { id: boardId, q: filter, status: statusField(ctx) }, options);
-  return (data?.node?.items?.nodes ?? []).filter((item) => item?.content?.number).map((item) => ({ spalte: item.fieldValueByName?.name ?? null, karte: toIssue(item.content) }));
+const boardList = (boards) => boards.map((entry) => `${entry.nummer} („${entry.titel}“)`).join(", ");
+export const unclearBoard = (repo, board) => `Das Repo ${repo} hat mehrere Boards: ${boardList(board.unklar)}. Gezeigt wird Board ${board.nummer}, bis du eins wählst: im Fenster unter „Board“ oder mit „harness karte board --nummer <N>“.`;
+/** Vor jedem Schreiben: Karten landen nie auf einem geratenen Board. */
+export function demandBoard(repo, board) {
+  if (board?.unklar) throw new HarnessError(unclearBoard(repo, board).replace(/ Gezeigt wird Board \d+, bis du eins wählst:/u, " Wähle eins:"), "BOARD_UNKLAR");
+  return board;
 }
 
-/** Höchstens `max` Karten, die `filter` nennt (offene und geschlossene), ohne Kommentare: { karten, mehr }. `mehr` sagt, dass es weitere gibt. */
-export async function columnItems(ctx, boardId, filter, { max, ...options }) {
+const SHORT = `number title url state body repository{nameWithOwner} assignees(first:10){nodes{login}} labels(first:20){nodes{name}} ${FAMILY}`;
+
+/** Höchstens `max` Karten eines Boards, die `filter` nennt: { karten: [{ spalte, karte }], mehr }. `mehr` sagt, dass es weitere gibt. `kommentare`: auch die letzten 20 Kommentare. */
+export async function boardItems(ctx, boardId, filter, { max, kommentare = false, ...options }) {
   const karten = [];
   let after = null;
   let mehr = true;
   while (mehr && karten.length < max) {
-    const data = await graphql(ctx, "query($id:ID!,$q:String!,$after:String){node(id:$id){... on ProjectV2{items(first:50,after:$after,query:$q){pageInfo{hasNextPage endCursor} nodes{content{... on Issue{number title url state body repository{nameWithOwner} assignees(first:10){nodes{login}}}}}}}}}",
-      { id: boardId, q: filter, after }, options);
+    const data = await graphql(ctx, `query($id:ID!,$q:String!,$after:String,$status:String!){node(id:$id){... on ProjectV2{items(first:50,after:$after,query:$q){pageInfo{hasNextPage endCursor} nodes{${STATUS} content{... on Issue{${kommentare ? ISSUE : SHORT}}}}}}}}`,
+      { id: boardId, q: filter, after, status: statusField(ctx) }, options);
     const items = data?.node?.items;
     if (!items) throw new HarnessError("Das Board lässt sich nicht lesen.", "NICHT_DA");
-    karten.push(...items.nodes.filter((item) => item?.content?.number).map((item) => toIssue(item.content)));
+    karten.push(...items.nodes.filter((item) => item?.content?.number).map((item) => ({ spalte: item.fieldValueByName?.name ?? null, karte: toIssue(item.content) })));
     mehr = Boolean(items.pageInfo?.hasNextPage);
     after = items.pageInfo.endCursor;
   }
@@ -148,6 +174,40 @@ export const setOption = (ctx, { boardId, itemId, fieldId, optionId }, options) 
   { i: { projectId: boardId, itemId, fieldId, value: { singleSelectOptionId: optionId } } }, options);
 
 export const setBody = (ctx, repo, nummer, text, options) => gh(ctx, ["issue", "edit", String(nummer), "-R", repo, "--body-file", "-"], { ...options, input: text });
+
+/** Hängt eine Karte als Unterkarte unter eine andere (Kennungen, nicht Nummern). */
+export const addSubIssue = (ctx, parentId, childId, options) => graphql(ctx, "mutation($i:AddSubIssueInput!){addSubIssue(input:$i){clientMutationId}}", { i: { issueId: parentId, subIssueId: childId, replaceParent: true } }, options);
+
+/** Setzt Etiketten und nimmt andere weg; was es im Repo noch nicht gibt, wird angelegt. `looks`: { name: { color, description } }. */
+export async function setLabels(ctx, repo, nummer, { add = [], remove = [], looks = {} }, options) {
+  await makeLabels(ctx, repo, add, looks, options);
+  if (add.length || remove.length) await gh(ctx, ["issue", "edit", String(nummer), "-R", repo, ...add.flatMap((name) => ["--add-label", name]), ...remove.flatMap((name) => ["--remove-label", name])], options);
+}
+export async function makeLabels(ctx, repo, names, looks, options) {
+  for (const name of names) await gh(ctx, ["label", "create", name, "--force", "-R", repo, ...(looks[name]?.color ? ["--color", looks[name].color] : []), ...(looks[name]?.description ? ["--description", looks[name].description] : [])], options);
+}
+
+/** Hält an, wenn dieses Repo keine Karten haben kann oder nicht zu lesen ist. */
+export async function demandIssues(ctx, repo, options) {
+  const found = (await graphql(ctx, "query($o:String!,$n:String!){repository(owner:$o,name:$n){hasIssuesEnabled}}", split(repo), options))?.repository;
+  if (!found) throw new HarnessError(`Das Repo ${repo} gibt es nicht, oder dein Konto darf es nicht sehen.`, "NICHT_DA");
+  if (!found.hasIssuesEnabled) throw new HarnessError(`Im Repo ${repo} sind Issues abgeschaltet, darum kann es dort keine Karten geben.`, "KEINE_ISSUES");
+}
+
+/** Das Projekt des Harness, dem dieses Repo gehört (null: der Harness-Ordner selbst), oder undefined. */
+export async function projectOfRepo(ctx, repo) {
+  if (!repo) return undefined;
+  const wanted = repo.toLowerCase();
+  for (const id of new Set([ctx.project, ...Object.keys(ctx.settings.projekte), null])) if ((await githubRepo(id ? projectDir(ctx.harness, ctx.settings, id) : ctx.harness))?.toLowerCase() === wanted) return id;
+  return undefined;
+}
+
+/** Ein Pull Request: { karten, ziel }. `karten` schließt er oder nennt sein Zweig (loop/issue-12), `ziel` ist der Zweig, in den er geht. Ohne Nummer gilt der ausgecheckte Zweig. */
+export async function readPull(ctx, repo, nummer, { cwd, ...options } = {}) {
+  const raw = JSON.parse(await gh(ctx, ["pr", "view", ...(nummer ? [String(nummer)] : []), ...(repo ? ["-R", repo] : []), "--json", "closingIssuesReferences,headRefName,baseRefName"], { ...options, cwd }));
+  const named = /(?:^|\/)(?:issue|karte)-(\d{1,6})(?:-|$)/u.exec(raw.headRefName ?? "")?.[1];
+  return { karten: [...new Set([...(raw.closingIssuesReferences ?? []).map((issue) => issue.number), ...(named ? [Number(named)] : [])])], ziel: raw.baseRefName ?? null };
+}
 
 /** Das Konto, mit dem gh für dieses Projekt angemeldet ist. */
 export const account = async (ctx, options) => (await gh(ctx, ["api", "user", "-q", ".login"], options)).trim();

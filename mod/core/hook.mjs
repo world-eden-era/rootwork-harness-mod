@@ -1,16 +1,20 @@
 #!/usr/bin/env node
 // Der eine Einstieg für alle klassischen Hooks: `node hook.mjs`. Liest das Ereignis von Claude, sucht den Harness und schweigt außerhalb. Je Ereignis eine Liste von Modulen;
 // jedes exportiert `handle(input, ctx)` und liefert null oder { block?, hint?, context?, updatedInput?, output? }. Die erste Sperre gewinnt, Hinweise und Kontext werden gesammelt.
-// `tools`: nur bei diesen Werkzeugen laden. `outward`: schützt, was nach außen geht; wirft so ein Modul, wird angehalten statt durchgelassen. `beside`: läuft auch neben dem alten Harness.
+// `tools`: nur bei diesen Werkzeugen laden. `outward`: schützt, was nach außen geht; wirft so ein Modul, wird angehalten statt durchgelassen. `name`: fällt es aus, erfährt die Sitzung das; sonst steht der Grund nur im Protokoll. `beside`: läuft auch neben dem alten Harness.
+// `raw`: bekommt das Werkzeug, wie es heißt; alle anderen sehen das Terminal der App und den Desktop Commander als das, was sie tun (lib/tools.mjs).
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { isFile } from "./lib/files.mjs";
+import { knownTool } from "./lib/tools.mjs";
 import { findHarness, oldHarnessActive, pluginRoot, projectOf, runtimeDir, version } from "./lib/root.mjs";
 import { readSettings } from "./lib/settings.mjs";
 
 const SHELL = /^(Bash|PowerShell|Monitor)$/u;
 const FILES = /^(Read|Grep|Edit|MultiEdit|Write|NotebookEdit)$/u;
+// Auch die Verbindungen zu Diensten (Vercel, Supabase, die Zusammenführ-Automatik der App) tragen etwas hinaus; welche, weiß release.mjs.
+const OUTWARD = /^(Bash|PowerShell|Monitor|mcp__.*)$/u;
 const START = /^(Agent|Task|mcp__ccd_session__start_session)$/u;
 export const HANDLERS = {
   SessionStart: [
@@ -23,17 +27,19 @@ export const HANDLERS = {
   UserPromptSubmit: [{ file: "rules/prompt.mjs" }],
   SubagentStart: [{ file: "rules/subagent-start.mjs" }],
   PreToolUse: [
-    { file: "guards/github-delete.mjs", tools: SHELL, outward: true },
-    { file: "guards/release.mjs", tools: SHELL, outward: true },
-    { file: "guards/credentials.mjs", tools: new RegExp(`${SHELL.source}|${FILES.source}`, "u"), outward: true },
-    { file: "guards/privacy.mjs", tools: /^(Bash|PowerShell|Monitor|Read|Grep|Edit|MultiEdit|Write|NotebookEdit|WebFetch|mcp__.*)$/u, outward: true },
+    { file: "guards/github-delete.mjs", tools: OUTWARD, outward: true, beside: true },
+    { file: "guards/release.mjs", tools: OUTWARD, outward: true, beside: true },
+    { file: "guards/credentials.mjs", tools: new RegExp(`${SHELL.source}|${FILES.source}`, "u"), outward: true, beside: true },
+    { file: "guards/privacy.mjs", tools: /^(Bash|PowerShell|Monitor|Read|Grep|Edit|MultiEdit|Write|NotebookEdit|WebFetch|mcp__.*)$/u, outward: true, beside: true, raw: true },
     { file: "guards/settings.mjs", tools: /^(Bash|PowerShell|Monitor|Edit|MultiEdit|Write)$/u, beside: true },
-    { file: "guards/way.mjs", tools: /^(Bash|PowerShell|Edit|MultiEdit|Write|NotebookEdit)$/u },
+    { file: "guards/way.mjs", tools: /^(Bash|PowerShell|Monitor|Edit|MultiEdit|Write|NotebookEdit|mcp__.*)$/u, name: "Die Arbeitsweg-Sperre" },
     { file: "guards/memory.mjs", tools: /^(Bash|PowerShell|Monitor|mcp__ccd_session__start_session|mcp__Claude_Browser__preview_start)$/u },
-    { file: "models/pre-tool.mjs", tools: START, beside: true },
-    { file: "profiles/pre-tool.mjs", tools: /^PowerShell$/u, beside: true },
+    // Was die Eingabe ändert, bekommt den Aufruf, wie er ist.
+    { file: "models/pre-tool.mjs", tools: START, beside: true, raw: true },
+    { file: "profiles/pre-tool.mjs", tools: /^PowerShell$/u, beside: true, raw: true },
+    { file: "sessions/pre-tool.mjs", tools: /^(Bash|PowerShell)$/u, beside: true, raw: true },
   ],
-  Stop: [{ file: "repo/stop.mjs" }],
+  Stop: [{ file: "guards/way-stop.mjs" }, { file: "repo/stop.mjs" }],
   SessionEnd: [{ file: "sessions/session-end.mjs", beside: true }],
 };
 
@@ -50,26 +56,29 @@ export function logError(harness, where, error) {
 export async function handle(input, { env = process.env, handlers = HANDLERS, load = (file) => import(pathToFileURL(file).href), root = pluginRoot } = {}) {
   const event = input.hook_event_name;
   const cwd = input.cwd || process.cwd();
-  const harness = findHarness({ cwd, env, root });
+  // Wechselt eine Sitzung des Harness in einen Ordner außerhalb, gelten ihre Sperren weiter; eine Sitzung, die außerhalb begonnen hat, geht ihn nichts an.
+  const harness = findHarness({ cwd, env, root }) ?? (env.CLAUDE_PROJECT_DIR ? findHarness({ cwd: env.CLAUDE_PROJECT_DIR, env, root }) : null);
   if (!harness || !handlers[event]) return null;
   let settings;
   try { settings = readSettings(harness); }
   catch (error) { logError(harness, "Einstellungen", error); const { withDefaults } = await import("./lib/settings.mjs"); settings = withDefaults({}); }
   const old = oldHarnessActive(harness);
-  const ctx = { harness, cwd, env, settings, pluginRoot: root, version: version(), session: input.session_id ?? null, project: projectOf(harness, cwd), oldHarness: old };
+  const ctx = { harness, cwd, env, settings, pluginRoot: root, version: version(), session: input.session_id ?? null, agent: input.agent_id ?? null, agentType: input.agent_type ?? null, project: projectOf(harness, cwd), oldHarness: old };
   const hints = []; const contexts = [];
   let updatedInput = null; let toolInput = input.tool_input;
   for (const entry of handlers[event]) {
-    if (entry.tools && !entry.tools.test(input.tool_name ?? "")) continue;
+    const seen = entry.raw ? { name: input.tool_name, input: toolInput, cwd: null } : knownTool(input.tool_name, toolInput);
+    if (entry.tools && !entry.tools.test(seen.name ?? "")) continue;
     if (old && !entry.beside) continue;
     const file = path.join(root, "core", ...entry.file.split("/"));
     let answer = null;
     try {
       if (!isFile(file)) { if (entry.outward && env.ROOTWORK_HARNESS_DEV !== "1") throw new Error("Datei fehlt"); continue; }
-      answer = await (await load(file)).handle({ ...input, tool_input: toolInput }, ctx);
+      answer = await (await load(file)).handle({ ...input, tool_name: seen.name, tool_input: seen.input }, seen.cwd ? { ...ctx, cwd: seen.cwd, project: projectOf(harness, seen.cwd) } : ctx);
     } catch (error) {
       logError(harness, entry.file, error);
       if (entry.outward) return deny(event, "Eine Schutzprüfung des Harness ist abgebrochen, darum wird dieser Schritt nicht ausgeführt. Der Grund steht in runtime/harness/log/hooks.log.");
+      if (entry.name) hints.push(`${entry.name} ist abgebrochen und prüft diesen Schritt nicht. Sag das dem Menschen; der Grund steht in runtime/harness/log/hooks.log.`);
       continue;
     }
     if (!answer) continue;

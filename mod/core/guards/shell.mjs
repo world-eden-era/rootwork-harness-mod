@@ -5,12 +5,16 @@ import path from "node:path";
 
 const SHELLS = new Set(["bash", "sh", "zsh", "dash", "pwsh", "powershell", "cmd"]);
 const PREFIXES = new Set(["&", "env", "command", "exec", "nohup", "time", "sudo", "call", "start", "winpty", "xargs", "nice", "timeout", "stdbuf", "if", "elif", "then", "else", "while", "until", "do", "!"]);
+// Programme, die ein anderes Programm holen und starten: npx vercel, pnpm dlx vercel, npm exec -- vercel.
+const RUNNERS = new Set(["npx", "pnpx", "bunx"]);
+const RUNS_WITH = { npm: ["exec", "x"], pnpm: ["dlx", "exec"], yarn: ["dlx", "exec"], bun: ["x"] };
+const SETS_VARIABLE = new Set(["export", "set", "setx", "declare", "typeset", "local", "readonly"]);
 const CD_PROGRAMS = new Set(["cd", "chdir", "set-location", "sl", "pushd"]);
 
 /** Die Antwort einer Sperre nach ihrer Stufe: „aus“ schweigt, „hinweis“ sagt es nur, „sperre“ hält an. */
 export const answer = (level, text) => (level === "aus" ? null : level === "hinweis" ? { hint: text } : { block: text });
 
-export const programName = (word) => String(word || "").replaceAll("\\", "/").split("/").pop().replace(/\.(?:exe|cmd|bat)$/iu, "").toLowerCase();
+export const programName = (word) => String(word || "").replaceAll("\\", "/").split("/").pop().replace(/(?<=.)@[\w.^~-]+$/u, "").replace(/\.(?:exe|cmd|bat)$/iu, "").toLowerCase();
 
 // Ein Text, den ein Befehl nur weitergibt (Heredoc, Here-String), ist kein Befehl; außer eine Shell liest ihn.
 function withoutHeredocs(text) {
@@ -75,7 +79,7 @@ function withoutRedirects(words) {
   return { words: result, targets };
 }
 
-// Aufrufoperator, Zuweisungen und Hüllen vor dem Programm (`sudo`, `env -u X`, `timeout 30`) weg.
+// Aufrufoperator, Zuweisungen und Hüllen vor dem Programm (`sudo`, `env -u X`, `timeout 30`, `npx`) weg: { words, before }.
 function core(words) {
   let i = 0;
   while (i < words.length) {
@@ -86,9 +90,12 @@ function core(words) {
       i += 1;
       while (name !== "&" && i < words.length && words[i].startsWith("-")) i += name === "env" && /^(?:-u|--unset|-C|-S)$/u.test(words[i]) ? 2 : 1;
       if (name === "timeout" && /^\d/u.test(words[i] ?? "")) i += 1;
+    } else if (RUNNERS.has(name) || RUNS_WITH[name]?.includes(words[i + 1])) {
+      i += RUNNERS.has(name) ? 1 : 2;
+      while (i < words.length && words[i].startsWith("-")) i += /^(?:-p|--package|-w|--workspace)$/u.test(words[i]) ? 2 : 1;
     } else break;
   }
-  return words.slice(i);
+  return { words: words.slice(i), before: words.slice(0, i) };
 }
 
 function cdTarget(words) {
@@ -120,21 +127,124 @@ function inner(program, words) {
   return powershell && words.length > 1 && /\s/u.test(last) ? last : null;
 }
 
-/** Alle Aufrufe einer Befehlszeile in der Reihenfolge ihres Auftretens: { program, words, cwd, redirects }. `words` beginnt beim Programm; `cwd` folgt jedem `cd` davor. Eine Umleitung ohne Programm steht mit leerem `program` da. */
-export function commands(line, cwd = process.cwd(), depth = 0, found = []) {
+/** Ein Pfad, wie Bash ihn unter Windows schreibt (/c/Ordner), als Pfad, den Node versteht. */
+const nativePath = (word) => (process.platform === "win32" ? word.replace(/^\/([a-z])(?=\/|$)/iu, (_, drive) => `${drive.toUpperCase()}:`) : word);
+
+const LAST_IS_TARGET = new Set(["cp", "mv", "copy", "move", "copy-item", "move-item", "cpi", "mi", "install"]);
+const WRITES_PATH = new Set(["set-content", "add-content", "clear-content", "out-file", "new-item", "tee-object", "sc", "ac", "clc", "ni"]);
+/** Die Dateien, in die ein Aufruf aus `commands` schreibt, als ganze Pfade. Ein Ziel, das erst beim Lauf feststeht ($DATEI), fehlt. */
+export function writtenFiles({ program, words, cwd, redirects }) {
+  const plain = words.slice(1).filter((word) => !word.startsWith("-"));
+  const flag = (pattern) => { const at = words.findIndex((word) => pattern.test(word)); return at > 0 ? words[at + 1] : undefined; };
+  const found = [...redirects];
+  if (program === "tee" || program === "touch") found.push(...plain);
+  else if ((program === "sed" || program === "perl") && words.some((word) => /^-[a-z]*i/u.test(word) || word.startsWith("--in-place"))) found.push(plain.at(-1));
+  else if (LAST_IS_TARGET.has(program)) found.push(flag(/^-dest/iu) ?? plain.at(-1));
+  else if (WRITES_PATH.has(program)) found.push(flag(/^-(?:path|literalpath|filepath)$/iu) ?? plain[0]);
+  return found.filter((word) => word && !/[$`%*?]|^(?:nul|\/dev\/\w+)$/iu.test(word)).map((word) => path.resolve(cwd, nativePath(word)));
+}
+
+const GIT_VALUE_FLAGS = /^(?:-C|-c|--git-dir|--work-tree|--namespace)$/u;
+const PRINTS = new Set(["echo", "printf", "write-output", "write-host", "write-error", "write-verbose"]);
+const SEARCHES = new Set(["grep", "egrep", "fgrep", "rg", "ag", "ack", "findstr", "select-string", "sls", "sed", "awk", "jq", "tr"]);
+const RUNS_TEXT = new Set(["node", "python", "python3", "py", "perl", "ruby", "deno", "bun", "awk", "sed", "osascript"]);
+const TEXT_FLAG = /^(?:-m|--message|-t|--title|-b|--body|-n|--notes|--reason|-c|--comment|--subject|--titel|--text|--wort|-pattern)$/iu;
+/**
+ * Die Wörter eines Aufrufs, die eine Datei nennen können, dazu die Ziele seiner Umleitungen und seine Zuweisungen. Weg fällt, was nur Text ist: ausgegebener Text, Sätze, das Suchwort von grep,
+ * Nachrichten (-m, --body). Ein Programmtext (node -e) bleibt ganz, denn er kann eine Datei öffnen.
+ */
+export function fileWords({ program, words, before = [], redirects = [] }) {
+  const code = RUNS_TEXT.has(program) || !program;
+  let pattern = SEARCHES.has(program) && !code && !words.some((word) => /^(?:-e|-f|--regexp|--file|-pattern)$/iu.test(word));
+  const kept = PRINTS.has(program) ? [] : words.slice(1).filter((word, i) => {
+    if (word.startsWith("-") && !word.includes("=")) return false;
+    if (code) return true;
+    if (TEXT_FLAG.test(words[i]) || /^(?:-e|--regexp)$/u.test(words[i])) return false;
+    if (pattern) { pattern = false; return false; }
+    return !/\s/u.test(word) || /[\\/]/u.test(word);
+  });
+  return [...before, words[0] ?? "", ...kept, ...redirects];
+}
+
+/** Der Ordner, in dem `git [-C d] …` arbeitet. */
+export function gitFolder({ words, cwd }) {
+  let dir = cwd;
+  for (let i = 1; i < words.length && words[i].startsWith("-"); i += GIT_VALUE_FLAGS.test(words[i]) ? 2 : 1) if (words[i] === "-C") dir = path.resolve(dir, nativePath(words[i + 1] ?? ""));
+  return dir;
+}
+
+/** `gh …` gelesen: die Wörter ohne Schalter und je Schalter sein Wert (null: fehlt); null, wenn es kein gh ist. `valued`: Schalter, denen ein Wert folgt. */
+export function readGh({ program, words }, valued) {
+  if (program !== "gh") return null;
+  const rest = words.slice(1);
+  const takes = new Set(["-R", "--repo", "--hostname", ...valued]);
+  const flag = (...names) => {
+    const at = rest.findIndex((word) => names.includes(word.split("=")[0]));
+    if (at >= 0) return rest[at].startsWith("--") && rest[at].includes("=") ? rest[at].slice(rest[at].indexOf("=") + 1) : rest[at + 1] ?? "";
+    const short = names.filter((name) => /^-[A-Za-z]$/u.test(name)).map((name) => rest.find((word) => word.startsWith(name) && word.length > 2)?.slice(2)).find(Boolean);
+    return short ?? null;
+  };
+  return { verbs: rest.filter((word, i) => !word.startsWith("-") && !takes.has(rest[i - 1])), flag, has: (...names) => rest.some((word) => names.includes(word)), rest };
+}
+
+/** Setzt ein, was dieselbe Zeile vorher zugewiesen hat (G=git; $G push); alles andere bleibt stehen, wie es da steht. */
+const filled = (word, vars) => word.replace(/\$(?:\{(?:env:)?(\w+)\}|(?:env:)?(\w+))/giu, (whole, braced, bare) => vars.get((braced ?? bare).toLowerCase()) ?? whole);
+function remember(vars, { words, before }) {
+  for (const word of [...before, ...(SETS_VARIABLE.has(programName(words[0])) ? words.slice(1) : [])]) {
+    const given = /^(?:\$env:)?([A-Za-z_]\w*)=(.*)$/su.exec(word);
+    if (given) vars.set(given[1].toLowerCase(), given[2]);
+  }
+  if (before.at(-1) === "=") vars.set(before.at(-2).replace(/^\$(?:env:)?/iu, "").toLowerCase(), words.join(" "));
+}
+
+/**
+ * Alle Aufrufe einer Befehlszeile in der Reihenfolge ihres Auftretens: { program, words, before, cwd, redirects }. `words` beginnt beim Programm, `before` ist, was davor stand (Zuweisungen,
+ * Hüllen); `cwd` folgt jedem `cd` davor. Eine Zuweisung oder Umleitung ohne Programm steht mit leerem `program` da.
+ */
+export function commands(line, cwd = process.cwd(), depth = 0, found = [], vars = new Map()) {
   let dir = path.resolve(cwd);
-  for (const raw of split(line)) {
+  for (const given of split(line)) {
+    const raw = given.map((word) => filled(word, vars));
+    // Eine Variable vor allen Argumenten kann Programm und Schalter zusammen enthalten.
+    const first = raw[0] === "&" ? 1 : 0;
+    if (raw[first] !== given[first] && /^\$/u.test(given[first])) raw.splice(first, 1, ...raw[first].split(/\s+/u).filter(Boolean));
     const plain = withoutRedirects(raw);
-    const words = core(plain.words);
+    const { words, before } = core(plain.words);
+    remember(vars, { words, before });
     const target = words.length ? cdTarget(words) : null;
-    if (target !== null) { dir = path.resolve(dir, target); continue; }
+    if (target !== null) { dir = path.resolve(dir, nativePath(target)); continue; }
     const program = words.length ? programName(words[0]) : "";
     const nested = words.length && depth < 4 ? inner(program, words) : null;
-    if (nested) commands(nested, dir, depth + 1, found);
-    if (words.length && !nested) found.push({ program, words, cwd: dir, redirects: plain.targets });
-    else if (plain.targets.length) found.push({ program: "", words: [], cwd: dir, redirects: plain.targets });
+    if (nested) commands(nested, dir, depth + 1, found, vars);
+    if (words.length && !nested) found.push({ program, words, before, cwd: dir, redirects: plain.targets });
+    else if (before.length || plain.targets.length) found.push({ program: "", words: [], before, cwd: dir, redirects: plain.targets });
   }
   return found;
+}
+
+const GIT_OWN = new Set(`add am apply archive bisect blame branch bundle cat-file check-ignore checkout cherry cherry-pick clean clone commit config describe diff difftool fetch filter-branch
+  for-each-ref format-patch fsck gc grep help init lfs log ls-files ls-remote ls-tree maintenance merge merge-base mergetool mv notes pull push range-diff rebase reflog remote rerere reset restore
+  rev-list rev-parse revert rm shortlog show show-ref sparse-checkout stash status submodule subtree switch symbolic-ref tag update-index update-ref version worktree`.split(/\s+/u));
+
+/** Löst Kurznamen von Git auf: „git hoch“ ist ein Push, wenn `alias.hoch` push heißt, auch wenn erst dieselbe Zeile das festlegt. `lookup(ordner, name)` liest einen eingetragenen. */
+export async function withAliases(list, lookup) {
+  const own = new Map();
+  const result = [];
+  for (const command of list) {
+    const { words } = command;
+    let at = 1;
+    while (command.program === "git" && at < words.length && words[at].startsWith("-")) at += GIT_VALUE_FLAGS.test(words[at]) ? 2 : 1;
+    const verb = command.program === "git" ? words[at] : undefined;
+    const set = verb === "config" ? words.findIndex((word) => /^alias\.\S/iu.test(word)) : -1;
+    if (set > 0 && words[set + 1]) own.set(words[set].slice(6).toLowerCase(), words.slice(set + 1).join(" "));
+    if (!verb || GIT_OWN.has(verb)) { result.push(command); continue; }
+    const inline = words.slice(1, at).map((word) => /^alias\.([^=]+)=(.+)$/isu.exec(word)).find((match) => match?.[1].toLowerCase() === verb.toLowerCase())?.[2];
+    const meant = inline ?? own.get(verb.toLowerCase()) ?? await lookup(gitFolder(command), verb);
+    if (!meant) result.push(command);
+    else if (meant.startsWith("!")) result.push(...commands([meant.slice(1), ...words.slice(at + 1)].join(" "), command.cwd));
+    else result.push({ ...command, words: [...words.slice(0, at), ...meant.split(/\s+/u), ...words.slice(at + 1)] });
+  }
+  return result;
 }
 
 /** Der ausgecheckte Zweig eines Ordners, ohne Git zu starten; null bei losgelöstem Stand oder ohne Repo. */
@@ -181,7 +291,7 @@ export function readPush({ program, words, cwd }) {
   let i = 1;
   while (i < words.length) {
     const word = words[i];
-    if (word === "-C") { dir = path.resolve(dir, words[i + 1] ?? ""); i += 2; }
+    if (word === "-C") { dir = path.resolve(dir, nativePath(words[i + 1] ?? "")); i += 2; }
     else if (word === "-c" || word === "--git-dir" || word === "--work-tree" || word === "--namespace") i += 2;
     else if (word.startsWith("-")) i += 1;
     else break;
@@ -207,6 +317,7 @@ export function readPush({ program, words, cwd }) {
     refspecs: repoOption === null ? positional.slice(1) : positional,
     all: has("--all", "--branches", "--mirror"),
     tagsOnly: has("--tags"),
+    followTags: has("--follow-tags"),
     deletesAll: has("--delete") || short("d"),
     deletes: has("--delete", "--mirror", "--prune") || short("d"),
     forces: has("--force", "--force-with-lease", "--force-if-includes") || short("f"),

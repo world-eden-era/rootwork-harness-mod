@@ -3,10 +3,10 @@
 Der Rootwork Harness als Plugin für Claude. Er bringt mit:
 
 - **Fenster und Leiste** in der Claude-App: Live-Anzeige der Karten in Arbeit, Einstellungen, Zugangs-Profile, Aktualisieren und Import.
-- **Drei Arbeitswege** mit Karten auf GitHub: direkt, allgemein und Software (super-board).
+- **Vier Arbeitswege** mit Karten auf GitHub: direkt (eine vorhandene Karte selbst erledigen), einfach (du und eine Sitzung), erweitert (super-board mit Agenten) und Software (super-board mit Code). Ein Etikett an der Karte sagt, welcher gilt.
 - **Fünf Agententypen**: Orchestrator, Planer, Bauer, Prüfer und Tester, jeder mit eigenem Modell und Aufwand.
 - **Zugangs-Profile**: welches Konto je Dienst gilt, für den ganzen Harness, je Projekt oder je Sitzung.
-- **Schutz für alles, was nach außen geht**: Löschen auf GitHub, Hochladen auf `main`, Zugangsdaten und geschützte Daten der Firma.
+- **Schutz**: keine Dateiänderung ohne Karte, keine fertige Karte ohne Test und Prüfung, und nach außen (Löschen auf GitHub, Hochladen auf `main`, Veröffentlichen, Zugangsdaten, geschützte Daten der Firma) nichts ohne dein Ja.
 
 ## Einrichten
 

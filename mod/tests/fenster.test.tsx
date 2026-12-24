@@ -44,8 +44,8 @@ test('Leiste: Name mit Version, Sitzungstyp, Arbeitsweg, Modell mit Aufwand, Kar
     const baum = await ui.drawn()
     expect(textZeilen(baum), surface).toEqual(
       surface === 'desktop'
-        ? [W.leisteName, '0.2.0', 'Bauer', 'Direkter Weg', 'Sonnet · Hoch', '#12', 'Mod']
-        : [W.leisteName, '0.2.0', 'Bauer', 'Sitzungstyp', 'Direkter Weg', 'Arbeitsweg', 'Sonnet · Hoch', 'Modell und Aufwand', '#12', 'Karte', '! 2 Hinweise · Arbeitsspeicher knapp'],
+        ? [W.leisteName, '0.2.0', 'Bauer', 'Einfacher Weg', 'Sonnet · Hoch', '#12', 'Mod']
+        : [W.leisteName, '0.2.0', 'Bauer', 'Sitzungstyp', 'Einfacher Weg', 'Arbeitsweg', 'Sonnet · Hoch', 'Modell und Aufwand', '#12', 'Karte', '! 2 Hinweise · Arbeitsspeicher knapp'],
     )
     expect(mitSchluessel(baum, 'leiste-fenster-knopf').type, surface).toBe('Button')
     await ui.unmount()
@@ -147,8 +147,8 @@ test('Live: die Karten in Arbeit kurz plus öffnen; mit Rootwork genau die Karte
   const ui = await oeffne($, w)
   const t = await text(ui)
   expect(t).toContain('#66 Import: Partner-Termine')
-  expect(t).toContain('Bauer arbeitet · Allgemeiner Weg · rootwork')
-  expect(t).toContain('Die Sitzung arbeitet selbst · Direkter Weg · rootwork-harness-mod')
+  expect(t).toContain('Bauer arbeitet · Erweiterter Weg · rootwork')
+  expect(t).toContain('Die Sitzung arbeitet selbst · Einfacher Weg · rootwork-harness-mod')
   expect(t).toContain('1 von 3')
   expect(t).toContain('2 Kommentare')
   expect(t).not.toContain('Import schreiben')
@@ -219,7 +219,7 @@ test('Einstellungen: jede Wahl schreibt die gewählte Ebene und ihr Ziel; die Vo
   const w = await starte($, on)
   const ui = await oeffne($, w)
   await zuReiter(ui, 'einstellungen')
-  await ui.select({ key: 'einst-arbeitsweg-wahl', value: 'direkt' })
+  await ui.select({ key: 'einst-arbeitsweg-wahl', value: 'einfach' })
   await ui.select({ key: 'einst-profil-wahl', value: 'firma' })
   await ui.input({ key: 'einst-dateien-zahl', text: '5' })
   await ui.input({ key: 'einst-minuten-zahl', text: '90' })
@@ -228,7 +228,7 @@ test('Einstellungen: jede Wahl schreibt die gewählte Ebene und ihr Ziel; die Vo
   await ui.select({ key: 'agent-bauer-aufwand', value: 'max' })
   expect(befehle(w.log)).toEqual(
     [
-      'einstellung setzen --feld arbeitsweg --wert direkt --ebene harness',
+      'einstellung setzen --feld arbeitsweg --wert einfach --ebene harness',
       'einstellung setzen --feld profil --wert firma --ebene harness',
       'einstellung setzen --feld hinweise.dateien --wert 5 --ebene harness',
       'einstellung setzen --feld hinweise.minuten --wert 90 --ebene harness',
@@ -239,7 +239,7 @@ test('Einstellungen: jede Wahl schreibt die gewählte Ebene und ihr Ziel; die Vo
   )
   await ui.press({ key: 'ebene-projekt' })
   expect(mitSchluessel(await ui.drawn(), 'wahl-projekt').props?.value).toBe('rootwork-harness-mod')
-  expect(await text(ui)).toContain('gilt: Direkter Weg · hier eingestellt')
+  expect(await text(ui)).toContain('gilt: Einfacher Weg · hier eingestellt')
   await ui.select({ key: 'einst-arbeitsweg-wahl', value: '__erbt__' })
   expect(befehle(w.log)).toEqual([mit('einstellung setzen --feld arbeitsweg --von-oben --ebene projekt --projekt rootwork-harness-mod')])
   await ui.press({ key: 'ebene-sitzung' })
@@ -365,7 +365,7 @@ test('Einstellungen: bei „Zweige hochladen“ steht auf dem Software-Weg, ob P
   const gelesen = () => w.log.gelesen.filter(g => g.startsWith('fenster zweige'))
   await zuReiter(ui, 'einstellungen')
   await w.warte()
-  // Das Projekt des Fensters ist auf dem Direkten Weg: kein Lesen, kein Satz.
+  // Das Projekt des Fensters ist auf dem einfachen Weg: kein Lesen, kein Satz.
   expect(gelesen()).toEqual([])
   expect(await text(ui)).not.toContain(satz)
   await ui.press({ key: 'ebene-projekt' })

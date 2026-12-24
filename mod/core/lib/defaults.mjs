@@ -1,13 +1,21 @@
 // Die Vorgaben des Harness und die Beschreibung jeder Einstellung. Nichts davon steht noch einmal im Code: Wer eine Schwelle braucht, liest sie mit `value(settings, "speicher.befehle")`.
 // Die Werte je Ebene (Harness, Projekt, Sitzung) stehen in LEVEL_FIELDS; leer (null) heißt: von der Ebene darüber. Alles andere gilt für den ganzen Harness.
 // `person: true` heißt: Nur ein Mensch ändert es, im Fenster oder in seinem Terminal; eine Sitzung nie (core/guards/settings.mjs hält sie an).
-export const WAYS = ["direkt", "allgemein", "software"];
+// Die vier Arbeitswege. „direkt“ erledigt nur Arbeit an einer Karte, die es schon gibt; darum gibt es ihn an der Karte (Etikett weg:direkt) und für eine Sitzung, nie als Vorgabe
+// für ein Projekt oder den Harness.
+export const WAYS = ["direkt", "einfach", "erweitert", "software"];
+export const WAY_NAMES = { direkt: "Direkter Weg", einfach: "Einfacher Weg", erweitert: "Erweiterter Weg", software: "Software-Weg" };
+/** Die Wege, auf denen super-board mit eigenen Agenten ein Board abarbeitet. */
+export const BOARD_WAYS = ["erweitert", "software"];
 export const TYPES = ["orchestrator", "planer", "bauer", "pruefer", "tester"];
 export const AGENT_NAMES = { orchestrator: "Orchestrator", planer: "Planer", bauer: "Bauer", pruefer: "Prüfer", tester: "Tester" };
 export const EFFORTS = ["low", "medium", "high", "xhigh", "max"];
 export const LEVELS = ["aus", "hinweis", "sperre"];
-export const READY = ["herkunft", "jeder", "person"];
+export const READY = ["weg", "herkunft", "jeder", "person"];
 export const COLUMNS = ["Backlog", "Ready", "Building", "QA", "Review", "Blocked", "Done"];
+
+/** Die Fassung der Einstellungsdatei. 2: Der frühere Weg „direkt“ heißt „einfach“, „allgemein“ heißt „erweitert“ (settings.mjs zieht ältere Dateien nach). */
+export const SETTINGS_VERSION = 2;
 
 /** Eine leere Ebene: alles kommt von oben. */
 export const emptyLevel = () => ({
@@ -20,11 +28,11 @@ export const emptyLevel = () => ({
 });
 
 export const defaults = () => ({
-  version: 1,
+  version: SETTINGS_VERSION,
   harness: {
-    arbeitsweg: "allgemein",
+    arbeitsweg: "erweitert",
     profil: null,
-    ready: "herkunft",
+    ready: "weg",
     readyAus: ["Backlog", "Ready", "Blocked"],
     zweigeHochladen: false,
     agenten: {
@@ -39,14 +47,14 @@ export const defaults = () => ({
   sitzungen: {},
   profile: [],
   untergrenzeGb: 4,
-  sperren: { loeschschutz: "sperre", zugangsdaten: "sperre", datenschutz: "sperre", freigabe: "sperre", arbeitsweg: "hinweis" },
+  sperren: { loeschschutz: "sperre", zugangsdaten: "sperre", datenschutz: "sperre", freigabe: "sperre", arbeitsweg: "sperre" },
   aktualisierung: "handarbeit",
   quelle: { repo: "", zweig: "" },
   umstellung: { alteHooks: [] },
   hinweise: { dateien: 8, minuten: 120, namen: 3, ruheMinuten: 15, gedaechtnis: 10 },
   anmeldungWarnTage: 30,
   zugaengeUebersicht: true,
-  board: { zustaendige: [], agentenkonto: "", gleichzeitig: 3, runden: 3, titelMax: 70, listeMax: 200, spalten: {}, felder: {} },
+  board: { zustaendige: [], agentenkonto: "", gleichzeitig: 3, runden: 3, titelMax: 70, listeMax: 200, statuskommentar: true, gewaehlt: {}, spalten: {}, felder: {} },
   live: { taktSekunden: 60, spalten: ["Building", "QA", "Review"], stillMinuten: 30 },
   speicher: {
     sitzungGb: 1,
@@ -62,7 +70,7 @@ export const defaults = () => ({
   modellEinsetzen: "gestartete",
   sitzungenTage: 30,
   fristen: { befehlSek: 60, langSek: 600, softwareSek: 600 },
-  freigabe: { nachrichten: 6, zweige: ["main", "master"], woerter: {} },
+  freigabe: { nachrichten: 6, zweige: ["main", "master"], testziele: [], woerter: {} },
   zugangsdaten: { dateien: [] },
   konten: {
     ordner: ".accounts", standard: null, modus: "uebergang", bindung: {}, behalte: [], jahreszugang: true, anmeldepruefung: true,
@@ -84,9 +92,9 @@ export const defaults = () => ({
 
 /** Die Einstellungen, die jede Ebene hat: Pfad, erlaubte Werte, Erklärung. `<typ>` steht für jeden Agententyp. */
 export const LEVEL_FIELDS = {
-  arbeitsweg: { werte: WAYS, person: true, text: "Der Arbeitsweg: direkt (eine Sitzung mit dir), allgemein (Agenten arbeiten ein Board ab) oder software (super-board mit Code)." },
+  arbeitsweg: { werte: WAYS, nurSitzung: ["direkt"], person: true, text: "Der Arbeitsweg: einfach (du und eine Sitzung, eine Karte), erweitert (super-board: Agenten arbeiten ein Board ab) oder software (super-board mit Code und Pull Request); für eine Sitzung auch direkt (sie erledigt die Arbeit an einer Karte, die es schon gibt). Ein Etikett weg:… an der Karte geht vor." },
   profil: { art: "profil", text: "Das Zugangs-Profil: welches Konto je Dienst gilt." },
-  ready: { werte: READY, person: true, text: "Wer Karten nach Ready zieht: herkunft (nur Karten aus deinem Auftrag), jeder (jeder Agent) oder person (nur du)." },
+  ready: { werte: READY, person: true, text: "Wer Karten nach Ready zieht: weg (auf dem einfachen Weg gibt dein Auftrag im Chat frei, auf dem erweiterten und dem Software-Weg ziehst nur du), herkunft (Agenten nur Karten mit deinem Wortlaut), jeder (jeder Agent) oder person (nur du)." },
   readyAus: { art: "liste", werte: COLUMNS, person: true, text: "Aus welchen Spalten eine Karte nach Ready darf." },
   zweigeHochladen: { art: "jaNein", person: true, text: "Ob super-board im Software-Weg je Karte ihren eigenen Zweig auf GitHub hochladen darf (nie main); ohne dieses Ja warten dort Vorhaben ab sechs Karten im Backlog; kleinere laufen auf einem gemeinsamen Zweig." },
   "agenten.<typ>.modell": { art: "modell", text: "Das Modell dieses Agententyps." },
@@ -99,8 +107,8 @@ export const HARNESS_FIELDS = {
   "sperren.loeschschutz": { werte: LEVELS, person: true, text: "Löschen und Überschreiben auf GitHub nur mit deinem Wort." },
   "sperren.zugangsdaten": { werte: LEVELS, person: true, text: "Zugangsdateien lesen und echte Schlüssel schreiben." },
   "sperren.datenschutz": { werte: LEVELS, person: true, text: "Geschützte Quellen liest nur die Anmeldung der Firma." },
-  "sperren.freigabe": { werte: LEVELS, person: true, text: "Hochladen auf main und Release nur mit deinem Ja." },
-  "sperren.arbeitsweg": { werte: LEVELS, person: true, text: "Was die Arbeitsweg-Sperre tut, wenn beim Abschließen oder Ausliefern etwas an der Karte fehlt." },
+  "sperren.freigabe": { werte: LEVELS, person: true, text: "Auf main hochladen oder zusammenführen, ein Release, eine Seite live stellen und eine Datenbank im Netz ändern: nur mit deinem Ja." },
+  "sperren.arbeitsweg": { werte: LEVELS, person: true, text: "Was die Arbeitsweg-Sperre tut, wenn eine Sitzung ohne Karte Dateien ändert oder beim Abschließen und Ausliefern etwas an der Karte fehlt." },
   aktualisierung: { werte: ["automatisch", "handarbeit"], person: true, text: "Ob der Harness sich beim Start einer Sitzung selbst aktualisiert." },
   "quelle.repo": { art: "text", person: true, text: "Aus welchem Git-Repo neue Fassungen des Harness kommen; leer heißt: aus dem, aus dem er eingerichtet wurde." },
   "quelle.zweig": { art: "text", person: true, text: "Aus welchem Zweig neue Fassungen des Harness kommen; leer heißt: aus dem, aus dem er eingerichtet wurde." },
@@ -114,10 +122,12 @@ export const HARNESS_FIELDS = {
   zugaengeUebersicht: { art: "jaNein", text: "Ob am Anfang einer Sitzung die Zugänge des Harness genannt werden." },
   "board.agentenkonto": { art: "text", text: "Das GitHub-Konto, das super-board auf diesem Rechner an seine Karten einträgt; es darf nicht das Konto des Zugangs-Profils sein. Leer heißt: das Konto aus der Board-Datei des Projekts." },
   "board.zustaendige": { art: "texte", text: "Wer an neue Karten als Zuständiger kommt; leer heißt: wer die Karte anlegt." },
-  "board.gleichzeitig": { art: "zahl", min: 1, max: 20, text: "Wie viele Karten auf dem allgemeinen Weg gleichzeitig laufen." },
+  "board.gleichzeitig": { art: "zahl", min: 1, max: 20, text: "Wie viele Karten auf dem erweiterten Weg und dem Software-Weg höchstens gleichzeitig laufen." },
   "board.runden": { art: "zahl", min: 1, max: 20, text: "Nach wie vielen Runden mit Befund du gefragt wirst." },
   "board.titelMax": { art: "zahl", min: 20, max: 200, text: "Die Länge eines Kartentitels." },
   "board.listeMax": { art: "zahl", min: 10, max: 2000, text: "Wie viele Karten einer Spalte höchstens gelesen werden; bleibt etwas ungelesen, sagt der Harness es." },
+  "board.gewaehlt": { art: "zuordnung", person: true, text: "Welches Board gilt, wenn ein Repo mehrere hat: Repo und Nummer. Setzt der Knopf „Board verbinden“." },
+  "board.statuskommentar": { art: "jaNein", text: "Ob jede Sitzung ihren Stand als einen Kommentar an der Karte hält; ohne ihn sieht man „läuft“ nur auf dem eigenen Rechner." },
   "board.spalten": { art: "zuordnung", text: "Eigene Namen der Spalten, zum Beispiel Building = In Arbeit; leer heißt wie auf dem Board." },
   "board.felder": { art: "zuordnung", text: "Eigene Namen der Felder auf dem Board; leer heißt wie auf dem Board." },
   "live.taktSekunden": { art: "zahl", min: 15, max: 3600, text: "Wie oft die Live-Anzeige die Karten neu liest, solange das Fenster offen ist." },
@@ -135,7 +145,8 @@ export const HARNESS_FIELDS = {
   "fristen.softwareSek": { art: "zahl", min: 30, max: 600, text: "Wie lange das Laden und das Einrichten von super-board je dauern dürfen." },
   "freigabe.nachrichten": { art: "zahl", min: 1, max: 50, person: true, text: "Wie viele deiner letzten Nachrichten die Freigabe-Sperre nach deinem Ja durchsucht." },
   "freigabe.zweige": { art: "texte", person: true, text: "Auf welche Zweige das Hochladen und das erzwungene Überschreiben dein Ja braucht; Löschen braucht es bei jedem Zweig. Leer heißt: main und master." },
-  "freigabe.woerter": { art: "zuordnung", person: true, text: "Eigene Wörter, an denen die Freigabe-Sperre dein Ja, dein Nein und die Handlung erkennt (hochladen, veroeffentlichen, loeschen, ja, nein); leer heißt wie mitgeliefert." },
+  "freigabe.testziele": { art: "texte", person: true, text: "Projekte bei Vercel oder Supabase (Kennung oder Name), die nur zum Testen da sind; dort braucht es dein Ja nicht." },
+  "freigabe.woerter": { art: "zuordnung", person: true, text: "Eigene Wörter, an denen die Freigabe-Sperre dein Ja, dein Nein und die Handlung erkennt (hochladen, zusammenfuehren, veroeffentlichen, live, datenbank, loeschen, ja, nein); leer heißt wie mitgeliefert." },
   "zugangsdaten.dateien": { art: "texte", person: true, text: "Weitere Namen von Zugangsdateien, die Claude nicht lesen darf; * steht für beliebige Zeichen. Die mitgelieferte Liste gilt immer." },
   "konten.ordner": { art: "text", person: true, text: "Der Ordner im Harness, in dem die Anmeldungen liegen." },
   "konten.standard": { art: "text", person: true, text: "Das Konto, das gilt, wenn kein Zugangs-Profil etwas anderes sagt." },

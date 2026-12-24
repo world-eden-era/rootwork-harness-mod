@@ -19,7 +19,7 @@ test("Regelblock: höchstens 15 Regeln, je eine Zeile, ohne Zitate und ohne Fund
   const lines = block.split(/\r?\n/u).filter(Boolean);
   assert.ok(lines.every((line) => line.startsWith("- ") || line.startsWith("# ")), "jede Regel steht in einer Zeile");
   assert.doesNotMatch(block, /\[Owner|Anlass|Stichpunkt|\bF\d{2,}\b/u);
-  for (const needed of [/super-board/u, /direkt .*allgemein .*Software/u, /Geprüft gegen:/u]) assert.match(block, needed);
+  for (const needed of [/super-board/u, /direkt .*einfach .*erweitert .*software/u, /Geprüft gegen:/u]) assert.match(block, needed);
 });
 
 test("Bei jeder Nachricht kommt der Block", (t) => {
@@ -39,11 +39,13 @@ test("Agenten bekommen den Block; im Projekt mit Software-Weg dazu die Regeln f�
 
 test("Start: der geltende Weg in einem Satz, mit seiner Herkunft", async (t) => {
   const h = makeHarness(t);
-  assert.match(sessionStart({}, session(h)).context, /^Hier gilt der allgemeine Weg \(eingestellt für den ganzen Harness\)/u);
+  assert.match(sessionStart({}, session(h)).context, /^Hier gilt der erweiterte Weg \(eingestellt für den ganzen Harness\)/u);
   await software(h);
   assert.match(sessionStart({}, session(h, { project: "app" })).context, /^Hier gilt der Software-Weg \(eingestellt für das Projekt app\)/u);
   await setField(h.harness, { ebene: "sitzung", id: "s-1", feld: "arbeitsweg", wert: "direkt" });
-  assert.match(sessionStart({}, session(h, { project: "app" })).context, /^Hier gilt der direkte Weg \(eingestellt für diese Sitzung\)/u);
+  assert.match(sessionStart({}, session(h, { project: "app" })).context, /^Hier gilt der direkte Weg \(eingestellt für diese Sitzung\): du erledigst die Arbeit an einer Karte, die es schon gibt/u);
+  await setField(h.harness, { ebene: "sitzung", id: "s-1", feld: "arbeitsweg", wert: "einfach" });
+  assert.match(sessionStart({}, session(h, { project: "app" })).context, /^Hier gilt der einfache Weg /u);
 });
 
 test("Start: die Rollentabelle des Harness, wenn es sie gibt", (t) => {

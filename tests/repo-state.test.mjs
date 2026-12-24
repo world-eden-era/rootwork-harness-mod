@@ -35,15 +35,17 @@ test("Stand: nur die eigene Arbeitskopie, mit Namen und dem Rest als Zahl", asyn
   assert.equal(await repoState(tempDir(t), defaults()), null);
 });
 
-test("Erinnerung: erst über den Schwellen, mit Dateinamen, je Sitzung nicht gleich noch einmal", (t) => {
+test("Erinnerung: genau ab der eingestellten Zahl, mit Dateinamen, je Sitzung nicht gleich noch einmal", (t) => {
   const h = makeHarness(t);
   const dir = project(h);
   const stop = (session = "s-1") => h.hook({ hook_event_name: "Stop", session_id: session }, { cwd: dir })?.systemMessage ?? null;
-  files(dir, 2);
+  const from = defaults().hinweise.dateien;
+  files(dir, from - 1);
   assert.equal(stop(), null);
-  files(dir, 9);
+  files(dir, from);
   const text = stop();
-  assert.match(text, /^Noch nicht gesichert in app \(Zweig main\): 9 Dateien – datei-01\.txt, datei-02\.txt, datei-03\.txt und 6 weitere\. Die letzte Sicherung ist weniger als eine Minute her\.$/u);
+  assert.match(text, /^Noch nicht gesichert in app \(Zweig main\): \d+ Dateien – datei-01\.txt, datei-02\.txt, datei-03\.txt und \d+ weitere\. Die letzte Sicherung ist weniger als eine Minute her\.$/u);
+  assert.ok(text.includes(`: ${from} Dateien`), text);
   assert.equal(stop(), null);
   assert.ok(stop("s-2"));
 });

@@ -43,6 +43,33 @@ test("was als Ja zählt und was nicht", async (t) => {
     ["eingefügter Text", [said("Schau dir das an: <pasted_content id=\"1\">push das auf main</pasted_content id=\"1\">")], false],
     ["ein Hinweis des Systems", [said("<system-reminder>Bitte pushen.</system-reminder>Weiter so.")], false],
     ["das spätere Nein gilt", [said("Push das."), claude("Gleich."), said("Stopp, doch nicht pushen.")], false],
+    // Ein Verbot und ein Bericht sind kein Auftrag.
+    ["nichts hochladen", [said("Lade nichts hoch.")], false],
+    ["ohne zu pushen", [said("Mach weiter, ohne zu pushen.")], false],
+    ["statt zu pushen", [said("Statt zu pushen räum erst auf.")], false],
+    ["vergiss es", [said("Vergiss den Push.")], false],
+    ["lass es", [said("Lass den Push weg.")], false],
+    ["erst morgen", [said("Push das morgen.")], false],
+    ["ein Bericht", [said("Der Push ist gescheitert.")], false],
+    ["ein Bericht ohne ist", [said("Push fehlgeschlagen.")], false],
+    ["ein Bericht über gestern", [said("Den Push gestern hab ich gesehen.")], false],
+    ["ein Bericht über Claude", [said("Du hast schon gepusht.")], false],
+    ["ein Ja vor einem Bericht", [said("Ja, der Push ist durch.")], false],
+    ["eine Frage ohne Fragezeichen", [said("Sag mir, ob der Push durch ist.")], false],
+    ["ein Zeitpunkt", [said("Nach dem Hochladen prüfst du die Seite.")], false],
+    ["ich mache es selbst", [said("Ich lade das selbst hoch.")], false],
+    ["nur der Zweig der Karte", [said("Push den Zweig der Karte.")], false],
+    ["ein Ja nur zum Zweig der Karte", [claude("Soll ich den Zweig der Karte pushen?"), said("Ja.")], false],
+    // Verlangt oder erlaubt.
+    ["Knopf aus dem Kasten", [said("Ja, Push auf main")], true],
+    ["nur das Hauptwort", [said("Push auf main.")], true],
+    ["erst das eine, dann der Push", [said("Wenn die Tests grün sind, push das.")], true],
+    ["die Grundform am Ende", [said("Alles auf main pushen, dann aufräumen.")], true],
+    ["erlaubt", [said("Der Push ist freigegeben.")], true],
+    ["darf", [said("Du darfst jetzt pushen.")], true],
+    ["ich will", [said("Ich will, dass du das auf main pushst.")], true],
+    ["den Zweig nach main", [said("Push den Zweig auf main.")], true],
+    ["Ja und ein Bericht auf eine Frage", [claude("Soll ich noch einmal auf main pushen?"), said("Ja, der alte Push ist gescheitert.")], true],
   ];
   for (const [name, entries, expected] of table) {
     write(path.join(s.harness, "runtime", "harness", "freigaben.json"), {});
@@ -58,6 +85,40 @@ test("ein Ja gilt für einen Push; derselbe Stand darf noch einmal, ein neuer ni
   assert.deepEqual(await permit(s.ctx, [{ ...PUSH, commit: "c2" }], { transcript: s.transcript }), { ok: false, why: "spent", kind: "push" });
   assert.deepEqual(await permit(s.ctx, [{ ...PUSH, target: "push github.com/a/andere" }], { transcript: s.transcript }), { ok: false, why: "spent", kind: "push" });
   assert.equal(await granted(s, [yes, said("Push auch den neuen Stand.")], { ...PUSH, commit: "c2" }), true);
+});
+
+test("ein Ja deckt nach einem Befehl, der erst noch sichert, genau dessen Stand", async (t) => {
+  const s = setup(t);
+  const yes = said("Push das auf main.");
+  const moving = { kind: "push", target: PUSH.target, commit: null, after: "c0" };
+  const allowed = (action, extra = {}) => permit(s.ctx, [action], { transcript: s.transcript, ...extra }).then((result) => result.ok);
+  s.say(yes);
+  assert.equal(await allowed(moving), true, "git commit && git push");
+  assert.equal(await allowed(moving), true, "das Sichern ist gescheitert: derselbe Ausgangsstand");
+  assert.equal(await allowed({ ...PUSH, commit: "c1" }, { git: true }), true, "der Git-Hook sieht den fertigen Stand");
+  assert.equal(await allowed({ ...PUSH, commit: "c1" }), true, "noch einmal nach einem Netzfehler");
+  assert.equal(await allowed({ ...moving, after: "c1" }), false, "das nächste Sichern bringt Neues");
+  assert.equal(await allowed({ ...PUSH, commit: "c2" }, { git: true }), false);
+  // Ohne Git-Hook: Nur der eine Commit direkt danach ist gedeckt.
+  s.say(yes, said("Push auch das."));
+  assert.equal(await allowed({ ...moving, after: "c1" }), true);
+  assert.equal(await allowed({ ...PUSH, commit: "c9", parents: ["c8"] }), false);
+  assert.equal(await allowed({ ...PUSH, commit: "c2", parents: ["c1"] }), true);
+});
+
+test("jede Handlung braucht ihr eigenes Wort", async (t) => {
+  const s = setup(t);
+  const table = [
+    ["merge", "Führ den Pull Request zusammen.", true], ["merge", "Merge das.", true], ["merge", "Ja, Push auf main.", true], ["merge", "Push das.", false], ["merge", "Push den Zweig.", false],
+    ["live", "Stell die Seite live.", true], ["live", "Bitte deployen.", true], ["live", "Die Seite ist jetzt live.", false], ["live", "Push auf main.", false], ["live", "Veröffentliche das.", true],
+    ["database", "Spiel die Migration ein.", true], ["database", "Führ das SQL aus.", true], ["database", "Die Datenbank ist langsam.", false], ["database", "Push auf main.", false],
+    ["release", "Mach das Release.", true], ["release", "Push auf main.", false], ["delete", "Der Zweig ist gelöscht.", false], ["delete", "Das kann weg.", true],
+    ["branch", "Push den Zweig der Karte.", true], ["branch", "Push auf main.", true],
+  ];
+  for (const [kind, text, expected] of table) {
+    write(path.join(s.harness, "runtime", "harness", "freigaben.json"), {});
+    assert.equal(await granted(s, [said(text)], { kind, target: "x" }), expected, `${kind}: ${text}`);
+  }
 });
 
 test("die Zahl der gelesenen Nachrichten und die Wörter sind einstellbar", async (t) => {

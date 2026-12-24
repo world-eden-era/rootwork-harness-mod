@@ -1,6 +1,6 @@
 ---
 name: board-abarbeiten
-description: Als Orchestrator die Karten eines Boards nacheinander von Ready bis Done bringen (allgemeiner Weg). Nimm ihn, wenn mehrere Karten abgearbeitet werden sollen.
+description: Als Orchestrator die Karten eines Boards nacheinander von Ready bis Done bringen (erweiterter Weg). Nimm ihn, wenn mehrere Karten abgearbeitet werden sollen.
 ---
 
 # Board abarbeiten

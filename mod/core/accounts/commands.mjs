@@ -338,11 +338,15 @@ function dienstEintragen(ctx, args) {
 export const commands = {
   status: { hilfe: "[--konto Name]", run: status },
   check: { hilfe: "[--konto Name] [--strikt] [--baseline]", run: check },
-  login: { hilfe: "<dienst> [--konto Name | --profil Kennung] [--ersetzen] [--google-adresse Adresse]", run: login },
+  login: {
+    hilfe: "<dienst> [--konto Name | --profil Kennung] [--jahr] [--ersetzen] [--erwartet-login Name] [--google-adresse Adresse] [--teilrechte] [--github-url Adresse] [--api-url Adresse]"
+      + "  (--jahr: der Zugang für Läufe ohne Bedienung, nur Claude; die beiden letzten Adressen nur für Tests auf diesem Rechner)",
+    run: login,
+  },
   run: { hilfe: "[--konto Name] [--anmelden] [--ohne-beleg] -- <Befehl …>", run },
   bind: { hilfe: "[--konto Name] [--alle] [--mcp] [--strikt] [--dry-run]", run: binden },
   uebernehmen: { hilfe: "[--konto Name] [--clis a,b] [--von cli=Ordner] [--google-adresse Adresse] [--aus-tresor] [--dry-run]", run: uebernehmenBefehl },
-  anlegen: { hilfe: "<Name> [--git-name N --git-email E] [--erwartet gh=Name] [--benutzt a,b] [--standard] [--modus strikt]", run: anlegen },
+  anlegen: { hilfe: "<Name> [--art Art] [--git-name N --git-email E] [--erwartet gh=Name] [--benutzt a,b] [--standard] [--modus strikt]", run: anlegen },
   env: { hilfe: "--shell ps1|sh|json [--konto Name] [--fuer kind|settings]", run: umgebungZeigen },
   "google-konten": { hilfe: "[--konto Name]", run: googleKontenBefehl },
   audit: { hilfe: "", run: auditBefehl },

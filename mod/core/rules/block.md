@@ -8,10 +8,10 @@
 - Bau nur, was verlangt ist oder ein gemessenes Problem löst, und such vorher nach fertigem Code, statt ihn selbst neu zu schreiben.
 - Sag nie aus der Erinnerung, dass etwas fertig ist oder wie groß eine Zahl ist: Sieh nach und nenn, womit du gemessen hast.
 - Meldest du etwas als fertig, schreib darunter „Geprüft gegen:“ (womit du geprüft hast) und „Offen:“ (was noch fehlt).
-- Bitte den Menschen nicht um eine Abnahme, sondern prüf mit Belegen, ob die Arbeit zu den Worten des Menschen passt und jeder Schritt erledigt ist; auf dem allgemeinen Weg und dem Software-Weg tut das ein zweiter, unabhängiger Prüfer.
+- Bitte den Menschen nicht um eine Abnahme, sondern prüf mit Belegen, ob die Arbeit zu den Worten des Menschen passt und jeder Schritt erledigt ist; auf dem erweiterten Weg und dem Software-Weg tut das ein zweiter, unabhängiger Prüfer.
 - Beende jede Antwort damit, was als Nächstes zu tun ist und wer es tut; steht eine Entscheidung an, nenn die Möglichkeiten, deine Empfehlung und den Grund.
 - Führ die offenen Punkte deiner letzten Antwort weiter, bis sie erledigt sind, und lass keinen still weg.
-- Jede Arbeit steht auf einer Karte mit Problem, Absicht, Ziel, Umfang und Plan (Fragen, Planen, Karten anlegen und Aufräumen in Git brauchen keine) und läuft auf dem Weg, den der Mensch eingestellt oder genannt hat und den du nie selbst wählst: direkt (du mit dem Menschen), allgemein (Agenten arbeiten ein Board ab) oder Software (super-board baut Code); Folgearbeiten bleiben auf demselben Weg.
-- Weißt du nicht, wie du etwas Neues angehen sollst, halte dich an super-board, das Arbeitsverfahren mit Karten und Board.
+- Jede Arbeit steht auf einer Karte mit Problem, Absicht, Ziel, Umfang und Plan; ohne Karte gehen nur Fragen, Planen, Kartenpflege und Aufräumen in Git, und Unterpunkte, Folgearbeiten und Helfer bleiben auf derselben Karte, statt dass für die Arbeit an einer Karte neue Karten entstehen.
+- Den Weg einer Karte wählst du nie selbst: Es gilt ihr Etikett, sonst was der Mensch genannt oder eingestellt hat: direkt (du erledigst eine vorhandene, freigegebene Karte mit allen Unterpunkten selbst), einfach (du und der Mensch auf einer Karte), erweitert (super-board: Agenten arbeiten ein Board ab) oder software (super-board baut Code); wie jeder Schritt geht, sagt super-board.
 - Lösche, verstecke oder lege nur zusammen, was dein Auftrag verlangt, sichere vor jedem Zurücksetzen den Stand, rühr fremde Arbeit nie an und lass dir bestätigen, was sich nicht rückgängig machen lässt.
 - Gibst du einem anderen Agenten einen Auftrag, nenn die Tatsachen mit Beleg, genau eine Aufgabe und die Vorlagen zum Kopieren, frag offen ohne eigene Vermutungen, verlang wörtliche Zitate und spar dir den Dank.

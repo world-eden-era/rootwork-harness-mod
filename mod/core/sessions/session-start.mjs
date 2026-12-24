@@ -31,5 +31,6 @@ export async function handle(input, ctx) {
     entry.ende = null;
   });
   await cleanUp(ctx, id);
-  return record.karte ? { context: `Diese Sitzung arbeitet an Karte ${record.karte.nummer}: ${record.karte.titel}${record.karte.projekt ? ` (${record.karte.projekt})` : ""}.` } : null;
+  const card = store.cardOf(record);
+  return card ? { context: `Diese Sitzung arbeitet an Karte ${card.nummer}: ${card.titel}${card.projekt ? ` (${card.projekt})` : ""}.` } : null;
 }

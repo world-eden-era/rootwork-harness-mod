@@ -1,39 +1,48 @@
 ---
 name: arbeitsweg
-description: Die drei Arbeitswege des Harness (direkt, allgemein, Software), welcher gilt und wie eine Karte beginnt und endet. Nimm ihn, wenn eine neue Aufgabe kommt.
+description: Die vier Arbeitswege des Harness (direkt, einfach, erweitert, software), welcher für eine Karte gilt und wie eine Karte beginnt und endet. Nimm ihn, wenn eine neue Aufgabe kommt oder du nicht weißt, wie es an einer Karte weitergeht.
 ---
 
 # Arbeitsweg
 
-Jede Arbeit, die etwas ändert, hat eine Karte. Ohne Karte gehen: Fragen beantworten, Planen, Karten anlegen und Git-Pflege.
+Jede Arbeit, die etwas ändert, hat eine Karte. Ohne Karte gehen: Fragen beantworten, Planen, Karten pflegen und Aufräumen in Git. Unterpunkte, Folgearbeiten und Helfer bleiben auf derselben Karte.
 
 ## Welcher Weg gilt
 
-Er steht in der Einstellung des Harness, des Projekts oder der Sitzung: `harness einstellung zeigen --feld arbeitsweg --projekt <Name>`. Sagt der Mensch im Chat etwas anderes, gilt sein Wort. Du stellst den Weg nicht um.
+1. Das Etikett an der Karte: `weg:direkt`, `weg:einfach`, `weg:erweitert` oder `weg:software`.
+2. Ohne Etikett die Einstellung der Sitzung, dann des Projekts, dann des Harness.
 
-| Weg | Wer arbeitet | Braucht |
-|---|---|---|
-| direkt | diese eine Sitzung | ein Repo auf GitHub |
-| allgemein | Planer, Bauer, Tester und Prüfer an einem Board | Repo und Board |
-| Software | super-board | Repo, Board, super-board im Projekt (Skill `software-weg`) |
+`harness karte zeigen <Nummer>` nennt den Weg einer Karte und, nach welchem Weg sie getestet und geprüft wird. Nennt der Mensch im Chat einen anderen Weg, schreibst du ihn an die Karte: `harness karte weg <Nummer> <Weg>`. Selbst wählst du nie einen Weg mit weniger Prüfung.
 
-## Wie eine Karte beginnt und endet
-
-1. Problem, Intent, Goal und Scope aus dem Auftrag ableiten. Nur Unklares fragen.
-2. Die Karte anlegen: `harness karte anlegen --titel … --problem … --intent … --goal … --scope … --zitat <Wortlaut> -- <Schritt 1> <Schritt 2>`.
-3. Beginnen: `harness karte beginnen <Nummer>`.
-4. Jeden erledigten Schritt sofort abhaken: `harness karte haken <Nummer> <Schritt>`.
-5. Am Ende jeden Punkt mit Beleg prüfen: `harness karte bericht <Nummer> --geprueft …`.
-6. Abschließen: `harness karte abschliessen <Nummer>`. Das geht nur, wenn alle Schritte abgehakt sind und eine Prüfung an der Karte steht.
+| Weg | Wer arbeitet | Karten | Wer testet und prüft |
+|---|---|---|---|
+| direkt | diese Sitzung oder ein Bauer | eine, die es schon gibt | wie es der Weg der Auftragskarte verlangt |
+| einfach | der Mensch und diese Sitzung | eine Karte mit Checkliste | diese Sitzung, erst Test, dann Prüfung |
+| erweitert | super-board: Planer, Bauer, Tester, Prüfer | eine Auftragskarte, jeder Unterpunkt eine Unterkarte | ein Tester, danach ein anderer Agent als Prüfer |
+| software | super-board mit Code | wie erweitert | dazu Pull Request und Prüfgate |
 
 ## Direkter Weg
 
-Du machst alles selbst, in dieser Reihenfolge: Unklares klären (Skill `planen`), Karte anlegen, Schritte abarbeiten (Skill `bauen`), ausprobieren (Skill `testen`), Ergebnis prüfen (Skill `pruefen`).
+Die Karte gibt es schon, und sie ist freigegeben. Du klärst nichts neu mit dem Menschen und legst keine Karte an.
 
-## Allgemeiner Weg
+1. Beginnen: `harness karte beginnen <Nummer>`.
+2. Selbst planen (`/plan`) und jeden Unterpunkt selbst ausarbeiten. Fehlen Unterpunkte, kommen sie an dieselbe Karte: `harness karte unterpunkte <Nummer> --unter <Schritt> -- <Unterpunkt> <Unterpunkt>`.
+3. Jeden Unterpunkt sofort abhaken: `harness karte haken <Nummer> <Schritt>`.
+4. Bericht: `harness karte bericht <Nummer> --getan <was und wo>`. Test, Prüfung und Abschluss laufen danach so, wie es der Weg der Auftragskarte vorgibt.
 
-Du bist Orchestrator: Skill `board-abarbeiten`.
+## Einfacher Weg
+
+1. Unklares mit dem Menschen klären (`/grill-me`); Fakten suchst du selbst.
+2. Eine Karte im Ticketformat anlegen: `harness karte anlegen --titel … --problem … --intent … --goal … --scope … --zitat <Wortlaut> -- <Schritt 1> <Schritt 2>`. Der Auftrag im Chat ist die Freigabe.
+3. Beginnen und abarbeiten wie auf dem direkten Weg.
+4. Testen nach `/super-qa`: jedes Kriterium mit Beleg durchgehen, `harness karte bericht <Nummer> --getestet <je Punkt: getan, gesehen>`.
+5. Prüfen nach `/super-review`: das Ergebnis gegen den Auftrag halten, `harness karte bericht <Nummer> --geprueft <was, womit, was auffiel>`.
+6. Abschließen: `harness karte abschliessen <Nummer>`. Hochladen auf den Hauptzweig und Veröffentlichen nur nach seinem Wort.
+
+## Erweiterter Weg und Software-Weg
+
+Du bist Orchestrator: Skill `board-abarbeiten`, bei Code dazu Skill `software-weg`.
 
 ## Spalten
 
-Backlog (angelegt), Ready (freigegeben), Building (in Arbeit), QA (wird ausprobiert), Review (wird geprüft), Blocked (wartet auf einen Menschen), Done (fertig). Wer nach Ready ziehen darf, ist eingestellt.
+Backlog (angelegt), Ready (freigegeben), Building (in Arbeit), QA (wird ausprobiert), Review (wird geprüft), Blocked (wartet auf einen Menschen), Done (fertig). Auf dem erweiterten Weg und dem Software-Weg zieht der Mensch nach Ready.

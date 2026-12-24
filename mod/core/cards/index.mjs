@@ -1,14 +1,18 @@
 // Karten auf GitHub (Fragen 20, 21, 32, 40, 42): lesen, anlegen, abhaken, verschieben, zurückgeben, abschließen. Alles, was der Harness an Karten schreibt, läuft hier
-// durch; Kommentare werden nur angehängt, nur der Statuskommentar einer Sitzung wird geändert. Vorlagen: harness-core/karten/direkt-befehle.mjs, ready.mjs, bericht.mjs.
+// durch; Kommentare werden nur angehängt, nur der Statuskommentar einer Sitzung wird geändert. Welcher Arbeitsweg an einer Karte gilt, sagt way.mjs; was Test und Prüfung zählen, sagt
+// proof.mjs. Vorlagen: harness-core/karten/direkt-befehle.mjs, ready.mjs, bericht.mjs.
 import path from "node:path";
-import { AGENT_NAMES, COLUMNS } from "../lib/defaults.mjs";
+import { AGENT_NAMES, COLUMNS, TYPES } from "../lib/defaults.mjs";
 import { withLock } from "../lib/lock.mjs";
 import { HarnessError } from "../lib/result.mjs";
 import { runtimeDir } from "../lib/root.mjs";
 import { effective, value } from "../lib/settings.mjs";
 import * as sessions from "../sessions/store.mjs";
 import * as gitHub from "./github.mjs";
-import { checklist, fromOwner, markOf, missing, points, supplement, tickLine, withMark, withoutMarks } from "./text.mjs";
+import { namesCard, saidByOwner } from "./owner.mjs";
+import { demandProof, evidence, nextRound, valid } from "./proof.mjs";
+import { addSteps, checklist, fromOwner, markOf, missing, points, supplement, tickLine, withMark, withoutMarks } from "./text.mjs";
+import { labelLook, mayLabel, onBoard, wayLabel, wayOf, waysOn } from "./way.mjs";
 
 const WHO = { bauer: "builder", tester: "qa", pruefer: "reviewer", orchestrator: "orchestrator", planer: "orchestrator" };
 const RUNNING = ["laeuft", "fehlgeschlagen"];
@@ -24,8 +28,14 @@ const number = (nummer) => {
   if (!found) throw new HarnessError("Es fehlt die Nummer der Karte, zum Beispiel 12.", "KARTE_FEHLT");
   return Number(found[1]);
 };
-/** Wer gerade schreibt: der Typ aus dem Aufruf, sonst der der Sitzung. */
-export const typeFor = (ctx, typ) => typ ?? sessions.typeOf(ctx.session ? sessions.read(ctx.harness, ctx.session) : null);
+/** Wer gerade schreibt: der Typ aus dem Aufruf, sonst der des Agenten, sonst der der Sitzung. */
+export function typeFor(ctx, typ) {
+  if (typ && !TYPES.includes(typ)) throw new HarnessError(`Den Agententyp „${typ}“ gibt es nicht. Es gibt: ${TYPES.join(", ")}.`, "TYP_UNBEKANNT");
+  const record = ctx.session ? sessions.read(ctx.harness, ctx.session) : null;
+  return typ ?? sessions.pluginType(ctx.agentType) ?? sessions.cardsOf(record).find((entry) => ctx.agent && entry.agent === ctx.agent)?.typ ?? sessions.typeOf(record);
+}
+/** Der Weg einer gelesenen Karte für diese Sitzung. */
+const wayFor = (ctx, projekt, raw, sitzung = ctx.session) => wayOf(ctx, { labels: raw.labels, eltern: raw.eltern?.labels, projekt, sitzung });
 
 export const columnName = (ctx, column) => value(ctx.settings, "board.spalten")?.[column] ?? column;
 /** Die Spalte des Harness zu einem Namen (eigener Name vom Board oder der englische), oder null. */
@@ -45,6 +55,10 @@ async function readRaw(ctx, projekt, nummer) {
 
 const latestStatus = (comments) => comments.map((comment) => ({ ...comment, mark: markOf(comment.body) })).filter((comment) => comment.mark?.art === "status")
   .sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt)))[0] ?? null;
+
+/** Der Stand, den eine Sitzung dieses Rechners nur hier vermerkt hat (Einstellung „board.statuskommentar“ aus). */
+const localStatus = (records, key) => records.filter((record) => record.staende?.[key]).map((record) => ({ updatedAt: record.staende[key].zeit, mark: { art: "status", sitzung: record.id, ...record.staende[key] } }))
+  .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0] ?? null;
 
 /** Die Statuskommentare der Sitzungen dieses Rechners an der Karte, die nicht unter den letzten 20 stehen, einzeln nachgelesen. */
 async function olderStatus(ctx, raw, projekt, records) {
@@ -68,7 +82,7 @@ const BY_COLUMN = { Building: "bauer", QA: "tester", Review: "pruefer" };
 /** Eine Karte in der Form des Fensters (mod/types `Karte`), dazu Spalte, Text und die vier Punkte. */
 async function toCard(ctx, projekt, raw, spalte, records = sessions.all(ctx.harness)) {
   const comments = [...raw.kommentare, ...(await olderStatus(ctx, raw, projekt, records))];
-  const status = latestStatus(comments);
+  const status = latestStatus(comments) ?? localStatus(records, cardKey(raw.repo, raw.nummer));
   const here = status && records.find((record) => record.id === status.mark.sitzung);
   const running = status && RUNNING.includes(status.mark.stand) && !here?.ende;
   const steps = checklist(raw.text);
@@ -77,27 +91,27 @@ async function toCard(ctx, projekt, raw, spalte, records = sessions.all(ctx.harn
     const named = Number(status.mark.schritt) - 1;
     current = steps[named] && !steps[named].done ? named : steps.findIndex((step) => !step.done);
   }
-  const weg = effective(ctx.settings, { projekt }, "arbeitsweg").wert;
+  const { weg, danach } = wayFor(ctx, projekt, raw, status?.mark.sitzung ?? null);
   const column = columnKey(ctx, spalte) ?? spalte;
   const typ = status?.mark.typ ?? BY_COLUMN[column] ?? null;
   const nameOf = (mark, author) => (mark?.sitzung ? (records.find((record) => record.id === mark.sitzung)?.name ?? (AGENT_NAMES[mark.typ] ?? "Sitzung")) : author?.login ?? "GitHub");
   return {
-    nummer: raw.nummer, titel: raw.titel, projekt: projekt ?? path.basename(ctx.harness), weg,
-    agententyp: weg === "direkt" && (!typ || typ === "orchestrator") ? null : typ,
+    nummer: raw.nummer, titel: raw.titel, projekt: projekt ?? path.basename(ctx.harness), weg, danach,
+    agententyp: !onBoard(weg) && (!typ || typ === "orchestrator") ? null : typ,
     plan: steps.map((step, index) => ({ text: step.text, stand: step.done ? "erledigt" : index === current ? status.mark.stand : "offen" })),
     kommentare: raw.kommentare.filter((comment) => markOf(comment.body)?.art !== "status").map((comment) => ({ sitzung: nameOf(markOf(comment.body), comment.author), zeit: comment.createdAt, text: withoutMarks(comment.body) })),
     ...(status ? { zuletzt: Date.parse(status.updatedAt) } : {}),
     adresse: address(ctx, projekt, raw.repo, raw.nummer),
-    spalte: column, url: raw.url, repo: raw.repo, offen: raw.offen, zustaendige: raw.zustaendige, labels: raw.labels,
+    spalte: column, url: raw.url, repo: raw.repo, offen: raw.offen, zustaendige: raw.zustaendige, labels: raw.labels, eltern: raw.eltern, unterkarten: raw.unterkarten,
     ...points(raw.text),
   };
 }
 
+const columnOn = (raw, board) => raw.felder.find((field) => field.board === board?.id)?.spalte ?? null;
 export async function readCard(ctx, { projekt = ctx.project, nummer }) {
   const { raw } = await readRaw(ctx, projekt, nummer);
   const board = raw.felder.length ? await gitHub.boardOf(ctx, raw.repo, { projekt }) : null;
-  const spalte = raw.felder.find((field) => field.board === board?.id)?.spalte ?? null;
-  return { ...(await toCard(ctx, projekt, raw, spalte)), text: raw.text };
+  return { ...(await toCard(ctx, projekt, raw, columnOn(raw, board))), text: raw.text };
 }
 
 const statusFilter = (ctx, columns) => `status:${columns.map((column) => columnName(ctx, column)).map((name) => (/[\s,]/u.test(name) ? `"${name}"` : name)).join(",")}`;
@@ -110,21 +124,19 @@ export async function listColumn(ctx, { projekt = ctx.project, spalte }) {
   const board = await gitHub.boardOf(ctx, repo, { projekt });
   if (!board) throw noBoard();
   if (!optionOf(ctx, board, column)) throw missingColumn(ctx, column);
-  const found = await gitHub.columnItems(ctx, board.id, statusFilter(ctx, [column]), { projekt, max: value(ctx.settings, "board.listeMax") ?? 200 });
-  const karten = found.karten.filter((card) => card.offen && card.repo?.toLowerCase() === repo.toLowerCase()).map((card) => {
+  const found = await gitHub.boardItems(ctx, board.id, statusFilter(ctx, [column]), { projekt, max: ctx.settings.board.listeMax });
+  const karten = found.karten.map((item) => item.karte).filter((card) => card.offen && card.repo?.toLowerCase() === repo.toLowerCase()).map((card) => {
     const gaps = missing(card.text);
-    return { nummer: card.nummer, titel: card.titel, zustaendige: card.zustaendige, fehlt: gaps.punkte, inSpec: gaps.inSpec, plan: checklist(card.text).length, url: card.url };
+    return { nummer: card.nummer, titel: card.titel, weg: wayFor(ctx, projekt, card).weg, zustaendige: card.zustaendige, fehlt: gaps.punkte, inSpec: gaps.inSpec, plan: checklist(card.text).length, url: card.url };
   });
-  return { spalte: column, karten, abgeschnitten: found.mehr };
+  return { spalte: column, karten, abgeschnitten: found.mehr, ...(board.unklar ? { hinweis: gitHub.unclearBoard(repo, board) } : {}) };
 }
-
-const active = (record) => !record.ende && record.karte;
 
 /** Die Karten in Arbeit: je Projekt mit Board die der Spalten aus `live.spalten`, dazu die, an denen hier eine Sitzung arbeitet. */
 export async function listInWork(ctx) {
   const records = sessions.all(ctx.harness);
-  const working = records.filter(active);
-  const projects = [...new Set([ctx.project, ...Object.keys(ctx.settings.projekte), ...working.map((record) => record.karte.projekt)].filter(Boolean))];
+  const working = records.filter((record) => !record.ende).flatMap((record) => sessions.cardsOf(record));
+  const projects = [...new Set([ctx.project, ...Object.keys(ctx.settings.projekte), ...working.map((entry) => entry.projekt)].filter(Boolean))];
   const filter = statusFilter(ctx, ctx.settings.live.spalten);
   const meldungen = [];
   const report = (projekt, error) => meldungen.push(`Die Karten von ${projekt} lassen sich nicht lesen: ${error.message}`);
@@ -134,12 +146,14 @@ export async function listInWork(ctx) {
       if (!repo) return [];
       const board = await gitHub.boardOf(ctx, repo, { projekt });
       if (!board) return [];
-      const items = await gitHub.boardItems(ctx, board.id, filter, { projekt });
+      if (board.unklar) meldungen.push(gitHub.unclearBoard(repo, board));
+      const { karten: items, mehr } = await gitHub.boardItems(ctx, board.id, filter, { projekt, kommentare: true, max: ctx.settings.board.listeMax });
+      if (mehr) meldungen.push(`Auf dem Board von ${projekt} sind mehr als ${ctx.settings.board.listeMax} Karten in Arbeit; gezeigt werden nur so viele.`);
       return Promise.all(items.filter((item) => item.karte.repo?.toLowerCase() === repo.toLowerCase()).map((item) => toCard(ctx, projekt, item.karte, item.spalte, records)));
     } catch (error) { report(projekt, error); return []; }
   }));
   const karten = [...new Map(lists.flat().map((card) => [card.url, card])).values()];
-  for (const { projekt, repo, nummer } of working.map((record) => record.karte)) {
+  for (const { projekt, repo, nummer } of working) {
     if (karten.some((card) => card.nummer === nummer && card.repo?.toLowerCase() === repo?.toLowerCase())) continue;
     try {
       const card = await readCard(ctx, { projekt, nummer });
@@ -156,43 +170,57 @@ const optionOf = (ctx, board, column) => board.feld.options.find((option) => opt
 const noBoard = () => new HarnessError("Dieses Projekt hat noch kein Board. Ein Board richtet nur du ein: im Fenster unter „Board einrichten“ oder mit „harness karte board“.", "BOARD_FEHLT");
 
 async function place(ctx, board, raw, column, projekt) {
+  gitHub.demandBoard(raw.repo, board);
   const option = optionOf(ctx, board, column);
   if (!option) throw missingColumn(ctx, column);
   const item = raw.felder?.find((field) => field.board === board.id)?.id ?? (await gitHub.addItem(ctx, board.id, raw.id, { projekt }));
   await gitHub.setOption(ctx, { boardId: board.id, itemId: item, fieldId: board.feld.id, optionId: option.id }, { projekt });
 }
 
-/** Legt eine Karte an (auch für den Import): { nummer, url }. Auf dem Software-Weg ohne Zuständigen, weil super-board nur solche Karten nimmt. */
-export async function createCard(ctx, { projekt = ctx.project, titel, text = "", spalte = null, zustaendige = null }) {
+/**
+ * Legt eine Karte an (auch für den Import): { nummer, url, weg }. Auf den Wegen von super-board ohne Zuständigen, weil es nur solche Karten nimmt.
+ * `weg`: der Arbeitsweg, der als Etikett an die Karte kommt; `unter`: die Auftragskarte, unter der sie als Unterkarte steht.
+ */
+export async function createCard(ctx, { projekt = ctx.project, titel, text = "", spalte = null, zustaendige = null, weg = null, unter = null }) {
   const title = String(titel ?? "").replace(/\s+/gu, " ").trim();
   if (!title) throw new HarnessError("Eine Karte braucht einen Titel.", "TITEL_FEHLT");
   const column = spalte ? columnKey(ctx, spalte) : "Backlog";
   if (!column) throw new HarnessError(`Die Spalte „${spalte}“ gibt es nicht. Es gibt: ${COLUMNS.join(", ")}.`, "SPALTE_UNBEKANNT");
   const repo = await gitHub.repoOf(ctx, projekt);
-  const weg = settingFor(ctx, projekt, "arbeitsweg");
-  const board = await gitHub.boardOf(ctx, repo, { projekt });
-  if (!board && weg !== "direkt") throw noBoard();
+  const parent = unter === null ? null : await gitHub.readIssue(ctx, repo, number(unter), { projekt });
+  if (parent && !parent.offen) throw new HarnessError(`Die Auftragskarte ${parent.nummer} ist geschlossen; darunter kommt keine neue Karte.`, "KARTE_ZU");
+  const labels = weg ? [wayLabel(weg)] : [];
+  if (weg && !parent) mayLabel(ctx, { weg, projekt });
+  const way = wayOf(ctx, { labels, eltern: parent?.labels, projekt });
+  if (way.weg === "direkt" && !parent) throw new HarnessError("Der direkte Weg erledigt Arbeit an einer Karte, die es schon gibt: Beginne sie mit „harness karte beginnen <Nummer>“. Als neue Karte gibt es ihn nur unter einer Auftragskarte (--unter <Nummer>).", "DIREKT_NEU");
+  const board = gitHub.demandBoard(repo, await gitHub.boardOf(ctx, repo, { projekt }));
+  if (!board && onBoard(way.danach)) throw noBoard();
   if (board && !optionOf(ctx, board, column)) throw missingColumn(ctx, column);
   const chosen = zustaendige ?? (ctx.settings.board.zustaendige.length ? ctx.settings.board.zustaendige : ["@me"]);
-  const assignees = weg === "software" ? [] : chosen;
-  const output = await gitHub.gh(ctx, ["issue", "create", "-R", repo, "--title", title, "--body-file", "-", ...assignees.flatMap((login) => ["--assignee", login])], { input: text, projekt });
+  const assignees = onBoard(way.danach) ? [] : chosen;
+  if (weg) await gitHub.makeLabels(ctx, repo, labels, { [labels[0]]: labelLook(weg) }, { projekt });
+  const output = await gitHub.gh(ctx, ["issue", "create", "-R", repo, "--title", title, "--body-file", "-", ...labels.flatMap((name) => ["--label", name]), ...assignees.flatMap((login) => ["--assignee", login])], { input: text, projekt });
   const url = output.split(/\s+/u).filter((part) => /^https:\/\/\S+\/issues\/\d+$/u.test(part)).pop();
   if (!url) throw new HarnessError("GitHub hat keine Adresse der neuen Karte genannt. Sieh im Repo nach, bevor du es noch einmal versuchst.", "GH_FEHLER");
   const nummer = Number(url.slice(url.lastIndexOf("/") + 1));
-  if (board) {
-    try {
-      await place(ctx, board, await gitHub.readIssue(ctx, repo, nummer, { projekt }), column, projekt);
-    } catch (error) {
-      throw new HarnessError(`Die Karte ${nummer} ist angelegt, steht aber noch nicht auf dem Board: ${error.message}`, "BOARD_FEHLER", { nummer, url });
+  if (board || parent) {
+    const made = await gitHub.readIssue(ctx, repo, nummer, { projekt });
+    if (parent) {
+      try { await gitHub.addSubIssue(ctx, parent.id, made.id, { projekt }); }
+      catch (error) { throw new HarnessError(`Die Karte ${nummer} ist angelegt, hängt aber noch nicht unter Karte ${parent.nummer}: ${error.message}`, "UNTERKARTE_FEHLER", { nummer, url }); }
+    }
+    if (board) {
+      try { await place(ctx, board, made, column, projekt); }
+      catch (error) { throw new HarnessError(`Die Karte ${nummer} ist angelegt, steht aber noch nicht auf dem Board: ${error.message}`, "BOARD_FEHLER", { nummer, url }); }
     }
   }
-  return { nummer, url };
+  return { nummer, url, weg: way.weg };
 }
 
 /** Ein Kommentar mit der Kennung der Sitzung; `art` notiz, bericht, rueckgabe. */
 async function writeComment(ctx, { raw, projekt, art, typ, werte = {}, text }) {
   const type = typeFor(ctx, typ);
-  await gitHub.addComment(ctx, raw.id, withMark(art, { sitzung: ctx.session, typ: type, von: ctx.person ? "mensch" : null, ...werte }, text), { projekt });
+  await gitHub.addComment(ctx, raw.id, withMark(art, { sitzung: ctx.session, agent: ctx.agent, typ: type, von: ctx.person ? "mensch" : null, ...werte }, text), { projekt });
   return type;
 }
 
@@ -204,18 +232,42 @@ export async function comment(ctx, { projekt = ctx.project, nummer, text, typ })
   return { nummer: raw.nummer };
 }
 
-/** Ein Bericht im Format von super-board; mit `geprueft` gilt er als Prüfung der Karte. */
-export async function report(ctx, { projekt = ctx.project, nummer, geprueft, getan, offen, typ }) {
+const actor = (ctx) => `${ctx.session ?? ""}|${ctx.agent ?? ""}`;
+const builtHere = (ctx, key) => (ctx.session ? sessions.read(ctx.harness, ctx.session)?.gebaut?.[key] ?? [] : []);
+
+/** Ob dieser Test oder diese Prüfung an der Karte zählen kann; sonst ein Satz, was zuerst kommt. */
+async function mayProve(ctx, { raw, projekt, typ, art }) {
+  const name = art === "test" ? "Der Test" : "Die Prüfung";
+  const open = checklist(raw.text).filter((step) => !step.done).length;
+  if (open) throw new HarnessError(`${name} kommt nach der Arbeit: An Karte ${raw.nummer} ${open === 1 ? "ist noch ein Schritt" : `sind noch ${open} Schritte`} offen. Ist etwas nicht fertig, schreib es mit --offen in den Bericht.`, "OFFEN");
+  const { danach } = wayFor(ctx, projekt, raw);
+  const agents = onBoard(danach) && !ctx.person;
+  const wanted = art === "test" ? "tester" : "pruefer";
+  if (agents && typ !== wanted) throw new HarnessError(`Auf diesem Weg ${art === "test" ? "testet ein eigener Tester" : "prüft ein eigener Prüfer"}: Starte dafür einen Agenten vom Typ ${wanted}.`, "FALSCHER_TYP");
+  if (agents && builtHere(ctx, cardKey(raw.repo, raw.nummer)).includes(ctx.agent ?? "")) throw new HarnessError(`Wer an Karte ${raw.nummer} gearbeitet hat, testet und prüft sie nicht selbst: Starte dafür einen eigenen Agenten (${wanted}).`, "SELBST_GEPRUEFT");
+  if (art === "test" || ctx.person) return;
+  const { test } = valid(await proofs(ctx, raw, projekt), { geaendert: raw.geaendert, danach });
+  if (!test) throw new HarnessError(`Erst der Test, dann die Prüfung: An Karte ${raw.nummer} steht noch kein Test für den heutigen Stand.`, "KEIN_TEST");
+  if (agents && test.wer === actor(ctx)) throw new HarnessError(`Karte ${raw.nummer} hast du selbst getestet; auf diesem Weg prüft sie ein zweiter Agent.`, "SELBST_GEPRUEFT");
+}
+
+/** Ein Bericht im Format von super-board. Mit `getestet` gilt er als Test, mit `geprueft` als Prüfung der Karte; steht darin noch etwas Offenes, gilt er als keins von beiden. */
+export async function report(ctx, { projekt = ctx.project, nummer, getestet, geprueft, getan, offen, typ }) {
   const one = (text) => String(text ?? "").replace(/\s+/gu, " ").trim();
-  if (!one(geprueft) && !one(getan)) throw new HarnessError("Es fehlt, was geprüft (--geprueft) oder getan (--getan) wurde.", "TEXT_FEHLT");
+  const [did, checked, tested, left] = [getan, geprueft, getestet, offen].map(one);
+  if (!did && !checked && !tested) throw new HarnessError("Es fehlt, was getan (--getan), getestet (--getestet) oder geprüft (--geprueft) wurde.", "TEXT_FEHLT");
+  if (checked && tested) throw new HarnessError("Test und Prüfung sind zwei Berichte: erst --getestet, danach ein eigener mit --geprueft.", "ZWEI_BERICHTE");
   const { raw } = await readRaw(ctx, projekt, nummer);
   const type = typeFor(ctx, typ);
-  const lines = [`[${WHO[type]}] [report] ${one(offen) ? "⏳ offen" : "✅ fertig"} · ${now()}`, `Did: ${one(getan) || one(geprueft)}`];
-  if (one(geprueft) && one(getan)) lines.push(`✅ Geprüft: ${one(geprueft)}`);
-  if (one(offen)) lines.push(`❌ Not done: ${one(offen)}`);
-  await writeComment(ctx, { raw, projekt, art: "bericht", typ: type, werte: { pruefung: one(geprueft) ? "ja" : "nein" }, text: lines.join("\n") });
+  // Ein Tester, der „geprüft“ schreibt, hat getestet.
+  const art = tested || (checked && type === "tester") ? "test" : checked ? "pruefung" : null;
+  if (art && !left) await mayProve(ctx, { raw, projekt, typ: type, art });
+  const lines = [`[${WHO[type]}] [report] ${left ? "⏳ offen" : "✅ fertig"} · ${now()}`, `Did: ${did || tested || checked}`];
+  if (did && (tested || checked)) lines.push(`✅ ${art === "test" ? "Getestet" : "Geprüft"}: ${tested || checked}`);
+  if (left) lines.push(`❌ Not done: ${left}`);
+  await writeComment(ctx, { raw, projekt, art: "bericht", typ: type, werte: { test: art === "test" ? "ja" : null, pruefung: art === "pruefung" ? "ja" : "nein", offen: left ? "ja" : null }, text: lines.join("\n") });
   await forget(ctx);
-  return { nummer: raw.nummer, pruefung: Boolean(one(geprueft)) };
+  return { nummer: raw.nummer, test: art === "test" && !left, pruefung: art === "pruefung" && !left };
 }
 
 // --- Status und Abhaken ------------------------------------------------------
@@ -230,7 +282,12 @@ export async function setStatus(ctx, { projekt = ctx.project, nummer, stand, sch
   const repo = await gitHub.repoOf(ctx, projekt);
   const card = number(nummer);
   const sitzung = sessionId(ctx);
-  const body = statusText({ sitzung, typ: typeFor(ctx, typ), stand, schritt, text });
+  const type = typeFor(ctx, typ);
+  if (!ctx.settings.board.statuskommentar) {
+    await sessions.update(ctx.harness, sitzung, (record) => { record.staende = { ...record.staende, [cardKey(repo, card)]: { typ: type, stand, schritt, zeit: new Date().toISOString() } }; delete record.stand; });
+    return { id: null };
+  }
+  const body = statusText({ sitzung, typ: type, stand, schritt, text });
   return locked(ctx, repo, card, async () => {
     const known = sessions.read(ctx.harness, sitzung)?.status?.[cardKey(repo, card)];
     let id = known ?? null;
@@ -244,6 +301,13 @@ export async function setStatus(ctx, { projekt = ctx.project, nummer, stand, sch
     await sessions.update(ctx.harness, sitzung, (record) => { record.status = { ...record.status, [cardKey(repo, card)]: id }; delete record.stand; });
     return { id };
   });
+}
+
+const hasStatus = (ctx, key) => { const record = ctx.session ? sessions.read(ctx.harness, ctx.session) : null; return Boolean(record?.status?.[key] || record?.staende?.[key]); };
+/** Merkt, wer an der Karte gearbeitet hat: Der testet und prüft sie auf den Wegen von super-board nicht selbst. */
+export async function remember(ctx, key) {
+  if (!ctx.session || !sessions.read(ctx.harness, ctx.session)) return;
+  await sessions.update(ctx.harness, ctx.session, (record) => { record.gebaut = { ...record.gebaut, [key]: [...new Set([...(record.gebaut?.[key] ?? []), ctx.agent ?? ""])] }; });
 }
 
 /** Ein Schritt als Nummer (ab 1) oder sein Text, auch ein eindeutiger Teil davon. */
@@ -284,9 +348,11 @@ export async function tickStep(ctx, { projekt = ctx.project, nummer, schritt, ty
     }
     throw new HarnessError(`Der Haken an Karte ${card} ist dreimal wieder verschwunden: Jemand anderes schreibt gerade an der Karte. Versuch es später noch einmal.`, "HAKEN_WEG");
   });
+  const type = typeFor(ctx, typ);
+  if (!["tester", "pruefer"].includes(type)) await remember(ctx, cardKey(repo, card));
   await forget(ctx);
   const open = result.steps.flatMap((step, index) => (step.done ? [] : [index]));
-  if (ctx.session && sessions.read(ctx.harness, ctx.session)?.status?.[cardKey(repo, card)]) {
+  if (hasStatus(ctx, cardKey(repo, card))) {
     const next = open[0];
     await setStatus(ctx, { projekt, nummer: card, typ, stand: next === undefined ? "wartet" : "laeuft", schritt: next === undefined ? null : next + 1, text: next === undefined ? "Alle Schritte sind abgehakt." : result.steps[next].text });
   }
@@ -300,12 +366,13 @@ export async function completeCard(ctx, { projekt = ctx.project, nummer, werte =
   const repo = await gitHub.repoOf(ctx, projekt);
   const card = number(nummer);
   const me = await gitHub.account(ctx, { projekt });
+  const belegt = ctx.person || saidByOwner(ctx, zitat);
   const result = await locked(ctx, repo, card, async () => {
     let dazu = [];
     for (let attempt = 1; attempt <= 3; attempt += 1) {
       const raw = await gitHub.readIssue(ctx, repo, card, { projekt });
       ownCard(raw, me, "ergänzt sie");
-      const wanted = { werte, zitat, plan, labels: raw.labels, mensch: ctx.person };
+      const wanted = { werte, zitat, plan, labels: raw.labels, belegt };
       const next = supplement(raw.text, wanted);
       if (!next.dazu.length) return { text: raw.text, dazu, versuche: attempt };
       // Vor dem Schreiben prüfen, ob der Harness das Nachgetragene wiederfindet (nicht in einem offenen Codeblock).
@@ -321,17 +388,56 @@ export async function completeCard(ctx, { projekt = ctx.project, nummer, werte =
   return { nummer: card, dazu: result.dazu, fehlt: missing(result.text), versuche: result.versuche };
 }
 
+/** Unterpunkte, die sich beim Arbeiten ergeben, an derselben Karte statt als neue Karten. `unter`: der Schritt, zu dem sie gehören; ohne ihn ans Ende des Plans. */
+export async function addSubSteps(ctx, { projekt = ctx.project, nummer, unter = null, schritte }) {
+  const repo = await gitHub.repoOf(ctx, projekt);
+  const card = number(nummer);
+  const me = await gitHub.account(ctx, { projekt });
+  const steps = await locked(ctx, repo, card, async () => {
+    for (let attempt = 1; attempt <= 3; attempt += 1) {
+      const raw = await gitHub.readIssue(ctx, repo, card, { projekt });
+      ownCard(raw, me, "ergänzt sie");
+      const plan = checklist(raw.text);
+      if (!plan.length) throw new HarnessError(`Karte ${card} hat noch keinen Plan. Trag ihn mit „harness karte ergaenzen ${card} -- <Schritt> <Schritt>“ ein.`, "KEIN_PLAN");
+      const fresh = schritte.filter((step) => !plan.some((entry) => entry.text === step));
+      if (!fresh.length) return plan;
+      await gitHub.setBody(ctx, repo, card, addSteps(raw.text, fresh, unter === null ? null : plan[findStep(plan, unter)].zeile), { projekt });
+      const after = checklist((await gitHub.readIssue(ctx, repo, card, { projekt })).text);
+      if (fresh.every((step) => after.some((entry) => entry.text === step))) return after;
+    }
+    throw new HarnessError(`Die Unterpunkte an Karte ${card} sind dreimal wieder verschwunden: Jemand anderes schreibt gerade an der Karte. Versuch es später noch einmal.`, "TEXT_WEG");
+  });
+  await forget(ctx);
+  return { nummer: card, gesamt: steps.length, offen: steps.filter((step) => !step.done).length };
+}
+
+/** Schreibt den Arbeitsweg als Etikett an eine vorhandene Karte; ein anderer Weg kommt weg, „direkt“ steht neben dem Weg, nach dem getestet und geprüft wird. */
+export async function setWay(ctx, { projekt = ctx.project, nummer, weg }) {
+  const { repo, raw } = await readRaw(ctx, projekt, nummer);
+  mayLabel(ctx, { weg, projekt, bisher: raw.labels });
+  const now = waysOn(raw.labels);
+  const remove = weg === "direkt" ? [] : raw.labels.filter((label) => waysOn([label]).some((name) => name !== weg));
+  if (!now.includes(weg) || remove.length) await gitHub.setLabels(ctx, repo, raw.nummer, { add: [wayLabel(weg)], remove, looks: { [wayLabel(weg)]: labelLook(weg) } }, { projekt });
+  await forget(ctx);
+  return { nummer: raw.nummer, weg };
+}
+
 // --- Spalten -----------------------------------------------------------------
 
-function checkReady(ctx, projekt, raw, current) {
+/**
+ * Ob ein Agent diese Karte zur Arbeit freigeben darf: nach Ready ziehen, aus dem Backlog beginnen oder weiterschieben. Alle drei gehen hier durch, sonst ließe sich die Regel
+ * mit einer anderen Spalte umgehen. „weg“: Auf den Wegen von super-board zieht der Mensch, auf dem einfachen Weg ist sein Auftrag im Chat die Freigabe.
+ */
+export function demandRelease(ctx, { projekt, card, column }) {
   if (ctx.person) return;
-  const rule = settingFor(ctx, projekt, "ready");
+  const setting = settingFor(ctx, projekt, "ready");
+  const rule = setting !== "weg" ? setting : onBoard(wayFor(ctx, projekt, card).danach) ? "person" : "herkunft";
   const from = settingFor(ctx, projekt, "readyAus");
-  const column = columnKey(ctx, current) ?? "Backlog";
-  if (rule === "person") throw new HarnessError("Nach Ready zieht hier nur ein Mensch (Einstellung „Wer zieht nach Ready?“).", "NUR_PERSON");
-  if (!from.includes(column)) throw new HarnessError(`Aus der Spalte ${column} darf hier keine Karte nach Ready, nur aus ${from.join(", ")}.`, "READY_AUS");
-  if (rule === "herkunft" && !fromOwner(raw.text, raw.labels)) {
-    throw new HarnessError("Nach Ready zieht ein Agent hier nur Karten aus deinem Auftrag, und diese nennt keinen (Abschnitt „Auftrag“ fehlt).", "HERKUNFT");
+  const at = columnKey(ctx, column) ?? "Backlog";
+  if (rule === "person") throw new HarnessError(`Karte ${card.nummer} ist noch nicht freigegeben: Nach Ready zieht hier nur ein Mensch, auf dem Board oder im Fenster.`, "NUR_PERSON");
+  if (!from.includes(at)) throw new HarnessError(`Aus der Spalte ${at} darf hier keine Karte nach Ready, nur aus ${from.join(", ")}.`, "READY_AUS");
+  if (rule === "herkunft" && !fromOwner(card.text, card.labels) && !namesCard(ctx, card.nummer)) {
+    throw new HarnessError(`Karte ${card.nummer} ist noch nicht freigegeben: An ihr steht kein Wortlaut des Menschen, und er hat sie hier im Chat nicht genannt. Trag seinen Wortlaut mit „harness karte ergaenzen ${card.nummer} --zitat …“ nach oder frag ihn.`, "HERKUNFT");
   }
 }
 
@@ -342,23 +448,29 @@ export async function move(ctx, { projekt = ctx.project, nummer, spalte, grund, 
   if (column === "Done" && !intern) return finish(ctx, { projekt, nummer });
   const { repo, raw } = await readRaw(ctx, projekt, nummer);
   const board = await gitHub.boardOf(ctx, repo, { projekt });
-  const current = raw.felder.find((field) => field.board === board?.id)?.spalte ?? null;
-  if (column === "Ready" && !intern) checkReady(ctx, projekt, raw, current);
+  const current = columnOn(raw, board);
+  const at = columnKey(ctx, current);
+  if (!intern && !ctx.person) {
+    if (!raw.offen) throw new HarnessError(`Karte ${raw.nummer} ist geschlossen.`, "KARTE_ZU");
+    const forward = ["Building", "QA", "Review"].includes(column);
+    if (forward && at === "Blocked") throw new HarnessError(`Karte ${raw.nummer} liegt in Blocked und wartet auf den Owner. Ist die Frage geklärt, geht sie über Ready weiter.`, "BLOCKIERT");
+    if (column === "Ready" || (forward && board && [null, "Backlog"].includes(at))) demandRelease(ctx, { projekt, card: raw, column: current });
+  }
   if (column === "Blocked" && !intern && !String(grund ?? "").trim()) throw new HarnessError("Nach Blocked nur mit einem Grund (--grund).", "GRUND_FEHLT");
   if (!board) {
-    if (settingFor(ctx, projekt, "arbeitsweg") !== "direkt") throw noBoard();
+    if (onBoard(wayFor(ctx, projekt, raw).danach)) throw noBoard();
     return { nummer: raw.nummer, spalte: null, von: null };
   }
   await locked(ctx, repo, raw.nummer, () => place(ctx, board, raw, column, projekt));
   if (column === "Blocked" && String(grund ?? "").trim()) await writeComment(ctx, { raw, projekt, art: "notiz", text: `## Blockade\n\n${String(grund).trim()}` });
   await forget(ctx);
-  return { nummer: raw.nummer, spalte: column, von: columnKey(ctx, current) ?? current };
+  return { nummer: raw.nummer, spalte: column, von: at ?? current };
 }
 
-/** Die Kommentare mit dieser Kennung, die ältesten zuerst; reicht das Fenster der letzten 20 nicht, alle. */
-async function marked(ctx, raw, projekt, art) {
+/** Berichte und Rückgaben der Karte, die ältesten zuerst; reicht das Fenster der letzten 20 Kommentare nicht, alle. */
+async function proofs(ctx, raw, projekt) {
   const comments = raw.mehrKommentare ? await gitHub.allComments(ctx, raw.repo, raw.nummer, { projekt }) : raw.kommentare;
-  return comments.map((entry) => markOf(entry.body)).filter((mark) => mark?.art === art);
+  return comments.map(evidence).filter(Boolean);
 }
 
 /** Die Rückgabe durch Tester und Prüfer (Frage 42): Fehler an der Arbeit nach Ready, Fehler am Test nach QA; nach `board.runden` Runden nach Blocked. */
@@ -368,32 +480,39 @@ export async function sendBack(ctx, { projekt = ctx.project, nummer, wo = "arbei
   const type = typeFor(ctx, typ);
   if (!ctx.person && !["tester", "pruefer"].includes(type)) throw new HarnessError("Eine Karte geben nur Tester und Prüfer zurück (--typ tester oder pruefer).", "NUR_PRUEFER");
   if (type === "tester" && wo === "test") throw new HarnessError("Einen Fehler am Test meldet nur der Prüfer.", "NUR_PRUEFER");
-  const { raw } = await readRaw(ctx, projekt, nummer);
-  const round = (await marked(ctx, raw, projekt, "rueckgabe")).length + 1;
+  const { repo, raw } = await readRaw(ctx, projekt, nummer);
+  if (columnKey(ctx, columnOn(raw, await gitHub.boardOf(ctx, repo, { projekt }))) === "Blocked") throw new HarnessError(`Karte ${raw.nummer} liegt schon in Blocked und wartet auf den Owner.`, "BLOCKIERT");
+  const round = nextRound(await proofs(ctx, raw, projekt), ctx.settings.board.runden);
   const blocked = round >= ctx.settings.board.runden;
   const column = blocked ? "Blocked" : wo === "test" ? "QA" : "Ready";
-  await writeComment(ctx, { raw, projekt, art: "rueckgabe", typ: type, werte: { runde: round, wo }, text: `## Rückgabe, Runde ${round}${wo === "test" ? " (Fehler am Test)" : ""}\n\n${String(befund).trim()}${blocked ? `\n\nDas war Runde ${round} mit einem Befund: Die Karte wartet in Blocked auf den Owner.` : ""}` });
+  await writeComment(ctx, { raw, projekt, art: "rueckgabe", typ: type, werte: { runde: round, wo, blockiert: blocked ? "ja" : null }, text: `## Rückgabe, Runde ${round}${wo === "test" ? " (Fehler am Test)" : ""}\n\n${String(befund).trim()}${blocked ? `\n\nDas war Runde ${round} mit einem Befund: Die Karte wartet in Blocked auf den Owner.` : ""}` });
   await move(ctx, { projekt, nummer: raw.nummer, spalte: column, intern: true });
-  if (ctx.session && sessions.read(ctx.harness, ctx.session)?.status?.[cardKey(raw.repo, raw.nummer)]) await setStatus(ctx, { projekt, nummer: raw.nummer, typ: type, stand: "fertig", text: `zurück nach ${column}` });
+  if (hasStatus(ctx, cardKey(raw.repo, raw.nummer))) await setStatus(ctx, { projekt, nummer: raw.nummer, typ: type, stand: "fertig", text: `zurück nach ${column}` });
   return { nummer: raw.nummer, spalte: column, runde: round };
 }
 
-/** Fertig setzen: nur wenn jeder Schritt abgehakt ist und eine Prüfung an der Karte steht (Frage 43). */
-export async function finish(ctx, { projekt = ctx.project, nummer }) {
-  const { repo, raw } = await readRaw(ctx, projekt, nummer);
+/** Ob eine Karte fertig ist: jeder Schritt abgehakt, jede Unterkarte geschlossen, Test und Prüfung nach ihrem Weg. Wirft sonst mit dem Satz, was fehlt. */
+export async function demandDone(ctx, { projekt, raw }) {
   const steps = checklist(raw.text);
-  if (!steps.length) throw new HarnessError(`Karte ${raw.nummer} hat keinen Plan. Trag die Schritte als Checkliste ein, bevor du sie abschließt.`, "KEIN_PLAN");
+  const { gesamt, fertig } = raw.unterkarten;
+  if (gesamt > fertig) throw new HarnessError(`Unter Karte ${raw.nummer} ${gesamt - fertig === 1 ? "ist noch eine Unterkarte" : `sind noch ${gesamt - fertig} Unterkarten`} offen.`, "UNTERKARTEN_OFFEN");
+  if (!steps.length && !gesamt) throw new HarnessError(`Karte ${raw.nummer} hat keinen Plan. Trag die Schritte als Checkliste ein, bevor du sie abschließt.`, "KEIN_PLAN");
   const open = steps.filter((step) => !step.done);
   if (open.length) throw new HarnessError(`Karte ${raw.nummer} ist nicht fertig: ${open.length === 1 ? "ein Schritt ist" : `${open.length} Schritte sind`} offen: ${open.slice(0, 3).map((step) => step.text).join(" | ")}${open.length > 3 ? " …" : ""}`, "OFFEN");
-  const general = effective(ctx.settings, { sitzung: ctx.session, projekt }, "arbeitsweg").wert === "allgemein";
-  const checks = (await marked(ctx, raw, projekt, "bericht")).filter((mark) => mark.pruefung === "ja" && (!general || mark.typ === "pruefer" || mark.von === "mensch"));
-  if (!checks.length) throw new HarnessError(`An Karte ${raw.nummer} steht noch keine Prüfung${general ? " eines Prüfers" : ""}. Erst „harness karte bericht ${raw.nummer} --geprueft …“, dann abschließen.`, "KEINE_PRUEFUNG");
-  const board = await gitHub.boardOf(ctx, repo, { projekt });
+  // Test und Prüfung einer Auftragskarte stehen an ihren Unterkarten.
+  if (!gesamt) demandProof(raw.nummer, await proofs(ctx, raw, projekt), { geaendert: raw.geaendert, danach: wayFor(ctx, projekt, raw).danach });
+}
+
+export async function finish(ctx, { projekt = ctx.project, nummer }) {
+  const { repo, raw } = await readRaw(ctx, projekt, nummer);
+  await demandDone(ctx, { projekt, raw });
+  const board = gitHub.demandBoard(repo, await gitHub.boardOf(ctx, repo, { projekt }));
   if (board) await move(ctx, { projekt, nummer: raw.nummer, spalte: "Done", intern: true });
   if (raw.offen) await gitHub.gh(ctx, ["issue", "close", String(raw.nummer), "-R", repo, "--reason", "completed"], { projekt });
   if (ctx.session && sessions.read(ctx.harness, ctx.session)) {
-    if (sessions.read(ctx.harness, ctx.session).status?.[cardKey(repo, raw.nummer)]) await setStatus(ctx, { projekt, nummer: raw.nummer, stand: "fertig" });
-    await sessions.update(ctx.harness, ctx.session, (record) => { if (record.karte?.nummer === raw.nummer) delete record.karte; delete record.stand; });
+    if (hasStatus(ctx, cardKey(repo, raw.nummer))) await setStatus(ctx, { projekt, nummer: raw.nummer, stand: "fertig" });
+    await sessions.update(ctx.harness, ctx.session, (record) => sessions.closeCard(record, { projekt, repo, nummer: raw.nummer, titel: raw.titel }));
   }
-  return { nummer: raw.nummer, spalte: "Done" };
+  const rest = raw.eltern ? (await gitHub.readIssue(ctx, raw.eltern.repo ?? repo, raw.eltern.nummer, { projekt }).catch(() => null))?.unterkarten : null;
+  return { nummer: raw.nummer, spalte: "Done", ...(rest ? { auftragskarte: raw.eltern.nummer, unterkartenOffen: rest.gesamt - rest.fertig } : {}) };
 }

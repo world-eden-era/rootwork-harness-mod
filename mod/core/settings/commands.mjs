@@ -30,7 +30,7 @@ export const commands = {
     },
   },
   setzen: {
-    hilfe: "--feld <Name> --wert <Wert> | --von-oben  [--ebene harness|projekt|sitzung] [--projekt <Name>] [--sitzung <Kennung>]",
+    hilfe: "--feld <Name> --wert <Wert> | --von-oben [--ebene harness|projekt|sitzung] [--projekt <Name>] [--sitzung <Kennung>]",
     async run(ctx, args) {
       const { ebene, id } = targetOf(ctx, args);
       const feld = args.feld;

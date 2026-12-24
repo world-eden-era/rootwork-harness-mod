@@ -83,6 +83,7 @@ test("falsche Organisation, fehlende Anmeldung oder unbekannte Quelle: nichts lÃ
 test("neben dem alten Harness liest nur der alte Befehl", async (t) => {
   const { h, ctx } = setup(t);
   write(path.join(h.harness, ".claude", "settings.json"), { hooks: { PreToolUse: [{ hooks: [{ type: "command", command: "node \"$CLAUDE_PROJECT_DIR/.claude/github-delete-guard.js\"" }] }] } });
+  write(path.join(h.harness, ".claude", "github-delete-guard.js"), "");
   await assert.rejects(start(ctx, fakeClaude()), (error) => /auftrag\.mjs/u.test(error.message));
 });
 

@@ -4,8 +4,11 @@
 /** Die drei Ebenen der Einstellungen: leer auf einer Ebene heißt „von der Ebene darüber“. */
 export type Ebene = 'harness' | 'projekt' | 'sitzung'
 
-/** Die drei Arbeitswege: Direkter Weg, allgemeiner Weg (Agenten arbeiten ein Board ab), Software-Weg (super-board). */
-export type Weg = 'direkt' | 'allgemein' | 'software'
+/**
+ * Die vier Arbeitswege. direkt: Arbeit an einer Karte, die es schon gibt; einfach: der Mensch und eine Sitzung auf einer Karte; erweitert: super-board mit Bauer, Tester und Prüfer;
+ * software: dazu Code mit Pull Request und Prüfgate. Ein Etikett weg:… an der Karte geht jeder Einstellung vor.
+ */
+export type Weg = 'direkt' | 'einfach' | 'erweitert' | 'software'
 
 /** Die fünf Agententypen. */
 export type Agententyp = 'orchestrator' | 'planer' | 'bauer' | 'pruefer' | 'tester'
@@ -18,7 +21,7 @@ export type Stufe = 'aus' | 'hinweis' | 'sperre'
 export type SperrenName = 'loeschschutz' | 'zugangsdaten' | 'datenschutz' | 'freigabe' | 'arbeitsweg'
 
 /** Wer Karten nach Ready zieht. */
-export type Ready = 'herkunft' | 'jeder' | 'person'
+export type Ready = 'weg' | 'herkunft' | 'jeder' | 'person'
 
 /** Eine Spalte des Boards. */
 export type Spalte = 'Backlog' | 'Ready' | 'Building' | 'QA' | 'Review' | 'Blocked' | 'Done'
@@ -50,7 +53,9 @@ export type Karte = {
   titel: string
   projekt: string
   weg: Weg
-  /** Der Agententyp, der gerade daran arbeitet; null: die Sitzung selbst (Direkter Weg). */
+  /** Nach welchem Weg sie getestet, geprüft und abgeschlossen wird; beim direkten Weg der der Auftragskarte. */
+  danach?: Weg
+  /** Der Agententyp, der gerade daran arbeitet; null: die Sitzung selbst. */
   agententyp: Agententyp | null
   plan: Schritt[]
   kommentare: Kommentar[]
@@ -128,6 +133,8 @@ export type Lokal = {
   projekte: Projekt[]
   sitzungen: Sitzung[]
   karte: number | { nummer: number; titel?: string } | null
+  /** Der Satz der Arbeitsweg-Sperre, solange die Sitzung ohne Karte arbeitet oder an ihrer Karte etwas fehlt; null: nichts. */
+  kartenHinweis?: string | null
   fassung: { installiert: string | null; neuester: string | null; neuer: boolean; fehler: string | null } | null
   speicher: { freeGb: number; totalGb: number } | null
   repo: { name: string; zweig: string; ungesichert: number } | null

@@ -1,8 +1,11 @@
 // Ein Ersatz-GitHub (nur im Speicher) und ein Wegwerf-Harness mit einem Projekt „alpha“, dessen Repo auf GitHub zeigt. Die Befehle laufen wie im Werkzeug,
 // nur gh ist ersetzt. Nichts geht ins Netz.
 import path from "node:path";
-import { context, parseArgs } from "../mod/core/cli.mjs";
+import { context, execute } from "../mod/core/cli.mjs";
 import { COLUMNS } from "../mod/core/lib/defaults.mjs";
+import { HarnessError } from "../mod/core/lib/result.mjs";
+import * as store from "../mod/core/sessions/store.mjs";
+import { protocol, said } from "./guards-helpers.mjs";
 import { git, makeHarness, makeRepo } from "./helpers.mjs";
 
 const pause = () => new Promise((resolve) => setTimeout(resolve, 5));
@@ -13,18 +16,19 @@ export function fakeGitHub({ repo = "acme/alpha", board = true, login = "ich", c
   const calls = [];
   let clock = 0;
   const stamp = () => new Date(Date.UTC(2026, 11, 21, 10, 0, (clock += 1))).toISOString();
+  const labels = new Set();
   const boards = [];
   const newBoard = (number, names) => ({ id: `PVT_${number}`, number, title: `Board ${number}`, url: `https://github.com/orgs/acme/projects/${number}`, linked: false,
     field: { id: `F_${number}`, options: names.map((name, index) => ({ id: `O_${number}_${index}`, name })) } });
   if (board) boards.push({ ...newBoard(1, columns), linked: true });
 
   const fake = {
-    issues, comments, boards, calls, login,
+    issues, comments, boards, calls, login, labels,
     /** Läuft nach jedem Schreiben eines Kartentexts, um fremde Änderungen nachzustellen. */
     afterWrite: null,
-    add({ titel = "Karte", body = "", zustaendige = [], spalte = null, offen = true, labels = [] } = {}) {
+    add({ titel = "Karte", body = "", zustaendige = [], spalte = null, offen = true, labels = [], eltern = null } = {}) {
       const nummer = issues.size + 1;
-      issues.set(nummer, { id: `I_${nummer}`, nummer, titel, body, zustaendige, offen, labels, comments: [], spalte });
+      issues.set(nummer, { id: `I_${nummer}`, nummer, titel, body, zustaendige, offen, labels: [...labels], comments: [], spalte, eltern, geaendert: null });
       return nummer;
     },
     comment(nummer, body, author = "jemand") {
@@ -37,9 +41,13 @@ export function fakeGitHub({ repo = "acme/alpha", board = true, login = "ich", c
     statusComments: (nummer) => issues.get(nummer).comments.map((id) => comments.get(id)).filter((c) => c.body.startsWith("<!-- harness-status")),
   };
 
+  const children = (issue) => [...issues.values()].filter((other) => other.eltern === issue.nummer);
+  const nodes = (names) => ({ nodes: names.map((name) => ({ name })) });
   const node = (issue) => ({
     id: issue.id, number: issue.nummer, title: issue.titel, url: `https://github.com/${repo}/issues/${issue.nummer}`, state: issue.offen ? "OPEN" : "CLOSED", body: issue.body,
-    repository: { nameWithOwner: repo }, assignees: { nodes: issue.zustaendige.map((l) => ({ login: l })) }, labels: { nodes: issue.labels.map((name) => ({ name })) },
+    repository: { nameWithOwner: repo }, assignees: { nodes: issue.zustaendige.map((l) => ({ login: l })) }, labels: nodes(issue.labels), lastEditedAt: issue.geaendert,
+    parent: issue.eltern ? { number: issue.eltern, title: issues.get(issue.eltern).titel, repository: { nameWithOwner: repo }, labels: nodes(issues.get(issue.eltern).labels) } : null,
+    subIssuesSummary: { total: children(issue).length, completed: children(issue).filter((child) => !child.offen).length },
     comments: { totalCount: issue.comments.length, nodes: issue.comments.slice(-20).map((id) => ({ ...comments.get(id) })) },
   });
   const items = (issue) => ({ nodes: issue.spalte === null ? [] : boards.filter((b) => b.linked).slice(0, 1).map((b) => ({ id: `IT_${issue.nummer}`, project: { id: b.id }, fieldValueByName: { name: issue.spalte } })) });
@@ -51,6 +59,8 @@ export function fakeGitHub({ repo = "acme/alpha", board = true, login = "ich", c
     let depth = 0;
     for (const c of query) { depth += c === "{" ? 1 : c === "}" ? -1 : 0; if (depth < 0) break; }
     if (depth !== 0) throw new Error(`Klammern ungleich: ${query.slice(0, 60)}`);
+    if (fake.offline) throw Object.assign(new HarnessError("GitHub ist gerade nicht erreichbar."), { code: "KEIN_NETZ" });
+    if (query.includes("hasIssuesEnabled")) return { repository: { hasIssuesEnabled: fake.hasIssues ?? true } };
     if (query.startsWith("mutation")) {
       if (query.includes("addComment(")) { const id = fake.comment(byId(v.i.subjectId).nummer, v.i.body, login); return { addComment: { commentEdge: { node: { id } } } }; }
       if (query.includes("updateIssueComment(")) {
@@ -59,6 +69,7 @@ export function fakeGitHub({ repo = "acme/alpha", board = true, login = "ich", c
         Object.assign(found, { body: v.i.body, updatedAt: stamp() });
         return { updateIssueComment: { issueComment: { id: found.id } } };
       }
+      if (query.includes("addSubIssue(")) { byId(v.i.subIssueId).eltern = byId(v.i.issueId).nummer; return { addSubIssue: {} }; }
       if (query.includes("addProjectV2ItemById(")) { const issue = byId(v.i.contentId); issue.spalte ??= ""; return { addProjectV2ItemById: { item: { id: `IT_${issue.nummer}` } } }; }
       if (query.includes("updateProjectV2ItemFieldValue(")) {
         const issue = issues.get(Number(v.i.itemId.split("_")[1]));
@@ -72,16 +83,12 @@ export function fakeGitHub({ repo = "acme/alpha", board = true, login = "ich", c
       }
       return {};
     }
-    if (query.includes("projectsV2(first:5)")) return { repository: { projectsV2: { nodes: boards.filter((b) => b.linked).map(publicBoard) } } };
+    if (query.includes("projectsV2(first:20)")) return { repository: { projectsV2: { nodes: boards.filter((b) => b.linked).map(publicBoard) } } };
     if (query.includes("items(first:50,after:$after,query:$q)")) {
       const names = v.q.replace(/^status:/u, "").split(",").map((name) => name.replaceAll('"', ""));
       const found = [...issues.values()].filter((issue) => names.includes(issue.spalte));
       const start = v.after === null ? 0 : Number(v.after);
-      return { node: { items: { pageInfo: { hasNextPage: found.length > start + 50, endCursor: String(start + 50) }, nodes: found.slice(start, start + 50).map((issue) => ({ content: node(issue) })) } } };
-    }
-    if (query.includes("items(first:50,query:$q)")) {
-      const names = v.q.replace(/^status:/u, "").split(",").map((name) => name.replaceAll('"', ""));
-      return { node: { items: { nodes: [...issues.values()].filter((issue) => names.includes(issue.spalte)).map((issue) => ({ fieldValueByName: { name: issue.spalte }, content: node(issue) })) } } };
+      return { node: { items: { pageInfo: { hasNextPage: found.length > start + 50, endCursor: String(start + 50) }, nodes: found.slice(start, start + 50).map((issue) => ({ fieldValueByName: { name: issue.spalte }, content: node(issue) })) } } };
     }
     if (query.includes("... on IssueComment")) return { node: comments.has(v.id) ? { ...comments.get(v.id) } : null };
     if (query.includes("comments(last:100,before:$before)")) {
@@ -105,15 +112,21 @@ export function fakeGitHub({ repo = "acme/alpha", board = true, login = "ich", c
     if (args[0] === "api" && args[1] === "user") return `${login}\n`;
     if (args[0] === "api" && args[1] === "graphql") return JSON.stringify({ data: graphql(JSON.parse(input)) });
     if (args[0] === "issue" && args[1] === "create") {
-      const nummer = fake.add({ titel: after("--title"), body: input, zustaendige: all("--assignee").map((a) => (a === "@me" ? login : a)) });
+      const wanted = all("--label");
+      const strange = wanted.find((name) => !labels.has(name));
+      if (strange) throw new Error(`could not add label: '${strange}' not found`);
+      const nummer = fake.add({ titel: after("--title"), body: input, labels: wanted, zustaendige: all("--assignee").map((a) => (a === "@me" ? login : a)) });
       return `https://github.com/${repo}/issues/${nummer}\n`;
     }
     if (args[0] === "issue" && args[1] === "edit") {
       const issue = issues.get(Number(args[2]));
       if (args.includes("--add-assignee")) issue.zustaendige.push(login);
-      if (args.includes("--body-file")) { issue.body = input; fake.afterWrite?.(issue); }
+      if (args.includes("--body-file")) { issue.body = input; issue.geaendert = stamp(); fake.afterWrite?.(issue); }
+      issue.labels = [...new Set([...issue.labels, ...all("--add-label")])].filter((name) => !all("--remove-label").includes(name));
       return "";
     }
+    if (args[0] === "pr" && args[1] === "view") return JSON.stringify(fake.pull ?? { closingIssuesReferences: [], headRefName: "irgendwas" });
+    if (args[0] === "label" && args[1] === "create") { labels.add(args[2]); return ""; }
     if (args[0] === "issue" && args[1] === "close") { issues.get(Number(args[2])).offen = false; return ""; }
     if (args[0] === "project" && args[1] === "create") {
       const made = newBoard(boards.length + 1, ["Todo", "In Progress", "Done"]);
@@ -134,17 +147,21 @@ export function setup(t, { settings = {}, github = {}, session = "s-1" } = {}) {
   git(dir, "remote", "add", "origin", "https://github.com/acme/alpha.git");
   const fake = fakeGitHub(github);
   const env = { ...h.env, ROOTWORK_HARNESS_DEV: "1", ROOTWORK_HARNESS_DIR: h.harness };
-  const ctx = ({ args = {}, sitzung = session, mensch = false, cwd = dir } = {}) => {
-    const made = context({ cwd, env: { ...env, ...(mensch ? {} : { CLAUDECODE: "1", CLAUDE_CODE_SESSION_ID: sitzung }) }, args });
+  const envOf = ({ sitzung = session, mensch = false, agent = null, typ = null } = {}) => ({ ...env, ...(mensch ? {} : { CLAUDECODE: "1", CLAUDE_CODE_SESSION_ID: sitzung }), ...(agent ? { ROOTWORK_HARNESS_AGENT: agent } : {}), ...(typ ? { ROOTWORK_HARNESS_AGENT_TYP: `rootwork-harness:${typ}` } : {}) });
+  const ctx = ({ args = {}, cwd = dir, ...who } = {}) => {
+    const made = context({ cwd, env: envOf(who), args });
     made.gh = fake.gh;
     return made;
   };
-  const run = async (line, options = {}) => {
-    const args = parseArgs(line);
-    const [area, command] = args._;
-    const { commands } = await import(`../mod/core/${area === "karte" ? "cards" : "sessions"}/commands.mjs`);
-    return commands[command].run(ctx({ args, ...options }), args);
+  // Derselbe Weg wie im Werkzeug, samt Auswertung der Schalter: Ein eigener Weg im Test hat schon einmal einen Fehler verdeckt, der jeden Kartenbefehl traf.
+  const run = (line, { cwd = dir, ...who } = {}) => execute(line, { cwd, env: envOf(who), adapt: (made) => Object.assign(made, { gh: fake.gh }) });
+  /** Was der Mensch in der Sitzung geschrieben hat; `said` und `claude` kommen aus guards-helpers.mjs. */
+  const say = async (...texts) => {
+    const file = protocol(path.join(h.base, `${session}.jsonl`), ...texts.map((entry) => (typeof entry === "string" ? said(entry) : entry)));
+    await store.update(h.harness, session, (record) => { record.transcript = file; });
   };
+  /** Der Mensch gibt die Karte frei. */
+  const frei = (nummer = 1) => run(["karte", "ready", String(nummer)], { mensch: true });
   const karte = (extra = [], steps = ["Erster Schritt", "Zweiter Schritt"]) => ["karte", "anlegen", "--titel", "Liste sortieren", "--problem", "Die Liste ist unsortiert.", "--intent", "Man findet Einträge.", "--goal", "Sortiert nach Name.", "--scope", "Nur die Liste.", ...extra, "--", ...steps];
-  return { ...h, dir, github: fake, ctx, run, karte };
+  return { ...h, dir, github: fake, ctx, run, karte, say, frei };
 }

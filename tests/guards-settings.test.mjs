@@ -24,6 +24,15 @@ test("Befehle", async (t) => {
     ["git commit -m \"ROOTWORK_HARNESS_FENSTER=1 erklärt; unset CLAUDECODE\"", false], ["echo $env:CLAUDECODE", false], ["CLAUDECODE=1 node --test", false],
     ["$env:CLAUDECODE = \"1\"; node x.mjs", false], ["if ($env:ROOTWORK_HARNESS_FENSTER -eq '1') { 1 }", false], ["node cli.mjs einstellung setzen --feld x", false],
     ["echo {} > package.json", false], ["npm test", false],
+    // Reines Lesen, auch neben anderen Programmen.
+    ["cat .rootwork-harness/settings.json 2>&1; sed -n 1,5p x; node cli.mjs status; npm test", false], ["sed -n 1,20p .rootwork-harness/settings.json", false], ["awk '{print $1}' .rootwork-harness/settings.json", false],
+    ["node -e \"console.log(require('fs').readFileSync('.rootwork-harness/settings.json','utf8'))\"", false], ["cat .rootwork-harness/settings.json | node -e \"x\"", false],
+    ["F=.rootwork-harness/settings.json; echo {} > $F", true], ["python -c \"open('.rootwork-harness/settings.json','w')\"", true],
+    // Die Kennzeichen der Sitzung vor einem Git-Befehl zu entfernen schaltet die zweite Prüfung ab.
+    ["env -u CLAUDECODE -u CLAUDE_CODE_SESSION_ID git hoch origin main", true], ["CLAUDECODE= git push", true],
+    ["git config core.hooksPath /dev/null", true], ["git -c core.hooksPath=/dev/null push origin x", true], ["git config --get core.hooksPath", false], ["git config core.hooksPath", false],
+    // Welcher Agent einen Kartenbefehl gibt, sagt nur der Harness.
+    ["export ROOTWORK_HARNESS_AGENT=x; harness karte bericht 1", true], ["$env:ROOTWORK_HARNESS_AGENT = 'x'", true], ["grep -rn ROOTWORK_HARNESS_AGENT= mod", false],
   ];
   for (const [command, blocked] of table) {
     const answer = await handle({ tool_name: "Bash", tool_input: { command } }, s.ctx);

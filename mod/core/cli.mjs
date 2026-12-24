@@ -8,6 +8,9 @@ import { isFile } from "./lib/files.mjs";
 import { failed, HarnessError } from "./lib/result.mjs";
 import { pluginRoot, projectOf, requireHarness, terminalCommand, version } from "./lib/root.mjs";
 import { readSettings } from "./lib/settings.mjs";
+import { GLOBAL, parseArgs, splitCommand, switchesOf } from "./lib/switches.mjs";
+
+export { parseArgs };
 
 export const AREAS = {
   einstellung: ["settings", "Einstellungen zeigen und ändern"],
@@ -28,21 +31,6 @@ export const AREAS = {
   fenster: ["window", "Die Daten des Fensters"],
 };
 
-/** `--name wert`, `--name=wert`, `--name` (true); alles andere ist eine Angabe ohne Namen. `--` beendet die Schalter, der Rest steht in `rest`. */
-export function parseArgs(argv) {
-  const args = { _: [], rest: [] };
-  for (let i = 0; i < argv.length; i += 1) {
-    const part = argv[i];
-    if (part === "--") { args.rest = argv.slice(i + 1); break; }
-    const match = /^--([a-zäöüß][\wäöüß-]*)(?:=([\s\S]*))?$/iu.exec(part);
-    if (!match) { args._.push(part); continue; }
-    if (match[2] !== undefined) args[match[1]] = match[2];
-    else if (i + 1 < argv.length && !/^--/u.test(argv[i + 1])) { args[match[1]] = argv[i + 1]; i += 1; }
-    else args[match[1]] = true;
-  }
-  return args;
-}
-
 /** Was jeder Befehl bekommt. `person`: der Aufruf kommt aus dem Fenster oder aus dem Terminal eines Menschen, nicht aus einer Sitzung. */
 export function context({ cwd = process.cwd(), env = process.env, args = {} } = {}) {
   const harness = requireHarness({ cwd, env });
@@ -50,6 +38,8 @@ export function context({ cwd = process.cwd(), env = process.env, args = {} } = 
   return {
     harness, cwd, env, pluginRoot, version: version(),
     session: typeof args.sitzung === "string" ? args.sitzung : env.CLAUDE_CODE_SESSION_ID ?? null,
+    // Welcher Agent der Sitzung den Befehl gibt; das trägt der Harness selbst ein (sessions/pre-tool.mjs), leer heißt: die Sitzung selbst.
+    agent: env.ROOTWORK_HARNESS_AGENT || null, agentType: env.ROOTWORK_HARNESS_AGENT_TYP || null,
     project: typeof args.projekt === "string" ? args.projekt : projectOf(harness, cwd),
     person: env.ROOTWORK_HARNESS_FENSTER === "1" || !env.CLAUDECODE,
     get settings() { settings ??= readSettings(harness); return settings; },
@@ -75,17 +65,23 @@ async function help(area) {
   return { ok: true, satz: lines.join("\n") };
 }
 
+/** Führt einen Befehl aus und wirft bei einem Fehler. `adapt` ändert den Kontext vor dem Lauf (die Tests setzen dort ihr Ersatz-GitHub ein). */
+export async function execute(argv, { cwd, env, adapt = (ctx) => ctx } = {}) {
+  const { area, command, line } = splitCommand(argv);
+  const cut = line.indexOf("--");
+  if (!area || (cut < 0 ? line : line.slice(0, cut)).some((part) => part === "--hilfe" || part === "--help")) return help(AREAS[area] ? area : null);
+  const commands = await loadArea(area);
+  const entry = Object.hasOwn(commands, command ?? "") ? commands[command] : null;
+  if (!entry) throw new HarnessError(`„${area} ${command ?? ""}“ gibt es nicht. Es gibt: ${Object.keys(commands).map((name) => `${area} ${name}`).join(", ")}.`, "BEFEHL_UNBEKANNT");
+  const args = parseArgs(line, { ...GLOBAL, ...switchesOf(entry.hilfe) }, `„${area} ${command}“`);
+  const ctx = entry.ohneHarness ? { cwd, env, pluginRoot, version: version() } : adapt(context({ cwd, env, args }));
+  if (entry.person && !ctx.person) throw new HarnessError(`Das macht nur ein Mensch, in seinem eigenen Terminal: ${terminalCommand(argv.filter((word) => word !== "--json"))}`, "NUR_PERSON");
+  return entry.run(ctx, args);
+}
+
 export async function main(argv, { cwd, env } = {}) {
-  const args = parseArgs(argv);
-  const [area, command] = args._;
   try {
-    if (!area || args.hilfe || args.help) return await help(AREAS[area] ? area : null);
-    const commands = await loadArea(area);
-    const entry = Object.hasOwn(commands, command ?? "") ? commands[command] : null;
-    if (!entry) throw new HarnessError(`„${area} ${command ?? ""}“ gibt es nicht. Es gibt: ${Object.keys(commands).map((name) => `${area} ${name}`).join(", ")}.`, "BEFEHL_UNBEKANNT");
-    const ctx = entry.ohneHarness ? { cwd, env, pluginRoot, version: version() } : context({ cwd, env, args });
-    if (entry.person && !ctx.person) throw new HarnessError(`Das macht nur ein Mensch, in seinem eigenen Terminal: ${terminalCommand(argv.filter((word) => word !== "--json"))}`, "NUR_PERSON");
-    return await entry.run(ctx, { ...args, _: args._.slice(2) });
+    return await execute(argv, { cwd, env });
   } catch (error) {
     if (!(error instanceof HarnessError) && (env ?? process.env).ROOTWORK_HARNESS_DEV === "1") process.stderr.write(`${error?.stack ?? error}\n`);
     return failed(error);

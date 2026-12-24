@@ -130,8 +130,9 @@ export const W = {
     keins: (projekt: string): string => `Das Projekt ${projekt} hat noch kein Board.`,
     einrichten: 'Board einrichten',
     ready: 'Wer zieht nach Ready?',
-    stufe: { herkunft: 'Nach Herkunft', jeder: 'Jeder Agent', person: 'Nur du' } satisfies Record<Ready, string>,
+    stufe: { weg: 'Nach Arbeitsweg', herkunft: 'Nach Herkunft', jeder: 'Jeder Agent', person: 'Nur du' } satisfies Record<Ready, string>,
     satz: {
+      weg: 'Auf den Wegen mit Board ziehst du. Auf dem einfachen Weg genügt dein Auftrag im Chat.',
       herkunft: 'Ein Agent zieht nur Karten aus deinem Auftrag nach Ready.',
       jeder: 'Jeder Agent darf Karten nach Ready ziehen.',
       person: 'Nur du ziehst Karten nach Ready.',
@@ -158,8 +159,8 @@ export const W = {
     sitzung: (name: string): string => `von der Sitzung ${name}`,
   },
 
-  /** Die drei Wege: Namen aus den Worten des Owners („der allgemeine Weg“, „Softwareweg“, Entscheidung 25). */
-  weg: { direkt: 'Direkter Weg', allgemein: 'Allgemeiner Weg', software: 'Software-Weg' } satisfies Record<Weg, string>,
+  /** Die vier Wege, benannt wie in der Grafik des Owners vom 24.12.2026. */
+  weg: { direkt: 'Direkter Weg', einfach: 'Einfacher Weg', erweitert: 'Erweiterter Weg', software: 'Software-Weg' } satisfies Record<Weg, string>,
 
   agent: {
     orchestrator: 'Orchestrator',
@@ -179,8 +180,8 @@ export const W = {
     loeschschutz: { name: 'Löschschutz', satz: 'Löschen und Überschreiben auf GitHub.' },
     zugangsdaten: { name: 'Zugangsdaten-Wächter', satz: 'Lesen von Zugangsdateien und Schreiben echter Schlüssel.' },
     datenschutz: { name: 'Datenschutz-Wächter', satz: 'Geschützte Quellen ohne Anmeldung der Firma.' },
-    freigabe: { name: 'Freigabe-Sperre', satz: 'Push auf main und Release ohne dein Ja.' },
-    arbeitsweg: { name: 'Arbeitsweg-Sperre', satz: 'Abschließen und Ausliefern ohne Karte mit Plan.' },
+    freigabe: { name: 'Freigabe-Sperre', satz: 'Hochladen auf main, Zusammenführen, Veröffentlichen und Änderungen an Datenbanken ohne dein Ja.' },
+    arbeitsweg: { name: 'Arbeitsweg-Sperre', satz: 'Dateien ändern ohne Karte, abschließen und ausliefern, solange an der Karte etwas offen ist.' },
   } satisfies Record<SperrenName, { name: string; satz: string }>,
 
 

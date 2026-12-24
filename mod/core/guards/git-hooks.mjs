@@ -8,10 +8,10 @@ import { fileURLToPath } from "node:url";
 import { enableFolder } from "../lib/enable.mjs";
 import { run } from "../lib/exec.mjs";
 import { isInside, readText } from "../lib/files.mjs";
-import { findHarness, harnessOfPlugin, oldHarnessActive } from "../lib/root.mjs";
-import { readSettings, withDefaults } from "../lib/settings.mjs";
+import { findHarness, harnessOfPlugin, projectOf } from "../lib/root.mjs";
+import { effective, readSettings, withDefaults } from "../lib/settings.mjs";
 import { branchesOf, permit, refusal } from "./approval.mjs";
-import { isOutward, normalizeRemote, stateOf } from "./release.mjs";
+import { CARD_BRANCH, isOutward, normalizeRemote, stateOf } from "./release.mjs";
 
 export const HOOK_NAMES = ["post-checkout", "pre-push"];
 const MARK = "# rootwork-harness";
@@ -83,7 +83,7 @@ async function postCheckout(harness, [previous]) {
 async function prePush(harness, [remote, url], env, input) {
   // Aus dem eigenen Terminal der Person (ohne Claude) hält der Hook nie an.
   if (!env.CLAUDECODE && !env.CLAUDE_CODE_SESSION_ID) return 0;
-  if (!harness || oldHarnessActive(harness)) return 0;
+  if (!harness) return 0;
   let settings;
   try { settings = readSettings(harness); } catch { settings = withDefaults({}); }
   const level = settings.sperren.freigabe;
@@ -92,12 +92,21 @@ async function prePush(harness, [remote, url], env, input) {
   if (level === "aus" || local) return 0;
   // Je Zeile: <lokaler Ref> <lokaler Stand> <ferner Ref> <ferner Stand>. Löschen (lauter Nullen) gehört dem Löschschutz.
   const branches = branchesOf(settings);
-  const shas = input().split("\n").map((line) => line.trim().split(/\s+/u))
-    .filter(([, sha, ref]) => branches.includes(/^refs\/heads\/(.+)$/u.exec(ref ?? "")?.[1]) && !/^0+$/u.test(sha)).map(([, sha]) => sha);
-  if (!shas.length) return 0;
-  if (level === "hinweis") { process.stderr.write("Dieser Push geht auf einen geschützten Zweig.\n"); return 0; }
-  // Ein Push ist eine Handlung, auch wenn er mehrere geschützte Zweige trägt.
-  const result = await permit({ harness, env, settings }, [{ kind: "push", target: `push ${normalizeRemote(address)}`, commit: stateOf(shas) }], { session: env.CLAUDE_CODE_SESSION_ID });
+  const target = normalizeRemote(address);
+  const sent = input().split("\n").map((line) => line.trim().split(/\s+/u)).filter(([, sha, ref]) => ref && !/^0+$/u.test(sha));
+  const named = sent.map(([, sha, ref]) => ({ sha, tag: ref.startsWith("refs/tags/"), name: ref.replace(/^refs\/(?:heads|tags)\//u, "") }));
+  const shas = named.filter((entry) => !entry.tag && branches.includes(entry.name)).map((entry) => entry.sha);
+  const cards = named.filter((entry) => !entry.tag && CARD_BRANCH.test(entry.name)).map((entry) => entry.name).sort();
+  const allowed = effective(settings, { projekt: projectOf(harness, process.cwd()), sitzung: env.CLAUDE_CODE_SESSION_ID }, "zweigeHochladen").wert === true;
+  // Ein Push ist eine Handlung, auch wenn er mehrere geschützte Zweige trägt. Die Ziele heißen wie in release.mjs, damit ein Ja für beide Prüfungen reicht.
+  const actions = [
+    ...(shas.length ? [{ kind: "push", target: `push ${target}`, commit: stateOf(shas) }] : []),
+    ...(named.some((entry) => entry.tag) ? [{ kind: "release", target: `release ${target} tags`, once: true }] : []),
+    ...(cards.length && !allowed ? [{ kind: "branch", target: `branch ${target} ${cards.join(" ")}` }] : []),
+  ];
+  if (!actions.length) return 0;
+  if (level === "hinweis") { process.stderr.write("Dieser Push braucht das Ja der Person.\n"); return 0; }
+  const result = await permit({ harness, env, settings }, actions, { session: env.CLAUDE_CODE_SESSION_ID, git: true });
   if (result.ok) return 0;
   process.stderr.write(`${refusal(result, settings)}\n`);
   return 1;

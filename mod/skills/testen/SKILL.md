@@ -21,6 +21,6 @@ description: Ausprobieren, ob das Ergebnis einer Karte tut, was sie verlangt. F�
 
 ## Am Ende
 
-- Alles in Ordnung: `harness karte bericht <Nummer> --typ tester --geprueft <je Punkt: getan, gesehen, Beleg>`.
+- Alles in Ordnung: `harness karte bericht <Nummer> --typ tester --getestet <je Punkt: getan, gesehen, Beleg>`.
 - Fehler an der Arbeit: `harness karte zurueck <Nummer> --typ tester --befund <erwartet, gesehen, wie man es nachmacht>`.
-- Fund, der nicht zu dieser Karte gehört: eine neue Karte dafür (`harness karte anlegen`) und ein Satz im Bericht (`--offen`).
+- Fund, der nicht zu dieser Karte gehört: ein Satz als Notiz an dieser Karte (`harness karte notiz <Nummer> <Text>`). Ob daraus eine eigene Karte wird, entscheidet der Mensch.

@@ -19,6 +19,14 @@ const READS = [
   ["Read", { file_path: "C:/h/.accounts/person/gh/hosts.yml" }, true], ["Read", { file_path: "C:/h/.accounts/accounts.json" }, false], ["Grep", { pattern: "x", path: "C:/h/.accounts" }, true],
   ["Bash", { command: "grep -r token .accounts/" }, true], ["Bash", { command: "git commit -m \"mehr zu .accounts und type\"" }, false],
   ["Bash", { command: "bash scripts/super-board-env-check.sh ANTHROPIC_API_KEY" }, false], ["Bash", { command: "super-board-env-check.sh KEY" }, false],
+  // Das bloße Wort sperrt nichts: Suchwort, Text, Nachricht, Ordnername.
+  ["Bash", { command: "grep -rn credentials src" }, false], ["Bash", { command: "grep -n \"altes|credentials/iu\" bericht.md" }, false], ["Bash", { command: "git commit -m \"liest .env und credentials nicht\"" }, false],
+  ["Bash", { command: "echo .env steht in .gitignore" }, false], ["Bash", { command: "gh issue create --title \"Umgang mit .env\" --body x" }, false], ["Bash", { command: "ls src/credentials/index.ts" }, false],
+  ["Bash", { command: "node -e \"/a|credentials/iu.test(x)\"" }, false],
+  // Alles, was die Datei wirklich öffnen kann, weiter schon.
+  ["Bash", { command: "cat ~/.aws/credentials" }, true], ["Bash", { command: "node -e \"require('fs').readFileSync('.env')\"" }, true], ["Bash", { command: "F=.env; cat $F" }, true], ["Bash", { command: "cat < .env" }, true],
+  ["Bash", { command: "grep KEY .env" }, true], ["Bash", { command: "cp .env sicherung" }, true], ["Bash", { command: "git add .env" }, true], ["Bash", { command: "bash -c \"cat .env\"" }, true],
+  ["Bash", { command: "source .env" }, true], ["Bash", { command: "docker run --env-file=.env x" }, true], ["PowerShell", { command: "$t = Get-Content .env" }, true], ["Bash", { command: "echo x >> .env" }, true],
   ["Bash", { command: "super-board-env-check.sh KEY; cat .env" }, true], ["Bash", { command: "super-board-env-check.sh KEY | cat .env" }, true],
 ];
 const noKeys = () => [];

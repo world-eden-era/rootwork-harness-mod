@@ -4,17 +4,26 @@ import path from "node:path";
 import { done, HarnessError } from "../lib/result.mjs";
 import { startCard } from "../sessions/index.mjs";
 import { connectBoard } from "./board.mjs";
-import { columnName, comment, completeCard, createCard, finish, listColumn, listInWork, move, readCard, report, sendBack, setStatus, tickStep } from "./index.mjs";
+import { WAY_NAMES, WAYS } from "../lib/defaults.mjs";
+import { addSubSteps, columnName, comment, completeCard, createCard, finish, listColumn, listInWork, move, readCard, report, sendBack, setStatus, setWay, tickStep } from "./index.mjs";
+import { saidByOwner } from "./owner.mjs";
 import { buildText, checklist, points } from "./text.mjs";
+import { wayOf } from "./way.mjs";
 
 const PROJECT = "[--projekt <Name>]";
-const word = (args, at = 0) => args._[at + 2];
+const TYPE = "[--typ bauer|tester|pruefer|planer|orchestrator]";
+const WAY = WAYS.join("|");
+// `args._` sind die Angaben nach Bereich und Befehl; die erste ist die Nummer der Karte.
+const word = (args, at = 0) => args._[at];
 const text = (value) => (typeof value === "string" ? value.trim() : "");
 const card = (ctx, args) => ({ projekt: ctx.project, nummer: word(args), typ: text(args.typ) || undefined });
 const marks = { erledigt: "[x]", laeuft: "[>]", fehlgeschlagen: "[!]", offen: "[ ]" };
 
 const shown = (k) => [
   `#${k.nummer} ${k.titel}${k.spalte ? ` (${k.spalte})` : ""}${k.offen ? "" : ", geschlossen"}`,
+  `Weg: ${WAY_NAMES[k.weg]}${k.danach === k.weg ? "" : `, getestet und geprüft nach: ${WAY_NAMES[k.danach]}`}`,
+  ...(k.eltern ? [`Unterkarte von #${k.eltern.nummer} ${k.eltern.titel}`] : []),
+  ...(k.unterkarten.gesamt ? [`Unterkarten: ${k.unterkarten.fertig} von ${k.unterkarten.gesamt} fertig`] : []),
   ...k.plan.map((step, index) => `${marks[step.stand]} ${index + 1}. ${step.text}`),
   ...k.kommentare.slice(-5).map((entry) => `— ${entry.sitzung}: ${entry.text}`),
   k.url,
@@ -31,13 +40,13 @@ function newText(ctx, args) {
   const plan = args.rest.map(text).filter(Boolean);
   const missing = [...["problem", "intent", "goal", "scope"].filter((name) => !values[name]).map((name) => `--${name}`), ...(plan.length ? [] : ["die Schritte nach „--“"])];
   if (missing.length) throw new HarnessError(`Der Karte fehlt: ${missing.join(", ")}. Problem, Intent, Goal und Scope leitest du aus dem Auftrag ab.`, "KARTE_UNVOLLSTAENDIG");
-  return buildText({ ...values, plan });
+  return buildText({ ...values, plan, belegt: ctx.person || saidByOwner(ctx, values.zitat) });
 }
 
 const upper = (name) => name[0].toUpperCase() + name.slice(1);
 
 /** Eine Zeile der Spaltenliste: Nummer, Titel, Zuständige und ob Auftrag und Plan da sind. */
-const columnRow = (k) => `#${k.nummer} ${k.titel} · zuständig: ${k.zustaendige.join(", ") || "niemand"} · Auftrag: ${k.inSpec ? "in der Spec" : k.fehlt.length ? `es fehlt ${k.fehlt.map(upper).join(", ")}` : "da"} · Plan: ${k.plan ? `${k.plan} ${k.plan === 1 ? "Schritt" : "Schritte"}` : "fehlt"}`;
+const columnRow = (k) => `#${k.nummer} ${k.titel} · Weg: ${k.weg} · zuständig: ${k.zustaendige.join(", ") || "niemand"} · Auftrag: ${k.inSpec ? "in der Spec" : k.fehlt.length ? `es fehlt ${k.fehlt.map(upper).join(", ")}` : "da"} · Plan: ${k.plan ? `${k.plan} ${k.plan === 1 ? "Schritt" : "Schritte"}` : "fehlt"}`;
 
 async function inColumn(ctx, spalte) {
   if (!spalte) throw new HarnessError("Es fehlt die Spalte, zum Beispiel --spalte Ready.", "SPALTE_FEHLT");
@@ -45,23 +54,26 @@ async function inColumn(ctx, spalte) {
   const name = columnName(ctx, found.spalte);
   const count = found.karten.length === 1 ? "1 offene Karte" : `${found.karten.length} offene Karten`;
   const cut = found.abgeschnitten ? " Die Liste ist abgeschnitten: Die Spalte hat mehr Karten, als gelesen wurden." : "";
-  return { ...done(`${count} in ${name}.${cut}`, found), text: [...found.karten.map(columnRow), ...(cut ? [cut.trim()] : [])].join("\n") || `Keine offene Karte in ${name}.` };
+  return { ...done(`${count} in ${name}.${cut}${found.hinweis ? ` ${found.hinweis}` : ""}`, found), text: [...found.karten.map(columnRow), ...(cut ? [cut.trim()] : []), ...(found.hinweis ? [found.hinweis] : [])].join("\n") || `Keine offene Karte in ${name}.` };
 }
 
 export const commands = {
   anlegen: {
-    hilfe: `--titel <Titel> --problem … --intent … --goal … --scope … [--zitat <Wortlaut>] [--spalte Ready] ${PROJECT} -- <Schritt> <Schritt> (oder --datei <Text>)`,
+    hilfe: `--titel <Titel> --problem … --intent … --goal … --scope … [--zitat <Wortlaut>] [--kontext …] [--fix …] [--risiko …] [--weg ${WAY}] [--unter <Nummer der Auftragskarte>] [--spalte Ready] ${PROJECT} (oder --datei <Text>) -- <Schritt> <Schritt>`,
     async run(ctx, args) {
       const titel = text(args.titel);
       if (!titel) throw new HarnessError("Es fehlt der Titel (--titel).", "TITEL_FEHLT");
       const max = ctx.settings.board.titelMax;
       if ([...titel].length > max) throw new HarnessError(`Der Titel ist zu lang (höchstens ${max} Zeichen).`, "TITEL_LANG");
       const body = newText(ctx, args);
-      const made = await createCard(ctx, { projekt: ctx.project, titel, text: body });
+      const unter = text(args.unter) || null;
+      // Der Weg hängt an der Karte: Eine spätere Änderung der Einstellung ändert vorhandene Karten nicht.
+      const made = await createCard(ctx, { projekt: ctx.project, titel, text: body, unter, weg: text(args.weg).toLowerCase() || wayOf(ctx).weg });
       // Eine andere Spalte als Backlog läuft über dieselben Regeln wie das Verschieben.
       const spalte = text(args.spalte);
       if (spalte && spalte.toLowerCase() !== columnName(ctx, "Backlog").toLowerCase()) await move(ctx, { projekt: ctx.project, nummer: made.nummer, spalte });
-      return done(`Karte ${made.nummer} ist angelegt: ${titel}`, made);
+      const quoted = !ctx.person && text(args.zitat) && !saidByOwner(ctx, text(args.zitat)) ? " Der Wortlaut steht in keiner Sitzung dieses Harness; darum gilt sie noch nicht als Auftrag des Menschen." : "";
+      return done(`Karte ${made.nummer} ist angelegt (${WAY_NAMES[made.weg]}): ${titel}${quoted}`, made);
     },
   },
   zeigen: {
@@ -101,19 +113,45 @@ export const commands = {
       ].join(" "), made);
     },
   },
+  weg: {
+    hilfe: `<Nummer> ${WAY} ${PROJECT}  schreibt den Arbeitsweg als Etikett an die Karte; er geht jeder Einstellung vor`,
+    async run(ctx, args) {
+      const made = await setWay(ctx, { projekt: ctx.project, nummer: word(args), weg: text(word(args, 1)).toLowerCase() });
+      return done(`An Karte ${made.nummer} steht jetzt: ${WAY_NAMES[made.weg]}.`, made);
+    },
+  },
+  unterpunkte: {
+    hilfe: `<Nummer> [--unter <Schritt>] ${PROJECT} -- <Unterpunkt> <Unterpunkt>  schreibt Unterpunkte an dieselbe Karte, statt neue Karten anzulegen`,
+    async run(ctx, args) {
+      const schritte = args.rest.map(text).filter(Boolean);
+      if (!schritte.length) throw new HarnessError("Es fehlen die Unterpunkte nach „--“.", "TEXT_FEHLT");
+      const made = await addSubSteps(ctx, { projekt: ctx.project, nummer: word(args), unter: text(args.unter) || null, schritte });
+      return done(`An Karte ${made.nummer} stehen jetzt ${made.gesamt} Schritte, davon ${made.offen} offen.`, made);
+    },
+  },
+  stand: {
+    hilfe: `<Nummer> <laeuft|wartet|fehlgeschlagen|fertig> [--schritt <Nummer>] [--text <Was>] ${TYPE} ${PROJECT}  der Statuskommentar dieser Sitzung an der Karte`,
+    async run(ctx, args) {
+      const stand = text(word(args, 1)).toLowerCase();
+      if (!["laeuft", "wartet", "fehlgeschlagen", "fertig"].includes(stand)) throw new HarnessError("Es fehlt der Stand: laeuft, wartet, fehlgeschlagen oder fertig.", "STAND_FEHLT");
+      const { projekt, nummer, typ } = card(ctx, args);
+      await setStatus(ctx, { projekt, nummer, typ, stand, schritt: /^\d+$/u.test(text(args.schritt)) ? Number(args.schritt) : null, text: text(args.text) });
+      return done(`Der Stand an Karte ${String(nummer).replace("#", "")} ist gesetzt.`, { nummer });
+    },
+  },
   beginnen: {
-    hilfe: `<Nummer> [--typ bauer|tester|pruefer|planer|orchestrator] ${PROJECT}  die Karte beginnt in dieser Sitzung`,
+    hilfe: `<Nummer> ${TYPE} ${PROJECT}  die Karte beginnt in dieser Sitzung`,
     async run(ctx, args) {
       const { nummer, typ } = card(ctx, args);
       const started = await startCard(ctx, { card: { projekt: ctx.project, nummer }, type: typ });
-      return done(`Du arbeitest jetzt an Karte ${started.nummer} (${started.titel})${started.spalte ? `, Spalte ${started.spalte}` : ""}.`, started);
+      return done(`Du arbeitest jetzt an Karte ${started.nummer} (${started.titel})${started.spalte ? `, Spalte ${started.spalte}` : ""}. ${WAY_NAMES[started.weg]}${started.danach === started.weg ? "" : `, getestet und geprüft nach: ${WAY_NAMES[started.danach]}`}.`, started);
     },
   },
   haken: {
-    hilfe: `<Nummer> <Schritt> [<Schritt> …] | <Schritt> --fehlgeschlagen <Grund> ${PROJECT}  Schritt: Nummer oder Text`,
+    hilfe: `<Nummer> <Schritt> [<Schritt> …] | <Schritt> --fehlgeschlagen [<Grund>] ${TYPE} ${PROJECT}  Schritt: Nummer oder Text`,
     async run(ctx, args) {
       const { projekt, nummer, typ } = card(ctx, args);
-      const steps = args._.slice(3);
+      const steps = args._.slice(1);
       if (!steps.length) throw new HarnessError("Es fehlt, welcher Schritt erledigt ist: seine Nummer oder sein Text.", "SCHRITT_FEHLT");
       if (args.fehlgeschlagen !== undefined) {
         const found = await readCard(ctx, { projekt, nummer });
@@ -128,23 +166,23 @@ export const commands = {
     },
   },
   notiz: {
-    hilfe: `<Nummer> <Text> ${PROJECT}`,
+    hilfe: `<Nummer> <Text> ${TYPE} ${PROJECT}`,
     async run(ctx, args) {
-      const made = await comment(ctx, { ...card(ctx, args), text: args._.slice(3).join(" ") });
+      const made = await comment(ctx, { ...card(ctx, args), text: args._.slice(1).join(" ") });
       return done(`Die Notiz steht an Karte ${made.nummer}.`, made);
     },
   },
   bericht: {
-    hilfe: `<Nummer> [--getan <Was>] [--geprueft <Woran und womit>] [--offen <Was fehlt>] ${PROJECT}  mit --geprueft gilt er als Prüfung`,
+    hilfe: `<Nummer> [--getan <Was>] [--getestet <Je Punkt: getan, gesehen>] [--geprueft <Woran und womit>] [--offen <Was fehlt>] ${TYPE} ${PROJECT}  mit --getestet gilt er als Test, danach ein zweiter mit --geprueft als Prüfung`,
     async run(ctx, args) {
-      const made = await report(ctx, { ...card(ctx, args), getan: args.getan, geprueft: args.geprueft, offen: args.offen });
-      return done(`Der Bericht steht an Karte ${made.nummer}${made.pruefung ? " und gilt als Prüfung" : ""}.`, made);
+      const made = await report(ctx, { ...card(ctx, args), getan: args.getan, getestet: args.getestet, geprueft: args.geprueft, offen: args.offen });
+      return done(`Der Bericht steht an Karte ${made.nummer}${made.test ? " und gilt als Test" : made.pruefung ? " und gilt als Prüfung" : ""}.`, made);
     },
   },
   spalte: {
-    hilfe: `<Nummer> <Spalte|aktiv> [--grund <Warum>] ${PROJECT}`,
+    hilfe: `<Nummer> <Spalte|aktiv> [--grund <Warum>] ${TYPE} ${PROJECT}`,
     async run(ctx, args) {
-      const spalte = args._.slice(3).join(" ");
+      const spalte = args._.slice(1).join(" ");
       if (spalte.toLowerCase() === "aktiv") return commands.beginnen.run(ctx, args);
       if (!spalte) throw new HarnessError("Es fehlt die Spalte.", "SPALTE_FEHLT");
       const moved = await move(ctx, { projekt: ctx.project, nummer: word(args), spalte, grund: text(args.grund) });
@@ -166,14 +204,15 @@ export const commands = {
     },
   },
   abschliessen: {
-    hilfe: `<Nummer> ${PROJECT}  fertig: alle Schritte abgehakt und eine Prüfung an der Karte`,
+    hilfe: `<Nummer> ${PROJECT}  fertig: alle Schritte abgehakt, danach getestet und geprüft`,
     async run(ctx, args) {
       const closed = await finish(ctx, { projekt: ctx.project, nummer: word(args) });
-      return done(`Karte ${closed.nummer} ist abgeschlossen.`, closed);
+      const parent = closed.auftragskarte ? closed.unterkartenOffen ? ` Unter Auftragskarte ${closed.auftragskarte} sind noch ${closed.unterkartenOffen} Karten offen.` : ` Alle Unterkarten der Auftragskarte ${closed.auftragskarte} sind fertig; schließ sie jetzt ab.` : "";
+      return done(`Karte ${closed.nummer} ist abgeschlossen.${parent}`, closed);
     },
   },
   board: {
-    hilfe: `[--nummer <N>] ${PROJECT}  ein Board verbinden oder neu anlegen`,
+    hilfe: `[--nummer <N>] ${PROJECT}  ein Board verbinden (bei mehreren mit --nummer wählen) oder neu anlegen`,
     person: true,
     async run(ctx, args) {
       const made = await connectBoard(ctx, { projekt: ctx.project, nummer: args.nummer ?? null });

@@ -6,17 +6,18 @@ import { value } from "../lib/settings.mjs";
 import { checkerRules, ruleCount, rules, way } from "./text.mjs";
 
 const WAYS = {
-  direkt: ["der direkte Weg", "du arbeitest selbst mit dem Menschen, Punkt für Punkt auf einer Karte"],
-  allgemein: ["der allgemeine Weg", "Agenten arbeiten die Karten eines Boards ab (bauen, testen, prüfen)"],
-  software: ["der Software-Weg", "super-board baut den Code, Karte für Karte auf dem Board"],
+  direkt: ["der direkte Weg", "du erledigst die Arbeit an einer Karte, die es schon gibt: selbst planen, jeden Unterpunkt selbst ausarbeiten und auf dieser Karte abhaken, keine neue Karte"],
+  einfach: ["der einfache Weg", "du klärst mit dem Menschen den Auftrag, hältst ihn auf einer Karte mit Checkliste fest, arbeitest sie ab, prüfst sie mit Belegen und schließt sie"],
+  erweitert: ["der erweiterte Weg", "super-board arbeitet die Karten eines Boards ab, mit Planer, Bauer, Tester und Prüfer"],
+  software: ["der Software-Weg", "super-board baut den Code, Karte für Karte mit Änderungsanfrage und Prüfgate"],
 };
 const ROLES = "docs/08-sessions-rollen.md";
 
 function waySentence(ctx) {
   const { wert, ebene, id } = way(ctx);
-  const [name, what] = WAYS[wert] ?? WAYS.allgemein;
+  const [name, what] = WAYS[wert] ?? WAYS.erweitert;
   const where = ebene === "sitzung" ? "für diese Sitzung" : ebene === "projekt" ? `für das Projekt ${id}` : "für den ganzen Harness";
-  return `Hier gilt ${name} (eingestellt ${where}): ${what}; nennt der Mensch im Chat einen anderen Weg, gilt der.`;
+  return `Hier gilt ${name} (eingestellt ${where}): ${what}. Trägt eine Karte ein Etikett weg:…, gilt für sie das Etikett; nennt der Mensch im Chat einen anderen Weg, gilt der.`;
 }
 
 /** Die Zeilen der Tabelle „| Sitzung | Rolle | seit |“ als Liste; null, wenn es keine Tabelle gibt. */

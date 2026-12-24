@@ -74,12 +74,18 @@ export function projectOf(harness, cwd) {
 /** Der Ordner eines bekannten Projekts: der eingetragene oder user-projects/<Kennung>. */
 export const projectDir = (harness, settings, id) => settings.projekte[id]?.ordner ? path.resolve(harness, settings.projekte[id].ordner) : path.join(projectsDir(harness), id);
 
-const OLD_HOOKS = /[\\/]\.claude[\\/](arbeitsweg-sperre|github-delete-guard|zugangsdaten-guard|prompt-form|freigabe-sperre)\.js/u;
-/** Ob im Harness-Ordner noch die Hooks des alten Harness laufen; dann schweigen Sperren und Regeln des Plugins (Frage 37). */
+const OLD_HOOKS = /[\\/]\.claude[\\/]((?:arbeitsweg-sperre|github-delete-guard|zugangsdaten-guard|prompt-form|freigabe-sperre)\.js)/u;
+/**
+ * Ob im Harness-Ordner noch die Hooks des alten Harness laufen; dann schweigen die Regeln und die Arbeitsweg-Sperre des Plugins (Frage 37). Was nach außen geht, prüft es trotzdem.
+ * Ein Eintrag, dessen Skript es nicht mehr gibt, zählt nicht: Er tut nichts und darf nichts abschalten.
+ */
 export function oldHarnessActive(harness) {
   return ["settings.json", "settings.local.json"].some((name) => {
     let own = null;
     try { own = readJson(path.join(harness, ".claude", name)); } catch { return false; }
-    return Object.values(own?.hooks ?? {}).flat().flatMap((group) => group?.hooks ?? []).some((hook) => OLD_HOOKS.test(String(hook?.command ?? "")));
+    return Object.values(own?.hooks ?? {}).flat().flatMap((group) => group?.hooks ?? []).some((hook) => {
+      const script = OLD_HOOKS.exec(String(hook?.command ?? ""))?.[1];
+      return Boolean(script) && isFile(path.join(harness, ".claude", script));
+    });
   });
 }

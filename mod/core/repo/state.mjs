@@ -47,6 +47,6 @@ export async function repoState(cwd, settings, now = Date.now()) {
     namen: files.slice(0, shown),
     weitere: Math.max(0, files.length - shown),
     minuten: minutes,
-    erinnern: files.length > value(settings, "hinweise.dateien") || (files.length > 0 && (minutes ?? Infinity) > value(settings, "hinweise.minuten")),
+    erinnern: files.length >= value(settings, "hinweise.dateien") || (files.length > 0 && (minutes ?? Infinity) > value(settings, "hinweise.minuten")),
   };
 }

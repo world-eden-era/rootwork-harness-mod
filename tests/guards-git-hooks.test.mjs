@@ -75,7 +75,7 @@ test("pre-push: freigabe.zweige wirkt auch im Hook", async (t) => {
   assert.equal(s.push(session).status, 0, "main steht hier nicht in der Liste");
 });
 
-test("pre-push: Ordner auf diesem Rechner sind frei; neben dem alten Harness schweigt der Hook", async (t) => {
+test("pre-push: Ordner auf diesem Rechner sind frei; neben dem alten Harness prüft der Hook weiter", async (t) => {
   const s = await installed(t);
   await s.hooks.installGitHooks(s.ctx, s.dir);
   git(s.dir, "remote", "add", "lokal", s.bare);
@@ -83,7 +83,7 @@ test("pre-push: Ordner auf diesem Rechner sind frei; neben dem alten Harness sch
   assert.equal(toFolder.status, 0, toFolder.stderr);
   write(path.join(s.harness, ".claude", "settings.json"), { hooks: { PreToolUse: [{ hooks: [{ type: "command", command: "node \"$CLAUDE_PROJECT_DIR/.claude/freigabe-sperre.js\"" }] }] } });
   git(s.dir, "commit", "-q", "--allow-empty", "-m", "Neu");
-  assert.equal(s.push(session).status, 0);
+  assert.equal(s.push(session).status, 1);
 });
 
 test("post-checkout schaltet das Plugin in einer neuen Arbeitskopie ein, sonst nicht", async (t) => {

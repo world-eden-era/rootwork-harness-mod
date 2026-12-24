@@ -23,6 +23,7 @@ function oldHarness(t) {
   makeRepo(box.harness);
   const at = (...parts) => path.join(box.harness, ...parts);
   write(at(".claude", "settings.json"), OLD_SETTINGS);
+  for (const name of ["session-roles", "github-delete-guard", "statusline"]) write(at(".claude", `${name}.js`), "");
   write(at(".rootwork-harness", "state.json"), { alt: true });
   write(at(".rootwork-harness.local.json"), { karten: { ready: "agenten", titelMax: 60, spalten: { aktiv: "In Arbeit", fertig: "Done" } }, accounts: { uebersicht: "aus" } });
   write(at(".git", "hooks", "pre-push"), OLD_PUSH);

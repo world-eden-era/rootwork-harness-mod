@@ -23,7 +23,8 @@ export const PARTS = {
   profile: ["Zugangs-Profile", async (ctx) => (await load("profiles", "index.mjs")).state(ctx)],
   sitzungen: ["Sitzungen", async (ctx) => {
     const sessions = await load("sessions", "index.mjs");
-    return { alle: await sessions.list(ctx), eigene: ctx.session ? await sessions.current(ctx, ctx.session) : null };
+    const store = await load("sessions", "store.mjs");
+    return { alle: await sessions.list(ctx), eigene: ctx.session ? await sessions.current(ctx, ctx.session) : null, hinweis: ctx.session ? store.read(ctx.harness, ctx.session)?.hinweis ?? null : null };
   }],
   modelle: ["Modelle", (ctx) => ask(ctx, "models", "liste")],
   import: ["Import", (ctx) => ask(ctx, "importer", "quellen")],
@@ -61,6 +62,8 @@ export async function local(ctx, parts = PARTS) {
     projekte: [...new Set([ctx.project, ...Object.keys(settings.projekte)].filter(Boolean))].map((id) => ({ id, name: id })),
     sitzungen: [...mine, ...others],
     karte: own?.karte ?? null,
+    // Arbeitet die Sitzung ohne Karte oder fehlt an ihrer Karte etwas, steht hier der Satz der Arbeitsweg-Sperre.
+    kartenHinweis: got.sitzungen?.hinweis ?? null,
     fassung: got.fassung ?? null,
     speicher: got.speicher ?? null,
     repo: got.repo ?? null,

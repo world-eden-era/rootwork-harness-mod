@@ -92,5 +92,5 @@ test("der Befehl läuft im eingerichteten Harness wie aus dem Fenster", (t) => {
   assert.equal(Array.isArray(cli(["fenster", "lokal", "--mit-import"]).daten.quellen), true);
   assert.equal(result.ok, true, result.satz);
   assert.equal(result.daten.sitzungen[0].id, "s-9");
-  assert.equal(result.daten.werte.harness.arbeitsweg, "allgemein");
+  assert.equal(result.daten.werte.harness.arbeitsweg, "erweitert");
 });

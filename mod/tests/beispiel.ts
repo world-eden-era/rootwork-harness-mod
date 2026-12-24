@@ -23,7 +23,7 @@ export const LOKAL: Lokal = {
   sitzung: SITZUNG,
   werte: {
     harness: {
-      arbeitsweg: 'allgemein',
+      arbeitsweg: 'erweitert',
       profil: 'privat',
       ready: 'herkunft',
       readyAus: ['Backlog', 'Ready', 'Blocked'],
@@ -37,13 +37,13 @@ export const LOKAL: Lokal = {
       },
     },
     projekte: {
-      'rootwork-harness-mod': leereEbene({ arbeitsweg: 'direkt', agenten: { ...leer(), bauer: wahl(null, 'high') } }),
+      'rootwork-harness-mod': leereEbene({ arbeitsweg: 'einfach', agenten: { ...leer(), bauer: wahl(null, 'high') } }),
       // Das Projekt rootwork nimmt das Profil „Firma“, das den Zugang Rootwork hat.
       rootwork: leereEbene({ arbeitsweg: 'software', profil: 'firma' }),
     },
     sitzungen: { bankabgleich: { ...leereEbene(), projekt: 'rootwork' } },
     untergrenzeGb: 4,
-    sperren: { loeschschutz: 'sperre', zugangsdaten: 'sperre', datenschutz: 'sperre', freigabe: 'sperre', arbeitsweg: 'hinweis' },
+    sperren: { loeschschutz: 'sperre', zugangsdaten: 'sperre', datenschutz: 'sperre', freigabe: 'sperre', arbeitsweg: 'sperre' },
     aktualisierung: 'handarbeit',
     hinweise: { dateien: 8, minuten: 120, namen: 3 },
     anmeldungWarnTage: 30,
@@ -126,7 +126,7 @@ export const KARTEN: Karte[] = [
     nummer: 12,
     titel: 'Frontend-Prototyp des Plugins',
     projekt: 'rootwork-harness-mod',
-    weg: 'direkt',
+    weg: 'einfach',
     agententyp: null,
     plan: [
       { text: 'Vorlagen lesen', stand: 'erledigt' },
@@ -143,7 +143,7 @@ export const KARTEN: Karte[] = [
     nummer: 66,
     titel: 'Import: Partner-Termine',
     projekt: 'rootwork',
-    weg: 'allgemein',
+    weg: 'erweitert',
     agententyp: 'bauer',
     plan: [
       { text: 'Quelle festlegen', stand: 'erledigt' },

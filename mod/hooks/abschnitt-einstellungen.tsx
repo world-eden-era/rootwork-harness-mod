@@ -20,8 +20,9 @@ import { aendereWahl, leseBoards, leseSperreWartet, leseWahl, leseZweigeSaetze, 
 /** Der Wert eines Auswahlfeldes, der „von oben“ heißt: das Feld ist auf dieser Ebene leer. */
 const ERBT = '__erbt__'
 const EBENEN: readonly Ebene[] = ['harness', 'projekt', 'sitzung']
-const WEGE: readonly Weg[] = ['direkt', 'allgemein', 'software']
-const READY: readonly Ready[] = ['herkunft', 'jeder', 'person']
+/** Der direkte Weg braucht eine Karte, die es schon gibt; darum ist er nur für eine Sitzung wählbar, sonst steht er als Etikett an der Karte. */
+const WEGE: Record<Ebene, readonly Weg[]> = { harness: ['einfach', 'erweitert', 'software'], projekt: ['einfach', 'erweitert', 'software'], sitzung: ['direkt', 'einfach', 'erweitert', 'software'] }
+const READY: readonly Ready[] = ['weg', 'herkunft', 'jeder', 'person']
 const SPALTEN: readonly Spalte[] = ['Backlog', 'Ready', 'Building', 'QA', 'Review', 'Blocked', 'Done']
 /** Aus diesen Spalten nimmt der Schritt nach Ready nichts Laufendes und nichts Fertiges zurück. */
 const SPALTEN_UEBLICH: readonly Spalte[] = ['Backlog', 'Ready', 'Blocked']
@@ -163,9 +164,9 @@ export async function zeichneEinstellungen($: EngineInterface, e: RenderInput<'P
         label={W.einstellungen.arbeitsweg}
         options={[
           ...(hoch ? [{ value: ERBT, label: W.einstellungen.erbtVon(wegOben.wert === null ? W.einstellungen.keinWert : W.weg[wegOben.wert]) }] : []),
-          ...WEGE.map(w => ({ value: w, label: W.weg[w] })),
+          ...WEGE[ziel.ebene].map(w => ({ value: w, label: W.weg[w] })),
         ]}
-        value={hier.arbeitsweg ?? (hoch ? ERBT : 'allgemein')}
+        value={hier.arbeitsweg ?? (hoch ? ERBT : 'erweitert')}
         onSelect={wert => waehleWeg($, ziel, zielProjekt, wert === ERBT ? null : wert)}
       />,
       zeileGilt(wegGilt.wert === null ? W.einstellungen.keinWert : W.weg[wegGilt.wert], wegGilt),

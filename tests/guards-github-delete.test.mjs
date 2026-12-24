@@ -31,6 +31,11 @@ const TABLE = [
   ["git push -f origin HEAD", false, "wip/experiment"], ["git push --tags origin", false],
   ["git branch -D old", false], ["git tag -d v1", false], ["git reset --hard HEAD~1", false], ["git clean -fdx", false], ["git remote remove origin", false], ["git stash drop", false],
   ["gh pr create --fill", false], ["gh pr merge 3 --squash", false], ["gh api repos/a/b", false], ["gh api -X POST repos/a/b/issues", false], ["gh release create v1 --notes x", false],
+  // Karten, Boards, Zweige über gh; graphql
+  ["gh issue delete 7 --yes", true], ["gh project delete 1 --owner a", true], ["gh project item-delete 1 --id x", true], ["gh label delete alt", true], ["gh pr close 3 --delete-branch", true], ["gh pr close 3 -d", true],
+  ["gh api graphql -f query='mutation{deleteRef(input:{refId:\"x\"}){clientMutationId}}'", true], ["gh api graphql -f query='mutation{deleteProjectV2(input:{})}'", true],
+  ["gh issue close 7", false], ["gh pr close 3", false], ["gh cache delete --all", false], ["gh api graphql -f query='query{viewer{login}}'", false], ["gh issue create --title 'delete alt'", false],
+  ["git config alias.weg 'push --delete'; git weg origin x", true], ["G=git; $G push origin --delete x", true],
   ["rm -rf node_modules", false], ["Remove-Item -Recurse -Force .\\build", false], ["echo \"git push origin --delete x\"", false], ["echo gh repo delete", false],
   ["git commit -m \"Fix: git push --delete origin x\"", false],
   // Umgehungen: Hüllen, PowerShell-Schreibweisen, Verschachtelung
@@ -59,6 +64,17 @@ test("verlangt die Person das Löschen im Chat, geht genau dieser Befehl durch",
   assert.match((await handle(s.call("git push origin --delete anderer"), s.ctx)).block, /verbraucht/u);
   s.say(claude("Soll ich das Repo auf GitHub löschen?"), said("Nein, auf keinen Fall."));
   assert.ok((await handle(s.call("gh repo delete a/b --yes"), s.ctx)).block);
+});
+
+test("Verbindungen zu Diensten löschen auch nur mit deinem Wort", async (t) => {
+  const s = setup(t);
+  const call = (tool_name, tool_input = {}) => handle({ tool_name, tool_input, transcript_path: s.transcript }, s.ctx);
+  assert.ok((await call("mcp__a3fb__delete_branch", { branch_id: "b" })).block);
+  assert.ok((await call("mcp__github__delete_file", { path: "a" })).block);
+  assert.equal(await call("mcp__a3fb__list_branches"), null);
+  assert.equal(await call("mcp__ccd_session_mgmt__delete_session"), null, "die eigene App hat ihre eigene Rückfrage");
+  s.say(said("Lösch den Testzweig der Datenbank."));
+  assert.equal(await call("mcp__a3fb__delete_branch", { branch_id: "b" }), null);
 });
 
 test("freigabe.zweige wirkt: genau diese Zweige sind vor dem Überschreiben geschützt", async (t) => {

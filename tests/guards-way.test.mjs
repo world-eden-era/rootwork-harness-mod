@@ -1,0 +1,203 @@
+// Die Arbeitsweg-Sperre: Jede Änderung an Dateien steht auf einer Karte, geschlossen wird nur, was fertig ist, und ausgeliefert nur, was abgehakt ist. Dazu die Prüfung am Ende einer
+// Antwort und das Kennzeichen, mit dem der Harness die Agenten einer Sitzung auseinanderhält.
+import assert from "node:assert/strict";
+import path from "node:path";
+import { test } from "node:test";
+import { handle as hook } from "../mod/core/hook.mjs";
+import { handle as way } from "../mod/core/guards/way.mjs";
+import { claimsDone, handle as atStop } from "../mod/core/guards/way-stop.mjs";
+import { handle as identity } from "../mod/core/sessions/pre-tool.mjs";
+import { knownTool } from "../mod/core/lib/tools.mjs";
+import { cardRef } from "../mod/core/sessions/index.mjs";
+import * as store from "../mod/core/sessions/store.mjs";
+import { setup } from "./cards-helpers.mjs";
+import { git, makeRepo, source } from "./helpers.mjs";
+
+const file = (name, tool = "Write") => ({ tool_name: tool, tool_input: { file_path: name } });
+const EINFACH = { settings: { harness: { arbeitsweg: "einfach" } } };
+const shell = (command, tool = "Bash") => ({ tool_name: tool, tool_input: { command } });
+
+/** Eine Karte, die der Mensch im Chat verlangt hat und an der die Sitzung arbeitet. */
+async function working(t, options, ...args) {
+  const s = setup(t, options);
+  await s.run(s.karte(...args));
+  await s.frei();
+  await s.run(["karte", "beginnen", "1"]);
+  return s;
+}
+
+test("ohne Karte wird keine Datei geändert: nicht mit den Dateiwerkzeugen, nicht über die Befehlszeile, nicht mit fremden Werkzeugen", async (t) => {
+  const s = setup(t);
+  const inside = path.join(s.dir, "seite.html");
+  for (const call of [file(inside), file(inside, "Edit"), { tool_name: "NotebookEdit", tool_input: { notebook_path: path.join(s.dir, "x.ipynb") } }, shell("echo hallo > seite.html"), shell("sed -i s/a/b/ seite.html"),
+    shell("cp vorlage.html seite.html"), shell("Set-Content seite.html x", "PowerShell"), shell("cat <<'E' | tee seite.html\nx\nE")]) {
+    const found = await way(call, s.ctx());
+    assert.match(found?.block ?? "", /^Angehalten: Diese Sitzung arbeitet an keiner Karte, und jede Arbeit steht auf einer\. Gibt es die Karte schon, beginne sie mit „harness karte beginnen <Nummer>“/u, JSON.stringify(call));
+  }
+  // Das Terminal der App und der Desktop Commander sind dieselbe Befehlszeile.
+  const ran = [];
+  const through = (tool_name, tool_input) => hook({ hook_event_name: "PreToolUse", session_id: "s-1", cwd: s.dir, tool_name, tool_input }, {
+    env: { ...s.env, ROOTWORK_HARNESS_DEV: "1", ROOTWORK_HARNESS_DIR: s.harness }, root: source,
+    handlers: { PreToolUse: [{ file: "guards/way.mjs", tools: /^(PowerShell|Write|Edit)$/u }] },
+    load: async () => ({ handle: (input, ctx) => { ran.push(input.tool_name); return way(input, Object.assign(ctx, { gh: s.github.gh })); } }),
+  });
+  for (const [name, input] of [["mcp__terminal__run_in_terminal", { command: "Set-Content seite.html x", cwd: s.dir, title: "t" }], ["mcp__Desktop_Commander__write_file", { path: inside, content: "x" }],
+    ["mcp__Desktop_Commander__edit_block", { file_path: inside, old_string: "a", new_string: "b" }], ["mcp__Desktop_Commander__move_file", { source: path.join(s.dir, "a"), destination: path.join(s.dir, "b") }]]) {
+    assert.equal((await through(name, input))?.hookSpecificOutput.permissionDecision, "deny", name);
+  }
+  assert.deepEqual(ran, ["PowerShell", "Write", "Edit", "PowerShell"]);
+  assert.deepEqual(knownTool("mcp__terminal__run_in_terminal", { command: "ls", cwd: "C:/x" }), { name: "PowerShell", input: { command: "ls" }, cwd: "C:/x" });
+});
+
+test("frei bleibt, was keine Arbeit an einer Karte ist: lesen, planen, Karten pflegen, Git aufräumen, außerhalb des Harness", async (t) => {
+  const s = setup(t);
+  const harness = (...parts) => path.join(s.harness, ...parts);
+  for (const call of [file(path.join(s.base, "woanders.txt")), file(harness("runtime", "notiz.md")), file(harness(".claude", "plans", "plan.md")), file(path.join(s.dir, ".claude", "super-board", "configs", "alpha.json")),
+    shell("git status"), shell("git commit -m x"), shell("git switch -c neu"), shell("npm test"), shell("ls 2>&1 | head"), shell("npm test > /dev/null"), shell("echo x > $HOME/x.txt"), shell("gh issue create --title x --body y"),
+    shell("node cli.mjs karte anlegen --titel x"), { tool_name: "mcp__a__list_tables", tool_input: {} }]) {
+    assert.equal(await way(call, s.ctx()), null, JSON.stringify(call));
+  }
+  assert.equal(await way(file(path.join(s.dir, "x.txt")), { ...s.ctx(), session: null }), null, "ohne Sitzung (ein Mensch im Terminal)");
+});
+
+test("mit der Karte der Sitzung geht es weiter, auch für Helfer; ein Agent mit eigener Karte arbeitet auf seiner, ein Zweig zählt auch", async (t) => {
+  const s = await working(t);
+  const change = file(path.join(s.dir, "seite.html"));
+  assert.equal(await way(change, s.ctx()), null);
+  assert.equal(await way(change, s.ctx({ agent: "helfer" })), null, "ein Helfer ohne eigene Karte arbeitet auf der der Sitzung");
+  await s.run(s.karte());
+  await s.frei(2);
+  await s.run(["karte", "beginnen", "2"], { agent: "bau-2", typ: "bauer" });
+  assert.equal(cardRef(s.ctx({ agent: "bau-2" })).nummer, 2);
+  assert.equal(cardRef(s.ctx()).nummer, 1, "die Sitzung bleibt an ihrer Karte");
+  // Bauer von super-board rufen keine Kartenbefehle auf; bei ihnen nennt der Zweig die Karte.
+  git(s.dir, "switch", "-q", "-c", "loop/issue-1");
+  assert.equal(await way(change, s.ctx({ sitzung: "s-9" })), null);
+  assert.equal(cardRef(s.ctx({ sitzung: "s-9", agent: "x" })).nummer, 1);
+});
+
+test("nennt der Startauftrag eine Karte, sagt die Sperre, wie sie begonnen wird", async (t) => {
+  const s = setup(t);
+  await s.say("Bitte Karte 7 bauen.");
+  assert.match((await way(file(path.join(s.dir, "x.txt")), s.ctx())).block, /hat Karte 7 noch nicht begonnen\. Beginne sie mit „harness karte beginnen 7“/u);
+});
+
+test("wo keine Karte möglich ist, steht die Arbeit nicht still: GitHub nicht zu lesen, kein Repo, Issues aus", async (t) => {
+  const s = setup(t);
+  const change = file(path.join(s.dir, "x.txt"));
+  s.github.offline = true;
+  assert.match((await way(change, s.ctx())).hint, /prüft gerade nicht, weil sich die Karten nicht lesen lassen: GitHub ist gerade nicht erreichbar\. Leg die Karte nach/u);
+  assert.equal(await way(change, s.ctx()), null, "gesagt wird es einmal");
+  s.github.offline = false;
+  await store.update(s.harness, "s-1", (record) => { record.ohneKarte.zeit = 0; });
+  assert.ok((await way(change, s.ctx())).block, "nach zehn Minuten wird neu gefragt");
+  s.github.hasIssues = false;
+  assert.match((await way(change, s.ctx({ sitzung: "s-2" }))).hint, /sind Issues abgeschaltet/u);
+  const plain = path.join(s.harness, "user-projects", "ohne-repo");
+  makeRepo(plain);
+  assert.match((await way(file(path.join(plain, "x.txt")), s.ctx({ sitzung: "s-3", cwd: plain }))).hint, /Das Projekt ohne-repo hat kein Repo auf GitHub/u);
+});
+
+test("die Stufe entscheidet: „hinweis“ sagt es einmal, „aus“ schweigt", async (t) => {
+  const quiet = setup(t, { settings: { sperren: { arbeitsweg: "aus" } } });
+  assert.equal(await way(file(path.join(quiet.dir, "x.txt")), quiet.ctx()), null);
+  const s = setup(t, { settings: { sperren: { arbeitsweg: "hinweis" } } });
+  assert.match((await way(file(path.join(s.dir, "x.txt")), s.ctx())).hint, /^Hinweis: Diese Sitzung arbeitet an keiner Karte/u);
+  assert.equal(await way(file(path.join(s.dir, "x.txt")), s.ctx()), null);
+  assert.match(store.read(s.harness, "s-1").hinweis, /an keiner Karte/u, "im Fenster bleibt er stehen");
+});
+
+test("was an der Karte fehlt, sagt die Sperre einmal; ist die Karte inzwischen zu, hält sie an", async (t) => {
+  const s = setup(t);
+  s.github.add({ body: "Nur ein Satz.", zustaendige: ["ich"], spalte: "Ready", labels: ["weg:einfach"] });
+  await s.run(["karte", "beginnen", "1"]);
+  const change = file(path.join(s.dir, "x.txt"));
+  assert.match((await way(change, s.ctx())).hint, /An der Karte 1 fehlt noch: der Plan, Problem, Intent, Goal und Scope\. Trage das mit „harness karte ergaenzen 1“ nach/u);
+  assert.equal(await way(change, s.ctx()), null);
+  // Der Auftrag einer Unterkarte steht an ihrer Auftragskarte.
+  s.github.add({ body: "## Acceptance Criteria\n- [ ] a\n", spalte: "Ready", labels: ["weg:einfach"], eltern: 1 });
+  await s.run(["karte", "beginnen", "2"], { sitzung: "s-unter" });
+  assert.equal(await way(change, s.ctx({ sitzung: "s-unter" })), null);
+  s.github.issues.get(1).offen = false;
+  await store.update(s.harness, "s-1", (record) => { record.gelesen = {}; delete record.stand; });
+  assert.match((await way(change, s.ctx())).block, /Karte 1 ist inzwischen geschlossen/u);
+  assert.match((await way(change, s.ctx())).block, /an keiner Karte/u, "danach zählt sie nicht mehr als Karte der Sitzung");
+});
+
+test("schließen an den Kartenbefehlen vorbei geht nur, wenn die Karte fertig ist", async (t) => {
+  const s = await working(t, EINFACH);
+  const refuse = async (command, pattern) => assert.match((await way(shell(command), s.ctx()))?.block ?? "", pattern, command);
+  await refuse("gh issue close 1", /Karte 1 ist nicht fertig: 2 Schritte sind offen/u);
+  await refuse("gh issue close https://github.com/acme/alpha/issues/1 -c fertig", /nicht fertig/u);
+  await refuse("gh api -X PATCH repos/acme/alpha/issues/1 -f state=closed", /nicht fertig/u);
+  await refuse("gh issue close $N", /harness karte abschliessen <Nummer>/u);
+  await refuse("gh api graphql -f query='mutation{closeIssue(input:{issueId:\"x\"}){clientMutationId}}'", /harness karte abschliessen <Nummer>/u);
+  await refuse("gh issue close 1 --reason 'not planned'", /entscheidet der Mensch: Frag ihn im Chat danach und nenn die Kartennummer/u);
+  await s.say("Karte 1 brauchen wir so gar nicht mehr.");
+  await refuse("gh issue close 1 --reason 'not planned'", /entscheidet der Mensch/u);
+  await s.say("Schließ Karte 1, die hat sich erledigt.");
+  assert.equal(await way(shell("gh issue close 1 --reason 'not planned'"), s.ctx()), null);
+  assert.equal(await way(shell("gh issue close 4 -R fremd/repo"), s.ctx()), null, "ein fremdes Repo hat hier keine Karten");
+  assert.equal(await way(shell("gh issue reopen 1; gh issue comment 1 --body x"), s.ctx()), null);
+  await s.run(["karte", "haken", "1", "1", "2"]);
+  await refuse("gh issue close 1", /kein gültiger Test[\s\S]*harness karte abschliessen 1/u);
+  await s.run(["karte", "bericht", "1", "--getestet", "Sortiert, gesehen im Browser."]);
+  await s.run(["karte", "bericht", "1", "--geprueft", "Gegen den Auftrag gelesen, nichts fiel auf."]);
+  assert.equal(await way(shell("gh issue close 1"), s.ctx()), null);
+});
+
+test("ausliefern: erst abhaken; mit der abgeschlossenen Karte geht es, ohne Karte nicht", async (t) => {
+  const s = await working(t, EINFACH);
+  const push = shell("git push origin main");
+  assert.match((await way(push, s.ctx())).block, /An der Karte 1 sind noch 2 Schritte offen: Erledige und hake ab/u);
+  assert.match((await way(shell("git switch main && git merge neu"), s.ctx())).block, /offen/u);
+  assert.match((await way(shell(`git -C "${s.dir}" merge neu`), s.ctx({ cwd: s.harness }))).block, /offen/u, "in einem anderen Ordner");
+  assert.equal(await way(shell("git merge origin/main"), s.ctx()), null, "den Stand von GitHub nachziehen");
+  assert.equal(await way(shell("git push origin neu"), s.ctx()), null, "ein anderer Zweig");
+  assert.match((await way(shell("vercel --prod"), s.ctx())).block, /offen/u);
+  assert.match((await way({ tool_name: "mcp__a3__apply_migration", tool_input: { project_id: "p", query: "create table x()" } }, s.ctx())).block, /offen/u);
+  await s.run(["karte", "haken", "1", "1", "2"]);
+  assert.equal(await way(push, s.ctx()), null);
+  await s.run(["karte", "bericht", "1", "--getestet", "Sortiert, gesehen im Browser."]);
+  await s.run(["karte", "bericht", "1", "--geprueft", "Gegen den Auftrag gelesen."]);
+  await s.run(["karte", "abschliessen", "1"]);
+  assert.equal(await way(push, s.ctx()), null, "hochgeladen wird oft erst nach dem Abschluss");
+  assert.match((await way(push, s.ctx({ sitzung: "s-ohne" }))).block, /Zum Ausliefern gehört eine Karte/u);
+});
+
+test("ausliefern über einen Pull Request: es zählt die Karte, die er schließt", async (t) => {
+  const s = await working(t);
+  await s.run(["karte", "haken", "1", "1", "2"]);
+  await s.run(s.karte(["--weg", "erweitert"]));
+  s.github.pull = { closingIssuesReferences: [{ number: 2 }], headRefName: "x", baseRefName: "main" };
+  assert.match((await way(shell("gh pr merge 5 --squash"), s.ctx())).block, /An der Karte 2 sind noch 2 Schritte offen/u);
+  s.github.pull = { closingIssuesReferences: [], headRefName: "loop/issue-1", baseRefName: "main" };
+  assert.equal(await way(shell("gh pr merge 5 --squash"), s.ctx()), null, "Karte 1 ist abgehakt");
+  s.github.pull = { closingIssuesReferences: [{ number: 2 }], headRefName: "x", baseRefName: "staging" };
+  assert.equal(await way(shell("gh pr merge 5 --squash"), s.ctx()), null, "in einen Zweig, der nicht geschützt ist");
+});
+
+test("eine Fertigmeldung bei offener Karte geht einmal zurück; wer sagt, was offen ist, wird nicht aufgehalten", async (t) => {
+  for (const [text, expected] of [["Die Seite ist fertig.", true], ["Alles erledigt!", true], ["Getan.\nGeprüft gegen: Tests\nOffen: nichts", true], ["Die Seite ist noch nicht fertig.", false], ["Wenn das fertig ist, melde ich mich.", false],
+    ["Ist das fertig?", false], ["Schritt 1 ist fertig.\n**Offen:** der Test", false], ["Fertig.\nOffen:\n- der Test", false], ["Ich lese jetzt die Datei.", false]]) assert.equal(claimsDone(text), expected, text);
+  const s = await working(t);
+  const end = (text, extra = {}) => atStop({ last_assistant_message: text, ...extra }, s.ctx());
+  assert.equal(await end("Ich baue weiter."), null);
+  assert.match((await end("Die Liste ist fertig.")).block, /An Karte 1 sind noch 2 Schritte offen: Erster Schritt; Zweiter Schritt\. Hake ab, was erledigt ist/u);
+  assert.equal(await end("Die Liste ist fertig."), null, "derselbe Stand geht nur einmal zurück");
+  await s.run(["karte", "haken", "1", "1", "2"]);
+  assert.equal(await end("Die Liste ist fertig.", { stop_hook_active: true }), null);
+  assert.match((await end("Die Liste ist fertig.")).block, /Karte 1 ist noch nicht abgeschlossen\. Teste und prüfe sie nach ihrem Weg/u);
+  assert.equal(await atStop({ last_assistant_message: "Alles fertig." }, s.ctx({ sitzung: "s-ohne" })), null, "ohne Karte keine Aussage");
+});
+
+test("der Harness setzt vor jeden Kartenbefehl eines Agenten, wer ihn gibt", () => {
+  const ctx = { agent: "a1b2", agentType: "rootwork-harness:tester" };
+  const seen = (command, tool_name = "Bash", who = ctx) => identity({ tool_name, tool_input: { command, timeout: 5 } }, who)?.updatedInput ?? null;
+  assert.deepEqual(seen("node core/cli.mjs karte beginnen 3"), { command: "export ROOTWORK_HARNESS_AGENT='a1b2'; export ROOTWORK_HARNESS_AGENT_TYP='rootwork-harness:tester'; node core/cli.mjs karte beginnen 3", timeout: 5 });
+  assert.match(seen("& harness.cmd karte bericht 3", "PowerShell").command, /^\$env:ROOTWORK_HARNESS_AGENT = 'a1b2'; \$env:ROOTWORK_HARNESS_AGENT_TYP = /u);
+  assert.match(seen('node "C:/Mein Ordner/core/cli.mjs" --json karte haken 3 1').command, /^export/u);
+  assert.equal(seen("git status"), null);
+  assert.equal(seen("node core/cli.mjs karte beginnen 3", "Bash", { agent: null }), null, "die Sitzung selbst braucht kein Kennzeichen");
+  assert.doesNotMatch(seen("harness karte liste", "Bash", { agent: "x'; rm -rf /; '" }).command, /rm -rf/u, "nichts aus der Kennung wird ausgeführt");
+});

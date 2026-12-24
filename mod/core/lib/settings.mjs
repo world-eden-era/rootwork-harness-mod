@@ -1,7 +1,7 @@
 // Der eine Speicher der Einstellungen: <Harness>/.rootwork-harness/settings.json. Die Datei trägt nur, was jemand gesetzt hat; alles andere kommt aus defaults.mjs.
 // Vererbung wie im Fenster (mod/hooks/erbe.ts): Sitzung, dann Projekt, dann Harness; leer (null) heißt von oben. Unbekannte Felder bleiben erhalten; eine kaputte Datei wird nie überschrieben.
 import path from "node:path";
-import { AGENT_NAMES, defaults, emptyLevel, HARNESS_FIELDS, LEVEL_FIELDS, TYPES } from "./defaults.mjs";
+import { AGENT_NAMES, defaults, emptyLevel, HARNESS_FIELDS, LEVEL_FIELDS, SETTINGS_VERSION, TYPES } from "./defaults.mjs";
 import { readJson, writeJson } from "./files.mjs";
 import { withLock } from "./lock.mjs";
 import { HarnessError } from "./result.mjs";
@@ -18,14 +18,24 @@ function layer(base, own) {
 }
 const level = (own) => layer(emptyLevel(), own ?? {});
 
-/** Was in der Datei steht (ohne Vorgaben); {} wenn es sie nicht gibt. */
+// Die Namen der Wege vor Fassung 2: Ein gespeichertes „direkt“ meinte den Weg, der jetzt „einfach“ heißt. Ohne das Nachziehen änderte sich die Bedeutung still.
+const OLD_WAYS = { direkt: "einfach", allgemein: "erweitert" };
+/** Zieht eine ältere Datei auf die heutige Fassung nach; eine heutige bleibt, wie sie ist. */
+export function migrate(own) {
+  if ((own.version ?? 1) >= SETTINGS_VERSION) return own;
+  const renamed = (values) => (isPlain(values) && OLD_WAYS[values.arbeitsweg] ? { ...values, arbeitsweg: OLD_WAYS[values.arbeitsweg] } : values);
+  const each = (levels) => (isPlain(levels) ? Object.fromEntries(Object.entries(levels).map(([id, values]) => [id, renamed(values)])) : levels);
+  return { ...own, version: SETTINGS_VERSION, ...(own.harness ? { harness: renamed(own.harness) } : {}), ...(own.projekte ? { projekte: each(own.projekte) } : {}), ...(own.sitzungen ? { sitzungen: each(own.sitzungen) } : {}) };
+}
+
+/** Was in der Datei steht (ohne Vorgaben), auf die heutige Fassung nachgezogen; {} wenn es sie nicht gibt. */
 export function readOwn(harness) {
   let own;
   try { own = readJson(settingsFile(harness)); }
   catch (error) { throw new HarnessError(`Die Einstellungen (${settingsFile(harness)}) lassen sich nicht lesen: ${error.message}. Es wurde nichts geändert.`, "EINSTELLUNGEN_KAPUTT"); }
   if (own === null) return {};
   if (!isPlain(own)) throw new HarnessError(`Die Einstellungen (${settingsFile(harness)}) sind kein Objekt. Es wurde nichts geändert.`, "EINSTELLUNGEN_KAPUTT");
-  return own;
+  return migrate(own);
 }
 
 /** Die Einstellungen mit allen Vorgaben. */
@@ -68,10 +78,12 @@ export function fieldOf(dotted, ebene) {
 }
 
 /** Prüft einen Wert gegen die Beschreibung seines Feldes und gibt ihn in der gespeicherten Form zurück; wirft mit einem Satz für Menschen. */
-export function checkValue(dotted, field, raw, settings) {
+export function checkValue(dotted, field, raw, settings, ebene = null) {
   const wrong = (hint) => new HarnessError(`„${raw}“ geht bei „${dotted}“ nicht. ${hint}`, "WERT_FALSCH");
   if (field.werte && field.art !== "liste") {
-    if (!field.werte.includes(raw)) throw wrong(`Möglich ist: ${field.werte.join(", ")}.`);
+    const allowed = ebene && ebene !== "sitzung" ? field.werte.filter((entry) => !field.nurSitzung?.includes(entry)) : field.werte;
+    if (field.nurSitzung?.includes(raw) && !allowed.includes(raw)) throw wrong(`Das gibt es nur für eine einzelne Sitzung oder als Etikett an einer Karte. Möglich ist hier: ${allowed.join(", ")}.`);
+    if (!allowed.includes(raw)) throw wrong(`Möglich ist: ${allowed.join(", ")}.`);
     return raw;
   }
   switch (field.art) {
@@ -128,7 +140,7 @@ export function updateOwn(harness, change) {
   return withLock(path.join(harness, "runtime", "harness", "locks"), "settings", () => {
     const own = readOwn(harness);
     change(own);
-    own.version ??= 1;
+    own.version = SETTINGS_VERSION;
     writeJson(settingsFile(harness), own);
     return withDefaults(own);
   });
@@ -140,7 +152,7 @@ export async function setField(harness, { ebene, id = null, feld, wert }) {
   if (!field) throw new HarnessError(`Eine Einstellung „${feld}“ gibt es auf der Ebene ${ebene} nicht.`, "FELD_UNBEKANNT");
   if (ebene !== "harness" && !id) throw new HarnessError(`Es fehlt, für ${ebene === "projekt" ? "welches Projekt" : "welche Sitzung"} das gelten soll.`, "ZIEL_FEHLT");
   return updateOwn(harness, (own) => {
-    const checked = wert === null ? undefined : checkValue(feld, field, wert, withDefaults(own));
+    const checked = wert === null ? undefined : checkValue(feld, field, wert, withDefaults(own), ebene);
     const levelField = LEVEL_FIELDS[feld] !== undefined || feld.startsWith("agenten.");
     const base = ebene === "harness" ? (levelField ? "harness" : "") : `${ebene === "projekt" ? "projekte" : "sitzungen"}`;
     if (ebene === "harness") { assign(own, base ? `${base}.${feld}` : feld, checked); return; }

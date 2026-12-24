@@ -19,7 +19,7 @@ test('Erbe: die Kette einer Sitzung ist Sitzung, Projekt, Harness; sie gehört z
 test('Erbe: ein leeres Feld kommt von der Ebene darüber, „von oben“ ist, was ohne die eigene Ebene gälte', () => {
   expect(geltend(LOKAL, sitzungZiel, e => e.arbeitsweg)).toEqual({ wert: 'software', ebene: 'projekt', name: 'rootwork' })
   expect(geltend(LOKAL, sitzungZiel, e => e.ready)).toEqual({ wert: 'herkunft', ebene: 'harness', name: 'Harness' })
-  expect(vonOben(LOKAL, projektZiel, e => e.arbeitsweg).wert).toBe('allgemein')
+  expect(vonOben(LOKAL, projektZiel, e => e.arbeitsweg).wert).toBe('erweitert')
   expect(vonOben(LOKAL, harnessZiel, e => e.arbeitsweg).wert).toBeNull()
   // Eine Ebene ohne eigene Werte erbt alles, nicht die des Harness als eigene.
   expect(eigene(LOKAL, { ...projektZiel, projekt: 'gibt-es-nicht' }).arbeitsweg).toBeNull()

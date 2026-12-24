@@ -56,6 +56,7 @@ const clean = (text) => (text && !PLACEHOLDER.test(text) ? text.trim() : "");
 
 const isRootwork = (body) => /^<!-- rootwork-karte:\d+ -->/u.test(String(body ?? ""));
 const SPEC = /Spec mit ## Auftrag:/u;
+/** Steht im Auftrag, wenn der Wortlaut nicht vom Menschen selbst kommt oder sich in keinem Protokoll findet. */
 const ADDED = "<!-- harness-nachgetragen -->";
 
 /** Einer der vier Punkte: als Zeile oder Unterabschnitt im Auftrag, sonst sein eigener Abschnitt; leer, wenn er fehlt. */
@@ -80,19 +81,23 @@ export function missing(body) {
   return { inSpec, punkte: inSpec ? [] : POINTS.filter((name) => !point(body, order, name)), wortlaut: !inSpec && !words.length, plan: !checklist(body).length };
 }
 
-/** Ob die Karte aus einem Auftrag des Owners stammt (Regel „Nach Herkunft“ für Ready). Ein nachgetragener Auftrag ändert die Herkunft nicht. */
+/**
+ * Ob die Karte aus einem Auftrag des Owners stammt (Regel „Nach Herkunft“ für Ready): Sein Wortlaut steht im Auftrag. Problem, Intent, Goal und Scope allein genügen nicht, die
+ * leitet eine Sitzung selbst ab. Trägt der Text die Kennung für ungeprüften Wortlaut, zählt er nicht.
+ */
 export function fromOwner(body, labels = []) {
   const order = section(body, "auftrag");
-  return labels.includes("herkunft:owner") || Boolean(order && !/die Quelle nennt keinen Auftrag/u.test(order) && !order.includes(ADDED));
+  return labels.includes("herkunft:owner") || Boolean(order && !/die Quelle nennt keinen Auftrag/u.test(order) && !order.includes(ADDED) && !missing(body).wortlaut);
 }
 
 const oneLine = (text) => String(text ?? "").replace(/\s+/gu, " ").trim();
 const quote = (text) => String(text).trim().split("\n").map((line) => `> ${line.trim()}`).join("\n");
 
-/** Der Text einer neuen Karte: Ticketformat von super-board, davor der Auftrag. */
-export function buildText({ problem, intent, goal, scope, zitat, kontext, fix, plan, risiko }) {
+/** Der Text einer neuen Karte: Ticketformat von super-board, davor der Auftrag. `belegt`: der Wortlaut stammt nachweislich vom Menschen. */
+export function buildText({ problem, intent, goal, scope, zitat, kontext, fix, plan, risiko, belegt = true }) {
   const order = [["Problem", problem], ["Intent", intent], ["Goal", goal], ["Scope", scope]].map(([name, text]) => `**${name}:** ${oneLine(text)}`);
   if (zitat) order.push(`**Wortlaut:**\n\n${quote(zitat)}`);
+  if (zitat && !belegt) order.push(ADDED);
   return [
     "## Auftrag", order.join("\n\n"), "",
     "## Problem", oneLine(problem), "",
@@ -144,9 +149,9 @@ const title = (name) => name[0].toUpperCase() + name.slice(1);
 
 /**
  * Trägt nach, was fehlt, und ändert keine vorhandene Zeile: `{ text, dazu }`. `dazu` nennt, was dazukam.
- * `mensch`: ob ein Mensch nachträgt; trägt ein Agent nach, zählt die Karte dadurch nicht als Auftrag des Owners.
+ * `belegt`: ob der Wortlaut nachweislich vom Menschen stammt; sonst zählt die Karte dadurch nicht als sein Auftrag.
  */
-export function supplement(body, { werte = {}, zitat = "", plan = [], labels = [], mensch = false }) {
+export function supplement(body, { werte = {}, zitat = "", plan = [], labels = [], belegt = false }) {
   const lines = String(body ?? "").split("\n");
   const cr = String(body ?? "").includes("\r\n") ? "\r" : "";
   const rootwork = isRootwork(body);
@@ -176,11 +181,25 @@ export function supplement(body, { werte = {}, zitat = "", plan = [], labels = [
     else create(lines, (heading) => ["risk", "blocked by"].includes(heading), ["## Acceptance Criteria", ...boxes], cr);
   }
   let text = lines.join("\n");
-  if (!mensch && !fromOwner(body, labels) && fromOwner(text, labels)) {
+  if (!belegt && !fromOwner(body, labels) && fromOwner(text, labels)) {
     append(lines, "auftrag", [ADDED], cr);
     text = lines.join("\n");
   }
   return { text, dazu: [...fill.map(title), ...(words.length ? ["Wortlaut"] : []), ...(steps.length ? [steps.length === 1 ? "1 Schritt" : `${steps.length} Schritte`] : [])] };
+}
+
+/** Hängt Unterpunkte unter den Schritt in Zeile `zeile` (eingerückt, hinter seine vorhandenen Unterpunkte), ohne Zeile ans Ende des Plans. */
+export function addSteps(body, steps, zeile = null) {
+  const lines = String(body ?? "").split("\n");
+  const cr = String(body ?? "").includes("\r\n") ? "\r" : "";
+  const plan = checklist(body);
+  const indent = (line) => /^\s*/u.exec(line)[0].length;
+  const at = zeile ?? plan.at(-1).zeile;
+  const depth = indent(lines[at]);
+  let end = at;
+  for (const step of plan.filter((entry) => entry.zeile > at)) { if (indent(lines[step.zeile]) <= depth) break; end = step.zeile; }
+  lines.splice(end + 1, 0, ...steps.map((step) => `${" ".repeat(zeile === null ? depth : depth + 2)}- [ ] ${oneLine(step)}${cr}`));
+  return lines.join("\n");
 }
 
 const MARK = /^<!-- harness-(\w+)((?: [\w-]+=[\w.:-]+)*) -->\n?/u;

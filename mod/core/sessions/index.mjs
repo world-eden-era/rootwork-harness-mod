@@ -1,22 +1,27 @@
 // Welche Sitzung an welcher Karte arbeitet (Frage 21). Die Sitzung sagt es selbst, wenn sie eine Karte beginnt; hat sie es nicht, raten Zweig und Startauftrag
 // (Rückfall nach harness-core/kontext/aktive-karte.mjs). Der Stand selbst steht an der Karte; hier wird er nur für die Dauer eines Takts gemerkt.
-import { AGENT_NAMES, TYPES } from "../lib/defaults.mjs";
-import { run } from "../lib/exec.mjs";
+import { AGENT_NAMES } from "../lib/defaults.mjs";
 import { HarnessError } from "../lib/result.mjs";
 import { account, gh, repoOf } from "../cards/github.mjs";
-import { move, readCard, setStatus, typeFor } from "../cards/index.mjs";
+import { demandRelease, move, readCard, remember, setStatus, typeFor } from "../cards/index.mjs";
+import { onBoard } from "../cards/way.mjs";
+import { currentBranch } from "../guards/shell.mjs";
+import { projectOf } from "../lib/root.mjs";
 import * as store from "./store.mjs";
 
 export { typeOf } from "./store.mjs";
 
 /** Eine Sitzung beginnt eine Karte: Zuständigkeit, Spalte, Statuskommentar, Merker. */
 export async function startCard(ctx, { card, type }) {
-  if (type && !TYPES.includes(type)) throw new HarnessError(`Den Agententyp „${type}“ gibt es nicht. Es gibt: ${TYPES.join(", ")}.`, "TYP_UNBEKANNT");
   const typ = typeFor(ctx, type);
   const projekt = card.projekt ?? ctx.project;
   const found = await readCard(ctx, { projekt, nummer: card.nummer });
   if (!found.offen) throw new HarnessError(`Karte ${found.nummer} ist geschlossen.`, "KARTE_ZU");
   if (found.spalte === "Blocked" && !ctx.person) throw new HarnessError(`Karte ${found.nummer} liegt in Blocked und wartet auf den Owner. Zieh sie erst nach Ready, wenn das geklärt ist.`, "BLOCKIERT");
+  const builds = ["orchestrator", "bauer"].includes(typ);
+  // Aus dem Backlog beginnt ein Agent nur, was er auch nach Ready ziehen dürfte.
+  if (builds && [null, "Backlog"].includes(found.spalte)) demandRelease(ctx, { projekt, card: found, column: found.spalte });
+  if (builds && onBoard(found.danach)) roomFor(ctx, found);
   const me = await account(ctx, { projekt });
   if (found.zustaendige.length && !found.zustaendige.includes(me)) {
     throw new HarnessError(`An Karte ${found.nummer} ist schon ${found.zustaendige.join(", ")} zuständig. Stimm dich ab oder nimm eine andere Karte.`, "FREMDE_KARTE");
@@ -24,42 +29,73 @@ export async function startCard(ctx, { card, type }) {
   const repo = found.repo ?? (await repoOf(ctx, projekt));
   if (!found.zustaendige.length) await gh(ctx, ["issue", "edit", String(found.nummer), "-R", repo, "--add-assignee", "@me"], { projekt });
   let spalte = found.spalte;
-  if (["orchestrator", "bauer"].includes(typ) && [null, "Backlog", "Ready"].includes(spalte)) spalte = (await move(ctx, { projekt, nummer: found.nummer, spalte: "Building", intern: true })).spalte;
+  if (builds && [null, "Backlog", "Ready"].includes(spalte)) spalte = (await move(ctx, { projekt, nummer: found.nummer, spalte: "Building", intern: true })).spalte;
   const next = found.plan.findIndex((step) => step.stand !== "erledigt");
-  const karte = { projekt, repo, nummer: found.nummer, titel: found.titel };
-  if (ctx.session) await store.update(ctx.harness, ctx.session, (record) => { record.karte = karte; record.typ = typ; record.projekt ??= projekt; record.ende = null; delete record.stand; });
+  if (ctx.session) {
+    await store.update(ctx.harness, ctx.session, (record) => {
+      store.openCard(record, { projekt, repo, nummer: found.nummer, titel: found.titel, agent: ctx.agent ?? null, typ, seit: Date.now() });
+      // Der Typ eines Agenten gilt für ihn, nicht für die Sitzung, die ihn gestartet hat.
+      if (!ctx.agent) record.typ = typ;
+      record.projekt ??= projekt;
+      record.ende = null;
+    });
+    if (builds) await remember(ctx, `${repo}#${found.nummer}`);
+  }
   await setStatus(ctx, { projekt, nummer: found.nummer, typ, stand: "laeuft", schritt: next < 0 ? null : next + 1, text: next < 0 ? "" : found.plan[next].text });
-  return { nummer: found.nummer, titel: found.titel, spalte, typ };
+  return { nummer: found.nummer, titel: found.titel, spalte, typ, weg: found.weg, danach: found.danach };
 }
 
-/** Die Karte, die der Zweig (issue-12-…, karte-12) oder der Startauftrag nennt. */
-async function guess(ctx, record) {
-  const branch = await run("git", ["-C", ctx.cwd, "rev-parse", "--abbrev-ref", "HEAD"], { timeoutMs: 10000 });
-  const fromBranch = branch.code === 0 ? /^(?:issue|karte)-(\d{1,6})(?:-|$)/u.exec(branch.stdout.trim())?.[1] : null;
+/** Auf den Wegen von super-board laufen höchstens `board.gleichzeitig` Karten zugleich; gezählt werden Bauten dieses Harness, die sich in `live.stillMinuten` gemeldet haben. */
+function roomFor(ctx, card) {
+  const { settings } = ctx;
+  const since = Date.now() - settings.live.stillMinuten * 60000;
+  const busy = store.all(ctx.harness).filter((record) => !record.ende && record.benutzt >= since).flatMap((record) => store.cardsOf(record))
+    .filter((entry) => entry.typ === "bauer" && !(entry.nummer === card.nummer && entry.repo?.toLowerCase() === card.repo?.toLowerCase())).map((entry) => `${entry.repo}#${entry.nummer}`);
+  const count = new Set(busy).size;
+  if (count >= settings.board.gleichzeitig) throw new HarnessError(`Es laufen schon ${count} Karten gleichzeitig, mehr sind nicht erlaubt (Einstellung „board.gleichzeitig“). Warte, bis eine davon weiter ist.`, "VOLL");
+}
+
+/** Die Karte, die der Zweig eines Ordners nennt (loop/issue-12 bei super-board, issue-12-…, karte-12), oder null. */
+function branchCard(ctx, folder) {
+  const nummer = Number(/(?:^|\/)(?:issue|karte)-(\d{1,6})(?:-|$)/u.exec(currentBranch(folder) ?? "")?.[1] ?? 0);
+  const projekt = nummer ? projectOf(ctx.harness, folder) : null;
+  return projekt ? { projekt, nummer } : null;
+}
+
+/** Die Karte, an der gerade gearbeitet wird: die der Agent begonnen hat, sonst die des Zweigs, sonst die der Sitzung. Ohne Netz. */
+export function cardRef(ctx, { session = ctx.session, agent = ctx.agent, folder = ctx.cwd } = {}) {
+  const record = session ? store.read(ctx.harness, session) : null;
+  return store.cardsOf(record).find((entry) => entry.agent === (agent ?? null)) ?? branchCard(ctx, folder) ?? store.cardOf(record, agent);
+}
+
+/** Die eine Kartennummer, die der Startauftrag nennt, oder null. Begonnen ist sie damit nicht. */
+export function promptCard(ctx, session = ctx.session) {
+  const record = session ? store.read(ctx.harness, session) : null;
   const named = [...new Set([...store.startPrompt(record?.transcript).matchAll(/(?:\b(?:issue|karte)\s*|(?<![\w/])#)(\d{1,6})\b/giu)].map((match) => match[1]))];
-  const nummer = Number(fromBranch ?? (named.length === 1 ? named[0] : 0));
-  return nummer && ctx.project ? { projekt: ctx.project, nummer } : null;
+  return named.length === 1 ? Number(named[0]) : null;
 }
 
 /** Die Karte dieser Sitzung mit ihrem Plan oder null. Höchstens ein Takt alt; dazu `typ` und `karte: { nummer, titel }`. */
-export async function current(ctx, session = ctx.session) {
+export async function current(ctx, session = ctx.session, agent = ctx.agent, folder = ctx.cwd, given = null) {
   if (!session) return null;
   const record = store.read(ctx.harness, session);
-  const ref = record?.karte ?? (await guess(ctx, record));
+  const named = promptCard(ctx, session);
+  const ref = given ?? cardRef(ctx, { session, agent, folder }) ?? (named && ctx.project ? { projekt: ctx.project, nummer: named } : null);
   if (!ref) return null;
-  const fresh = record?.stand && record.stand.nummer === ref.nummer && Date.now() - record.stand.zeit < ctx.settings.live.taktSekunden * 1000;
+  const known = record?.stand?.nummer === ref.nummer && record.stand.projekt === ref.projekt;
+  const fresh = known && Date.now() - record.stand.zeit < ctx.settings.live.taktSekunden * 1000;
   let card = fresh ? record.stand.karte : null;
   if (!card) {
     try {
       card = await readCard(ctx, ref);
     } catch (error) {
-      if (record?.stand?.nummer === ref.nummer) card = record.stand.karte;
+      if (known) card = record.stand.karte;
       else if (error.code === "KEIN_REPO" || error.code === "NICHT_DA") return null;
       else throw error;
     }
-    if (record) await store.update(ctx.harness, session, (entry) => { entry.stand = { nummer: ref.nummer, zeit: Date.now(), karte: card }; });
+    if (record) await store.update(ctx.harness, session, (entry) => { entry.stand = { projekt: ref.projekt, nummer: ref.nummer, zeit: Date.now(), karte: card }; });
   }
-  const typ = store.typeOf(record);
+  const typ = (agent ? ref.typ : null) ?? store.typeOf(record);
   return { ...card, typ, karte: { nummer: card.nummer, titel: card.titel } };
 }
 
@@ -67,7 +103,8 @@ export async function current(ctx, session = ctx.session) {
 export function list(ctx) {
   return store.all(ctx.harness).filter((record) => !record.ende).sort((a, b) => (b.benutzt ?? 0) - (a.benutzt ?? 0)).map((record) => {
     const typ = store.typeOf(record);
-    const name = record.karte ? `${AGENT_NAMES[typ]}: #${record.karte.nummer} ${record.karte.titel}` : null;
-    return { id: record.id, name, projekt: record.karte?.projekt ?? record.projekt ?? null, typ, agententyp: typ, karte: record.karte ? { nummer: record.karte.nummer, titel: record.karte.titel } : null };
+    const card = store.cardOf(record);
+    const name = card ? `${AGENT_NAMES[typ]}: #${card.nummer} ${card.titel}` : null;
+    return { id: record.id, name, projekt: card?.projekt ?? record.projekt ?? null, typ, agententyp: typ, karte: card ? { nummer: card.nummer, titel: card.titel } : null };
   });
 }

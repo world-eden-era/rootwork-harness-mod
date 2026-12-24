@@ -16,7 +16,7 @@ test("Einstellungen: ohne Datei gelten die Vorgaben, geschrieben wird nur, was j
   assert.deepEqual(readSettings(harness), defaults());
   const now = await setField(harness, { ebene: "harness", feld: "untergrenzeGb", wert: "6" });
   assert.equal(now.untergrenzeGb, 6);
-  assert.deepEqual(read(settingsFile(harness)), { untergrenzeGb: 6, version: 1 });
+  assert.deepEqual(read(settingsFile(harness)), { untergrenzeGb: 6, version: 2 });
   await setField(harness, { ebene: "harness", feld: "untergrenzeGb", wert: null });
   assert.equal(readSettings(harness).untergrenzeGb, 4);
 });
@@ -38,7 +38,8 @@ test("Vererbung: Sitzung, dann Projekt, dann Harness; Modell und Aufwand einzeln
 
 test("Einstellungen: ein falscher Wert und ein unbekanntes Feld werden mit einem Satz abgelehnt, die Datei bleibt", async (t) => {
   const harness = tempDir(t);
-  await assert.rejects(setField(harness, { ebene: "harness", feld: "arbeitsweg", wert: "schnell" }), /Möglich ist: direkt, allgemein, software/u);
+  await assert.rejects(setField(harness, { ebene: "harness", feld: "arbeitsweg", wert: "schnell" }), /Möglich ist: einfach, erweitert, software/u);
+  await assert.rejects(setField(harness, { ebene: "projekt", id: "a", feld: "arbeitsweg", wert: "direkt" }), /Möglich ist hier: einfach, erweitert, software/u);
   await assert.rejects(setField(harness, { ebene: "harness", feld: "untergrenzeGb", wert: "viel" }), /Zahl von 1 bis 64/u);
   await assert.rejects(setField(harness, { ebene: "projekt", id: "a", feld: "untergrenzeGb", wert: "5" }), /gibt es auf der Ebene projekt nicht/u);
   await assert.rejects(setField(harness, { ebene: "harness", feld: "profil", wert: "firma" }), /Dieses Zugangs-Profil gibt es nicht/u);
@@ -55,6 +56,17 @@ test("Einstellungen: eine kaputte Datei wird gemeldet und nie überschrieben; fr
   write(settingsFile(harness), { spaeter: { neu: 1 } });
   await setField(harness, { ebene: "harness", feld: "untergrenzeGb", wert: "5" });
   assert.deepEqual(readOwn(harness).spaeter, { neu: 1 });
+});
+
+test("Einstellungen von früher: aus direkt wird einfach, aus allgemein erweitert; beim nächsten Schreiben steht es so in der Datei", async (t) => {
+  const harness = tempDir(t);
+  write(settingsFile(harness), { version: 1, harness: { arbeitsweg: "allgemein" }, projekte: { a: { arbeitsweg: "direkt" }, b: { arbeitsweg: "software" } } });
+  const now = readSettings(harness);
+  assert.deepEqual([now.harness.arbeitsweg, now.projekte.a.arbeitsweg, now.projekte.b.arbeitsweg], ["erweitert", "einfach", "software"]);
+  await setField(harness, { ebene: "sitzung", id: "s1", feld: "arbeitsweg", wert: "direkt" });
+  const file = read(settingsFile(harness));
+  assert.deepEqual([file.version, file.harness.arbeitsweg, file.projekte.a.arbeitsweg, file.sitzungen.s1.arbeitsweg], [2, "erweitert", "einfach", "direkt"]);
+  assert.equal(readSettings(harness).sitzungen.s1.arbeitsweg, "direkt", "das neue direkt bleibt direkt");
 });
 
 test("Jede Einstellung des Harness hat eine Vorgabe und eine Erklärung", () => {
@@ -102,7 +114,7 @@ test("Befehl: eine JSON-Zeile, Fehler als Satz mit Ausgang 1, außerhalb eines H
 test("Befehl: eine Sitzung darf keine Sperre und keinen Arbeitsweg umstellen, das Fenster schon", (t) => {
   const { cli, harness } = makeHarness(t);
   for (const feld of ["sperren.freigabe", "arbeitsweg"]) {
-    const refused = cli(["einstellung", "setzen", "--feld", feld, "--wert", feld === "arbeitsweg" ? "direkt" : "aus"], { session: true });
+    const refused = cli(["einstellung", "setzen", "--feld", feld, "--wert", feld === "arbeitsweg" ? "einfach" : "aus"], { session: true });
     assert.equal(refused.ok, false, feld);
     assert.match(refused.satz, /nur ein Mensch/u);
   }
@@ -151,7 +163,10 @@ test("Hook: außerhalb des Harness still; eine kaputte Schutzprüfung hält an, 
   write(path.join(plugin, "core", "guards", "sagt.mjs"), "export const handle = (e, ctx) => ({ hint: `Hinweis ${ctx.session}`, updatedInput: { ...e.tool_input, model: 'haiku' } });\n");
   write(path.join(plugin, "core", "guards", "liest.mjs"), "export const handle = (e) => ({ context: `Modell ${e.tool_input.model}` });\n");
   const handlers = (...list) => ({ PreToolUse: list });
-  assert.equal(await handle({ ...input, cwd: base }, { handlers: handlers({ file: "guards/sagt.mjs" }) }), null);
+  assert.equal(await handle({ ...input, cwd: base }, { env: {}, handlers: handlers({ file: "guards/sagt.mjs" }) }), null);
+  // Eine Sitzung des Harness, die in einen Ordner außerhalb wechselt, behält ihre Sperren; Claude nennt ihren Startordner.
+  assert.ok(await handle({ ...input, cwd: base }, { env: { CLAUDE_PROJECT_DIR: harness }, handlers: handlers({ file: "guards/sagt.mjs" }) }));
+  assert.equal(await handle({ ...input, cwd: base }, { env: { CLAUDE_PROJECT_DIR: base }, handlers: handlers({ file: "guards/sagt.mjs" }) }), null);
   const both = await handle(input, { handlers: handlers({ file: "guards/kaputt.mjs" }, { file: "guards/sagt.mjs" }, { file: "guards/liest.mjs" }) });
   assert.match(both.hookSpecificOutput.additionalContext, /Modell haiku[\s\S]*Hinweis s/u);
   assert.equal(both.hookSpecificOutput.updatedInput.model, "haiku");
@@ -170,6 +185,8 @@ test("Hook: laufen im Ordner noch die Hooks des alten Harness, schweigen Sperren
   const run = (beside) => handle(input, { handlers: { PreToolUse: [{ file: "guards/sagt.mjs", beside }] } });
   assert.ok(await run(false));
   write(path.join(harness, ".claude", "settings.json"), { hooks: { PreToolUse: [{ hooks: [{ type: "command", command: "node \"$CLAUDE_PROJECT_DIR/.claude/arbeitsweg-sperre.js\"" }] }] } });
+  assert.ok(await run(false), "ein Eintrag ohne sein Skript tut nichts und schaltet nichts ab");
+  write(path.join(harness, ".claude", "arbeitsweg-sperre.js"), "");
   assert.equal(await run(false), null);
   assert.ok(await run(true));
 });

@@ -1,10 +1,9 @@
-// Die Aufrufer anderer Teile: die Arbeitsweg-Sperre (current), das Fenster (current, list, listInWork) und der Import (createCard, board). Dazu der Bereich „sitzung“,
+// Die Aufrufer anderer Teile: das Fenster (current, list, listInWork) und der Import (createCard, board). Dazu der Bereich „sitzung“,
 // die Hooks am Anfang und Ende einer Sitzung und der Agententyp.
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
-import { handle as way } from "../mod/core/guards/way.mjs";
 import { kartenTeil } from "../mod/core/importer/cards.mjs";
 import { cards, local, PARTS } from "../mod/core/window/commands.mjs";
 import { current, list, typeOf } from "../mod/core/sessions/index.mjs";
@@ -18,6 +17,7 @@ test("current liefert die ganze Karte mit Plan, Typ und karte; höchstens einen 
   const s = setup(t);
   assert.equal(await current(s.ctx()), null);
   await s.run(s.karte());
+  await s.frei();
   await s.run(["karte", "beginnen", "1", "--typ", "bauer"]);
   const card = await current(s.ctx());
   assert.equal(card.nummer, 1);
@@ -86,22 +86,10 @@ test("Sitzung am Anfang merken, als benutzt markieren, Altes wegräumen; am Ende
   assert.deepEqual(card.plan.map((step) => step.stand), ["offen", "offen"]);
 });
 
-test("Arbeitsweg-Sperre: beim Abschließen offene Schritte, beim Arbeiten fehlende Punkte", async (t) => {
-  const s = setup(t, { settings: { sperren: { arbeitsweg: "sperre" } } });
-  s.github.add({ body: "## Auftrag\nBau das.\n\n## Acceptance Criteria\n- [ ] a\n- [x] b\n", zustaendige: ["ich"], spalte: "Ready" });
-  const ctx = s.ctx();
-  const closing = { tool_input: { command: "gh issue close 1" } };
-  assert.match((await way(closing, ctx)).block, /keiner/u);
-  await s.run(["karte", "beginnen", "1"]);
-  assert.match((await way(closing, s.ctx())).block, /An der Karte 1 ist noch ein Planpunkt offen/u);
-  assert.match((await way({ tool_input: { command: "node core/cli.mjs karte abschliessen 1" } }, s.ctx())).block, /Planpunkt/u);
-  const hint = await way({ tool_input: { file_path: path.join(s.dir, "x.txt") } }, s.ctx());
-  assert.match(hint.hint, /fehlt noch: Problem, Intent, Goal und Scope/u);
-});
-
 test("Fenster: eigene Karte und Sitzungen aus sessions, Karten aus listInWork", async (t) => {
   const s = setup(t);
   await s.run(s.karte());
+  await s.frei();
   await s.run(["karte", "beginnen", "1", "--typ", "bauer"]);
   await s.run(["karte", "beginnen", "1", "--typ", "tester"], { sitzung: "s-2" });
   const data = await local(s.ctx(), { sitzungen: PARTS.sitzungen });
@@ -120,6 +108,7 @@ test("Fenster: eigene Karte und Sitzungen aus sessions, Karten aus listInWork", 
 test("Fenster: mit Rootwork und Roadmap führen die Adressen zur Karte", async (t) => {
   const s = setup(t, { settings: { harness: { profil: "p" }, profile: [{ id: "p", name: "P", dienste: { rootwork: { adresse: "https://rootwork.example/" } } }], roadmap: { adresse: "https://claude.ai/artifact/abc" } } });
   await s.run(s.karte());
+  await s.frei();
   await s.run(["karte", "beginnen", "1"]);
   const [card] = (await cards(s.ctx())).karten;
   assert.deepEqual(card.adresse, { rootwork: "https://rootwork.example/#/projects?karte=acme/alpha/1", roadmap: "https://claude.ai/artifact/abc#alpha/1" });
@@ -128,6 +117,7 @@ test("Fenster: mit Rootwork und Roadmap führen die Adressen zur Karte", async (
 test("Fenster: ein Projekt ohne Zugang meldet sich, die anderen kommen trotzdem", async (t) => {
   const s = setup(t, { settings: { projekte: { beta: {} } } });
   await s.run(s.karte());
+  await s.frei();
   await s.run(["karte", "beginnen", "1"]);
   const beta = path.join(s.harness, "user-projects", "beta");
   const { git, makeRepo } = await import("./helpers.mjs");

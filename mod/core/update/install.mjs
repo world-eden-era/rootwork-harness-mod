@@ -5,7 +5,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { parseArgs } from "../cli.mjs";
+import { parseArgs } from "../lib/switches.mjs";
 import { disableFolder, enableFolder, foldersOf, marketName, missingFolders } from "../lib/enable.mjs";
 import { run } from "../lib/exec.mjs";
 import { comparable, isDirectory, isFile, readJson, readText, writeJson, writeText } from "../lib/files.mjs";
@@ -216,19 +216,19 @@ export async function uninstall({ harness, env }) {
   return done(`Der Harness ist aus ${harness} entfernt. Einstellungen, Anmeldungen und Projekte sind noch da. ${notes.join(" ")}`.trim(), { harness, entfernt: true, hinweise: notes });
 }
 
-const all = (argv, name) => argv.flatMap((part, i) => (part === `--${name}` && argv[i + 1] ? [argv[i + 1]] : part.startsWith(`--${name}=`) ? [part.slice(name.length + 3)] : []));
+const SWITCHES = { target: "wert", json: "ja", projekt: "liste", "ohne-projekte": "ja", "claude-ordner": "liste", quelle: "wert", zweig: "wert", entfernen: "kann" };
 
 export async function main(argv, env = process.env) {
-  const args = parseArgs(argv);
-  const command = args.entfernen ? "uninstall" : args._[0] ?? "install";
   const commands = { install, status, doctor, update: refreshInstall, uninstall };
   try {
+    const args = parseArgs(argv, SWITCHES, "Die Einrichtung");
+    const command = args.entfernen ? "uninstall" : args._[0] ?? "install";
     if (Number(process.versions.node.split(".")[0]) < 20) throw new HarnessError("Der Harness braucht Node 20 oder neuer.", "NODE_ALT");
     if (!Object.hasOwn(commands, command)) throw new HarnessError(`„${command}“ gibt es nicht. Es gibt: ${Object.keys(commands).join(", ")}.`, "BEFEHL_UNBEKANNT");
     const target = typeof args.target === "string" ? args.target : typeof args.entfernen === "string" ? args.entfernen : null;
     if (!target) throw new HarnessError("Es fehlt, wo der Harness liegen soll (--target <Ordner>).", "ZIEL_FEHLT");
     return await commands[command]({
-      harness: path.resolve(target), env, projects: all(argv, "projekt"), withProjects: !args["ohne-projekte"], claudeDirs: all(argv, "claude-ordner"),
+      harness: path.resolve(target), env, projects: args.projekt ?? [], withProjects: !args["ohne-projekte"], claudeDirs: args["claude-ordner"] ?? [],
       source: typeof args.quelle === "string" ? args.quelle : null, branch: typeof args.zweig === "string" ? args.zweig : null,
     });
   } catch (error) { return failed(error); }

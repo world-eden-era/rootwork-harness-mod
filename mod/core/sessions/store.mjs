@@ -56,7 +56,26 @@ export function startPrompt(file) {
   return "";
 }
 
-const pluginType = (name) => TYPES.find((type) => name === `${PLUGIN_NAME}:${type}` || name === type) ?? null;
+const LIMIT = 20;
+const same = (a, b) => a.nummer === b.nummer && a.repo?.toLowerCase() === b.repo?.toLowerCase();
+
+/** Die Karten, an denen diese Sitzung und ihre Agenten arbeiten, die jüngste zuerst: [{ projekt, repo, nummer, titel, agent, typ }]. `agent` null ist die Sitzung selbst. */
+export const cardsOf = (record) => record?.karten ?? (record?.karte ? [{ agent: null, ...record.karte }] : []);
+/** Die Karte eines Agenten; hat er keine eigene, die der Sitzung, sonst die jüngste. */
+export const cardOf = (record, agent = null) => { const all = cardsOf(record); return all.find((entry) => entry.agent === (agent ?? null)) ?? all.find((entry) => entry.agent === null) ?? all[0] ?? null; };
+export function openCard(record, card) {
+  record.karten = [card, ...cardsOf(record).filter((entry) => !(same(entry, card) && entry.agent === card.agent))].slice(0, LIMIT);
+  record.fertig = (record.fertig ?? []).filter((entry) => !same(entry, card));
+  delete record.karte; delete record.stand; delete record.hinweis; delete record.ohneKarte;
+}
+/** Eine abgeschlossene Karte bleibt gemerkt: Hochgeladen wird oft erst danach, und dafür zählt sie noch. */
+export function closeCard(record, card) {
+  record.karten = cardsOf(record).filter((entry) => !same(entry, card));
+  record.fertig = [{ ...card, zeit: Date.now() }, ...(record.fertig ?? []).filter((entry) => !same(entry, card))].slice(0, LIMIT);
+  delete record.karte; delete record.stand;
+}
+
+export const pluginType = (name) => TYPES.find((type) => name === `${PLUGIN_NAME}:${type}` || name === type) ?? null;
 
 /** Der Agententyp (Frage 21): was die Sitzung selbst gesagt hat, sonst als Agent gestartet, sonst die Zeile „Agententyp: …“ im Startauftrag, sonst Orchestrator. */
 export const typeOf = (record) => record?.typ ?? pluginType(record?.agentType) ?? lineType(startPrompt(record?.transcript)) ?? "orchestrator";

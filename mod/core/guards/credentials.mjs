@@ -2,7 +2,7 @@
 // (super-board guard-secrets.py und guard-key-literals.py, MIT, Eric Tech); die Muster für Schlüssel stehen in core/privacy/patterns.mjs.
 // Ein gefundener Wert wird nie ausgegeben, nur Zeilennummern. Windows: Dateinamen ohne Rücksicht auf Groß- und Kleinschreibung.
 import { value } from "../lib/settings.mjs";
-import { answer } from "./shell.mjs";
+import { answer, commands, fileWords } from "./shell.mjs";
 
 const B = "(?:^|[^A-Za-z0-9._-])"; // Grenze vor einem Namen
 const E = "(?:[^A-Za-z0-9._-]|$)"; // Grenze nach einem Namen
@@ -11,7 +11,9 @@ const SECRET_SOURCE = [
   "\\.env\\.(?:local|production|prod|staging|development|dev|test)" + E,
   B + "id_(?:rsa|ed25519|ecdsa)" + E,
   B + "\\.npmrc" + E,
-  B + "credentials(?:\\.json)?" + E,
+  // Ohne Endung nur als Pfad (.aws/credentials): Das bloße Wort steht in vielen Texten.
+  B + "credentials\\.json" + E,
+  "[\\\\/]credentials(?![\\w./\\\\-])",
   "service-account[A-Za-z0-9._-]*\\.json",
   "\\.pem" + E,
   // Anmeldedateien der CLIs: gh, Vercel, Codex, Gemini, GAM, Supabase-Tokendatei, Claude.
@@ -56,9 +58,11 @@ export function readProblem({ tool_name: tool, tool_input: input = {} }, platfor
   const text = SHELLS.has(tool) ? String(input.command ?? "") : tool === "Read" ? String(input.file_path ?? "") : tool === "Grep" ? `${input.path ?? ""} ${input.glob ?? ""}` : "";
   if (!text.trim() || (SHELLS.has(tool) && ENV_CHECK.test(text))) return null;
   const { secret, accounts, accountsDir } = rules(platform, ownNames(settings));
+  // Bei einem Befehl zählt, was eine Datei sein kann; ein Text, der sie nur nennt (Commit-Nachricht, Suchwort), sperrt nichts.
+  const files = SHELLS.has(tool) ? commands(text).map((command) => fileWords(command).join("\n")).join("\n") : text;
   // Grep liest jede Datei unter dem genannten Ordner, darum ist schon der Anmeldeordner selbst gesperrt.
   if (accounts.test(text) || (tool === "Grep" && accountsDir.test(text))) return ACCOUNTS_TEXT;
-  return secret.test(text) ? READ_TEXT : null;
+  return secret.test(files) ? READ_TEXT : null;
 }
 
 // Was der Aufruf in eine Datei bringen kann; bei einem Befehl sein ganzer Text (Heredoc, echo, sed -i).

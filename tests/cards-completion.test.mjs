@@ -47,14 +47,18 @@ test("ergaenzen an einer Karte des Harness trägt nur Fehlendes nach und ändert
 });
 
 test("Ein Agent macht durch das Nachtragen keine Karte zum Auftrag des Owners; ein Mensch schon", async (t) => {
-  const s = setup(t);
+  const s = setup(t, { settings: { harness: { arbeitsweg: "einfach" } } });
   s.github.add({ body: TICKET, spalte: "Backlog" });
   s.github.add({ body: TICKET, spalte: "Backlog" });
   await s.run(["karte", "ergaenzen", "1", ...POINTS, "--zitat", "Bitte.", "--", "Schritt"]);
   assert.equal(fromOwner(s.github.issues.get(1).body), false);
   await fails(s.run(["karte", "ready", "1"]), "HERKUNFT");
-  await s.run(["karte", "ergaenzen", "2", ...POINTS], { mensch: true });
+  await s.run(["karte", "ergaenzen", "2", ...POINTS, "--zitat", "Mach die Suche heil."], { mensch: true });
   assert.equal(fromOwner(s.github.issues.get(2).body), true);
+  s.github.add({ body: TICKET, spalte: "Backlog" });
+  await s.say("Mach die Suche heil.");
+  await s.run(["karte", "ergaenzen", "3", ...POINTS, "--zitat", "Mach die Suche heil.", "--", "Schritt"]);
+  assert.equal(fromOwner(s.github.issues.get(3).body), true, "der Wortlaut steht in seiner Sitzung");
 });
 
 test("ergaenzen an einer Karte aus Rootwork füllt ihre Abschnitte und behält Zeilenenden und eigene Teile", async (t) => {
@@ -118,16 +122,16 @@ test("liste --spalte zeigt die offenen Karten der Spalte mit Zuständigen, Auftr
   const found = await s.run(["karte", "liste", "--spalte", "ready", "--projekt", "alpha"]);
   assert.equal(found.satz, "3 offene Karten in Ready.");
   assert.equal(found.text, [
-    "#1 Liste sortieren · zuständig: ich · Auftrag: da · Plan: 2 Schritte",
-    "#2 Alte Karte · zuständig: niemand · Auftrag: es fehlt Intent, Goal, Scope · Plan: fehlt",
-    "#3 Ticket zur Spec · zuständig: ich, du · Auftrag: in der Spec · Plan: fehlt",
+    "#1 Liste sortieren · Weg: erweitert · zuständig: niemand · Auftrag: da · Plan: 2 Schritte",
+    "#2 Alte Karte · Weg: erweitert · zuständig: niemand · Auftrag: es fehlt Intent, Goal, Scope · Plan: fehlt",
+    "#3 Ticket zur Spec · Weg: erweitert · zuständig: ich, du · Auftrag: in der Spec · Plan: fehlt",
   ].join("\n"));
   assert.equal(found.daten.abgeschnitten, false);
   const spec = await s.run(["karte", "ergaenzen", "3", "--intent", "Egal.", "--", "Schritt"]);
   assert.equal(spec.satz, "Nachgetragen an Karte 3: 1 Schritt. Der Auftrag dieser Karte steht in der Spec, dort gehört er hin.");
   assert.equal((await s.run(["karte", "liste", "--spalte", "QA"])).text, "Keine offene Karte in QA.");
   await fails(s.run(["karte", "liste", "--spalte", "Irgendwo"]), "SPALTE_UNBEKANNT");
-  await fails(s.run(["karte", "liste", "--spalte"]), "SPALTE_FEHLT");
+  await fails(s.run(["karte", "liste", "--spalte"]), "SCHALTER_WERT");
 });
 
 test("liste --spalte liest mehrere Seiten und sagt, wenn sie abschneidet; ohne die Spalte am Board ist das kein „leer“", async (t) => {

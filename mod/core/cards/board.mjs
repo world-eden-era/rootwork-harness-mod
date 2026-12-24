@@ -3,7 +3,8 @@
 // An einem vorhandenen Board ändert der Harness keine Spalten: GitHub vergibt dabei alle Kennungen neu, und Karten verlören ihre Spalte.
 import { COLUMNS } from "../lib/defaults.mjs";
 import { HarnessError } from "../lib/result.mjs";
-import { boardsOf, gh, graphql, repoOf, statusField } from "./github.mjs";
+import { updateOwn } from "../lib/settings.mjs";
+import { boardOf, boardsOf, gh, graphql, repoOf, statusField } from "./github.mjs";
 import { columnName } from "./index.mjs";
 
 const COLORS = { Backlog: "GRAY", Ready: "BLUE", Building: "YELLOW", QA: "ORANGE", Review: "PURPLE", Blocked: "RED", Done: "GREEN" };
@@ -17,12 +18,23 @@ function answer(ctx, board, neu) {
   };
 }
 
+/** Merkt das gewählte Board zum Repo: Karten landen danach nie auf einem anderen. */
+async function choose(ctx, repo, nummer) {
+  await updateOwn(ctx.harness, (own) => { own.board ??= {}; own.board.gewaehlt = { ...own.board.gewaehlt, [repo]: nummer }; });
+  ctx.reload?.();
+}
+
 export async function connectBoard(ctx, { projekt = ctx.project, nummer = null } = {}) {
   const repo = await repoOf(ctx, projekt);
   const [owner, name] = repo.split("/");
   const before = await boardsOf(ctx, repo, { projekt });
+  if (nummer === null && before.length > 1) {
+    const known = await boardOf(ctx, repo, { projekt }).catch(() => null);
+    if (!known || known.unklar) throw new HarnessError(`Das Repo ${repo} hat mehrere Boards: ${before.map((board) => `${board.number} („${board.title}“)`).join(", ")}. Wähle eins mit --nummer <N>.`, "BOARD_UNKLAR", { boards: before.map((board) => ({ nummer: board.number, titel: board.title })) });
+    return answer(ctx, before.find((board) => board.number === known.nummer), false);
+  }
   const wanted = nummer === null ? before[0] : before.find((board) => board.number === Number(nummer));
-  if (wanted) return answer(ctx, wanted, false);
+  if (wanted) { await choose(ctx, repo, wanted.number); return answer(ctx, wanted, false); }
   const made = nummer === null
     ? JSON.parse(await gh(ctx, ["project", "create", "--owner", owner, "--title", projekt ?? name, "--format", "json"], { projekt }))
     : { number: Number(nummer) };
@@ -37,5 +49,6 @@ export async function connectBoard(ctx, { projekt = ctx.project, nummer = null }
       { i: { fieldId: board.field.id, singleSelectOptions } }, { projekt });
     board.field = data.updateProjectV2Field.projectV2Field;
   }
+  await choose(ctx, repo, board.number);
   return answer(ctx, board, nummer === null);
 }
