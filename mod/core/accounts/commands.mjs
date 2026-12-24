@@ -6,13 +6,16 @@ import path from "node:path";
 import { writeJson } from "../lib/files.mjs";
 import { done, HarnessError } from "../lib/result.mjs";
 import { forTerminal } from "../lib/root.mjs";
+import { assignAccount } from "../profiles/assign.mjs";
 import { profileFor } from "../profiles/index.mjs";
-import { anmeldungen, anmeldungStarten } from "./anmeldung.mjs";
+import { ablaufSatz, baldigerAblauf } from "./ablauf.mjs";
+import { anmeldungen, anmeldungFuerProfil, aufErgebnisWarten, standSchreiben, standZeigen } from "./anmeldestand.mjs";
+import { anmeldungStarten } from "./anmeldung.mjs";
 import { audit, auditText } from "./audit.mjs";
 import { bind } from "./bind.mjs";
 import { jahresZugangAnlegen, verdecktFragen } from "./claude-jahreszugang.mjs";
-import { KontenFehler, kontenEinstellungen, kontoEintragSichern, kontoSlug, lesJsonDatei, liesKontenRegister, schreibeKontenRegister } from "./einstellungen.mjs";
-import { belegPruefen, kontoBindung, kontoUmgebung, ghOrdnerSichern, schalterFuerProgramm, standardKonto, textAufloesen } from "./env.mjs";
+import { kennungAus, kontenEinstellungen, kontoEintragSichern, kontoNennen, kontoSlug, lesJsonDatei, liesKontenRegister, schreibeKontenRegister } from "./einstellungen.mjs";
+import { belegPruefen, kontoBindung, kontoUmgebung, ghOrdnerSichern, schalterFuerProgramm, standardBeimAnlegen, standardKonto, textAufloesen, variableEntfernen } from "./env.mjs";
 import { googleKonten, googleKontenText } from "./google-konten.mjs";
 import { cliOrdner, kontenOrdner, kontenWurzel } from "./paths.mjs";
 import { pruefen } from "./pruefen.mjs";
@@ -29,6 +32,8 @@ function stand(ctx) {
   return { register: liesRegister({ wurzel: ctx.harness }), einstellungen, kontenDir, kontenRegister: liesKontenRegister(kontenDir) };
 }
 const standard = (ctx, s) => standardKonto(ctx.harness, s).slug;
+/** Das mit --konto genannte Konto als Kennung, sonst undefined. */
+const genannt = (s, args) => (text(args.konto) ? kontoNennen(s.kontenRegister, args.konto) : undefined);
 const ordnerVon = (ctx, s, slug) => kontenOrdner(ctx.harness, slug, { einstellungen: s.einstellungen, register: s.kontenRegister });
 
 /** Der Dienst zu einem Namen: die Kennung eines Dienstes oder eines seiner Programme (gh, claude, workspace-mcp). */
@@ -38,13 +43,19 @@ export function dienstUndCli(register, name) {
   return { dienst, cliId: dienst.id === name ? dienst.clis[0] : name };
 }
 
+/** Das mit --profil genannte Zugangs-Profil oder null. */
+function profilVon(ctx, args) {
+  if (!text(args.profil)) return null;
+  const profil = ctx.settings.profile.find((p) => p.id === args.profil);
+  if (!profil) throw new HarnessError("Dieses Zugangs-Profil gibt es nicht.", "PROFIL_UNBEKANNT");
+  return profil;
+}
+
 /** Das Konto für einen Dienst: genannt, aus dem genannten oder geltenden Zugangs-Profil, sonst das Standardkonto. */
 function kontoFuer(ctx, s, dienstId, args) {
-  if (text(args.konto)) return kontoSlug(args.konto);
-  const profil = text(args.profil) ? ctx.settings.profile.find((p) => p.id === args.profil) : profileFor(ctx);
-  if (text(args.profil) && !profil) throw new HarnessError("Dieses Zugangs-Profil gibt es nicht.", "PROFIL_UNBEKANNT");
+  const profil = profilVon(ctx, args) ?? profileFor(ctx);
   const konto = profil?.dienste?.[dienstId]?.konto;
-  return konto ? kontoSlug(konto) : standard(ctx, s);
+  return genannt(s, args) ?? (konto ? kontoSlug(konto) : standard(ctx, s));
 }
 
 // ---- status und check --------------------------------------------------------------------------------------------------------------
@@ -53,7 +64,7 @@ function status(ctx, args) {
   const s = stand(ctx);
   const wahl = standardKonto(ctx.harness, s);
   const slugs = new Set(Object.keys(s.kontenRegister.konten));
-  if (text(args.konto)) slugs.add(kontoSlug(args.konto));
+  if (text(args.konto)) slugs.add(genannt(s, args));
   if (!slugs.size) slugs.add(wahl.slug);
   const konten = {};
   const zeilen = [];
@@ -65,8 +76,9 @@ function status(ctx, args) {
       const beleg = belegPruefen(cli.belegVon ?? id, cli.belegVon ? cliOrdner(dir, s.register.clis[cli.belegVon]) : ordner, { register: s.register });
       return { cli: id, ordner, vorhanden: fs.existsSync(ordner), angemeldet: beleg.angemeldet, gebunden: bindung.gebunden.includes(id) };
     });
-    konten[slug] = { ordner: dir, erwartet: s.kontenRegister.konten[slug]?.erwartet ?? {}, clis };
-    zeilen.push(`Konto ${slug}: ${dir}`, ...clis.map((c) => `  ${c.cli.padEnd(14)} ${c.angemeldet === true ? "angemeldet" : c.angemeldet === false ? "keine Anmeldung" : "ohne Nachweis"}${c.gebunden ? ", gebunden" : ""}`));
+    const name = s.kontenRegister.konten[slug]?.name;
+    konten[slug] = { ...(name ? { name } : {}), ordner: dir, erwartet: s.kontenRegister.konten[slug]?.erwartet ?? {}, clis };
+    zeilen.push(`Konto ${slug}${name ? ` (${name})` : ""}: ${dir}`, ...clis.map((c) => `  ${c.cli.padEnd(14)} ${c.angemeldet === true ? "angemeldet" : c.angemeldet === false ? "keine Anmeldung" : "ohne Nachweis"}${c.gebunden ? ", gebunden" : ""}`));
   }
   const laufend = anmeldungen(ctx.harness);
   const modus = s.kontenRegister.modus ?? s.einstellungen.modus;
@@ -77,7 +89,7 @@ function status(ctx, args) {
 }
 
 function check(ctx, args) {
-  const ergebnis = pruefen(ctx.harness, { konto: text(args.konto) ?? undefined, strikt: Boolean(args.strikt), env: ctx.env, baseline: Boolean(args.baseline) });
+  const ergebnis = pruefen(ctx.harness, { konto: genannt(stand(ctx), args), strikt: Boolean(args.strikt), env: ctx.env, baseline: Boolean(args.baseline) });
   const zahl = (stufe) => ergebnis.befunde.filter((befund) => befund.stufe === stufe).length;
   return {
     ...done(`${zahl("fehler")} Fehler, ${zahl("warnung")} Warnungen, ${zahl("hinweis")} Hinweise${ergebnis.konto ? ` (Konto ${ergebnis.konto})` : ""}.`, ergebnis),
@@ -95,15 +107,21 @@ function eigeneAdresse(wert) {
   return wert;
 }
 
+const amTerminal = () => Boolean(process.stdin.isTTY && process.stdout.isTTY);
+
+/** Hält fest, wie eine Anmeldung ausgegangen ist, die ein Mensch am Terminal gemacht hat: `grund` ist der Satz des Fehlschlags, null heißt geklappt. */
+function ergebnisFesthalten(ctx, dienst, konto, grund) {
+  standSchreiben(ctx.harness, { dienst, konto, seit: new Date().toISOString(), stand: grund ? "fehler" : "fertig", satz: grund ?? "Angemeldet." });
+}
+
 async function claudeJahr(ctx, s, slug) {
   const umgebung = kontoUmgebung(ctx.harness, slug, { fuer: "kind", modus: "strikt", ...s, basis: ctx.env, sichern: false });
   const gefunden = programmFinden("claude", umgebung);
   if (!gefunden) throw new HarnessError("Das Programm claude ist nicht installiert.", "PROGRAMM_FEHLT");
   const claude = (argumente, optionen) => spawnSync(...aufruf(gefunden, argumente), { ...optionen, windowsHide: true, shell: gefunden.ueberShell });
-  const ergebnis = await jahresZugangAnlegen({
-    claudeOrdner: cliOrdner(ordnerVon(ctx, s, slug), s.register.clis.claude), umgebung, claude, frage: verdecktFragen,
-    terminal: Boolean(process.stdin.isTTY && process.stdout.isTTY),
-  });
+  const ergebnis = await jahresZugangAnlegen({ claudeOrdner: cliOrdner(ordnerVon(ctx, s, slug), s.register.clis.claude), umgebung, claude, frage: verdecktFragen, terminal: amTerminal() });
+  // Ohne Terminal hat niemand etwas versucht: Das ist kein Fehlschlag, den das Fenster zeigen müsste.
+  if (ergebnis.ok || amTerminal()) ergebnisFesthalten(ctx, "claude", slug, ergebnis.grund);
   if (!ergebnis.ok) throw new HarnessError(ergebnis.grund, "JAHRESZUGANG");
   return done("Der Claude-Jahres-Zugang ist abgelegt. Läufe ohne Bedienung benutzen ihn; harness konto check warnt vor dem Ablauf.", { konto: slug });
 }
@@ -117,29 +135,66 @@ async function login(ctx, args) {
   if (dienst.anmelden === "claude") return done(`Die Verbindung zu ${dienst.name} verwaltet Claude selbst: Melde dich in Claude in den Einstellungen bei den Verbindungen an.`, { dienst: dienst.id });
   if (dienst.anmelden === "adresse" && name === dienst.id) return done(`Für ${dienst.name} zählt die Adresse im Zugangs-Profil: harness profil dienst <Profil> ${dienst.id} --adresse <Adresse>.`, { dienst: dienst.id });
   const cli = cliEintrag(s.register, cliId);
-  const slug = kontoFuer(ctx, s, dienst.id, args);
+  const profil = profilVon(ctx, args);
+  const neues = text(args["neues-konto"]);
+  if (neues && text(args.konto)) throw new HarnessError("Gib entweder --konto oder --neues-konto an.", "AUFRUF");
+  const slug = neues ? kontoAnlegen(ctx, s, neues).slug : kontoFuer(ctx, s, dienst.id, args);
   const konto = ordnerVon(ctx, s, slug);
   const ordner = cliOrdner(konto, cli);
   if (args.jahr) {
     if (cliId !== "claude") throw new HarnessError("Den Jahres-Zugang gibt es nur für Claude.", "AUFRUF");
     return claudeJahr(ctx, s, slug);
   }
+  // Wer das Konto selbst nennt, will genau dieses im Profil; sonst bleibt eine Wahl stehen, die dort schon getroffen ist.
+  const ausdruecklich = Boolean(neues || text(args.konto));
   const art = cli.anmelden.art;
-  if (art !== "geraetecode" && art !== "google") {
-    const zeilen = cli.anmelden.zeilen.map((zeile) => forTerminal(textAufloesen(zeile, { ordner, konto, slug, wurzel: ctx.harness })));
-    return { ...done(zeilen.length ? `${dienst.name} meldest du selbst im Terminal an (Konto ${slug}):` : `Für ${dienst.name} gibt es nichts anzumelden.`, { dienst: dienst.id, konto: slug, zeilen }), text: zeilen.join("\n") };
-  }
+  if (art !== "geraetecode" && art !== "google") return amTerminalAnmelden(ctx, s, { dienst, cliId, cli, slug, konto, ordner, profil, ausdruecklich });
   const erwartet = liste(s.kontenRegister.konten?.[slug]?.erwartet?.[cliId]).filter((a) => a.includes("@"));
   const adresse = text(args["google-adresse"]) ?? (erwartet.length === 1 ? erwartet[0] : null);
   const auftrag = art === "geraetecode"
     ? { githubUrl: eigeneAdresse(args["github-url"]), apiUrl: eigeneAdresse(args["api-url"]), erwartetLogin: text(args["erwartet-login"]), ersetzen: Boolean(args.ersetzen) }
     : { google: cli.google, adresse, erlaubt: adresse ? [] : erwartet, teilrechte: Boolean(args.teilrechte) };
-  const erster = await anmeldungStarten({ harness: ctx.harness, dienst: dienst.id, konto: slug, ordner, art, ...auftrag });
-  const { pid, ...angaben } = erster;
+  const erster = await anmeldungStarten({ harness: ctx.harness, dienst: dienst.id, konto: slug, ordner, art, profil: profil?.id, profilErsetzen: ausdruecklich, ...auftrag });
+  const angaben = standZeigen(erster);
   if (erster.stand === "fertig") return done(erster.satz, angaben);
-  return done(erster.code
-    ? `Öffne ${erster.adresse} und gib den Code ${erster.code} ein. Sobald du bestätigt hast, ist ${dienst.name} für das Konto ${slug} angemeldet.`
-    : `Der Browser öffnet sich. Falls nicht, öffne ${erster.adresse} und wähle im Google-Fenster „Alle auswählen“.`, angaben);
+  const weg = erster.code
+    ? `Öffne ${erster.adresse} und gib den Code ${erster.code} ein.`
+    : `${erster.lief ? "Der Browser ist schon offen." : "Der Browser öffnet sich."} Falls nicht, öffne ${erster.adresse} und wähle im Google-Fenster „Alle auswählen“.`;
+  const uhr = new Date(erster.bis).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" });
+  const danach = `Der Harness wartet bis ${uhr} Uhr; sobald du im Browser zugestimmt hast, gilt die Anmeldung für das Konto ${slug}${profil ? ` und im Profil „${profil.name}“` : ""}.`;
+  const befehl = `harness konto warten ${dienst.id} --konto ${slug}`;
+  return { ...done(`${dienst.name} ist noch nicht angemeldet. ${weg} ${danach}`, { ...angaben, warten: befehl }), text: `Auf das Ergebnis warten: ${befehl}` };
+}
+
+/** Ein Dienst, den ein Mensch selbst im Terminal anmeldet: Das Konto kommt gleich ins Profil, die Anmeldung zählt, sobald sie im Ordner liegt. */
+async function amTerminalAnmelden(ctx, s, { dienst, cliId, cli, slug, konto, ordner, profil, ausdruecklich }) {
+  const eingetragen = profil ? await assignAccount(ctx.harness, { profile: profil.id, service: dienst.id, account: slug, onlyEmpty: !ausdruecklich }) : null;
+  const imProfil = eingetragen ? ` Im Profil „${eingetragen}“ steht das Konto schon.` : "";
+  const angemeldet = belegPruefen(cliId, ordner, { register: s.register }).angemeldet === true;
+  const ablauf = angemeldet ? baldigerAblauf(cliId, ordner, { register: s.register, einstellungen: s.einstellungen, kontoEintrag: s.kontenRegister.konten[slug] }) : null;
+  if (ablauf?.jahr) {
+    if (ctx.person && amTerminal()) return claudeJahr(ctx, s, slug);
+    const zeile = forTerminal(`harness konto login claude --konto ${slug} --jahr`);
+    return { ...done(`Der Jahres-Zugang von Claude im Konto ${slug} ${ablaufSatz(ablauf.tage)}. Erneuern geht nur in deinem eigenen Terminal, weil Claude dort den neuen Zugang zeigt. Gib dort ein:`, { dienst: dienst.id, konto: slug, stand: "terminal", zeilen: [zeile] }), text: zeile };
+  }
+  const zeilen = cli.anmelden.zeilen.map((zeile) => forTerminal(textAufloesen(zeile, { ordner, konto, slug, wurzel: ctx.harness })));
+  if (!zeilen.length) return done(`Für ${dienst.name} gibt es nichts anzumelden.`, { dienst: dienst.id, konto: slug, zeilen });
+  return { ...done(`${dienst.name} meldest du selbst im Terminal an (Konto ${slug}).${imProfil}`, { dienst: dienst.id, konto: slug, stand: "terminal", zeilen }), text: zeilen.join("\n") };
+}
+
+/** Wartet auf das Ergebnis der laufenden Anmeldung; gelungen ist der Befehl nur, wenn sie geklappt hat. */
+async function warten(ctx, args) {
+  const s = stand(ctx);
+  if (!args._[0]) throw new HarnessError("Welcher Dienst? Zum Beispiel: harness konto warten github.", "DIENST_FEHLT");
+  const { dienst } = dienstUndCli(s.register, args._[0]);
+  const profil = profilVon(ctx, args);
+  // Nach einer Anmeldung für ein Profil steht das Konto dort erst, wenn sie geklappt hat: Bis dahin sagt es die Anmeldung selbst.
+  const fuerProfil = profil && !text(args.konto) ? anmeldungFuerProfil(ctx.harness, dienst.id, profil.id) : null;
+  const slug = fuerProfil && (fuerProfil.stand === "wartet" || !profil.dienste?.[dienst.id]?.konto) ? fuerProfil.konto : kontoFuer(ctx, s, dienst.id, args);
+  const ergebnis = await aufErgebnisWarten(ctx.harness, dienst.id, slug);
+  if (!ergebnis) throw new HarnessError(`Für ${dienst.name} läuft im Konto ${slug} keine Anmeldung. Starte sie mit: harness konto login ${dienst.id} --konto ${slug}.`, "KEINE_ANMELDUNG");
+  if (ergebnis.stand !== "fertig") throw new HarnessError(ergebnis.satz, "ANMELDUNG", ergebnis);
+  return done(ergebnis.satz, ergebnis);
 }
 
 // ---- run -----------------------------------------------------------------------------------------------------------------------------
@@ -200,6 +255,8 @@ function run(ctx, args) {
   const optionen = { fuer: "kind", modus: "strikt", ...s, basis: ctx.env, tokenFuer, sichern: false };
   const umgebung = kontoUmgebung(ctx.harness, slug, optionen);
   const bindung = kontoBindung(ctx.harness, slug, optionen);
+  // Ein ausgeschaltetes Programm ist nicht gebunden; sein fremder Zugang aus der Umgebung gilt hier trotzdem nicht.
+  for (const id of clis.filter((cli) => !bindung.gebunden.includes(cli))) for (const variable of s.register.clis[id].entfernen ?? []) if (!s.einstellungen.behalte.includes(variable)) variableEntfernen(umgebung, variable);
   if (bindung.gebunden.includes("gh")) ghOrdnerSichern(cliOrdner(kontoDir, s.register.clis.gh), { immer: true });
   const argumente = befehl.slice(1);
   for (const id of clis) {
@@ -210,6 +267,11 @@ function run(ctx, args) {
   if (!gefunden) throw new HarnessError(`Das Programm ${befehl[0]} ist nicht installiert oder nicht im Suchpfad.`, "PROGRAMM_FEHLT");
   const lauf = spawnSync(...aufruf(gefunden, argumente), { env: umgebung, cwd: ctx.cwd, stdio: "inherit", windowsHide: true, shell: gefunden.ueberShell });
   if (lauf.error) throw new HarnessError(`${befehl[0]} ließ sich nicht starten (${lauf.error.code ?? lauf.error.message}).`, "PROGRAMM_FEHLT");
+  if (args.anmelden && dienst) {
+    const geklappt = lauf.status === 0;
+    if (!geklappt) ergebnisFesthalten(ctx, dienst, slug, `Die Anmeldung mit ${path.parse(befehl[0]).name} wurde nicht abgeschlossen.`);
+    else if (belegPruefen(clis[0], cliOrdner(kontoDir, s.register.clis[clis[0]]), { register: s.register }).angemeldet === true) ergebnisFesthalten(ctx, dienst, slug, null);
+  }
   return { ok: true, satz: "", ausgang: lauf.status ?? (lauf.signal ? 1 : 0) };
 }
 
@@ -221,7 +283,7 @@ const wort = (code) => WORTE[code] ?? code;
 
 function binden(ctx, args) {
   // `--mcp` trägt nur die Server ein; die Sitzungen bleiben bei ihrem Konto.
-  const ergebnis = bind(ctx.harness, { konto: text(args.konto) ?? undefined, alle: Boolean(args.alle), mcp: Boolean(args.mcp), umstellen: !args.mcp, strikt: Boolean(args.strikt), dryRun: Boolean(args["dry-run"]), env: ctx.env });
+  const ergebnis = bind(ctx.harness, { konto: genannt(stand(ctx), args), alle: Boolean(args.alle), mcp: Boolean(args.mcp), umstellen: !args.mcp, strikt: Boolean(args.strikt), dryRun: Boolean(args["dry-run"]), env: ctx.env });
   const zeilen = [...ergebnis.aktionen.map((a) => `${wort(a.art).padEnd(13)} ${a.ziel}: ${a.text}`), ...ergebnis.probleme.map((p) => `Problem: ${p}`)].join("\n");
   if (!ergebnis.ok) throw new HarnessError(`Nicht gebunden: ${ergebnis.probleme.join("; ")}`, "BIND", ergebnis);
   const satz = ergebnis.gebunden !== ergebnis.konto
@@ -235,7 +297,7 @@ function umgebungZeigen(ctx, args) {
   const fuer = args.fuer ?? "kind";
   if (!["ps1", "sh", "json"].includes(shell) || !["kind", "settings"].includes(fuer)) throw new HarnessError("Gib --shell ps1, sh oder json an (und höchstens --fuer kind oder settings).", "AUFRUF");
   const s = stand(ctx);
-  const slug = text(args.konto) ? kontoSlug(args.konto) : standard(ctx, s);
+  const slug = genannt(s, args) ?? standard(ctx, s);
   const bindung = kontoBindung(ctx.harness, slug, { fuer, ...s });
   const daten = { konto: slug, modus: bindung.modus, gesetzt: bindung.gesetzt, entfernt: bindung.entfernt };
   if (shell === "json") return done(JSON.stringify(daten), daten);
@@ -248,12 +310,35 @@ function umgebungZeigen(ctx, args) {
   return done(zeilen.join("\n"), daten);
 }
 
-function anlegen(ctx, args) {
-  if (!args._[0]) throw new HarnessError("Wie soll das Konto heißen? Zum Beispiel: harness konto anlegen wee.", "AUFRUF");
-  const slug = kontoSlug(args._[0]);
-  const s = stand(ctx);
-  const neu = kontoEintragSichern(s.kontenRegister, slug);
+const KONTO_ANGABEN = ["art", "git-name", "git-email", "erwartet", "benutzt", "standard", "modus"];
+
+/**
+ * Trägt ein Konto ein. Der Name darf normale Eingabe sein („Zweites GitHub“); daraus wird die Kennung. Ein Konto, in dem schon jemand angemeldet ist, wird nur mit
+ * ausdrücklichen Angaben ergänzt, sonst landete eine zweite Anmeldung in einem fremden Konto. `aendern(eintrag, register)` ergänzt den Eintrag vor dem Schreiben.
+ */
+function kontoAnlegen(ctx, s, name, { ergaenzen = false, aendern = () => {} } = {}) {
+  let slug;
+  try { slug = kontoNennen(s.kontenRegister, name); } catch { slug = kennungAus(name, "konto"); }
+  const dir = ordnerVon(ctx, s, slug);
+  const benutzt = Object.entries(s.register.clis).some(([id, cli]) => id !== "git" && belegPruefen(id, cliOrdner(dir, cli), { register: s.register }).angemeldet === true);
+  if (benutzt && !ergaenzen) throw new HarnessError(`Das Konto ${slug} gibt es schon, und dort ist schon jemand angemeldet. Nimm für ein weiteres Konto einen anderen Namen.`, "KONTO_VORHANDEN", { konto: slug });
+  const neu = kontoEintragSichern(s.kontenRegister, slug, standardBeimAnlegen(ctx.harness, slug, s));
   const eintrag = neu.konten[slug];
+  if (name !== slug) eintrag.name ??= name;
+  aendern(eintrag, neu);
+  schreibeKontenRegister(s.kontenDir, neu);
+  return { slug, eintrag };
+}
+
+function anlegen(ctx, args) {
+  const name = text(args._.join(" "));
+  if (!name) throw new HarnessError("Wie soll das Konto heißen? Zum Beispiel: harness konto anlegen Firma.", "AUFRUF");
+  const s = stand(ctx);
+  const { slug, eintrag } = kontoAnlegen(ctx, s, name, { ergaenzen: KONTO_ANGABEN.some((angabe) => args[angabe]), aendern: (ziel, register) => angabenEintragen(s, args, ziel, register) });
+  return done(`Das Konto ${slug} ist eingetragen.`, { konto: slug, eintrag });
+}
+
+function angabenEintragen(s, args, eintrag, neu) {
   if (text(args.art)) eintrag.art = text(args.art);
   if (text(args["git-name"]) || text(args["git-email"])) eintrag.git = { ...eintrag.git, ...(text(args["git-name"]) ? { name: text(args["git-name"]) } : {}), ...(text(args["git-email"]) ? { email: text(args["git-email"]) } : {}) };
   for (const paar of liste(args.erwartet)) {
@@ -263,10 +348,8 @@ function anlegen(ctx, args) {
     eintrag.erwartet = { ...eintrag.erwartet, [cli]: name.join("=") };
   }
   if (text(args.benutzt)) { eintrag.benutzt = liste(args.benutzt); for (const id of eintrag.benutzt) cliEintrag(s.register, id); }
-  if (args.standard) neu.standard = slug;
+  if (args.standard) neu.standard = Object.keys(neu.konten).find((slug) => neu.konten[slug] === eintrag);
   if (text(args.modus)) neu.modus = text(args.modus);
-  schreibeKontenRegister(s.kontenDir, neu);
-  return done(`Das Konto ${slug} ist eingetragen.`, { konto: slug, eintrag });
 }
 
 function uebernehmenBefehl(ctx, args) {
@@ -276,7 +359,7 @@ function uebernehmenBefehl(ctx, args) {
     if (trenner < 1 || trenner === eintrag.length - 1) throw new HarnessError("--von erwartet cli=Ordner.", "AUFRUF");
     von[eintrag.slice(0, trenner)] = eintrag.slice(trenner + 1);
   }
-  const ergebnis = uebernehmen(ctx.harness, { konto: text(args.konto) ?? undefined, clis: liste(args.clis), von, googleAdressen: liste(args["google-adresse"]), dryRun: Boolean(args["dry-run"]), ausTresor: Boolean(args["aus-tresor"]), env: ctx.env });
+  const ergebnis = uebernehmen(ctx.harness, { konto: genannt(stand(ctx), args), clis: liste(args.clis), von, googleAdressen: liste(args["google-adresse"]), dryRun: Boolean(args["dry-run"]), ausTresor: Boolean(args["aus-tresor"]), env: ctx.env });
   if (!ergebnis.dryRun) {
     const kontenDir = stand(ctx).kontenDir;
     const mitGh = erwartetGhEintragen(liesKontenRegister(kontenDir), ergebnis);
@@ -287,7 +370,7 @@ function uebernehmenBefehl(ctx, args) {
 }
 
 async function googleKontenBefehl(ctx, args) {
-  const ergebnis = await googleKonten(ctx.harness, { konto: text(args.konto) ?? undefined });
+  const ergebnis = await googleKonten(ctx.harness, { konto: genannt(stand(ctx), args) });
   return { ...done(googleKontenText(ergebnis), ergebnis), ausgang: ergebnis.ok ? 0 : 1 };
 }
 
@@ -339,10 +422,11 @@ export const commands = {
   status: { hilfe: "[--konto Name]", run: status },
   check: { hilfe: "[--konto Name] [--strikt] [--baseline]", run: check },
   login: {
-    hilfe: "<dienst> [--konto Name | --profil Kennung] [--jahr] [--ersetzen] [--erwartet-login Name] [--google-adresse Adresse] [--teilrechte] [--github-url Adresse] [--api-url Adresse]"
+    hilfe: "<dienst> [--konto Name | --neues-konto Name] [--profil Kennung] [--jahr] [--ersetzen] [--erwartet-login Name] [--google-adresse Adresse] [--teilrechte] [--github-url Adresse] [--api-url Adresse]"
       + "  (--jahr: der Zugang für Läufe ohne Bedienung, nur Claude; die beiden letzten Adressen nur für Tests auf diesem Rechner)",
     run: login,
   },
+  warten: { hilfe: "<dienst> [--konto Name | --profil Kennung]  (bis die laufende Anmeldung fertig ist; gelungen nur, wenn sie geklappt hat)", run: warten },
   run: { hilfe: "[--konto Name] [--anmelden] [--ohne-beleg] -- <Befehl …>", run },
   bind: { hilfe: "[--konto Name] [--alle] [--mcp] [--strikt] [--dry-run]", run: binden },
   uebernehmen: { hilfe: "[--konto Name] [--clis a,b] [--von cli=Ordner] [--google-adresse Adresse] [--aus-tresor] [--dry-run]", run: uebernehmenBefehl },

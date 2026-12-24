@@ -145,6 +145,13 @@ export function belegPruefen(cliId, ordner, { register = liesRegister() } = {}) 
   return { angemeldet: false, art: beleg.art, datei: beleg.datei, grund: `${beleg.datei} enthält nicht, was als Beleg gilt (${fehlt})` };
 }
 
+/** Wann die Anmeldung zuletzt geschrieben wurde (Millisekunden) oder null, wenn es keine gibt. */
+export function belegZeit(cliId, ordner, optionen = {}) {
+  const beleg = belegPruefen(cliId, ordner, optionen);
+  if (beleg.angemeldet !== true || !beleg.datei) return null;
+  try { return fs.statSync(path.join(ordner, beleg.datei)).mtimeMs; } catch { return null; }
+}
+
 const KONTO_NAME = /^[a-z0-9](?:[a-z0-9_-]{0,38}[a-z0-9])?$/u;
 
 /** Das GitHub-Konto des Zugangs-Profils, das für den ganzen Harness gilt, oder null. */
@@ -157,7 +164,7 @@ function kontoDesHarnessProfils(wurzel) {
 /**
  * Das Standardkonto, das ein Start ohne Kontoname nimmt. Reihenfolge: 1. `standard` in accounts.json; 2. die Einstellung konten.standard; 3. abgeleitet aus dem Konten-Ordner:
  * das einzige Konto mit einer Anmeldung (gh oder claude), bei mehreren das GitHub-Konto des Harness-Profils, sonst „person“, sonst das erste nach Namen;
- * ohne Anmeldung das Konto des Profils, sonst „person“. Rückgabe { slug, grund, abgeleitet }.
+ * ohne Anmeldung das Konto des Profils, sonst „person“. Rückgabe { slug, grund, abgeleitet, vorgabe }; `vorgabe` heißt: Es gibt noch kein Konto, an dem etwas hängt.
  */
 export function standardKonto(wurzel, optionen = {}) {
   const einstellungen = optionen.einstellungen ?? kontenEinstellungen(wurzel);
@@ -179,7 +186,13 @@ export function standardKonto(wurzel, optionen = {}) {
     return { slug, grund: `mehrere Konten mit Anmeldung (${mitLogin.join(", ")}); festlegen: harness konto anlegen <Name> --standard`, abgeleitet: true };
   }
   if (profil) return { slug: profil, grund: "das Zugangs-Profil des Harness nennt dieses Konto", abgeleitet: true };
-  return { slug: einstellungen.standard, grund: "keine Anmeldung im Konten-Ordner: Vorgabe", abgeleitet: true };
+  return { slug: einstellungen.standard, grund: "keine Anmeldung im Konten-Ordner: Vorgabe", abgeleitet: true, vorgabe: true };
+}
+
+/** Welches Konto als Standard festgehalten wird, wenn `slug` dazukommt: das, das schon gilt; nur das allererste Konto wird es selbst. Sonst stellte ein zweites, leeres Konto alle Sitzungen um. */
+export function standardBeimAnlegen(wurzel, slug, optionen = {}) {
+  const wahl = standardKonto(wurzel, optionen);
+  return wahl.vorgabe ? slug : wahl.slug;
 }
 
 /** Ist das CLI im Ordner angemeldet? Nur mit Beleg: true. `ordner` ist der Ordner des CLI (zum Beispiel <Konto>/gh). */

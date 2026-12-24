@@ -1,5 +1,6 @@
 // Zugangs-Profile: anlegen, ändern, wechseln. Ein Wechsel ändert die Umgebung; die Anmeldungen bleiben, und kein Befehl gibt einen Wert aus.
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import test from "node:test";
@@ -94,6 +95,44 @@ test("PowerShell bekommt die Pfade der Konten vor den Befehl, und zwar die vom S
   assert.equal(h.hook({ hook_event_name: "PreToolUse", tool_name: "Bash", tool_input: { command: "ls" }, session_id: "s1" }), null);
 });
 
+// Ausgedachte Zugänge, wie sie eine Anwendung in die Umgebung legt; „behalten“ ist einer von einem Dienst, den das Profil nicht nennt.
+const FOREIGN = { GH_TOKEN: "fremd-1", GITHUB_TOKEN: "fremd-2", ANTHROPIC_API_KEY: "fremd-3", CLAUDE_CODE_OAUTH_TOKEN: "fremd-4", SUPABASE_ACCESS_TOKEN: "fremd-5", VERCEL_TOKEN: "behalten" };
+
+test("ein fremder Schlüssel aus der Umgebung schlägt das gewählte Konto nicht, weder in Bash noch in PowerShell noch in eigenen Programmen", (t) => {
+  const h = twoProfiles(t);
+  h.cli(["profil", "dienst", "buero-firma", "supabase", "--konto", "firma"]);
+  choose(h, "buero-firma");
+  Object.assign(h.env, FOREIGN);
+  const names = Object.keys(FOREIGN);
+  const left = (shown) => names.filter((name) => shown.includes(FOREIGN[name]));
+
+  h.env.CLAUDE_ENV_FILE = path.join(h.base, "bash-env.sh").replaceAll("\\", "/");
+  h.hook({ hook_event_name: "SessionStart", source: "startup", session_id: "s1" });
+  const bash = spawnSync("bash", ["-c", `. "$CLAUDE_ENV_FILE"; env; echo "ordner=$GH_CONFIG_DIR"`], { env: h.env, encoding: "utf8" });
+  assert.deepEqual(left(bash.stdout), ["VERCEL_TOKEN"], bash.stderr);
+  assert.ok(bash.stdout.includes(`ordner=${ghDir(h, "firma")}`));
+
+  const show = names.map((name) => `"${name}=$env:${name}"`).join("; ");
+  const { command } = h.hook({ hook_event_name: "PreToolUse", tool_name: "PowerShell", tool_input: { command: show }, session_id: "s1" }).hookSpecificOutput.updatedInput;
+  if (process.platform === "win32") assert.deepEqual(left(spawnSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", command], { env: h.env, encoding: "utf8" }).stdout), ["VERCEL_TOKEN"]);
+  else assert.ok(command.startsWith("$env:GH_TOKEN = $null; "));
+
+  assert.deepEqual(left(JSON.stringify(environment(dev(h)))), ["VERCEL_TOKEN"]);
+  // Wer einen davon wirklich braucht, stellt ihn ausdrücklich ein.
+  assert.equal(h.cli(["einstellung", "setzen", "--feld", "konten.behalte", "--wert", "ANTHROPIC_API_KEY"]).ok, true);
+  assert.deepEqual(left(JSON.stringify(environment(dev(h)))), ["ANTHROPIC_API_KEY", "VERCEL_TOKEN"]);
+});
+
+test("nennt das Profil nur einen Dienst ohne Ordner in der Sitzung, fällt der fremde Schlüssel in PowerShell trotzdem weg", (t) => {
+  const h = twoProfiles(t);
+  h.cli(["profil", "anlegen", "Nur Vercel"]);
+  h.cli(["profil", "dienst", "nur-vercel", "vercel", "--konto", "firma"]);
+  choose(h, "nur-vercel");
+  h.hook({ hook_event_name: "SessionStart", source: "startup", session_id: "s1" });
+  const { command } = h.hook({ hook_event_name: "PreToolUse", tool_name: "PowerShell", tool_input: { command: "vercel ls" }, session_id: "s1" }).hookSpecificOutput.updatedInput;
+  assert.equal(command, "$env:VERCEL_TOKEN = $null; vercel ls");
+});
+
 test("fehlt im Profil eine Anmeldung, sagt es der Sitzungsstart; neben dem alten Harness nur die Konten", async (t) => {
   const h = twoProfiles(t);
   h.cli(["profil", "dienst", "privat", "vercel", "--konto", "privat"]);
@@ -119,4 +158,40 @@ test("umbenennen und löschen: nur ein nicht gewähltes Profil wird gelöscht", 
   assert.equal(h.cli(["profil", "dienst", "privat", "shopify", "--konto", "privat"]).code, "NICHT_WAEHLBAR");
   assert.equal(h.cli(["profil", "dienst", "privat", "rootwork", "--konto", "privat"]).code, "AUFRUF");
   assert.equal(h.cli(["profil", "dienst", "privat", "rootwork", "--adresse", "https://name:geheim@x.example"]).code, "ADRESSE");
+});
+
+test("eine beendete oder verschwundene Sitzung hält kein Profil fest; eine laufende schon", (t) => {
+  const h = twoProfiles(t);
+  const record = (id) => path.join(h.harness, "runtime", "harness", "sessions", `${id}.json`);
+  for (const id of ["beendet", "still", "laeuft"]) {
+    h.hook({ hook_event_name: "SessionStart", source: "startup", session_id: id });
+    assert.equal(h.cli(["einstellung", "setzen", "--feld", "profil", "--wert", "privat", "--ebene", "sitzung", "--sitzung", id]).ok, true);
+  }
+  h.hook({ hook_event_name: "SessionEnd", session_id: "beendet" });
+  write(record("still"), { ...read(record("still")), benutzt: Date.now() - 31 * 60_000 });
+  const refused = h.cli(["profil", "loeschen", "privat"]);
+  assert.equal(refused.code, "PROFIL_GEWAEHLT");
+  assert.match(refused.satz, /in der laufenden Sitzung laeuft\./u);
+  assert.equal(/beendet|still/u.test(refused.satz), false);
+  h.hook({ hook_event_name: "SessionEnd", session_id: "laeuft" });
+  const done = h.cli(["profil", "loeschen", "privat"]);
+  assert.equal(done.ok, true, done.satz);
+  const saved = read(path.join(h.harness, ".rootwork-harness", "settings.json"));
+  assert.deepEqual(Object.values(saved.sitzungen).filter((entry) => entry.profil), [], "ihre alte Wahl ist weg");
+});
+
+test("zwei Profile heißen nie gleich, auch nicht nach Löschen und Neuanlegen", (t) => {
+  const h = makeHarness(t);
+  const add = (name) => h.cli(["profil", "anlegen", name]).daten;
+  const names = () => h.cli(["profil", "liste"]).daten.profile.map((profile) => profile.name);
+  for (const name of ["Profil 1", "Profil 2", "Profil 3"]) add(name);
+  h.cli(["profil", "loeschen", "profil-1"]);
+  // Das Fenster nennt ein neues Profil nach der Anzahl: zwei sind da, also „Profil 3“, und das gibt es schon.
+  assert.deepEqual(add("Profil 3"), { id: "profil-4", name: "Profil 4" });
+  assert.deepEqual(names(), ["Profil 2", "Profil 3", "Profil 4"]);
+  assert.equal(add("Firma").name, "Firma");
+  assert.equal(add("firma ").name, "firma 2");
+  assert.equal(h.cli(["profil", "umbenennen", "profil-2", "FIRMA"]).code, "PROFIL_NAME_DOPPELT");
+  assert.equal(h.cli(["profil", "umbenennen", "firma", "FIRMA"]).ok, true, "das eigene Profil darf seinen Namen anders schreiben");
+  assert.deepEqual(names(), ["Profil 2", "Profil 3", "Profil 4", "FIRMA", "firma 2"]);
 });

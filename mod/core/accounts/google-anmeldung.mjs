@@ -156,10 +156,10 @@ function anmeldungSchreiben(datei, inhalt, plattform) {
 /**
  * Meldet ein Google-Konto an. `optionen`: { ordner (Konten-Ordner des Connectors), projektdatei, rechte, adresse (erwartet, sonst jede), erlaubt (ohne `adresse`: nur eine dieser
  * Adressen), teilrechte (true: fehlende Rechte zulassen), fetch, oeffnen(url), melde({ adresse: kurze Adresse zum Öffnen }), zeitlimitMs, jetzt(), plattform }.
- * Rückgabe { adresse, datei, fehlend: [Recht] }. Wirft AnmeldeFehler.
+ * Rückgabe { adresse, datei, fehlend: [Recht], laeuftAbIn (Sekunden, null: Google nennt keinen Ablauf) }. Wirft AnmeldeFehler.
  */
 export async function googleAnmelden(optionen) {
-  const { ordner, projektdatei = "client.json", rechte, adresse = null, erlaubt = [], teilrechte = false, fetch: fetcher = globalThis.fetch, oeffnen, melde = () => {}, zeitlimitMs = 5 * 60_000, jetzt = () => Date.now(), plattform = process.platform } = optionen;
+  const { ordner, projektdatei = "client.json", rechte, adresse = null, erlaubt = [], teilrechte = false, fetch: fetcher = globalThis.fetch, oeffnen, melde = () => {}, zeitlimitMs = 10 * 60_000, jetzt = () => Date.now(), plattform = process.platform } = optionen;
   const projekt = projektDateiLesen(path.join(ordner, projektdatei));
   const state = base64url(crypto.randomBytes(24));
   const verifier = base64url(crypto.randomBytes(48));
@@ -189,7 +189,7 @@ export async function googleAnmelden(optionen) {
       token: antwort.access_token, refresh_token: antwort.refresh_token, token_uri: projekt.tokenUri, client_id: projekt.clientId, client_secret: projekt.clientSecret,
       scopes: erteilt.length ? erteilt : rechte, expiry: ablauf,
     }, plattform);
-    return { adresse: mail, datei, fehlend };
+    return { adresse: mail, datei, fehlend, laeuftAbIn: Number(antwort.refresh_token_expires_in) || null };
   };
 
   const zustimmung = zustimmungsAdresse({ projekt, rechte, rueckgabe, state, challenge, adresse });

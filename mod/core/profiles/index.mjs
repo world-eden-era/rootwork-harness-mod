@@ -2,7 +2,8 @@
 // profile: [{ id, name, dienste: { github: { konto }, rootwork: { adresse } } }]; welches Profil gilt, steht als `profil` auf Harness, Projekt oder Sitzung.
 import fs from "node:fs";
 import path from "node:path";
-import { jahresZugangStand } from "../accounts/claude-jahreszugang.mjs";
+import { baldigerAblauf } from "../accounts/ablauf.mjs";
+import { anmeldungFuerProfil, grund, standLesen } from "../accounts/anmeldestand.mjs";
 import { kontenEinstellungen, liesKontenRegister } from "../accounts/einstellungen.mjs";
 import { belegPruefen, ghBenutzerLesen, ghOrdnerSichern, kontoUmgebung, standardKonto, variableEntfernen, wertAufloesen } from "../accounts/env.mjs";
 import { googleAdresseAus } from "../accounts/google-anmeldung.mjs";
@@ -28,28 +29,30 @@ function accounts(ctx) {
 }
 
 /**
- * Die Variablen der Konten, die ein Profil nennt: { set: { NAME: Pfad }, unset: [NAME] }. Nur Pfade, nie ein Token.
+ * Die Variablen der Konten, die ein Profil nennt: { set: { NAME: Pfad }, unset: [NAME] }. Nur Pfade, nie ein Token. `unset` sind die fremden Zugänge aus der Umgebung
+ * (zum Beispiel GH_TOKEN): Sie schlügen das gewählte Konto.
  * `fuer` "settings" gilt für eine Sitzung: dort wird Claude nie auf ein anderes Konto gestellt. `fuer` "kind" gilt für Programme, die der Harness selbst startet.
  */
 export function profileVariables(ctx, profile, fuer) {
-  const set = {}; const unset = [];
-  if (!profile) return { set, unset };
+  const set = {}; const unset = new Set();
+  if (!profile) return { set, unset: [] };
   const { einstellungen, register, folder } = accounts(ctx);
   for (const [service, { konto } = {}] of Object.entries(profile.dienste ?? {})) {
     if (!konto) continue;
     const account = folder(konto);
     for (const id of register.dienste.find((d) => d.id === service)?.clis ?? []) {
       const cli = register.clis[id];
+      // Ein fremder Zugang muss weg, auch wo der Harness dem Programm keinen Ordner nennt: Sonst gälte er still statt des Kontos im Profil.
+      for (const name of [...(cli.entfernen ?? []), cli.tokendatei?.variable]) if (name && !einstellungen.behalte.includes(name)) unset.add(name);
       if (cli.bindung === "keine" || (cli.ziel ?? "settings") !== "settings" || !cli.fuer.includes(fuer)) continue;
       const folderOfCli = cliOrdner(account, cli);
       // Ohne Git-Identität im Konto bliebe Git ohne Namen und E-Mail: dann gilt für Git weiter das Standardkonto.
       if (id === "git" && belegPruefen(id, folderOfCli, { register }).angemeldet !== true) continue;
       if (id === "gh" && fuer === "kind") ghOrdnerSichern(folderOfCli);
       for (const [name, template] of Object.entries(cli.env ?? {})) set[name] = wertAufloesen(template, { ordner: folderOfCli, konto: account, slug: konto, wurzel: path.resolve(ctx.harness) });
-      unset.push(...(cli.entfernen ?? []).filter((name) => !einstellungen.behalte.includes(name)));
     }
   }
-  return { set, unset };
+  return { set, unset: [...unset] };
 }
 
 /** Die Umgebung für ein Programm, das der Harness startet: das Standardkonto, darüber die Konten des Profils. */
@@ -70,7 +73,7 @@ function slugs(ctx, a) {
   return { main, all: [...found].sort((x, y) => (x === main ? -1 : y === main ? 1 : x.localeCompare(y, "en"))) };
 }
 
-/** Wer bei einem Dienst in diesem Konto angemeldet ist: { zustand, name, tage }. Geprüft wird nur, ob der Nachweis da ist. */
+/** Wer bei einem Dienst in diesem Konto angemeldet ist: { zustand, name, tage (nur bei laeuftAb; unter 0: abgelaufen) }. Geprüft wird nur, ob der Nachweis da ist. */
 export function serviceState(a, service, slug) {
   if (service.anmelden === "claude") return { zustand: "fehlt" };
   const account = a.folder(slug);
@@ -80,11 +83,8 @@ export function serviceState(a, service, slug) {
     if (cli.beleg.art === "keine" || belegPruefen(id, folderOfCli, { register: a.register }).angemeldet !== true) continue;
     let name = id === "gh" ? ghBenutzerLesen(folderOfCli) : null;
     if (cli.google) { try { name = fs.readdirSync(folderOfCli).filter((f) => /^[^@\\/]+@[^@\\/]+\.json$/u.test(f)).map(googleAdresseAus).sort().join(", ") || null; } catch { name = null; } }
-    if (id === "claude" && a.einstellungen.jahreszugang !== "aus") {
-      const year = jahresZugangStand(folderOfCli, { register: a.register });
-      if (year.vorhanden && year.resttage <= a.einstellungen.jahreszugangWarnTage) return { zustand: "laeuftAb", name, tage: year.resttage };
-    }
-    return { zustand: "angemeldet", name };
+    const ends = baldigerAblauf(id, folderOfCli, { register: a.register, einstellungen: a.einstellungen, kontoEintrag: a.kontenRegister.konten[slug] });
+    return ends ? { zustand: "laeuftAb", name, tage: ends.tage } : { zustand: "angemeldet", name };
   }
   return { zustand: "fehlt" };
 }
@@ -105,15 +105,20 @@ export function state(ctx) {
   const a = accounts(ctx);
   const { main, all } = slugs(ctx, a);
   const serviceById = new Map(a.register.dienste.map((service) => [service.id, service]));
-  const entry = (id, value = {}) => {
+  // Warum die letzte Anmeldung gescheitert ist: die beim gewählten Konto oder, wenn das Profil noch keines nennt, die für dieses Profil gestartete.
+  const reason = (service, konto, profile) => grund(konto ? standLesen(ctx.harness, service.id, konto) : anmeldungFuerProfil(ctx.harness, service.id, profile),
+    konto ? service.clis.map((id) => [id, cliOrdner(a.folder(konto), a.register.clis[id])]) : [], a.register);
+  const entry = (id, value = {}, profile) => {
     const service = serviceById.get(id);
     if (service?.anmelden === "adresse") return { konto: value.adresse ?? null, zustand: value.adresse ? "angemeldet" : "fehlt", anmelden: "adresse" };
     const konto = value.konto ?? null;
-    return { konto, zustand: konto && service ? serviceState(a, service, konto).zustand : "fehlt", anmelden: service?.anmelden ?? null };
+    if (!service) return { konto, zustand: "fehlt", anmelden: null, grund: null };
+    const { zustand, tage } = konto ? serviceState(a, service, konto) : { zustand: "fehlt" };
+    return { konto, zustand, anmelden: service.anmelden, grund: reason(service, konto, profile), ...(tage === undefined ? {} : { tage }) };
   };
   const selectable = a.register.dienste.filter((service) => !service.grund);
   return {
-    profile: ctx.settings.profile.map((profile) => ({ id: profile.id, name: profile.name, dienste: Object.fromEntries(Object.entries(profile.dienste ?? {}).map(([id, value]) => [id, entry(id, value)])) })),
+    profile: ctx.settings.profile.map((profile) => ({ id: profile.id, name: profile.name, dienste: Object.fromEntries(Object.entries(profile.dienste ?? {}).map(([id, value]) => [id, entry(id, value, profile.id)])) })),
     zugaenge: selectable.map((service) => {
       const names = service.anmelden === "harness" ? Object.fromEntries(all.map((slug) => [slug, serviceState(a, service, slug).name]).filter(([, name]) => name)) : {};
       return { id: service.id, name: service.name, anmelden: service.anmelden, konten: ["adresse", "claude"].includes(service.anmelden) ? [] : all, namen: names };

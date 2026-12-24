@@ -72,7 +72,7 @@ const standardSchlafen = (ms) => new Promise((fertig) => setTimeout(fertig, ms))
 /**
  * Schritt 2: auf die Bestätigung im Browser warten. Fragt im Abstand von GitHub nach (bei `slow_down` länger) und endet mit dem Token,
  * mit AnmeldeFehler `geraetecode_abgelaufen` (Zeit um oder expired_token) oder `anmeldung_abgelehnt` (die Person hat abgelehnt).
- * Rückgabe { token, bereiche: [Text], tokenArt }. `schlafen(ms)` und `jetzt()` sind für Tests ersetzbar.
+ * Rückgabe { token, bereiche: [Text], tokenArt, laeuftAbIn (Sekunden, null: GitHub nennt keinen Ablauf) }. `schlafen(ms)` und `jetzt()` sind für Tests ersetzbar.
  */
 export async function aufBestaetigungWarten(start, { githubUrl = STANDARD_GITHUB_URL, clientId = GH_CLI_CLIENT_ID, fetch: fetchFunktion = globalThis.fetch, schlafen = standardSchlafen, jetzt = Date.now, signal } = {}) {
   const ende = jetzt() + start.laeuftAbIn * 1000;
@@ -101,7 +101,7 @@ export async function aufBestaetigungWarten(start, { githubUrl = STANDARD_GITHUB
     }
     stoerungen = 0;
     if (json && typeof json.access_token === "string" && json.access_token !== "") {
-      return { token: json.access_token, bereiche: String(json.scope ?? "").split(/[\s,]+/u).filter(Boolean), tokenArt: json.token_type ?? "bearer" };
+      return { token: json.access_token, bereiche: String(json.scope ?? "").split(/[\s,]+/u).filter(Boolean), tokenArt: json.token_type ?? "bearer", laeuftAbIn: Number(json.refresh_token_expires_in ?? json.expires_in) || null };
     }
     const fehler = json?.error;
     if (fehler === "authorization_pending") continue;
@@ -186,7 +186,7 @@ export function anmeldungSchreiben(ghOrdner, { host = STANDARD_HOST, login, toke
  * Die ganze Anmeldung eines GitHub-Kontos: Gerätecode holen, `melde({ art: "code", benutzercode, adresse, laeuftAbIn })` SOFORT aufrufen (die Person
  * öffnet die Adresse und gibt den Code ein), auf die Bestätigung warten, den Kontonamen lesen, `vorSchreiben(login)` fragen (wirft, um abzubrechen, zum Beispiel
  * bei einem anderen als dem erwarteten Konto) und erst dann hosts.yml und config.yml schreiben. Das Token verlässt diese Funktion nie.
- * Rückgabe { login, id, host, ordner, hosts, konfig, bereiche, fehlendeBereiche }.
+ * Rückgabe { login, id, host, ordner, hosts, konfig, bereiche, fehlendeBereiche, laeuftAbIn }.
  */
 export async function githubAnmelden({
   ordner, host = STANDARD_HOST, githubUrl = STANDARD_GITHUB_URL, apiUrl = STANDARD_API_URL, clientId = GH_CLI_CLIENT_ID, bereiche = STANDARD_BEREICHE,
@@ -200,5 +200,5 @@ export async function githubAnmelden({
   if (vorSchreiben) await vorSchreiben(konto.login);
   const dateien = anmeldungSchreiben(ordner, { host, login: konto.login, token: erhalten.token });
   const gewaehrt = new Set(erhalten.bereiche);
-  return { login: konto.login, id: konto.id, host, ordner, hosts: dateien.hosts, konfig: dateien.konfig, bereiche: erhalten.bereiche, fehlendeBereiche: bereiche.filter((bereich) => !gewaehrt.has(bereich)) };
+  return { login: konto.login, id: konto.id, host, ordner, hosts: dateien.hosts, konfig: dateien.konfig, bereiche: erhalten.bereiche, fehlendeBereiche: bereiche.filter((bereich) => !gewaehrt.has(bereich)), laeuftAbIn: erhalten.laeuftAbIn };
 }

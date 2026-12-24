@@ -78,7 +78,7 @@ export const defaults = () => ({
   freigabe: { nachrichten: 6, zweige: ["main", "master"], testziele: [], woerter: {} },
   zugangsdaten: { dateien: [] },
   konten: {
-    ordner: ".accounts", standard: null, modus: "uebergang", bindung: {}, behalte: [], jahreszugang: true, anmeldepruefung: true,
+    ordner: ".accounts", standard: null, modus: "uebergang", bindung: {}, behalte: [], jahreszugang: true, anmeldepruefung: true, anmeldefristMin: 10,
     mcp: { port: 8001, pakete: {} }, alle: { wurzeln: ["user-projects"], tiefe: 3 },
   },
   import: { titelVorsatz: "✨ [feature] import: ", erledigte: true, pauseSek: 1, aufgabenlisten: ["TODO.md", "AUFGABEN.md", "docs/TODO.md", "docs/AUFGABEN.md"], trelloListen: {} },
@@ -163,6 +163,7 @@ export const HARNESS_FIELDS = {
   "konten.behalte": { art: "texte", person: true, text: "Umgebungsvariablen mit Zugängen, die der Harness nicht entfernt." },
   "konten.jahreszugang": { art: "jaNein", person: true, text: "Ob Läufe ohne Bedienung den Jahres-Zugang von Claude benutzen." },
   "konten.anmeldepruefung": { art: "jaNein", person: true, text: "Ob am Anfang einer Sitzung geprüft wird, ob die Anmeldungen noch gelten." },
+  "konten.anmeldefristMin": { art: "zahl", min: 10, max: 120, text: "Wie viele Minuten der Harness auf deine Zustimmung im Browser wartet. Bei GitHub gilt zusätzlich, wie lange GitHub seinen Code gelten lässt (15 Minuten)." },
   "konten.mcp": { art: "zuordnung", person: true, text: "Anschluss und feste Fassungen der Google-Server." },
   "konten.alle": { art: "zuordnung", person: true, text: "In welchen Ordnern und wie tief der Harness nach Projekten sucht, für die er das Konto einträgt." },
   "import.titelVorsatz": { art: "text", text: "Was vor dem Titel einer importierten Karte steht." },
