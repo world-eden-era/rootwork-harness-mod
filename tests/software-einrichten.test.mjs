@@ -1,90 +1,33 @@
-// super-board in einem ausgedachten Projekt: einrichten, zweiter Lauf, nach dem Onboarding, entfernen. Die Dateien im Ersatz-Archiv sind die
-// unveränderten aus super-board 3.3.0; get.sh ist ersetzt, GitHub auch. Nie das Netz, nie ein echtes Projekt.
+// super-board in einem ausgedachten Projekt: einrichten mit und ohne Board, mit und ohne Code, zweiter Lauf, entfernen.
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
+import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import test from "node:test";
-import { gzipSync } from "node:zlib";
-import { context } from "../mod/core/cli.mjs";
-import { commands } from "../mod/core/software/commands.mjs";
-import { git, makeHarness, makeRepo, read, repo, write } from "./helpers.mjs";
+import { bashProgram } from "../mod/core/software/super-board.mjs";
+import { git, read, write } from "./helpers.mjs";
+import { files, FIXTURES, getSh, LONG_FILE, setupSoftware as setUp, text } from "./software-helpers.mjs";
 
-const FIXTURES = path.join(repo, "tests", "fixtures", "super-board-3.3.0");
-const posix = (file) => process.platform === "win32" ? file.replace(/^([A-Za-z]):/u, (_, drive) => `/${drive.toLowerCase()}`).replaceAll("\\", "/") : file;
+const CONFIG = ".claude/super-board/configs/demo.json";
+const LOCAL = ".claude/super-board/configs/rootwork-lokal.json";
 
-/** Ein .tar.gz mit einem Ordner und darin get.sh, wie GitHub es liefert. */
-function tarball(script) {
-  const header = Buffer.alloc(512);
-  const put = (text, at) => header.write(text, at, "utf8");
-  put("super-board-test/get.sh", 0); put("0000755\0", 100); put("0000000\0", 108); put("0000000\0", 116);
-  put(`${Buffer.byteLength(script).toString(8).padStart(11, "0")}\0`, 124); put("00000000000\0", 136); put("        ", 148); put("0", 156); put("ustar\0", 257);
-  put(`${header.reduce((sum, byte) => sum + byte, 0).toString(8).padStart(6, "0")}\0 `, 148);
-  const body = Buffer.alloc(Math.ceil(Buffer.byteLength(script) / 512) * 512);
-  body.write(script, 0, "utf8");
-  return gzipSync(Buffer.concat([header, body, Buffer.alloc(1024)]));
-}
-
-/** Was get.sh und install.sh in ein Projekt schreiben, in klein. `after` hängt an, um einen Abbruch zu spielen. */
-const getSh = (after = "") => `#!/usr/bin/env bash
-set -euo pipefail
-while [ $# -gt 0 ]; do case "$1" in --ref) shift 2 ;; --target) target="$2"; shift 2 ;; *) shift ;; esac; done
-[ -n "\${SUPER_BOARD_TARBALL:-}" ] || exit 9
-src="${posix(FIXTURES)}"
-mkdir -p "$target/.claude/bin" "$target/.claude/workflows" "$target/.claude/hooks" "$target/.claude/skills/super-board"
-cp "$src"/super-board-*.py "$src"/super-board-*.sh "$target/.claude/bin/"
-cp "$src/super-board-wave.js" "$target/.claude/workflows/"
-cp "$src/guard-worktree-path.py" "$target/.claude/hooks/"
-printf '3.3.0\\n' > "$target/.claude/skills/super-board/VERSION"
-printf '%s\\n' '{ "permissions": { "allow": ["Read"] }, "hooks": {} }' > "$target/.claude/settings.json"
-${after}
-`;
-
-/** Ein Harness mit dem Projekt „demo“ und ein ctx wie beim Befehl, mit Ersatz für GitHub und das Laden. */
-function setUp(t, { settings = {}, login = "person", script = getSh(), sha } = {}) {
-  const h = makeHarness(t, { settings });
-  const dir = makeRepo(path.join(h.harness, "user-projects", "demo"));
-  write(path.join(dir, ".claude", "settings.json"), { permissions: { allow: ["Glob"] } });
-  write(path.join(dir, "package.json"), { scripts: { test: "node --test", dev: "vite" } });
-  write(path.join(dir, ".github", "workflows", "check.yml"), "name: check\non:\n  push:\n    branches: [main]\njobs: {}\n");
-  git(dir, "add", "-A");
-  git(dir, "commit", "-q", "-m", "Projekt");
-  const data = tarball(script);
-  const pin = { version: "3.3.0", commit: "test", url: "https://example.invalid/super-board.tar.gz", sha256: sha ?? createHash("sha256").update(data).digest("hex") };
-  let loads = 0;
-  // Die Befehle laufen hier im Testprozess, mit dem Quellordner des Plugins.
-  const env = { ...h.env, ROOTWORK_HARNESS_DEV: "1", ROOTWORK_HARNESS_DIR: h.harness };
-  const ctx = () => Object.assign(context({ cwd: h.harness, env }), { gh: async () => `${login}\n`, superBoard: { pin, download: async () => { loads += 1; return data; } } });
-  const run = (name, args = { projekt: "demo" }) => commands[name].run(ctx(), args);
-  return { h, dir, run, loads: () => loads };
-}
-
-/** Alle Dateien des Projekts außer .git, mit Inhalt. */
-function files(dir, rel = "") {
-  return Object.fromEntries(fs.readdirSync(path.join(dir, rel), { withFileTypes: true }).filter((entry) => entry.name !== ".git")
-    .flatMap((entry) => entry.isDirectory() ? Object.entries(files(dir, `${rel}${entry.name}/`)) : [[`${rel}${entry.name}`, fs.readFileSync(path.join(dir, rel, entry.name), "utf8")]]));
-}
-const text = (dir, rel) => fs.readFileSync(path.join(dir, rel), "utf8");
-
-test("Einrichten setzt Korrekturen, Modelle, Lesebefehl und ponytail; ein zweiter Lauf ändert nichts", async (t) => {
+test("Einrichten setzt Korrekturen, Zusatz-Skills, Lesebefehl und ponytail; ein zweiter Lauf ändert nichts", async (t) => {
   const { dir, run, loads } = setUp(t, { settings: { board: { agentenkonto: "my-agent" }, harness: { agenten: { bauer: { modell: "claude-opus" } } } } });
 
   const first = await run("einrichten");
   assert.match(first.satz, /^super-board 3\.3\.0 ist im Projekt demo eingerichtet\./u);
-  assert.doesNotMatch(first.satz, /Nicht korrigiert/u);
-  assert.match(first.satz, /kennt noch kein Board/u);
-  assert.match(first.satz, /Zusatz-Skills .* fehlen noch/u);
+  assert.doesNotMatch(first.satz, /Nicht korrigiert|onboard/u);
+  assert.match(first.satz, /noch kein Board.*„Board einrichten“/u);
   assert.match(first.satz, /ab sechs Karten im Backlog/u);
   assert.match(first.satz, /Prüfläufe auf GitHub \(check\.yml\)/u);
   assert.match(first.satz, /Prüfbefehle des Projekts: npm run test\./u);
   assert.doesNotMatch(first.satz, /nur ein Rechner/u);
 
+  // Die Modelle setzt der Harness beim Start des Ablaufs ein (core/models/workflow.mjs); in der Datei von super-board stehen nur die technischen Korrekturen.
   const wave = text(dir, ".claude/workflows/super-board-wave.js");
-  assert.match(wave, /medium: \{ low: 'opus', medium: 'opus', high: 'opus' \},/u);
-  assert.match(wave, /runLane\('qa', card, 'haiku', history\)/u);
-  assert.match(wave, /runLane\('review', card, 'haiku', history\)/u);
-  assert.match(wave, /gh pr ready <PR>/u);
-  assert.doesNotMatch(wave, /Rootwork card bundle|package 59/u);
+  assert.match(wave, /mark the PR ready: gh pr ready/u);
+  const models = (source) => source.split("\n").filter((line) => /model|effort|opus|sonnet|haiku/iu.test(line));
+  assert.deepEqual(models(wave), models(fs.readFileSync(path.join(FIXTURES, "super-board-wave.js"), "utf8")));
   assert.match(text(dir, ".claude/bin/super-board-card.sh"), /assignees\(first:10\)/u);
   assert.match(text(dir, ".claude/bin/super-board-run.sh"), /claim lost on/u);
   assert.match(text(dir, ".claude/bin/super-board-preflight.sh"), /--slurpfile targets_f/u);
@@ -96,47 +39,148 @@ test("Einrichten setzt Korrekturen, Modelle, Lesebefehl und ponytail; ein zweite
   assert.equal(settings.env.PONYTAIL_DEFAULT_MODE, "full");
   assert.deepEqual(read(path.join(dir, ".claude/super-board/agentenkonten.json")).konten, ["my-agent"]);
 
+  // Die Zusatz-Skills in festen Fassungen, mit ihren Lizenzen; was nicht dazugehört, bleibt weg.
+  for (const name of ["implement", "tdd", "code-review", "grilling", "verification-before-completion", "testing-strategy"]) assert.ok(fs.existsSync(path.join(dir, `.claude/skills/${name}/SKILL.md`)), name);
+  assert.equal(text(dir, LONG_FILE), "tief\n");
+  assert.ok(!fs.existsSync(path.join(dir, ".claude/skills/anderes")));
+  assert.equal(text(dir, ".claude/super-board/lizenzen/acme-zwei.txt"), "MIT zwei\n");
+
   const before = files(dir);
   const second = await run("einrichten");
   assert.match(second.satz, /es hat sich nichts geändert/u);
   assert.deepEqual(files(dir), before);
-  assert.equal(loads(), 1);
+  assert.equal(loads.length, 3);
 
   const status = await run("stand");
-  assert.doesNotMatch(status.satz, /Nicht gesetzt/u);
+  assert.doesNotMatch(status.satz, /Nicht gesetzt|Zusatz-Skills/u);
 });
 
-test("Nach dem Onboarding bekommt dieser Rechner sein Agentenkonto, und entfernen stellt alles wieder her", async (t) => {
-  const { dir, run } = setUp(t, { settings: { board: { agentenkonto: "my-agent" } } });
+test("Mit einem Board schreibt der Harness die Board-Datei selbst: Jede Zusammenführung wartet auf den Menschen", async (t) => {
+  const { dir, run, github } = setUp(t, { settings: { board: { agentenkonto: "my-agent", gleichzeitig: 2 } }, github: { board: true } });
+  github.labels.add("bug");
+  const original = files(dir);
+  const first = await run("einrichten");
+  assert.doesNotMatch(first.satz, /noch kein Board|onboard/u);
+  assert.match(first.satz, /Board „Board 1“ \(1\)/u);
+  assert.match(first.satz, /einchecken/u);
+
+  const config = read(path.join(dir, CONFIG));
+  assert.deepEqual(config.project, { owner: "acme", title: "Board 1", number: 1 });
+  assert.equal(config.worker_backend, "workflow");
+  assert.equal(config.host, "claude");
+  assert.equal(config.repo.remote, "https://github.com/acme/demo");
+  assert.equal(config.base_branch, "main");
+  assert.deepEqual(config.columns, ["Backlog", "Ready", "Building", "QA", "Review", "Blocked", "Done"]);
+  assert.equal(config.human_approves_merge, false);
+  assert.equal(config.merge_policy.default, "human");
+  assert.equal(config.merge_policy.allow_auto_on_production, false);
+  assert.deepEqual(config.migrations.allowed_envs, []);
+  assert.deepEqual(config.verify_commands, ["npm run test"]);
+  assert.equal(config.notifications.bot_identity, "my-agent");
+  assert.equal(config.paths.project_md, null);
+  assert.ok(!("variant" in config));
+  assert.ok(!("max_workers" in config));
+  // Wie viele Karten zugleich laufen, gilt je Rechner und steht in der Kopie, die nicht versioniert wird.
+  assert.equal(text(dir, ".claude/super-board/active"), "rootwork-lokal");
+  assert.equal(read(path.join(dir, LOCAL)).max_workers, 2);
+  assert.match(text(dir, ".gitignore"), /^\.claude\/super-board\/inflight\/$/mu);
+  assert.match(text(dir, ".gitignore"), /^\.claude\/super-board\/active$/mu);
+  const status = git(dir, "status", "--porcelain", "--untracked-files=all");
+  assert.match(status, /configs\/demo\.json/u);
+  assert.doesNotMatch(status, /rootwork-lokal|super-board\/active|agentenkonten/u);
+
+  // Nur fehlende Etiketten kommen dazu, vorhandene behalten Farbe und Text.
+  const made = github.calls.filter((call) => call.startsWith("label create"));
+  assert.deepEqual(made.map((call) => call.split(" ")[2]).sort(), ["bug", "feature", "qa"]);
+  assert.ok(made.every((call) => !call.includes("--force")));
+
+  // Danach legen /to-spec und /to-tickets ihre Karten mit dem Befehl des Harness an, im Format von super-board.
+  const tracker = text(dir, "docs/agents/issue-tracker.md");
+  assert.match(tracker, /harness karte anlegen/u);
+  assert.match(tracker, /--unter/u);
+  assert.match(tracker, /## Ticket format\n\nTitel, Kontext, Kriterien\./u);
+  assert.ok(!fs.existsSync(path.join(dir, "AGENTS.md")));
+
+  const before = files(dir);
+  assert.match((await run("einrichten")).satz, /es hat sich nichts geändert/u);
+  assert.deepEqual(files(dir), before);
+
+  await run("entfernen");
+  assert.deepEqual(files(dir), original);
+  assert.ok(!fs.existsSync(path.join(dir, "docs")));
+});
+
+test("Ohne Code: dieselbe Einrichtung, geprüft wird auf liegen gebliebene Konfliktzeichen", async (t) => {
+  const { dir, run } = setUp(t, { code: false, github: { board: true } });
+  const first = await run("einrichten");
+  assert.match(first.satz, /nennt noch keine Prüfbefehle/u);
+  const [command, ...more] = read(path.join(dir, CONFIG)).verify_commands;
+  assert.equal(more.length, 0);
+  const check = () => spawnSync(bashProgram(process.env), ["-c", command], { cwd: dir }).status;
+  git(dir, "add", "-A");
+  git(dir, "commit", "-q", "-m", "super-board");
+  assert.equal(check(), 0);
+  write(path.join(dir, "README.md"), "<<<<<<< HEAD\neins\n=======\nzwei\n>>>>>>> anderer\n");
+  assert.notEqual(check(), 0);
+});
+
+test("Fehlt Repo, Board oder Spalte, sagt das Einrichten genau das und schreibt keine Board-Datei", async (t) => {
+  const without = setUp(t, { remote: false });
+  assert.match((await without.run("einrichten")).satz, /noch kein Repo auf GitHub/u);
+  const columns = setUp(t, { github: { board: true, columns: ["Todo", "Ready", "Done"] } });
+  assert.match((await columns.run("einrichten")).satz, /fehlen die Spalten Backlog, Building, QA, Review, Blocked/u);
+  const several = setUp(t, { github: { board: true } });
+  several.github.boards.push({ ...structuredClone(several.github.boards[0]), id: "PVT_2", number: 2, title: "Zweites" });
+  assert.match((await several.run("einrichten")).satz, /mehrere Boards: 1 \(„Board 1“\), 2 \(„Zweites“\)/u);
+  const offline = setUp(t, { github: { board: true } });
+  offline.github.offline = true;
+  assert.match((await offline.run("einrichten")).satz, /nicht erreichbar/u);
+  for (const { dir } of [without, columns, several, offline]) assert.ok(!fs.existsSync(path.join(dir, ".claude/super-board/configs")));
+});
+
+test("Eine Board-Datei aus /super-board onboard bleibt; dieser Rechner bekommt sein Agentenkonto und seine Zahl in der Kopie", async (t) => {
+  const { dir, run, h } = setUp(t, { settings: { board: { agentenkonto: "my-agent" } } });
   const original = files(dir);
   await run("einrichten");
-  // Was /super-board onboard anlegt.
-  const config = write(path.join(dir, ".claude/super-board/configs/demo.json"), { notifications: { channel: "session", bot_identity: "other-agent" } });
+  const config = write(path.join(dir, CONFIG), { verify_commands: ["make test"], notifications: { channel: "session", bot_identity: "other-agent" } });
   write(path.join(dir, ".claude/super-board/active"), "demo");
   const onboarded = fs.readFileSync(config, "utf8");
 
   const again = await run("einrichten");
   assert.match(again.satz, /nachgezogen/u);
+  assert.match(again.satz, /Prüfbefehle des Projekts: make test\./u);
   assert.equal(text(dir, ".claude/super-board/active"), "rootwork-lokal");
-  assert.equal(read(path.join(dir, ".claude/super-board/configs/rootwork-lokal.json")).notifications.bot_identity, "my-agent");
+  const local = () => read(path.join(dir, LOCAL));
+  assert.equal(local().notifications.bot_identity, "my-agent");
+  assert.equal(local().max_workers, 3);
   assert.equal(read(config).notifications.bot_identity, "other-agent");
   assert.deepEqual(read(config).collect.sources, ["ponytail-debt"]);
-  assert.doesNotMatch(git(dir, "status", "--porcelain", "--untracked-files=all"), /rootwork-lokal|super-board\/active|agentenkonten/u);
+
+  // super-board senkt die Zahl nach einer Grenze von GitHub selbst; hoch stellt sie nur der Mensch.
+  write(path.join(dir, LOCAL), { ...local(), max_workers: 1 });
+  await run("einrichten");
+  assert.equal(local().max_workers, 1);
+  assert.equal(h.cli(["einstellung", "setzen", "--feld", "board.gleichzeitig", "--wert", "4"]).ok, true);
+  await run("einrichten");
+  assert.equal(local().max_workers, 4);
 
   await run("entfernen");
-  assert.deepEqual(files(dir), { ...original, ".claude/super-board/configs/demo.json": onboarded, ".claude/super-board/active": "demo" });
+  assert.deepEqual(files(dir), { ...original, [CONFIG]: onboarded, ".claude/super-board/active": "demo" });
   assert.doesNotMatch(fs.readFileSync(path.join(dir, ".git/info/exclude"), "utf8"), /rootwork-lokal|agentenkonten/u);
   assert.match((await run("entfernen")).satz, /nichts angelegt/u);
 });
 
-test("Eine seit dem Einrichten geänderte Datei bleibt beim Entfernen stehen", async (t) => {
+test("Eine seit dem Einrichten geänderte Datei bleibt beim Entfernen stehen; ein eigener Zusatz-Skill wird nie ersetzt", async (t) => {
   const { dir, run } = setUp(t);
+  write(path.join(dir, ".claude/skills/tdd/SKILL.md"), "eigener\n");
   const first = await run("einrichten");
   assert.match(first.satz, /nur ein Rechner je Board/u);
+  assert.equal(text(dir, ".claude/skills/tdd/SKILL.md"), "eigener\n");
   write(path.join(dir, ".claude/bin/rootwork-shortcuts.mjs"), "// angepasst\n");
   const removed = await run("entfernen");
   assert.deepEqual(removed.daten.behalten, [".claude/bin/rootwork-shortcuts.mjs"]);
   assert.ok(!fs.existsSync(path.join(dir, ".claude/workflows")));
+  assert.equal(text(dir, ".claude/skills/tdd/SKILL.md"), "eigener\n");
   assert.deepEqual(read(path.join(dir, ".claude/settings.json")), { permissions: { allow: ["Glob"] } });
 });
 
@@ -145,26 +189,32 @@ test("Ist das Agentenkonto das eigene Konto, wird nichts eingerichtet", async (t
   const before = files(dir);
   await assert.rejects(run("einrichten"), { code: "AGENTENKONTO_GLEICH" });
   assert.deepEqual(files(dir), before);
-  assert.equal(loads(), 0);
+  assert.equal(loads.length, 0);
 });
 
-test("Eine vorhandene Einrichtung wird nicht überschrieben, ein eigener Skill gleichen Namens auch nicht", async (t) => {
-  const { dir, run, loads } = setUp(t);
+test("Eine vorhandene Einrichtung wird nicht überschrieben, nur was ihr fehlt, kommt dazu; ein eigener Skill gleichen Namens bleibt", async (t) => {
+  const { dir, run } = setUp(t);
   write(path.join(dir, ".claude/skills/visual/SKILL.md"), "eigener\n");
   await assert.rejects(run("einrichten"), { code: "SKILL_VORHANDEN" });
   fs.rmSync(path.join(dir, ".claude/skills"), { recursive: true });
 
   write(path.join(dir, ".claude/skills/super-board/VERSION"), "3.1.2\n");
-  fs.copyFileSync(path.join(FIXTURES, "super-board-wave.js"), write(path.join(dir, ".claude/workflows/super-board-wave.js"), ""));
+  fs.copyFileSync(path.join(FIXTURES, "guard-worktree-path.py"), write(path.join(dir, ".claude/hooks/guard-worktree-path.py"), ""));
   const before = files(dir);
+  const status = await run("stand");
+  assert.match(status.satz, /Nicht gesetzt sind:/u);
+  assert.match(status.satz, /Zusatz-Skills fehlen: .*testing-strategy/u);
   const result = await run("einrichten");
   assert.match(result.satz, /schon eingerichtet \(Fassung 3\.1\.2\)/u);
+  assert.match(result.satz, /Nachgeholt sind die Zusatz-Skills .*testing-strategy/u);
+  const after = files(dir);
+  for (const [name, content] of Object.entries(before)) assert.equal(after[name], content, name);
+  assert.deepEqual(Object.keys(after).filter((name) => !(name in before) && !/^\.claude\/(?:skills|super-board\/lizenzen)\//u.test(name)), []);
+  await run("entfernen");
   assert.deepEqual(files(dir), before);
-  assert.equal(loads(), 0);
-  assert.match((await run("stand")).satz, /Nicht gesetzt sind:/u);
 });
 
-test("Bricht get.sh ab oder stimmt die Prüfsumme nicht, bleibt das Projekt, wie es war", async (t) => {
+test("Bricht get.sh ab oder stimmt eine Prüfsumme nicht, bleibt das Projekt, wie es war", async (t) => {
   const broken = setUp(t, { script: getSh("exit 3") });
   const before = files(broken.dir);
   await assert.rejects(broken.run("einrichten"), { code: "GET_SH" });
@@ -176,10 +226,7 @@ test("Bricht get.sh ab oder stimmt die Prüfsumme nicht, bleibt das Projekt, wie
   assert.ok(!fs.existsSync(path.join(wrong.dir, ".claude/bin")));
 });
 
-test("Ein lokales Modell ersetzt super-board durch Claude und sagt es; der Harness-Ordner wird nie eingerichtet", async (t) => {
-  const { dir, run } = setUp(t, { settings: { projekte: { demo: { agenten: { bauer: { modell: "ollama:qwen:4b" } } } } } });
-  const result = await run("einrichten");
-  assert.match(result.satz, /kein lokales Modell benutzen; statt ollama:qwen:4b/u);
-  assert.match(text(dir, ".claude/workflows/super-board-wave.js"), /low: \{ low: 'sonnet'/u);
+test("Der Harness-Ordner selbst wird nie eingerichtet", async (t) => {
+  const { run } = setUp(t);
   await assert.rejects(run("einrichten", {}), { code: "PROJEKT_FEHLT" });
 });

@@ -110,6 +110,7 @@ export function fakeGitHub({ repo = "acme/alpha", board = true, login = "ich", c
     const after = (flag) => args[args.indexOf(flag) + 1];
     const all = (flag) => args.flatMap((arg, index) => (arg === flag ? [args[index + 1]] : []));
     if (args[0] === "api" && args[1] === "user") return `${login}\n`;
+    if (args[0] === "api" && args[1] === `repos/${repo}`) return "main\n";
     if (args[0] === "api" && args[1] === "graphql") return JSON.stringify({ data: graphql(JSON.parse(input)) });
     if (args[0] === "issue" && args[1] === "create") {
       const wanted = all("--label");

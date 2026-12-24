@@ -1,5 +1,5 @@
-// Was je Rechner gilt: das Agentenkonto. super-board liest es aus der Board-Datei, die alle Rechner teilen; darum bekommt dieser Rechner eine nicht
-// versionierte Kopie, auf die „active“ zeigt (wie lokale-konfig.mjs und ram-floor.mjs des alten Harness). Die Versionsgeschichte bleibt sauber.
+// Was je Rechner gilt: das Agentenkonto und wie viele Karten zugleich laufen. super-board liest beides aus der Board-Datei, die alle Rechner teilen; darum bekommt dieser Rechner
+// eine nicht versionierte Kopie, auf die „active“ zeigt (wie lokale-konfig.mjs und ram-floor.mjs des alten Harness). Die Versionsgeschichte bleibt sauber.
 import fs from "node:fs";
 import path from "node:path";
 import { run } from "../lib/exec.mjs";
@@ -42,8 +42,17 @@ export async function unexclude(dir, lines) {
   if (text !== null) writeText(file, text.split("\n").filter((line) => !lines.includes(line.trimEnd())).join("\n"));
 }
 
-/** Die Quelle für /super-collect in die Board-Datei, das Agentenkonto in die Kopie dieses Rechners und in die Liste für das Freigabe-Skript. */
-export async function applyLocal(dir, agent) {
+/** Nach einer Grenze von GitHub senkt super-board die Zahl selbst (super-board-throttle.sh); dabei bleibt es, bis der Mensch die Einstellung ändert. */
+function width(copy, gleichzeitig) {
+  const now = isFile(copy) ? readJson(copy) : null;
+  return now?.rootwork?.gleichzeitig === gleichzeitig && now.max_workers > 0 ? Math.min(now.max_workers, gleichzeitig) : gleichzeitig;
+}
+
+/** Nimmt weg, was nur dieser Rechner bekommen hat. */
+export const removeLocal = (dir) => [`configs/${COPY}.json`, "agentenkonten.json"].forEach((name) => fs.rmSync(path.join(dir, BOARD, name), { force: true }));
+
+/** Die Quelle für /super-collect in die Board-Datei; das Agentenkonto und die Zahl gleichzeitiger Karten in die Kopie dieses Rechners; das Konto auch in die Liste für das Freigabe-Skript. */
+export async function applyLocal(dir, { agent, gleichzeitig }) {
   const board = boardFile(dir);
   if (board && isFile(path.join(dir, ".claude", "bin", "rootwork-shortcuts.mjs"))) {
     const collect = board.config.collect ??= {};
@@ -56,12 +65,11 @@ export async function applyLocal(dir, agent) {
   const ignored = [];
   if (board) {
     const copy = path.join(dir, BOARD, "configs", `${COPY}.json`);
-    if (agent && agent.toLowerCase() !== botIdentity(board.config).toLowerCase()) {
-      const text = `${JSON.stringify({ ...board.config, notifications: { ...board.config.notifications, bot_identity: agent } }, null, 2)}\n`;
-      if (readText(copy) !== text) writeText(copy, text);
-      if (activeSlug(dir) !== COPY) writeText(path.join(dir, BOARD, "active"), COPY);
-      ignored.push(`${BOARD}/configs/${COPY}.json`, `${BOARD}/active`);
-    } else if (activeSlug(dir) === COPY) writeText(path.join(dir, BOARD, "active"), board.slug);
+    const own = { max_workers: width(copy, gleichzeitig), rootwork: { gleichzeitig }, notifications: { ...board.config.notifications, bot_identity: agent || botIdentity(board.config) || null } };
+    const text = `${JSON.stringify({ ...board.config, ...own }, null, 2)}\n`;
+    if (readText(copy) !== text) writeText(copy, text);
+    if (activeSlug(dir) !== COPY) writeText(path.join(dir, BOARD, "active"), COPY);
+    ignored.push(`${BOARD}/configs/${COPY}.json`, `${BOARD}/active`);
   }
   if (agent) {
     const list = path.join(dir, BOARD, "agentenkonten.json");

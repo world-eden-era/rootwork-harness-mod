@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 
-const PLACES = [".claude", ".agents", ".codex", ".opencode", "AGENTS.md", "CLAUDE.md", "skills-lock.json", ".gitignore"];
+const PLACES = [".claude", ".agents", ".codex", ".opencode", "AGENTS.md", "CLAUDE.md", "skills-lock.json", ".gitignore", "docs/agents/issue-tracker.md", "docs/super-board"];
 const SKIP = new Set(["worktrees", "node_modules"]);
 
 const look = (file) => {
@@ -24,7 +24,12 @@ export function snapshot(dir) {
     folders.add(rel);
     for (const name of fs.readdirSync(path.join(dir, rel))) if (!SKIP.has(name)) visit(`${rel}/${name}`);
   };
-  PLACES.forEach(visit);
+  for (const place of PLACES) {
+    // Auch die Ordner darüber: Entstehen sie erst beim Einrichten, gehen sie beim Entfernen wieder.
+    const parts = place.split("/");
+    for (let depth = 1; depth < parts.length; depth += 1) if (look(path.join(dir, ...parts.slice(0, depth)))?.folder) folders.add(parts.slice(0, depth).join("/"));
+    visit(place);
+  }
   return { files, folders };
 }
 
