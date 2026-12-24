@@ -58,6 +58,18 @@ test('Einstellungen: ein Projekt, das den Software-Weg bekommt, richtet der Harn
   await ui.unmount()
 })
 
+test('Einstellungen: auch der erweiterte Weg arbeitet mit super-board, darum wird es dort genauso eingerichtet', async ($, on) => {
+  const lokal = kopie(LOKAL)
+  lokal.werte.projekte['rootwork-harness-mod'] = { ...lokal.werte.projekte['rootwork-harness-mod']!, arbeitsweg: 'einfach' }
+  const w = await starte($, on, { lokal })
+  const ui = await oeffne($, w)
+  await zuReiter(ui, 'einstellungen')
+  await ui.press({ key: 'ebene-projekt' })
+  await ui.select({ key: 'einst-arbeitsweg-wahl', value: 'erweitert' })
+  expect(befehle(w.log)).toEqual(['einstellung setzen --feld arbeitsweg --wert erweitert --ebene projekt --projekt rootwork-harness-mod', 'software einrichten --projekt rootwork-harness-mod'].map(mit))
+  await ui.unmount()
+})
+
 test('Einstellungen: ein Modell, das für den Typ nicht geht, ändert nichts und sagt warum', async ($, on) => {
   const w = await starte($, on)
   const ui = await oeffne($, w)
