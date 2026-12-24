@@ -65,7 +65,7 @@ test("fenster karten zeigt an der Karte den Weg der Sitzung, die daran arbeitet;
 
 test("andere Sitzungen heißen nach ihrem Titel in der App, sonst nach ihrer Karte oder ihrem Auftrag, und nennen ihren Beginn", async (t) => {
   const { harness, cli } = makeHarness(t, { settings: { projekte: { shop: {} } } });
-  fs.mkdirSync(path.join(harness, "user-projects", "blog"), { recursive: true });
+  for (const id of ["shop", "blog"]) fs.mkdirSync(path.join(harness, "user-projects", id), { recursive: true });
   const protokoll = (id, ...lines) => { const file = path.join(harness, "runtime", `${id}.jsonl`); fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, lines.map((line) => JSON.stringify(line)).join("\n")); return file; };
   const say = (text) => ({ type: "user", message: { content: text } });
   const add = (id, transcript, card) => store.update(harness, id, (record) => { record.projekt = "shop"; record.transcript = transcript; if (card) { store.openCard(record, card); record.typ = card.typ; } });
