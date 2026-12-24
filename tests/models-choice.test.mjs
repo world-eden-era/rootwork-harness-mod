@@ -61,17 +61,17 @@ test("Untersitzung: ohne Zeile wird sie ergänzt, die Rückfrage und ein Vorschl
   assert.equal(child({ initiation: "offer", title: "Neu" }), null);
   assert.equal(child({ initiation: "user_asked", proposal_id: "task_1" }), null);
   const answer = child({ initiation: "user_asked", title: "Bau", prompt: "Baue X.\n" });
-  assert.deepEqual(answer.updatedInput, { initiation: "user_asked", title: "Bau", prompt: "Baue X.\n\nAgententyp: Bauer", model: "sonnet", effort: "xhigh" });
+  assert.deepEqual(answer.updatedInput, { initiation: "user_asked", title: "Bau", prompt: "Baue X.\n\nAgententyp: Bauer (vom Harness gesetzt)", model: "sonnet", effort: "xhigh" });
   assert.match(answer.hint, /Bauer.*sonnet.*xhigh.*nach dem Start um/u);
   const fork = child({ context: "fork", prompt: "Weiter." });
-  assert.deepEqual(fork.updatedInput, { context: "fork", prompt: "Weiter.\n\nAgententyp: Bauer" });
+  assert.deepEqual(fork.updatedInput, { context: "fork", prompt: "Weiter.\n\nAgententyp: Bauer (vom Harness gesetzt)" });
   assert.equal(fork.hint, undefined);
 });
 
 test("Einstellungen: „aus“ setzt nichts ein, die Zeile wird trotzdem ergänzt", () => {
   const off = { ...defaults(), modellEinsetzen: "aus" };
   assert.equal(agent({ subagent_type: "rootwork-harness:bauer" }, off), null);
-  assert.deepEqual(child({ prompt: "Baue." }, off).updatedInput, { prompt: "Baue.\n\nAgententyp: Bauer" });
+  assert.deepEqual(child({ prompt: "Baue." }, off).updatedInput, { prompt: "Baue.\n\nAgententyp: Bauer (vom Harness gesetzt)" });
 });
 
 test("Der Hook gibt die geänderte Eingabe an Claude zurück", (t) => {

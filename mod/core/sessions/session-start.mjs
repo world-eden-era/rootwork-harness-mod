@@ -28,6 +28,7 @@ export async function handle(input, ctx) {
     entry.cwd = ctx.cwd;
     entry.transcript = input.transcript_path ?? entry.transcript;
     entry.agentType = input.agent_type ?? entry.agentType;
+    entry.bedient = ctx.env.CLAUDE_CODE_SESSION_ATTENDED !== "0";
     entry.ende = null;
   });
   await cleanUp(ctx, id);

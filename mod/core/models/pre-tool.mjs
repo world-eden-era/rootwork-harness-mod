@@ -7,10 +7,12 @@ import { effectiveAgent } from "../lib/settings.mjs";
 import { shortName } from "./catalog.mjs";
 import { startLocalRun } from "./local.mjs";
 
-const TYPE_LINE = /^[ \t>*-]*Agententyp:[ \t*]*(\p{L}+)/imu;
+const TYPE_LINE = /^[ \t>*-]*Agententyp:[ \t*]*(\p{L}+)[ \t*]*(\(vom Harness)?/imu;
 const BY_NAME = { ...Object.fromEntries(TYPES.map((type) => [AGENT_NAMES[type].toLowerCase(), type])), pruefer: "pruefer" };
 
 export const lineType = (text) => BY_NAME[TYPE_LINE.exec(String(text ?? ""))?.[1].toLowerCase()] ?? null;
+/** Ob die Zeile vom Harness kommt, weil im Auftrag keine stand: dann ist sie nur eine Vorgabe. */
+export const lineIsGuess = (text) => Boolean(TYPE_LINE.exec(String(text ?? ""))?.[2]);
 const pluginType = (name) => TYPES.find((type) => name === `${PLUGIN_NAME}:${type}`) ?? null;
 
 // Ein lokales Modell hat keinen Kurznamen; dann steht daneben das Claude-Modell, das ohne lokalen Lauf gilt.
@@ -41,7 +43,7 @@ export function handle(input, ctx) {
   if (!type) {
     if (!session) return null;
     type = "bauer";
-    next.prompt = `${given.prompt.trimEnd()}\n\nAgententyp: ${AGENT_NAMES[type]}`;
+    next.prompt = `${given.prompt.trimEnd()}\n\nAgententyp: ${AGENT_NAMES[type]} (vom Harness gesetzt)`;
   }
   const answer = (hints) => {
     const changed = ["model", "effort", "prompt"].some((field) => next[field] !== given[field]);

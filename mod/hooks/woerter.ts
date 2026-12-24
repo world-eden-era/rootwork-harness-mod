@@ -1,7 +1,7 @@
 // Alle Anzeigewörter des Mods stehen in dieser Datei und nirgends sonst. Regeln des Owners dazu: übliche deutsche Software-Wörter, Namen kurz,
 // keine internen Begriffe, keine Codes (Owner 29.09.2026 und 30.09.2026; Regel „Beschriftung in Nutzersprache“ und O20 der Werkbank).
 // Die Wörter kommen aus den Worten des Owners und den Entscheidungen des Neubaus (docs/entscheidungen-orchestrator.md).
-import type { Agententyp, Aufwand, DienstZustand, Ebene, ImportStatus, Ready, Schritt, SperrenName, Stufe, Weg, Zugang } from '../types'
+import type { Aufwand, DienstZustand, Ebene, ImportStatus, Ready, Rolle, Schritt, SperrenName, Stufe, Weg, Zugang } from '../types'
 
 export const W = {
   fensterTitel: 'Rootwork Harness',
@@ -168,7 +168,8 @@ export const W = {
     bauer: 'Bauer',
     pruefer: 'Prüfer',
     tester: 'Tester',
-  } satisfies Record<Agententyp, string>,
+    sitzung: 'Sitzung',
+  } satisfies Record<Rolle, string>,
 
   /** Aufwand: „mittel“, „hoch“, „extra hoch“ sagt der Owner (20.10.2026), „max“ auch. */
   aufwand: { low: 'Niedrig', medium: 'Mittel', high: 'Hoch', xhigh: 'Extra hoch', max: 'Max' } satisfies Record<Aufwand, string>,

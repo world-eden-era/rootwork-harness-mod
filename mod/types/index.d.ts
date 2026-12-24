@@ -13,6 +13,15 @@ export type Weg = 'direkt' | 'einfach' | 'erweitert' | 'software'
 /** Die fünf Agententypen. */
 export type Agententyp = 'orchestrator' | 'planer' | 'bauer' | 'pruefer' | 'tester'
 
+/** Als was eine Sitzung arbeitet: einer der Agententypen oder, auf dem einfachen und dem direkten Weg, einfach die Sitzung des Menschen. */
+export type Rolle = Agententyp | 'sitzung'
+
+/** Wofür eine Sitzung da ist; das fragt der Harness einmal am Anfang. */
+export type Sitzungsart = 'neu' | 'bestehend' | 'recherche' | 'direkt'
+
+/** Die Frage am Anfang einer Sitzung. `fragen`: sie ist noch offen; `art` und `projekt`: die Antwort (`harness sitzung art <Art> --projekt <Name>`). */
+export type Start = { fragen: boolean; art: Sitzungsart | null; projekt: string | null }
+
 export type Aufwand = 'low' | 'medium' | 'high' | 'xhigh' | 'max'
 
 /** Stufen einer Sperre: aus, Hinweis, Sperre. */
@@ -66,17 +75,18 @@ export type Karte = {
 }
 
 export type Projekt = { id: string; name: string }
-/** Eine Sitzung des Harness mit dem Agententyp, als der sie arbeitet. */
-export type Sitzung = { id: string; name: string; projekt: string | null; agententyp: Agententyp }
+/** Eine Sitzung des Harness mit der Rolle, in der sie arbeitet. */
+export type Sitzung = { id: string; name: string; projekt: string | null; agententyp: Rolle }
 
-export type ProfilDienst = { konto: string | null; zustand: DienstZustand; anmelden?: Anmeldeweg | null }
+/** `grund`: ein Satz, warum die letzte Anmeldung nicht geklappt hat; fehlt: es gibt nichts zu sagen. */
+export type ProfilDienst = { konto: string | null; zustand: DienstZustand; anmelden?: Anmeldeweg | null; grund?: string | null }
 export type Profil = { id: string; name: string; dienste: Record<Dienst, ProfilDienst> }
 
 /** `typen`: für welche Agententypen ein Modell wählbar ist; `grund`: warum es noch gar nicht wählbar ist. */
 export type Modell = { wert: string; name: string; mitAufwand: boolean; typen: readonly Agententyp[]; grund?: string }
 
-/** Modell und Aufwand eines Agententyps auf einer Ebene; null: von der Ebene darüber. */
-export type AgentenWahl = { modell: string | null; aufwand: Aufwand | null }
+/** Modell und Aufwand eines Agententyps auf einer Ebene; null: von der Ebene darüber. `leicht` und `schwer` hat nur der Bauer: sein Modell für leichte und schwere Karten. */
+export type AgentenWahl = { modell: string | null; aufwand: Aufwand | null; leicht?: string | null; schwer?: string | null }
 
 /** Was auf einer Ebene eingestellt ist; null: von der Ebene darüber. Auf der Ebene Harness steht außer beim Profil immer ein Wert. */
 export type Ebenenwerte = {
@@ -110,6 +120,7 @@ export type Werte = {
   board: { zustaendige: string[]; gleichzeitig: number; runden: number }
   live: { taktSekunden: number; stillMinuten: number }
   modellEinsetzen: ModellEinsetzen
+  startfrage: boolean
   fristen: { befehlSek: number; langSek: number; softwareSek: number }
   aussehen: Aussehen
 }
@@ -119,8 +130,11 @@ export type Hinweis = { art: 'ungesichert' | 'fremdmaterial'; grund: string; sat
 /** Eine Karte, die ein Import aus einem Projekt anlegen würde. */
 export type ImportStatus = 'neu' | 'schonDa' | 'fehler'
 export type ImportKarte = { titel: string; phase: string | null; vorschlag: string | null; planpunkte: number; status: ImportStatus; hinweis: string | null }
-/** Ein Projekt, das sich importieren lässt, mit der Vorschau seiner Karten. */
-export type ImportQuelle = { id: string; name: string; phasen: readonly string[]; karten: readonly ImportKarte[] }
+/** Ein Projekt, das sich importieren lässt, mit der Vorschau seiner Karten. `hinweise`: je ein Satz, was der Import aus dieser Quelle nicht übernimmt. */
+export type ImportQuelle = { id: string; name: string; phasen: readonly string[]; karten: readonly ImportKarte[]; hinweise?: readonly string[] }
+
+/** Ein Punkt der Selbstprüfung: was fehlt oder falsch ist, und was dagegen zu tun ist (null: nichts, nur zur Kenntnis). */
+export type Pruefpunkt = { id: string; stufe: 'fehler' | 'hinweis'; satz: string; tun: string | null }
 
 /** Alles, was `fenster lokal` liefert. Ein Teil, der sich nicht lesen ließ, ist leer und steht mit einem Satz in `meldungen`. */
 export type Lokal = {
@@ -133,9 +147,13 @@ export type Lokal = {
   projekte: Projekt[]
   sitzungen: Sitzung[]
   karte: number | { nummer: number; titel?: string } | null
+  start: Start
   /** Der Satz der Arbeitsweg-Sperre, solange die Sitzung ohne Karte arbeitet oder an ihrer Karte etwas fehlt; null: nichts. */
   kartenHinweis?: string | null
-  fassung: { installiert: string | null; neuester: string | null; neuer: boolean; fehler: string | null } | null
+  /** `geprueft`: wann zuletzt erfolgreich nachgesehen wurde (ISO-Zeit); null oder fehlt: noch nie. */
+  fassung: { installiert: string | null; neuester: string | null; neuer: boolean; fehler: string | null; geprueft?: string | null } | null
+  /** Was die Selbstprüfung zuletzt gefunden hat; leer: alles in Ordnung; fehlt oder null: noch nicht geprüft. */
+  selbstpruefung?: Pruefpunkt[] | null
   speicher: { freeGb: number; totalGb: number } | null
   repo: { name: string; zweig: string; ungesichert: number } | null
   hinweise: Hinweis[]

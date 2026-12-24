@@ -2,7 +2,7 @@
 // durch; Kommentare werden nur angehängt, nur der Statuskommentar einer Sitzung wird geändert. Welcher Arbeitsweg an einer Karte gilt, sagt way.mjs; was Test und Prüfung zählen, sagt
 // proof.mjs. Vorlagen: harness-core/karten/direkt-befehle.mjs, ready.mjs, bericht.mjs.
 import path from "node:path";
-import { AGENT_NAMES, COLUMNS, TYPES } from "../lib/defaults.mjs";
+import { AGENT_NAMES, COLUMNS, ROLE_NAMES, TYPES } from "../lib/defaults.mjs";
 import { withLock } from "../lib/lock.mjs";
 import { HarnessError } from "../lib/result.mjs";
 import { runtimeDir } from "../lib/root.mjs";
@@ -14,7 +14,7 @@ import { demandProof, evidence, nextRound, valid } from "./proof.mjs";
 import { addSteps, checklist, fromOwner, markOf, missing, points, supplement, tickLine, withMark, withoutMarks } from "./text.mjs";
 import { labelLook, mayLabel, onBoard, wayLabel, wayOf, waysOn } from "./way.mjs";
 
-const WHO = { bauer: "builder", tester: "qa", pruefer: "reviewer", orchestrator: "orchestrator", planer: "orchestrator" };
+const WHO = { bauer: "builder", tester: "qa", pruefer: "reviewer", orchestrator: "orchestrator", planer: "orchestrator", sitzung: "builder" };
 const RUNNING = ["laeuft", "fehlgeschlagen"];
 const STATUS_WORDS = { laeuft: "läuft", fehlgeschlagen: "fehlgeschlagen", wartet: "wartet", fertig: "fertig" };
 
@@ -28,11 +28,14 @@ const number = (nummer) => {
   if (!found) throw new HarnessError("Es fehlt die Nummer der Karte, zum Beispiel 12.", "KARTE_FEHLT");
   return Number(found[1]);
 };
-/** Wer gerade schreibt: der Typ aus dem Aufruf, sonst der des Agenten, sonst der der Sitzung. */
+/** Als was gerade geschrieben wird: der echte Typ des Agenten oder der Sitzung; hat sie keinen, der aus dem Aufruf, sonst der der Karte, sonst die Rolle der Sitzung. */
 export function typeFor(ctx, typ) {
-  if (typ && !TYPES.includes(typ)) throw new HarnessError(`Den Agententyp „${typ}“ gibt es nicht. Es gibt: ${TYPES.join(", ")}.`, "TYP_UNBEKANNT");
+  if (typ && !ROLE_NAMES[typ]) throw new HarnessError(`Den Agententyp „${typ}“ gibt es nicht. Es gibt: ${TYPES.join(", ")}.`, "TYP_UNBEKANNT");
   const record = ctx.session ? sessions.read(ctx.harness, ctx.session) : null;
-  return typ ?? sessions.pluginType(ctx.agentType) ?? sessions.cardsOf(record).find((entry) => ctx.agent && entry.agent === ctx.agent)?.typ ?? sessions.typeOf(record);
+  const real = sessions.pluginType(ctx.agentType) ?? (ctx.agent ? null : sessions.startedAs(record));
+  if (real && typ && typ !== real && !ctx.person) throw new HarnessError(`Du bist als ${AGENT_NAMES[real]} gestartet, nicht als ${AGENT_NAMES[typ]}: Lass --typ weg oder starte dafür einen eigenen Agenten.`, "FALSCHER_TYP");
+  const board = onBoard(settingFor(ctx, record?.projekt ?? ctx.project, "arbeitsweg"));
+  return real ?? typ ?? sessions.cardsOf(record).find((entry) => ctx.agent && entry.agent === ctx.agent)?.typ ?? sessions.typeOf(record) ?? (board ? "orchestrator" : "sitzung");
 }
 /** Der Weg einer gelesenen Karte für diese Sitzung. */
 const wayFor = (ctx, projekt, raw, sitzung = ctx.session) => wayOf(ctx, { labels: raw.labels, eltern: raw.eltern?.labels, projekt, sitzung });
@@ -94,10 +97,10 @@ async function toCard(ctx, projekt, raw, spalte, records = sessions.all(ctx.harn
   const { weg, danach } = wayFor(ctx, projekt, raw, status?.mark.sitzung ?? null);
   const column = columnKey(ctx, spalte) ?? spalte;
   const typ = status?.mark.typ ?? BY_COLUMN[column] ?? null;
-  const nameOf = (mark, author) => (mark?.sitzung ? (records.find((record) => record.id === mark.sitzung)?.name ?? (AGENT_NAMES[mark.typ] ?? "Sitzung")) : author?.login ?? "GitHub");
+  const nameOf = (mark, author) => (mark?.sitzung ? (records.find((record) => record.id === mark.sitzung)?.name ?? (ROLE_NAMES[mark.typ] ?? "Sitzung")) : author?.login ?? "GitHub");
   return {
     nummer: raw.nummer, titel: raw.titel, projekt: projekt ?? path.basename(ctx.harness), weg, danach,
-    agententyp: !onBoard(weg) && (!typ || typ === "orchestrator") ? null : typ,
+    agententyp: typ === "sitzung" || (!onBoard(weg) && (!typ || typ === "orchestrator")) ? null : typ,
     plan: steps.map((step, index) => ({ text: step.text, stand: step.done ? "erledigt" : index === current ? status.mark.stand : "offen" })),
     kommentare: raw.kommentare.filter((comment) => markOf(comment.body)?.art !== "status").map((comment) => ({ sitzung: nameOf(markOf(comment.body), comment.author), zeit: comment.createdAt, text: withoutMarks(comment.body) })),
     ...(status ? { zuletzt: Date.parse(status.updatedAt) } : {}),
@@ -262,7 +265,8 @@ export async function report(ctx, { projekt = ctx.project, nummer, getestet, gep
   // Ein Tester, der „geprüft“ schreibt, hat getestet.
   const art = tested || (checked && type === "tester") ? "test" : checked ? "pruefung" : null;
   if (art && !left) await mayProve(ctx, { raw, projekt, typ: type, art });
-  const lines = [`[${WHO[type]}] [report] ${left ? "⏳ offen" : "✅ fertig"} · ${now()}`, `Did: ${did || tested || checked}`];
+  const who = type === "sitzung" && art ? (art === "test" ? "qa" : "reviewer") : WHO[type];
+  const lines = [`[${who}] [report] ${left ? "⏳ offen" : "✅ fertig"} · ${now()}`, `Did: ${did || tested || checked}`];
   if (did && (tested || checked)) lines.push(`✅ ${art === "test" ? "Getestet" : "Geprüft"}: ${tested || checked}`);
   if (left) lines.push(`❌ Not done: ${left}`);
   await writeComment(ctx, { raw, projekt, art: "bericht", typ: type, werte: { test: art === "test" ? "ja" : null, pruefung: art === "pruefung" ? "ja" : "nein", offen: left ? "ja" : null }, text: lines.join("\n") });
@@ -273,7 +277,7 @@ export async function report(ctx, { projekt = ctx.project, nummer, getestet, gep
 // --- Status und Abhaken ------------------------------------------------------
 
 const statusText = ({ sitzung, typ, stand, schritt, text }) => withMark("status", { sitzung, typ, stand, schritt },
-  `${stand === "fehlgeschlagen" ? "❌" : stand === "fertig" ? "✅" : "⏳"} **${AGENT_NAMES[typ]}** · ${STATUS_WORDS[stand]}${schritt ? ` · Schritt ${schritt}` : ""}${text ? `: ${text.replace(/\s+/gu, " ").trim()}` : ""} · ${now()}`);
+  `${stand === "fehlgeschlagen" ? "❌" : stand === "fertig" ? "✅" : "⏳"} **${ROLE_NAMES[typ]}** · ${STATUS_WORDS[stand]}${schritt ? ` · Schritt ${schritt}` : ""}${text ? `: ${text.replace(/\s+/gu, " ").trim()}` : ""} · ${now()}`);
 
 const ownStatus = (comments, sitzung) => comments.find((entry) => { const mark = markOf(entry.body); return mark?.art === "status" && mark.sitzung === sitzung; })?.id ?? null;
 

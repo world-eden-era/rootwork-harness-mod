@@ -48,14 +48,12 @@ test("ohne gemeldete Karte raten Zweig und Startauftrag", async (t) => {
   assert.equal(await current(s.ctx({ sitzung: "s-zwei" })), null, "zwei Nummern: nicht raten");
 });
 
-test("Agententyp: gesagt, als Agent gestartet, Zeile im Startauftrag, sonst Orchestrator", (t) => {
+test("Agententyp: als Agent gestartet geht vor der Zeile im Startauftrag; ein fremder Agent folgt der Zeile", (t) => {
   const s = setup(t);
   const transcript = path.join(s.base, "t.jsonl");
   prompt(transcript, "Agententyp: Prüfer");
-  assert.equal(typeOf({ typ: "tester", agentType: "rootwork-harness:bauer" }), "tester");
   assert.equal(typeOf({ agentType: "rootwork-harness:bauer", transcript }), "bauer");
   assert.equal(typeOf({ agentType: "code-reviewer", transcript }), "pruefer");
-  assert.equal(typeOf(null), "orchestrator");
 });
 
 test("Sitzung am Anfang merken, als benutzt markieren, Altes wegräumen; am Ende gilt „läuft“ nicht mehr", async (t) => {

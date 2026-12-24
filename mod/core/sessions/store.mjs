@@ -2,7 +2,7 @@
 // hier steht nur, welche Sitzung mit welchem Agententyp an welcher Karte arbeitet und welcher Statuskommentar ihr gehört.
 import fs from "node:fs";
 import path from "node:path";
-import { lineType } from "../models/pre-tool.mjs";
+import { lineIsGuess, lineType } from "../models/pre-tool.mjs";
 import { TYPES } from "../lib/defaults.mjs";
 import { readJson, writeJson } from "../lib/files.mjs";
 import { withLock } from "../lib/lock.mjs";
@@ -77,5 +77,13 @@ export function closeCard(record, card) {
 
 export const pluginType = (name) => TYPES.find((type) => name === `${PLUGIN_NAME}:${type}` || name === type) ?? null;
 
-/** Der Agententyp (Frage 21): was die Sitzung selbst gesagt hat, sonst als Agent gestartet, sonst die Zeile „Agententyp: …“ im Startauftrag, sonst Orchestrator. */
-export const typeOf = (record) => record?.typ ?? pluginType(record?.agentType) ?? lineType(startPrompt(record?.transcript)) ?? "orchestrator";
+const first = (record) => record?.auftrag ?? startPrompt(record?.transcript);
+/** Als was die Sitzung wirklich gestartet ist: als Agent des Harness oder mit der Zeile „Agententyp: …“ im Startauftrag; null: ein Mensch hat sie geöffnet, oder es steht nirgends. */
+export function startedAs(record) {
+  const text = first(record);
+  return pluginType(record?.agentType) ?? (lineIsGuess(text) ? null : lineType(text));
+}
+/** Der Typ, den der Harness selbst in den Startauftrag geschrieben hat, weil dort keiner stand. */
+export const givenType = (record) => (lineIsGuess(first(record)) ? lineType(first(record)) : null);
+/** Der Agententyp (Frage 21): der echte vom Start geht vor; sonst, was sie an ihrer Karte von sich gesagt hat; sonst die Vorgabe des Harness. null: eine Sitzung des Menschen. */
+export const typeOf = (record) => startedAs(record) ?? record?.typ ?? givenType(record);

@@ -1,7 +1,8 @@
 // Welche Sitzung an welcher Karte arbeitet (Frage 21). Die Sitzung sagt es selbst, wenn sie eine Karte beginnt; hat sie es nicht, raten Zweig und Startauftrag
 // (Rückfall nach harness-core/kontext/aktive-karte.mjs). Der Stand selbst steht an der Karte; hier wird er nur für die Dauer eines Takts gemerkt.
-import { AGENT_NAMES } from "../lib/defaults.mjs";
+import { ROLE_NAMES } from "../lib/defaults.mjs";
 import { HarnessError } from "../lib/result.mjs";
+import { effective } from "../lib/settings.mjs";
 import { account, gh, repoOf } from "../cards/github.mjs";
 import { demandRelease, move, readCard, remember, setStatus, typeFor } from "../cards/index.mjs";
 import { onBoard } from "../cards/way.mjs";
@@ -11,6 +12,11 @@ import * as store from "./store.mjs";
 
 export { typeOf } from "./store.mjs";
 
+/** Als was eine Sitzung arbeitet: ihr Agententyp; hat ein Mensch sie geöffnet, ist sie auf den Wegen von super-board der Orchestrator und sonst einfach die Sitzung. */
+export function roleOf(ctx, record, projekt = record?.projekt ?? ctx.project) {
+  return store.typeOf(record) ?? (onBoard(effective(ctx.settings, { sitzung: record?.id ?? ctx.session, projekt }, "arbeitsweg").wert) ? "orchestrator" : "sitzung");
+}
+
 /** Eine Sitzung beginnt eine Karte: Zuständigkeit, Spalte, Statuskommentar, Merker. */
 export async function startCard(ctx, { card, type }) {
   const typ = typeFor(ctx, type);
@@ -18,7 +24,7 @@ export async function startCard(ctx, { card, type }) {
   const found = await readCard(ctx, { projekt, nummer: card.nummer });
   if (!found.offen) throw new HarnessError(`Karte ${found.nummer} ist geschlossen.`, "KARTE_ZU");
   if (found.spalte === "Blocked" && !ctx.person) throw new HarnessError(`Karte ${found.nummer} liegt in Blocked und wartet auf den Owner. Zieh sie erst nach Ready, wenn das geklärt ist.`, "BLOCKIERT");
-  const builds = ["orchestrator", "bauer"].includes(typ);
+  const builds = ["orchestrator", "bauer", "sitzung"].includes(typ);
   // Aus dem Backlog beginnt ein Agent nur, was er auch nach Ready ziehen dürfte.
   if (builds && [null, "Backlog"].includes(found.spalte)) demandRelease(ctx, { projekt, card: found, column: found.spalte });
   if (builds && onBoard(found.danach)) roomFor(ctx, found);
@@ -35,7 +41,7 @@ export async function startCard(ctx, { card, type }) {
     await store.update(ctx.harness, ctx.session, (record) => {
       store.openCard(record, { projekt, repo, nummer: found.nummer, titel: found.titel, agent: ctx.agent ?? null, typ, seit: Date.now() });
       // Der Typ eines Agenten gilt für ihn, nicht für die Sitzung, die ihn gestartet hat.
-      if (!ctx.agent) record.typ = typ;
+      if (!ctx.agent && typ !== "sitzung") record.typ = typ;
       record.projekt ??= projekt;
       record.ende = null;
     });
@@ -95,16 +101,16 @@ export async function current(ctx, session = ctx.session, agent = ctx.agent, fol
     }
     if (record) await store.update(ctx.harness, session, (entry) => { entry.stand = { projekt: ref.projekt, nummer: ref.nummer, zeit: Date.now(), karte: card }; });
   }
-  const typ = (agent ? ref.typ : null) ?? store.typeOf(record);
+  const typ = (agent ? ref.typ : null) ?? roleOf(ctx, record, ref.projekt);
   return { ...card, typ, karte: { nummer: card.nummer, titel: card.titel } };
 }
 
 /** Die Sitzungen dieses Harness, die noch laufen. */
 export function list(ctx) {
   return store.all(ctx.harness).filter((record) => !record.ende).sort((a, b) => (b.benutzt ?? 0) - (a.benutzt ?? 0)).map((record) => {
-    const typ = store.typeOf(record);
     const card = store.cardOf(record);
-    const name = card ? `${AGENT_NAMES[typ]}: #${card.nummer} ${card.titel}` : null;
+    const typ = roleOf(ctx, record, card?.projekt ?? record.projekt);
+    const name = card ? `${ROLE_NAMES[typ]}: #${card.nummer} ${card.titel}` : null;
     return { id: record.id, name, projekt: card?.projekt ?? record.projekt ?? null, typ, agententyp: typ, karte: card ? { nummer: card.nummer, titel: card.titel } : null };
   });
 }

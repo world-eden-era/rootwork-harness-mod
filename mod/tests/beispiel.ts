@@ -50,6 +50,7 @@ export const LOKAL: Lokal = {
     board: { zustaendige: [], gleichzeitig: 3, runden: 3 },
     live: { taktSekunden: 60, stillMinuten: 30 },
     modellEinsetzen: 'gestartete',
+    startfrage: true,
     fristen: { befehlSek: 60, langSek: 600, softwareSek: 600 },
     aussehen: {
       farben: { grau: '#8a8a8a', gelb: '#fbb315', gruen: '#3f9c60', rot: '#e5534b' },
@@ -97,6 +98,7 @@ export const LOKAL: Lokal = {
     { id: 'bankabgleich', name: 'Bankabgleich', projekt: 'rootwork', agententyp: 'orchestrator' },
   ],
   karte: 12,
+  start: { fragen: false, art: 'bestehend', projekt: 'rootwork-harness-mod' },
   fassung: { installiert: '0.2.0', neuester: '0.2.1', neuer: true, fehler: null },
   speicher: { freeGb: 3.6, totalGb: 31.66 },
   repo: { name: 'rootwork-harness-mod', zweig: 'main', ungesichert: 3 },

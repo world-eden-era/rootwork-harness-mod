@@ -63,7 +63,9 @@ export async function handle(input, { env = process.env, handlers = HANDLERS, lo
   try { settings = readSettings(harness); }
   catch (error) { logError(harness, "Einstellungen", error); const { withDefaults } = await import("./lib/settings.mjs"); settings = withDefaults({}); }
   const old = oldHarnessActive(harness);
-  const ctx = { harness, cwd, env, settings, pluginRoot: root, version: version(), session: input.session_id ?? null, agent: input.agent_id ?? null, agentType: input.agent_type ?? null, project: projectOf(harness, cwd), oldHarness: old };
+  // Läuft die Sitzung im Ordner des Harness, gilt das Projekt, das für sie gewählt ist (sessions/kind.mjs).
+  const projectAt = (dir) => projectOf(harness, dir) ?? settings.sitzungen[input.session_id]?.projekt ?? null;
+  const ctx = { harness, cwd, env, settings, pluginRoot: root, version: version(), session: input.session_id ?? null, agent: input.agent_id ?? null, agentType: input.agent_type ?? null, project: projectAt(cwd), oldHarness: old };
   const hints = []; const contexts = [];
   let updatedInput = null; let toolInput = input.tool_input;
   for (const entry of handlers[event]) {
@@ -74,7 +76,7 @@ export async function handle(input, { env = process.env, handlers = HANDLERS, lo
     let answer = null;
     try {
       if (!isFile(file)) { if (entry.outward && env.ROOTWORK_HARNESS_DEV !== "1") throw new Error("Datei fehlt"); continue; }
-      answer = await (await load(file)).handle({ ...input, tool_name: seen.name, tool_input: seen.input }, seen.cwd ? { ...ctx, cwd: seen.cwd, project: projectOf(harness, seen.cwd) } : ctx);
+      answer = await (await load(file)).handle({ ...input, tool_name: seen.name, tool_input: seen.input }, seen.cwd ? { ...ctx, cwd: seen.cwd, project: projectAt(seen.cwd) } : ctx);
     } catch (error) {
       logError(harness, entry.file, error);
       if (entry.outward) return deny(event, "Eine Schutzprüfung des Harness ist abgebrochen, darum wird dieser Schritt nicht ausgeführt. Der Grund steht in runtime/harness/log/hooks.log.");

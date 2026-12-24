@@ -146,8 +146,8 @@ test("notiz und bericht schreiben Kommentare mit Kennung", async (t) => {
   await s.run(["karte", "bericht", "1", "--getestet", "Liste geöffnet."]);
   await s.run(["karte", "bericht", "1", "--getan", "Sortiert.", "--geprueft", "Liste geöffnet, Namen stehen der Reihe nach.", "--typ", "pruefer"]);
   const bodies = s.github.issues.get(1).comments.map((id) => s.github.comments.get(id).body);
-  assert.match(bodies[0], /^<!-- harness-notiz sitzung=s-1 typ=orchestrator -->\nBitte ansehen$/u);
-  assert.match(bodies[1], /^<!-- harness-bericht sitzung=s-1 typ=orchestrator test=ja pruefung=nein -->/u);
+  assert.match(bodies[0], /^<!-- harness-notiz sitzung=s-1 typ=sitzung -->\nBitte ansehen$/u);
+  assert.match(bodies[1], /^<!-- harness-bericht sitzung=s-1 typ=sitzung test=ja pruefung=nein -->\n\[qa\] \[report\] ✅ fertig/u);
   assert.match(bodies[2], /^<!-- harness-bericht sitzung=s-1 typ=pruefer pruefung=ja -->\n\[reviewer\] \[report\] ✅ fertig/u);
   assert.match(bodies[2], /✅ Geprüft: Liste geöffnet/u);
 });
@@ -225,11 +225,11 @@ test("abschliessen auf dem erweiterten Weg: Bauer, Tester und Prüfer sind versc
   await s.run(["karte", "haken", "1", "1", "2"], bau);
   await fails(s.run(["karte", "spalte", "1", "Done"]), "KEIN_TEST");
   await fails(s.run(["karte", "bericht", "1", "--getestet", "Selbst angesehen."], bau), "FALSCHER_TYP");
-  await fails(s.run(["karte", "bericht", "1", "--getestet", "Selbst angesehen.", "--typ", "tester"], bau), "SELBST_GEPRUEFT");
+  await fails(s.run(["karte", "bericht", "1", "--getestet", "Selbst angesehen.", "--typ", "tester"], bau), "FALSCHER_TYP");
   await fails(s.run(["karte", "bericht", "1", "--geprueft", "Vor dem Test."], pruef), "KEIN_TEST");
   await s.run(["karte", "bericht", "1", "--getestet", "Liste geöffnet, der Reihe nach."], test1);
   await fails(s.run(["karte", "abschliessen", "1"]), "KEINE_PRUEFUNG");
-  await fails(s.run(["karte", "bericht", "1", "--geprueft", "Noch einmal ich.", "--typ", "pruefer"], test1), "SELBST_GEPRUEFT");
+  await fails(s.run(["karte", "bericht", "1", "--geprueft", "Noch einmal ich.", "--typ", "pruefer"], test1), "FALSCHER_TYP");
   await s.run(["karte", "bericht", "1", "--geprueft", "Liste der Reihe nach."], pruef);
   assert.match([...s.github.comments.values()].at(-1).body, /^<!-- harness-bericht sitzung=s-1 agent=a-pruef typ=pruefer pruefung=ja -->/u);
   // Eine Änderung nach der Prüfung macht sie ungültig.
@@ -243,6 +243,18 @@ test("abschliessen auf dem erweiterten Weg: Bauer, Tester und Prüfer sind versc
   assert.equal(s.github.issues.get(1).offen, false);
   assert.match(s.github.statusComments(1)[0].body, /stand=fertig/u);
   assert.equal((await s.run(["karte", "liste"])).daten.karten.length, 0);
+});
+
+test("ein Agent ohne festen Typ, der gearbeitet oder getestet hat, prüft dieselbe Karte nicht", async (t) => {
+  const s = setup(t);
+  const [eins, zwei] = [{ agent: "a-frei-1" }, { agent: "a-frei-2" }];
+  await s.run(s.karte());
+  await s.frei();
+  await s.run(["karte", "beginnen", "1", "--typ", "bauer"], eins);
+  await s.run(["karte", "haken", "1", "1", "2", "--typ", "bauer"], eins);
+  await fails(s.run(["karte", "bericht", "1", "--getestet", "Selbst angesehen.", "--typ", "tester"], eins), "SELBST_GEPRUEFT");
+  await s.run(["karte", "bericht", "1", "--getestet", "Liste geöffnet.", "--typ", "tester"], zwei);
+  await fails(s.run(["karte", "bericht", "1", "--geprueft", "Noch einmal ich.", "--typ", "pruefer"], zwei), "SELBST_GEPRUEFT");
 });
 
 test("auf dem einfachen Weg testet und prüft die Sitzung selbst, in zwei Berichten", async (t) => {
@@ -314,7 +326,7 @@ test("mehrere Agenten einer Sitzung haben jeder seine Karte; mehr als erlaubt la
   assert.equal((await current(s.ctx(bau))).nummer, 1);
   assert.equal((await current(s.ctx({ agent: "a-bau-2", typ: "bauer" }))).nummer, 2);
   assert.equal((await s.run(["karte", "liste"])).daten.karten.length, 2);
-  assert.equal(store.typeOf(store.read(s.harness, "s-1")), "orchestrator", "der Typ eines Agenten gilt nicht für die Sitzung");
+  assert.equal(store.typeOf(store.read(s.harness, "s-1")), null, "der Typ eines Agenten gilt nicht für die Sitzung");
 });
 
 test("ohne Statuskommentar bleibt GitHub sauber, und die Liste zeigt den Stand trotzdem", async (t) => {

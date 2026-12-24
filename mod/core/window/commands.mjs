@@ -24,7 +24,12 @@ export const PARTS = {
   sitzungen: ["Sitzungen", async (ctx) => {
     const sessions = await load("sessions", "index.mjs");
     const store = await load("sessions", "store.mjs");
-    return { alle: await sessions.list(ctx), eigene: ctx.session ? await sessions.current(ctx, ctx.session) : null, hinweis: ctx.session ? store.read(ctx.harness, ctx.session)?.hinweis ?? null : null };
+    const kind = await load("sessions", "kind.mjs");
+    const record = ctx.session ? store.read(ctx.harness, ctx.session) ?? { id: ctx.session } : null;
+    return {
+      alle: await sessions.list(ctx), eigene: ctx.session ? await sessions.current(ctx, ctx.session) : null, hinweis: record?.hinweis ?? null,
+      rolle: record ? sessions.roleOf(ctx, record) : null, start: { fragen: Boolean(record) && kind.asks(ctx, record), ...kind.kindOf(ctx) },
+    };
   }],
   modelle: ["Modelle", (ctx) => ask(ctx, "models", "liste")],
   import: ["Import", (ctx) => ask(ctx, "importer", "quellen")],
@@ -51,7 +56,7 @@ export async function local(ctx, parts = PARTS) {
   const settings = ctx.settings;
   const own = got.sitzungen?.eigene ?? null;
   const others = (got.sitzungen?.alle ?? []).map(sessionRow).filter((row) => row.id !== ctx.session);
-  const mine = ctx.session ? [{ id: ctx.session, name: "Diese Sitzung", projekt: ctx.project, agententyp: own?.typ ?? own?.agententyp ?? "orchestrator" }] : [];
+  const mine = ctx.session ? [{ id: ctx.session, name: "Diese Sitzung", projekt: ctx.project, agententyp: own?.typ ?? own?.agententyp ?? got.sitzungen?.rolle ?? "orchestrator" }] : [];
   return {
     projekt: ctx.project,
     sitzung: ctx.session,
@@ -62,6 +67,7 @@ export async function local(ctx, parts = PARTS) {
     projekte: [...new Set([ctx.project, ...Object.keys(settings.projekte)].filter(Boolean))].map((id) => ({ id, name: id })),
     sitzungen: [...mine, ...others],
     karte: own?.karte ?? null,
+    start: got.sitzungen?.start ?? { fragen: false, art: null, projekt: null },
     // Arbeitet die Sitzung ohne Karte oder fehlt an ihrer Karte etwas, steht hier der Satz der Arbeitsweg-Sperre.
     kartenHinweis: got.sitzungen?.hinweis ?? null,
     fassung: got.fassung ?? null,

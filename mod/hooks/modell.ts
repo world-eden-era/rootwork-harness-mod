@@ -16,6 +16,8 @@ export async function sitzungsEinsatz($: EngineInterface): Promise<Einsatz> {
   const lokal = await leseLokal($)
   if (lokal === null || lokal.sitzung === null || lokal.werte.modellEinsetzen === 'aus') return {}
   const typ = lokal.sitzungen.find(s => s.id === lokal.sitzung)?.agententyp ?? 'orchestrator'
+  // Auf dem einfachen und dem direkten Weg gilt das Modell, das der Mensch in der App gewählt hat.
+  if (typ === 'sitzung') return {}
   const ziel = { ebene: 'sitzung', projekt: lokal.projekt ?? '', sitzung: lokal.sitzung } as const
   const alle = lokal.werte.modellEinsetzen === 'alle'
   const geltend = geltendAgent(lokal, ziel, typ)

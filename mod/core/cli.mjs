@@ -34,13 +34,21 @@ export const AREAS = {
 /** Was jeder Befehl bekommt. `person`: der Aufruf kommt aus dem Fenster oder aus dem Terminal eines Menschen, nicht aus einer Sitzung. */
 export function context({ cwd = process.cwd(), env = process.env, args = {} } = {}) {
   const harness = requireHarness({ cwd, env });
+  const session = typeof args.sitzung === "string" ? args.sitzung : env.CLAUDE_CODE_SESSION_ID ?? null;
   let settings = null;
+  let project = typeof args.projekt === "string" ? args.projekt : undefined;
   return {
-    harness, cwd, env, pluginRoot, version: version(),
-    session: typeof args.sitzung === "string" ? args.sitzung : env.CLAUDE_CODE_SESSION_ID ?? null,
+    harness, cwd, env, pluginRoot, version: version(), session,
     // Welcher Agent der Sitzung den Befehl gibt; das trägt der Harness selbst ein (sessions/pre-tool.mjs), leer heißt: die Sitzung selbst.
     agent: env.ROOTWORK_HARNESS_AGENT || null, agentType: env.ROOTWORK_HARNESS_AGENT_TYP || null,
-    project: typeof args.projekt === "string" ? args.projekt : projectOf(harness, cwd),
+    // Das genannte Projekt, sonst das des Ordners, sonst das, das für die Sitzung gewählt ist. Kaputte Einstellungen melden sich dort, wo sie gebraucht werden.
+    get project() {
+      if (project !== undefined) return project;
+      const here = projectOf(harness, cwd);
+      if (here || !session) return here;
+      try { return this.settings.sitzungen[session]?.projekt ?? null; } catch { return null; }
+    },
+    set project(id) { project = id; },
     person: env.ROOTWORK_HARNESS_FENSTER === "1" || !env.CLAUDECODE,
     get settings() { settings ??= readSettings(harness); return settings; },
     reload() { settings = null; return this.settings; },

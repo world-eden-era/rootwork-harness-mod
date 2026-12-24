@@ -9,6 +9,10 @@ export const WAY_NAMES = { direkt: "Direkter Weg", einfach: "Einfacher Weg", erw
 export const BOARD_WAYS = ["erweitert", "software"];
 export const TYPES = ["orchestrator", "planer", "bauer", "pruefer", "tester"];
 export const AGENT_NAMES = { orchestrator: "Orchestrator", planer: "Planer", bauer: "Bauer", pruefer: "Prüfer", tester: "Tester" };
+/** Als was eine Sitzung arbeitet: einer der Agententypen oder, auf dem einfachen und dem direkten Weg, einfach die Sitzung des Menschen. */
+export const ROLE_NAMES = { ...AGENT_NAMES, sitzung: "Sitzung" };
+/** Wofür eine Sitzung da ist; das fragt der Harness einmal am Anfang (sessions/kind.mjs). */
+export const KINDS = { neu: "Neues Projekt", bestehend: "Bestehendes Projekt", recherche: "Recherche", direkt: "Direkt" };
 export const EFFORTS = ["low", "medium", "high", "xhigh", "max"];
 export const LEVELS = ["aus", "hinweis", "sperre"];
 export const READY = ["weg", "herkunft", "jeder", "person"];
@@ -24,7 +28,7 @@ export const emptyLevel = () => ({
   ready: null,
   readyAus: null,
   zweigeHochladen: null,
-  agenten: Object.fromEntries(TYPES.map((type) => [type, { modell: null, aufwand: null }])),
+  agenten: Object.fromEntries(TYPES.map((type) => [type, { modell: null, aufwand: null, ...(type === "bauer" ? { leicht: null, schwer: null } : {}) }])),
 });
 
 export const defaults = () => ({
@@ -38,7 +42,7 @@ export const defaults = () => ({
     agenten: {
       orchestrator: { modell: "claude-opus", aufwand: "medium" },
       planer: { modell: "claude-opus", aufwand: "medium" },
-      bauer: { modell: "claude-sonnet", aufwand: "xhigh" },
+      bauer: { modell: "claude-sonnet", aufwand: "xhigh", leicht: "claude-haiku", schwer: "claude-opus" },
       pruefer: { modell: "claude-haiku", aufwand: "xhigh" },
       tester: { modell: "claude-haiku", aufwand: "medium" },
     },
@@ -68,6 +72,7 @@ export const defaults = () => ({
   },
   regeln: { hoechstens: 15, rolleZeichen: 110 },
   modellEinsetzen: "gestartete",
+  startfrage: true,
   sitzungenTage: 30,
   fristen: { befehlSek: 60, langSek: 600, softwareSek: 600 },
   freigabe: { nachrichten: 6, zweige: ["main", "master"], testziele: [], woerter: {} },
@@ -99,6 +104,8 @@ export const LEVEL_FIELDS = {
   zweigeHochladen: { art: "jaNein", person: true, text: "Ob super-board im Software-Weg je Karte ihren eigenen Zweig auf GitHub hochladen darf (nie main); ohne dieses Ja warten dort Vorhaben ab sechs Karten im Backlog; kleinere laufen auf einem gemeinsamen Zweig." },
   "agenten.<typ>.modell": { art: "modell", text: "Das Modell dieses Agententyps." },
   "agenten.<typ>.aufwand": { werte: EFFORTS, text: "Der Aufwand dieses Agententyps." },
+  "agenten.bauer.leicht": { art: "modell", text: "Das Modell des Bauers für leichte Karten." },
+  "agenten.bauer.schwer": { art: "modell", text: "Das Modell des Bauers für schwere Karten; für alle anderen gilt sein Modell." },
 };
 
 /** Die Einstellungen, die es einmal für den ganzen Harness gibt. */
@@ -139,6 +146,7 @@ export const HARNESS_FIELDS = {
   "regeln.hoechstens": { art: "zahl", min: 1, max: 100, text: "Ab wie vielen Regeln bei jeder Nachricht der Harness meldet, dass es zu viele werden." },
   "regeln.rolleZeichen": { art: "zahl", min: 20, max: 500, text: "Wie viele Zeichen je Rolle aus der Rollentabelle am Anfang einer Sitzung stehen." },
   modellEinsetzen: { werte: ["gestartete", "alle", "aus"], person: true, text: "Wo der Harness Modell und Aufwand je Agententyp einsetzt: gestartete (nur, was er startet; in eigenen Sitzungen gilt die Wahl der App), alle (auch in Sitzungen, die du selbst öffnest) oder aus." },
+  startfrage: { art: "jaNein", text: "Ob der Harness am Anfang einer Sitzung fragt, was es für eine ist: neues Projekt, bestehendes Projekt, Recherche oder direkt." },
   sitzungenTage: { art: "zahl", min: 0, max: 3650, text: "Nach wie vielen Tagen Einstellungen unbenutzter Sitzungen weggeräumt werden; 0 heißt nie." },
   "fristen.befehlSek": { art: "zahl", min: 5, max: 600, text: "Wie lange das Fenster auf einen Befehl wartet." },
   "fristen.langSek": { art: "zahl", min: 30, max: 600, text: "Wie lange das Fenster auf Import und Aktualisieren wartet." },

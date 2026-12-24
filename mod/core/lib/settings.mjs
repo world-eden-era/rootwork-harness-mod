@@ -54,7 +54,8 @@ export const value = (settings, dotted) => lookup(settings, dotted);
 /** Der geltende Wert eines Feldes einer Ebene mit seiner Herkunft. `target`: { sitzung?, projekt? }. */
 export function effective(settings, target, dotted) {
   const session = target?.sitzung ? settings.sitzungen[target.sitzung] : undefined;
-  const project = session?.projekt ?? target?.projekt ?? null;
+  // Ein genanntes Projekt geht vor: Eine Karte aus einem anderen Projekt folgt den Einstellungen dort.
+  const project = target?.projekt ?? session?.projekt ?? null;
   const chain = [["sitzung", target?.sitzung ?? null, session], ["projekt", project, project ? settings.projekte[project] : undefined], ["harness", null, settings.harness]];
   for (const [ebene, id, values] of chain) {
     const found = lookup(values, dotted);
@@ -63,9 +64,9 @@ export function effective(settings, target, dotted) {
   return { wert: null, ebene: null, id: null };
 }
 
-/** Modell und Aufwand eines Agententyps, je Feld einzeln geerbt. */
-export const effectiveAgent = (settings, target, type) => ({
-  modell: effective(settings, target, `agenten.${type}.modell`).wert,
+/** Modell und Aufwand eines Agententyps, je Feld einzeln geerbt. `schwere` („leicht“ oder „schwer“) gilt nur beim Bauer: Er bekommt sein Modell nach der Schwere der Karte. */
+export const effectiveAgent = (settings, target, type, schwere = null) => ({
+  modell: (type === "bauer" && schwere ? effective(settings, target, `agenten.bauer.${schwere}`).wert : null) ?? effective(settings, target, `agenten.${type}.modell`).wert,
   aufwand: effective(settings, target, `agenten.${type}.aufwand`).wert,
 });
 

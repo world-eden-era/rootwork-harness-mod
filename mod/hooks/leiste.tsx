@@ -52,9 +52,9 @@ export async function zeichneLeiste($: EngineInterface, e: RenderInput<'AbovePro
     const typ = lokal.sitzungen.find(s => s.id === lokal.sitzung)?.agententyp ?? 'orchestrator'
     // Was die Sitzung wirklich benutzt hat; vor der ersten Antwort, was für ihren Typ eingestellt ist.
     const lauf = await leseLauf($)
-    const eingestellt = geltendAgent(lokal, ziel, typ)
-    const modell = lauf?.modell ?? eingestellt.modell.wert
-    const aufwand = lauf === null ? eingestellt.aufwand.wert : lauf.aufwand
+    const eingestellt = typ === 'sitzung' ? null : geltendAgent(lokal, ziel, typ)
+    const modell = lauf?.modell ?? eingestellt?.modell.wert ?? null
+    const aufwand = lauf === null ? (eingestellt?.aufwand.wert ?? null) : lauf.aufwand
     const mitAufwand = lokal.modelle.find(m => modellKurz(m.wert) === modellKurz(modell ?? ''))?.mitAufwand ?? true
     const aufwandWort = aufwand === null || !mitAufwand ? null : (W.aufwand as Record<string, string>)[aufwand]
     const nummer = typeof lokal.karte === 'number' ? lokal.karte : (lokal.karte?.nummer ?? null)
