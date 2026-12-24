@@ -37,6 +37,7 @@ test("Einrichten setzt Korrekturen, Zusatz-Skills, Lesebefehl und ponytail; ein 
   const settings = read(path.join(dir, ".claude", "settings.json"));
   assert.equal(settings.enabledPlugins["ponytail@ponytail"], true);
   assert.equal(settings.env.PONYTAIL_DEFAULT_MODE, "full");
+  assert.equal(settings.env.PYTHONUTF8, "1");
   assert.deepEqual(read(path.join(dir, ".claude/super-board/agentenkonten.json")).konten, ["my-agent"]);
 
   // Die Zusatz-Skills in festen Fassungen, mit ihren Lizenzen; was nicht dazugehört, bleibt weg.

@@ -60,6 +60,7 @@ test("ein Profilwechsel ändert die Umgebung für den nächsten Befehl und die n
   const written = fs.readFileSync(file, "utf8");
   assert.ok(written.includes(`export GH_CONFIG_DIR='${ghDir(h, "firma")}'`));
   assert.equal(/CLAUDE_CONFIG_DIR/u.test(written), false, "eine Sitzung bekommt nie ein anderes Claude-Konto");
+  assert.match(written, /^export PYTHONUTF8=1$/mu);
   assert.match(answer.context, /Büro Firma/u);
   assert.match(answer.context, /Konto firma: GitHub \(firmen-konto\)/u);
   assert.equal(containsSecret(written + answer.context), false);

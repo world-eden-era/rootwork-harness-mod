@@ -47,7 +47,8 @@ export function addPonytail(dir) {
     ...settings,
     extraKnownMarketplaces: { ...settings.extraKnownMarketplaces, [PONYTAIL.market]: { source: PONYTAIL.source } },
     enabledPlugins: { ...settings.enabledPlugins, [PONYTAIL.plugin]: true },
-    env: { PONYTAIL_DEFAULT_MODE: "full", ...settings.env },
+    // PYTHONUTF8 auch hier, weil die Hooks von super-board nicht über Bash laufen (core/profiles/session-start.mjs).
+    env: { PONYTAIL_DEFAULT_MODE: "full", PYTHONUTF8: "1", ...settings.env },
   };
   if (JSON.stringify(next) !== JSON.stringify(settings)) writeJson(file, next);
   return null;
