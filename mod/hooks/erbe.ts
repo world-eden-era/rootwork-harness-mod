@@ -115,12 +115,12 @@ export function rootworkVerbindung(lokal: Lokal, ziel: Ziel): Verbindung {
 export const verbindungFuer = (lokal: Lokal, projekt: string | null): Verbindung =>
   rootworkVerbindung(lokal, projekt === lokal.projekt ? zielDerSitzung(lokal) : { ebene: projekt === null ? 'harness' : 'projekt', projekt: projekt ?? '', sitzung: '' })
 
-/** Wo ein Profil gewählt ist: die Namen der Ebenen. Leer: es wird nirgends gebraucht. */
+/** Wo ein Profil gewählt ist: die Namen der Ebenen. Leer: es wird nirgends gebraucht. Eine beendete Sitzung braucht keines mehr; hier stehen wie beim Befehl nur die laufenden. */
 export function profilGiltFuer(lokal: Lokal, profil: string): string[] {
   const { werte } = lokal
   const orte: string[] = []
   if (werte.harness.profil === profil) orte.push('den Harness')
   for (const [id, p] of Object.entries(werte.projekte)) if (p.profil === profil) orte.push(`das Projekt ${id}`)
-  for (const [id, s] of Object.entries(werte.sitzungen)) if (s.profil === profil) orte.push(`die Sitzung ${lokal.sitzungen.find(x => x.id === id)?.name ?? id}`)
+  for (const s of lokal.sitzungen) if (werte.sitzungen[s.id]?.profil === profil) orte.push(`die Sitzung ${s.name}`)
   return orte
 }

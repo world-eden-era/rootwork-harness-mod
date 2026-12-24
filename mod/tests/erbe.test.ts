@@ -2,7 +2,7 @@
 import { expect } from 'claude-code/testing'
 import { test } from './zeit'
 
-import { eigene, geltend, geltendAgent, kette, profilAm, profilGiltFuer, rootworkVerbindung, vonOben } from '../hooks/erbe'
+import { eigene, geltend, geltendAgent, kette, leereEbene, profilAm, profilGiltFuer, rootworkVerbindung, vonOben } from '../hooks/erbe'
 import { LOKAL, ROOTWORK } from './beispiel'
 
 const harnessZiel = { ebene: 'harness', projekt: 'rootwork', sitzung: 'bankabgleich' } as const
@@ -36,6 +36,10 @@ test('Erbe: das Profil am Ziel, wo es gilt, und ob Rootwork verbunden ist (Zugan
   expect(profilGiltFuer(LOKAL, 'privat')).toEqual(['den Harness'])
   expect(profilGiltFuer(LOKAL, 'firma')).toEqual(['das Projekt rootwork'])
   expect(profilGiltFuer(LOKAL, 'agent')).toEqual([])
+  // Die Wahl einer beendeten Sitzung bleibt gespeichert, hält aber nichts mehr fest.
+  const [laufend] = LOKAL.sitzungen
+  const gewaehlt = { ...LOKAL, werte: { ...LOKAL.werte, sitzungen: { beendet: { ...leereEbene(), profil: 'agent' }, [laufend!.id]: { ...leereEbene(), profil: 'agent' } } } }
+  expect(profilGiltFuer(gewaehlt, 'agent')).toEqual([`die Sitzung ${laufend!.name}`])
   expect(rootworkVerbindung(LOKAL, harnessZiel)).toEqual({ verbunden: false, adresse: null })
   expect(rootworkVerbindung(LOKAL, sitzungZiel)).toEqual({ verbunden: true, adresse: ROOTWORK })
 })
