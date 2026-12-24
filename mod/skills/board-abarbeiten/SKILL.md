@@ -21,6 +21,8 @@ super-board macht die Arbeit: Es nimmt die Karten aus Ready und startet je Spalt
 3. Ein bis fünf Karten mit Code gehen auch ohne Lauf auf einem gemeinsamen Zweig: `/implement-spec`. Ist es unklar und groß, hilft vorher `/wayfinder`.
 4. Was in Blocked liegt oder auf das Zusammenführen wartet, legst du dem Menschen vor: die Karte, die Frage, deine Empfehlung.
 
+Soll ein Rechner das Board ohne offene Sitzung abarbeiten, zum Beispiel ein Firmenrechner, ist das der Runner: `harness runner einrichten` legt ihn ausgeschaltet an, `harness runner stand` zeigt ihn. Einschalten kann ihn nur der Mensch (`harness runner einschalten`) oder der Installer.
+
 ## Am Ende
 
 1. Sind alle Unterkarten fertig, halte die Auftragskarte gegen die Worte des Menschen. Fehlt etwas, wird es eine weitere Unterkarte.

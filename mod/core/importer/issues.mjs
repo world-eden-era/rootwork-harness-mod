@@ -1,5 +1,5 @@
-// Alle Karten eines Repos für den Import: seitenweise bis zur letzten, denn eine ungelesene hielte er für neu und legte sie noch einmal an. Die Roadmap liest bewusst weniger
-// (core/roadmap/github.mjs); hier kommen der Platz auf dem Board und die Frage dazu, ob jemand den Text seit dem Anlegen geändert hat.
+// Alle Karten eines Repos für den Import: seitenweise bis zur letzten, denn eine ungelesene hielte er für neu und legte sie noch einmal an. Anders als
+// bei der Roadmap (core/roadmap/github.mjs) kommen hier der Platz auf dem Board und die Frage dazu, ob jemand den Text seit dem Anlegen geändert hat.
 import { graphql, statusField } from "../cards/github.mjs";
 import { HarnessError } from "../lib/result.mjs";
 import { artVon } from "../roadmap/github.mjs";
