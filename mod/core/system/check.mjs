@@ -76,8 +76,11 @@ function access({ harness, settings }) {
   const onBoard = [["der ganze Harness", settings.harness.arbeitsweg], ...Object.entries(settings.projekte).map(([id, level]) => [`das Projekt ${id}`, level.arbeitsweg])].filter(([, way]) => BOARD_WAYS.includes(way)).map(([name]) => name);
   const stufe = onBoard.length ? "fehler" : "hinweis";
   const why = onBoard.length ? ` Der eingestellte Arbeitsweg braucht es (${onBoard.join(", ")}).` : "";
-  if (!agent) points.push(point("agentenkonto", stufe, `Das GitHub-Konto für die Agenten ist nicht eingetragen.${why}`, command("rechner", "anschliessen", "--agentenkonto", "<GitHub-Name>")));
-  else if (own && own.toLowerCase() === agent.toLowerCase()) points.push(point("agentenkonto", stufe, `Als GitHub-Konto für die Agenten steht dein eigenes (${agent}) da; Agenten brauchen ein zweites.${why}`, command("rechner", "anschliessen", "--agentenkonto", "<GitHub-Name>")));
+  // Arbeitet hier nur ein Agent, wie auf einem Firmenrechner, ist sein eigenes Konto das richtige.
+  const agentOnly = main?.agent && !accounts.konten.some((account) => !account.agent && account.dienste.length);
+  const wrong = agentOnly ? null : !agent ? "Das GitHub-Konto für die Agenten ist nicht eingetragen."
+    : own && own.toLowerCase() === agent.toLowerCase() ? `Als GitHub-Konto für die Agenten steht dein eigenes (${agent}) da; Agenten brauchen ein zweites.` : null;
+  if (wrong) points.push(point("agentenkonto", stufe, `${wrong}${why}`, command("rechner", "anschliessen", "--agentenkonto", "<GitHub-Name>")));
   if (!settings.roadmap.adresse) points.push(point("roadmap-adresse", "hinweis", "Die Adresse der Roadmap fehlt. Ohne sie lässt sich die Roadmap nicht öffnen.", command("rechner", "anschliessen", "--roadmap", "<Adresse>")));
   return points;
 }
