@@ -15,24 +15,23 @@ const KARTEN = `query($o:String!,$n:String!,$status:String!,$after:String){repos
     issueFieldValues(first:20){nodes{... on IssueFieldDateValue{value field{... on IssueFieldDate{name}}}}}
     projectItems(first:5){nodes{fieldValueByName(name:$status){... on ProjectV2ItemFieldSingleSelectValue{name}}}}
   }}}}`;
-const SEITEN = 10;
 
-/** Alle Karten eines Repos (höchstens 1000), dazu Meilensteine und die verbundenen Boards. */
+/** Alle Karten eines Repos, seitenweise bis zur letzten, dazu Meilensteine und die verbundenen Boards. */
 export async function readIssues(ctx, repo) {
   const [o, n] = repo.split("/");
   const status = value(ctx.settings, "board.felder")?.status ?? "Status";
-  const result = { repo, issues: [], milestones: [], boards: [], truncated: false };
-  let after = null;
-  for (let page = 0; page < SEITEN; page += 1) {
+  const result = { repo, issues: [], milestones: [], boards: [] };
+  for (let after = null; ;) {
     const data = (await graphql(ctx, KARTEN, { o, n, status, after }))?.repository;
     if (!data) throw new HarnessError(`Das Repo ${repo} gibt es nicht, oder dein Konto darf es nicht sehen.`, "NICHT_DA");
     result.boards = data.projectsV2?.nodes?.filter(Boolean) ?? [];
     result.milestones = (data.milestones?.nodes ?? []).filter(Boolean).map((m) => ({ nummer: m.number, titel: m.title, datum: m.dueOn ? String(m.dueOn).slice(0, 10) : null }));
     for (const raw of data.issues.nodes.filter(Boolean)) result.issues.push(toIssue(raw, repo));
-    if (!data.issues.pageInfo.hasNextPage) return result;
-    after = data.issues.pageInfo.endCursor;
+    const { hasNextPage, endCursor } = data.issues.pageInfo;
+    if (!hasNextPage) return result;
+    if (!endCursor || endCursor === after) throw new HarnessError(`GitHub liefert nur ${result.issues.length} Karten von ${repo} und dann nichts weiter. Versuch es gleich noch einmal.`, "UNVOLLSTAENDIG_GELESEN");
+    after = endCursor;
   }
-  return { ...result, truncated: true };
 }
 
 function toIssue(raw, repo) {

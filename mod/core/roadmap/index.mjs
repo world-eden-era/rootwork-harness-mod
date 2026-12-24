@@ -65,7 +65,7 @@ async function ausGithub(ctx, eintrag) {
   try {
     const daten = await readIssues(ctx, repo);
     const projekt = projektAusGithub({ id, titel: daten.boards[0]?.title ?? eintrag.id, daten, settings: ctx.settings });
-    return { projekt, skripte: [], stand: daten.truncated ? "abgeschnitten" : projekt.KARTEN.length ? "gelesen" : "leer", meldungen: [] };
+    return { projekt, skripte: [], stand: projekt.KARTEN.length ? "gelesen" : "leer", meldungen: [] };
   } catch (error) {
     if (!(error instanceof HarnessError)) throw error;
     return { projekt: leer(id, `${eintrag.id} (GitHub nicht erreichbar)`, "GitHub war beim Bauen der Seite nicht erreichbar."), skripte: [], stand: "nicht erreichbar", grund: error.message };
@@ -156,11 +156,11 @@ function wunschProjekt(liste, { genannt, hier, karte }) {
 
 /** Ob die Karte auf der Seite zu öffnen ist: { nummer, satz }. Eine, die es nicht gibt, wirft; eine, die es gibt und die nur nicht auf dem Board der Seite liegt, sagt warum. */
 function wunschKarte(name, ergebnis, nummer) {
-  const { projekt, quelle, stand: gelesen, veraltet } = ergebnis;
+  const { projekt, quelle, veraltet } = ergebnis;
   if (projekt.KARTEN.some((k) => k.issue === nummer)) return { nummer, satz: "" };
   if (quelle === "Projektdatei") return { nummer: null, satz: `Karte ${nummer} steht noch nicht auf der Roadmap: „${name}“ ist noch nicht importiert, die Seite zeigt bis dahin seine Projektdatei. Importiere das Projekt im Reiter „Harness“.` };
   if (projekt.PROJEKTPHASEN.some((p) => p.id === `p${nummer}` || p.abnahme?.issue === nummer)) return { nummer: null, satz: `Karte ${nummer} ist eine Projektphase oder ihre Abnahme; du findest sie in der Roadmap des Projekts.` };
-  const grund = veraltet ? `${veraltet} Im letzten Stand fehlt sie noch.` : gelesen === "abgeschnitten" ? "Das Projekt hat mehr Karten, als die Seite liest." : "Es gibt sie nicht, oder sie wurde verworfen.";
+  const grund = veraltet ? `${veraltet} Im letzten Stand fehlt sie noch.` : "Es gibt sie nicht, oder sie wurde verworfen.";
   throw new HarnessError(`Karte ${nummer} steht nicht auf der Roadmap von „${name}“. ${grund}`, "KARTE_UNBEKANNT");
 }
 
