@@ -1,83 +1,182 @@
-// Der Import eines Projekts: Vorschau aus den Quellen und aus GitHub, dann auf einen Klick anlegen, was noch fehlt. Ein zweiter Lauf legt nichts doppelt an:
-// Er erkennt Karten am Marker im Text, an ihrer Nummer, am Titel und an dem, was ein früherer Lauf unter runtime/harness/import/ notiert hat.
-// Die Abnahme wird nach den Karten verknüpft, damit sie in ihrer Projektphase unten steht.
-import path from "node:path";
-import { isDirectory, readJson, writeJson } from "../lib/files.mjs";
-import { withLock } from "../lib/lock.mjs";
+// Der Import eines Projekts: Vorschau aus den Quellen und aus GitHub, dann auf einen Klick anlegen, was noch fehlt (run.mjs). Ein zweiter Lauf legt nichts doppelt an und holt nach,
+// was ein abgebrochener offen gelassen hat: Er erkennt Karten am Marker im Text, an ihrer Nummer, am Titel und an dem, was unter runtime/harness/import/ notiert ist (match.mjs).
+import { boardOf, demandBoard } from "../cards/github.mjs";
+import { columnName } from "../cards/index.mjs";
 import { HarnessError } from "../lib/result.mjs";
-import { projectDir, runtimeDir } from "../lib/root.mjs";
-import { updateOwn, value } from "../lib/settings.mjs";
-import { registerProject } from "../projects/commands.mjs";
-import { ABNAHME_VORSILBE, artVon, githubRepo, readIssues } from "../roadmap/github.mjs";
+import { projectDir } from "../lib/root.mjs";
+import { value } from "../lib/settings.mjs";
+import { ABNAHME_VORSILBE, githubRepo } from "../roadmap/github.mjs";
 import { haken } from "../roadmap/markdown.mjs";
 import * as github from "./cards.mjs";
+import { merken, saetze } from "./hints.mjs";
+import { alleKarten, eineKarte } from "./issues.mjs";
+import { fehlendes, zuordnen } from "./match.mjs";
 import { kandidaten, lesen, titelNormal } from "./sources.mjs";
-import { kartenText, markerLesen, phasenText, titelBauen } from "./text.mjs";
+import { demandEigeneQuelle, stateOf } from "./target.mjs";
+import { kartenText, phasenText, titelBauen, wirdGekuerzt } from "./text.mjs";
 
-// Bei diesen Fehlern hat Weitermachen keinen Sinn; der nächste Lauf macht dort weiter.
-const STOPP = new Set(["GRENZE", "NICHT_ANGEMELDET", "KEIN_RECHT", "KEIN_NETZ", "GH_FEHLT"]);
-const folder = (harness) => path.join(runtimeDir(harness), "import");
-const stateFile = (harness, id) => path.join(folder(harness), `${id}.json`);
-export const stateOf = (harness, id) => readJson(stateFile(harness, id));
+export { stateOf, ziel } from "./target.mjs";
 
-// Die Zugänge richten sich nach dem Profil des Projekts, um das es geht.
-const fuer = (ctx, id) => Object.assign(Object.create(ctx), { project: id });
-const format = (ctx) => ({ vorsatz: value(ctx.settings, "import.titelVorsatz") ?? "✨ [feature] import: ", max: value(ctx.settings, "board.titelMax") ?? 70 });
+/**
+ * Derselbe Kontext für ein bestimmtes Projekt: Die Zugänge richten sich nach dessen Profil. Der Weg, den die Sitzung gerade geht, zählt hier nicht: Auf dem direkten Weg legt sie
+ * keine neuen Karten an, der Import eines Menschen aber schon.
+ */
+export const fuer = (ctx, id) => Object.create(ctx, {
+  project: { value: id },
+  settings: { get: () => {
+    const { settings, session } = ctx;
+    return session && settings.sitzungen[session]?.arbeitsweg ? { ...settings, sitzungen: { ...settings.sitzungen, [session]: { ...settings.sitzungen[session], arbeitsweg: null } } } : settings;
+  } },
+});
+export const format = (ctx) => ({ vorsatz: value(ctx.settings, "import.titelVorsatz") ?? "✨ [feature] import: ", max: value(ctx.settings, "board.titelMax") ?? 70 });
 
-/** Welches Projekt aus welcher Quelle: --projekt, --pfad oder beides. */
-export function ziel(ctx, { projekt, pfad } = {}) {
-  const quelle = pfad ? path.resolve(ctx.cwd, pfad) : null;
-  const id = projekt ?? (quelle && isDirectory(quelle) ? path.basename(quelle) : null);
-  if (!id) throw new HarnessError(pfad ? "Für eine einzelne Datei braucht der Import das Projekt, in das die Karten gehören (--projekt <Name>)." : "Es fehlt, um welches Projekt es geht (--projekt <Name>).", "PROJEKT_FEHLT");
-  const ordner = !projekt && quelle ? quelle : projectDir(ctx.harness, ctx.settings, id);
-  if (!isDirectory(ordner)) throw new HarnessError(`Den Ordner ${ordner} gibt es nicht.`, "ORDNER_FEHLT");
-  return { id, ordner, quelle: quelle ?? ordner, eigenerPfad: Boolean(quelle) };
+/** Was frühere Läufe zu diesem Projekt notiert haben. Nummern aus einem anderen Repo gelten nicht: Unter demselben Namen kann inzwischen ein anderes Projekt liegen. */
+export function notizen(ctx, id, repo) {
+  const alt = stateOf(ctx.harness, id);
+  const gilt = alt && (!alt.repo || !repo || alt.repo.toLowerCase() === repo.toLowerCase());
+  return { projekt: id, repo, quellen: [], angelegt: {}, erkannt: {}, phasen: {}, abnahmen: {}, offen: {}, texte: {}, ...(gilt ? alt : {}) };
 }
 
-/** Findet zu einer Karte der Quelle die Karte, die es schon gibt. */
-function sucher(ctx, id, issues, stand) {
-  const work = issues.filter((issue) => !artVon(issue));
-  const marked = work.map((issue) => ({ issue, marker: markerLesen(issue.text) }));
-  return (karte) => {
-    const known = stand?.angelegt?.[karte.kennung];
-    if (known) return work.find((i) => i.nummer === known) ?? { nummer: known };
-    const titles = new Set([titelNormal(karte.titel), titelNormal(titelBauen(karte.titel, format(ctx)))]);
-    return marked.find(({ marker }) => marker && marker.kennung === karte.kennung && (marker.herkunft ?? id).toLowerCase() === id.toLowerCase())?.issue
-      ?? work.find((i) => i.nummer === karte.issue || i.url === karte.url)
-      ?? work.find((i) => titles.has(titelNormal(i.titel)))
-      ?? null;
-  };
+/** Das Board und was dort fehlt: { board, hindernisse }. Ein Hindernis hält das Anlegen auf, bevor die erste Karte entsteht. */
+async function boardLesen(ctx, repo, id) {
+  try { return { board: demandBoard(repo, await boardOf(ctx, repo, { projekt: id })), hindernisse: [] }; }
+  catch (error) {
+    if (["BOARD_WEG", "BOARD_UNKLAR"].includes(error.code)) return { board: null, hindernisse: [error] };
+    throw error;
+  }
+}
+
+/** Karten, die ein früherer Lauf notiert hat und die in der Liste fehlen, werden einzeln nachgelesen; gibt es sie nicht mehr, zählt die Notiz nicht. */
+async function nachlesen(ctx, repo, karten, stand, daten, hinweise) {
+  const da = new Set(daten.issues.map((issue) => issue.nummer));
+  for (const karte of karten) {
+    for (const nummer of [stand.angelegt[karte.kennung], stand.erkannt[karte.kennung]].filter((n) => n && !da.has(n))) {
+      const issue = await eineKarte(ctx, repo, nummer);
+      da.add(nummer);
+      if (issue) daten.issues.push(issue);
+      else merken(hinweise, "Eine Karte aus einem früheren Import gibt es auf GitHub nicht mehr; sie wird neu angelegt.", `${karte.titel} (Karte ${nummer})`);
+    }
+  }
+}
+
+const phaseVon = (issues, art, name, vorsilbe, format) => {
+  const titel = new Set([titelNormal(vorsilbe + name), titelNormal(titelBauen(vorsilbe + name, { ...format, vorsatz: "" }))]);
+  return issues.find((i) => i.art === art && (i.marker?.kennung === `${art}:${name}` || titel.has(titelNormal(i.titel)))) ?? null;
+};
+
+/**
+ * Was der Import herstellen soll, in der Reihenfolge des Anlegens: erst die Projektphasen, dann die Karten, dann die Abnahmen, damit eine Abnahme in ihrer Phase unten steht.
+ * Je Eintrag { art, kennung, name, titel, soll, vorhanden, eigen, schritte }; `schritte` sind an einer vorhandenen Karte die, die ihr fehlen.
+ */
+function eintraege(ctx, plan) {
+  const form = format(ctx);
+  const herkunft = plan.id;
+  const { stand, board, felder } = plan;
+  const issues = plan.daten?.issues ?? [];
+  const namen = Object.values(felder.namen ?? {});
+  const liste = [];
+  const dazu = (art, name, kennung, titel, soll, vorhanden, eigen, extra = {}) => liste.push({
+    art, name, kennung, titel, soll, vorhanden, eigen, ...extra,
+    schritte: vorhanden ? fehlendes(soll, vorhanden, { eigen, offen: stand.offen[kennung], summe: stand.texte[kennung], boardId: board?.id, spaltenname: (spalte) => columnName(ctx, spalte) }) : [],
+  });
+  const phasen = plan.phasen.map((phase) => ({ ...phase, fertig: phase.abnahme?.spalte === "Done", nummer: stand.phasen[titelNormal(phase.name)] }));
+  const nachNummer = (nummer) => issues.find((i) => i.nummer === nummer) ?? null;
+
+  for (const phase of phasen) {
+    phase.issue = nachNummer(phase.nummer) ?? phaseVon(issues, "projektphase", phase.name, "", form);
+    const kennung = `projektphase:${phase.name}`;
+    dazu("projektphase", phase.name, kennung, titelBauen(phase.name, { ...form, vorsatz: "" }), {
+      text: phasenText(phase, { herkunft, art: "projektphase", mitDaten: !felder.beginn }), spalte: phase.fertig ? "Done" : "Backlog", etikett: "projektphase", datum: phase.belegt && felder.beginn ? { beginn: phase.beginn, ende: phase.ende, namen } : null, zu: phase.fertig, immerZu: true,
+    }, phase.issue, phase.issue?.marker?.kennung === kennung);
+  }
+  for (const k of plan.karten) {
+    dazu("karte", k.titel, k.kennung, titelBauen(k.titel, form), { text: kartenText(k, herkunft), spalte: k.spalte, eltern: k.phase, zu: k.erledigt, grund: k.verworfen ? "not planned" : "completed" }, k.vorhanden, k.woran === "kennung", { karte: k });
+  }
+  for (const phase of phasen) {
+    if (!phase.abnahme && !plan.karten.some((k) => k.phase === phase.name && !k.erledigt)) continue;
+    const kennung = `abnahme:${phase.name}`;
+    const issue = nachNummer(stand.abnahmen[titelNormal(phase.name)]) ?? (phase.issue && issues.find((i) => i.art === "abnahme" && i.eltern === phase.issue.nummer)) ?? phaseVon(issues, "abnahme", phase.name, ABNAHME_VORSILBE, form);
+    dazu("abnahme", `${ABNAHME_VORSILBE}${phase.name}`, kennung, titelBauen(`${ABNAHME_VORSILBE}${phase.name}`, { ...form, vorsatz: "" }), {
+      text: phasenText(phase, { herkunft, art: "abnahme" }), spalte: phase.fertig ? "Done" : "Backlog", etikett: "abnahme", eltern: phase.name, meilenstein: phase.meilenstein, zu: phase.fertig, immerZu: true,
+    }, issue, issue?.marker?.kennung === kennung);
+  }
+  return liste;
 }
 
 /** Was ein Import vorfindet. `online` fragt GitHub, was schon da ist. */
 export async function planen(ctx, target, { online = true } = {}) {
+  const pctx = fuer(ctx, target.id);
   const repo = online ? await githubRepo(target.ordner) : null;
-  const daten = repo ? await readIssues(fuer(ctx, target.id), repo) : null;
-  const found = lesen(ctx, target.quelle, { repo, eigenerPfad: target.eigenerPfad });
-  const find = sucher(ctx, target.id, daten?.issues ?? [], stateOf(ctx.harness, target.id));
+  const found = lesen(ctx, target.quelle, { repo, ordner: target.ordner, eigenerPfad: target.eigenerPfad });
+  demandEigeneQuelle(ctx, target, found.karten);
   const erledigte = value(ctx.settings, "import.erledigte") ?? true;
+  const daten = repo ? await alleKarten(pctx, repo) : null;
+  const { board, hindernisse } = repo ? await boardLesen(pctx, repo, target.id) : { board: null, hindernisse: [] };
+  const stand = notizen(ctx, target.id, repo);
+  if (daten) {
+    await nachlesen(pctx, repo, found.karten, stand, daten, found.hinweise);
+    zuordnen(found.karten, daten.issues, { id: target.id, stand, format: format(ctx) });
+  } else {
+    // Ohne GitHub zählt, was frühere Läufe notiert haben.
+    for (const karte of found.karten) {
+      const nummer = [karte.kennung, ...karte.frueher].map((kennung) => stand.angelegt[kennung]).find(Boolean) ?? stand.erkannt[karte.kennung];
+      Object.assign(karte, { vorhanden: nummer ? { nummer, offen: !karte.erledigt } : null, woran: nummer ? "kennung" : null });
+    }
+  }
+
   const karten = [];
   for (const karte of found.karten) {
-    const vorhanden = find(karte);
-    if (karte.erledigt && !erledigte && !vorhanden) found.ausgelassen.push({ titel: karte.titel, grund: "Schon erledigt, und die Einstellung import.erledigte ist aus." });
-    else karten.push({ ...karte, vorhanden });
+    if (karte.erledigt && !erledigte && !karte.vorhanden) found.ausgelassen.push({ titel: karte.titel, grund: "Erledigtes kommt nicht mit, weil die Einstellung import.erledigte aus ist." });
+    else karten.push(karte);
   }
   // Karten, die schon auf GitHub liegen und in keiner Quelle stehen, bleiben, wie sie sind; die Vorschau zeigt sie mit.
   const matched = new Set(karten.map((k) => k.vorhanden?.nummer).filter(Boolean));
-  const phaseOfIssue = new Map((daten?.issues ?? []).filter((i) => artVon(i) === "projektphase").map((i) => [i.nummer, i.titel]));
-  const nurGithub = (daten?.issues ?? []).filter((i) => i.offen && !artVon(i) && !matched.has(i.nummer))
+  const phaseOfIssue = new Map((daten?.issues ?? []).filter((i) => i.art === "projektphase").map((i) => [i.nummer, i.titel]));
+  const nurGithub = (daten?.issues ?? []).filter((i) => i.offen && !i.art && !matched.has(i.nummer))
     .map((i) => ({ titel: i.titel, phase: phaseOfIssue.get(i.eltern) ?? null, plan: haken(i.text), nummer: i.nummer }));
-  return { ...found, id: target.id, ordner: target.ordner, repo, daten, karten, nurGithub };
+  const felder = repo && found.phasen.length ? await github.datumsFelder(pctx, repo) : {};
+  const plan = { ...found, id: target.id, ordner: target.ordner, quelle: target.quelle, repo, daten, board, felder, hindernisse, stand, karten, nurGithub };
+  plan.eintraege = daten ? eintraege(pctx, plan) : [];
+
+  const noetig = new Set(plan.eintraege.filter((e) => !e.vorhanden || e.schritte.includes("spalte")).map((e) => columnName(pctx, e.soll.spalte)));
+  const fehlt = board ? [...noetig].filter((name) => !board.feld.options.some((option) => option.name.toLowerCase() === name.toLowerCase())) : [];
+  if (fehlt.length) hindernisse.push(new HarnessError(`Dem Board „${board.titel}“ ${fehlt.length === 1 ? "fehlt die Spalte" : "fehlen die Spalten"} ${fehlt.join(", ")}. Lege sie auf GitHub an oder trage eigene Namen unter board.spalten ein, dann starte den Import.`, "SPALTE_FEHLT"));
+  return plan;
+}
+
+const NACHGEHOLT = { text: "Text", spalte: "Spalte", etikett: "Etikett", datum: "Datum", eltern: "Projektphase", meilenstein: "Meilenstein", zustand: "Abschluss" };
+const nachgeholt = (eintrag) => eintrag?.schritte.map((schritt) => NACHGEHOLT[schritt]).join(", ") ?? "";
+
+/** Alles, was die Vorschau über die Zahlen hinaus sagen muss, je Art ein Satz mit Anzahl und Beispiel. */
+export function hinweiseVon(plan) {
+  const liste = plan.hindernisse.map((error) => ({ satz: error.message, beispiel: null, anzahl: 1 }));
+  if (plan.repo && !plan.board && !plan.hindernisse.length) merken(liste, "Das Projekt hat noch kein Board auf GitHub; der Import legt eins an und verbindet es.");
+  for (const { titel, grund } of plan.ausgelassen) merken(liste, grund, titel);
+  liste.push(...plan.hinweise);
+  for (const k of plan.karten) {
+    if (k.hinweis) merken(liste, k.hinweis, k.titel);
+    if (k.woran === "titel") merken(liste, "Eine Karte auf GitHub ist nur am gleichen Titel erkannt; sie gilt als dieselbe, und es entsteht keine neue.", `${k.titel} (Karte ${k.vorhanden.nummer})`);
+    if (k.vorhanden && plan.karten.some((other) => other !== k && other.vorhanden === k.vorhanden)) merken(liste, "Mehrere Einträge der Quelle nennen dieselbe Karte auf GitHub; es entsteht keine weitere.", `${k.titel} (Karte ${k.vorhanden.nummer})`);
+    if (k.vorhanden?.offen && k.erledigt && !plan.eintraege.find((e) => e.karte === k)?.schritte.includes("zustand")) merken(liste, "Eine Karte ist in der Quelle erledigt und auf GitHub noch offen; sie bleibt offen, weil dort schon jemand daran war oder sie nicht vom Import stammt.", `${k.titel} (Karte ${k.vorhanden.nummer})`);
+    if (k.vorhanden && !k.vorhanden.offen && !k.erledigt) merken(liste, "Eine Karte ist auf GitHub schon geschlossen und in der Quelle noch offen; sie bleibt geschlossen.", `${k.titel} (Karte ${k.vorhanden.nummer})`);
+    if (!k.vorhanden && wirdGekuerzt(k, plan.id)) merken(liste, "Der Text einer Karte ist länger, als GitHub erlaubt, und wird gekürzt; vollständig steht er in der Quelle.", k.titel);
+  }
+  for (const eintrag of plan.eintraege) if (eintrag.schritte.length) merken(liste, "Eine vorhandene Karte ist noch nicht vollständig; der Import holt es nach.", `${eintrag.name}: ${nachgeholt(eintrag)}`);
+  return saetze(liste);
 }
 
 /** Die Form, die das Fenster zeigt (ImportQuelle). */
 export function alsQuelle(plan) {
   const phasen = [...plan.phasen.map((p) => p.name)];
-  for (const issue of plan.daten?.issues ?? []) if (artVon(issue) === "projektphase" && !phasen.some((n) => titelNormal(n) === titelNormal(issue.titel))) phasen.push(issue.titel);
-  const form = (k, status, hinweis) => ({ titel: k.titel, phase: k.phase, vorschlag: null, planpunkte: k.plan.length, status, hinweis });
+  for (const issue of plan.daten?.issues ?? []) if (issue.art === "projektphase" && !phasen.some((n) => titelNormal(n) === titelNormal(issue.titel))) phasen.push(issue.titel);
+  const form = (k, status, hinweis) => ({ titel: k.titel, phase: k.phase, vorschlag: null, planpunkte: k.plan.length, status, hinweis, ...(k.quelle ? { quelle: k.ort ? `${k.quelle}, ${k.ort}` : k.quelle } : {}) });
+  const vonKarte = (k) => {
+    const eintrag = plan.eintraege.find((e) => e.karte === k);
+    return form(k, k.vorhanden ? "schonDa" : "neu", eintrag?.schritte.length ? `Wird nachgeholt: ${nachgeholt(eintrag)}.` : k.woran === "titel" ? "Am gleichen Titel erkannt." : k.erledigt && !k.vorhanden ? "Kommt abgeschlossen." : k.hinweis);
+  };
   return {
-    id: plan.id, name: plan.titel ?? plan.id, phasen,
-    karten: [...plan.karten.map((k) => form(k, k.vorhanden ? "schonDa" : "neu", k.hinweis)), ...plan.nurGithub.map((k) => form(k, "schonDa", "Liegt schon auf GitHub."))],
+    id: plan.id, name: plan.titel ?? plan.id, phasen, hinweise: hinweiseVon(plan),
+    karten: [...plan.karten.map(vonKarte), ...plan.nurGithub.map((k) => form(k, "schonDa", "Liegt schon auf GitHub."))],
   };
 }
 
@@ -86,135 +185,21 @@ export async function quellen(ctx) {
   const result = [];
   for (const k of kandidaten(ctx)) {
     try { result.push(alsQuelle(await planen(ctx, { id: k.id, ordner: k.ordner, quelle: k.ordner, eigenerPfad: false }, { online: false }))); }
-    catch (error) { result.push({ id: k.id, name: k.name, phasen: [], karten: [{ titel: k.name, phase: null, vorschlag: null, planpunkte: 0, status: "fehler", hinweis: error.message }] }); }
+    catch (error) { result.push({ id: k.id, name: k.name, phasen: [], hinweise: [error.message], karten: [{ titel: k.name, phase: null, vorschlag: null, planpunkte: 0, status: "fehler", hinweis: error.message }] }); }
   }
   return result;
 }
 
-/** Legt an, was noch fehlt. Nur nach dem Klick eines Menschen (commands.mjs). */
-export function ausfuehren(ctx, target) {
-  return withLock(folder(ctx.harness), target.id, () => anlegen(ctx, target), { waitMs: 1000, staleMs: 3600000 });
-}
-
-async function anlegen(ctx, target) {
-  const pctx = fuer(ctx, target.id);
-  const repo = await githubRepo(target.ordner);
-  if (!repo) throw new HarnessError(`Das Projekt ${target.id} hat noch kein Repo auf GitHub. Der Harness legt keins an; lege es an und starte den Import dann noch einmal.`, "REPO_FEHLT");
-  const teil = await github.kartenTeil(pctx);
-  let plan = await planen(ctx, target);
-  await registerProject(ctx, target.id, target.ordner);
-  ctx.reload();
-  if (!plan.daten.boards.length && teil.board) {
-    await teil.board(target.id);
-    plan = await planen(ctx, target);
-  }
-
-  const stand = { projekt: target.id, angelegt: {}, phasen: {}, abnahmen: {}, ...(stateOf(ctx.harness, target.id) ?? {}) };
-  const save = () => writeJson(stateFile(ctx.harness, target.id), { ...stand, am: new Date().toISOString() });
-  const result = { projekt: target.id, repo, angelegt: { karten: 0, phasen: 0, abnahmen: 0 }, schonDa: plan.nurGithub.length, fehler: [], ausgelassen: plan.ausgelassen, ohnePhase: [], unterbrochen: null };
-  const ids = new Map(plan.daten.issues.map((i) => [i.nummer, i.id]));
-  const idOf = async (nummer) => ids.get(nummer) ?? ids.set(nummer, await github.issueId(pctx, repo, nummer)).get(nummer);
-  const verknuepfen = async (eltern, kind) => github.unterkarte(pctx, await idOf(eltern), await idOf(kind));
-  const pause = () => new Promise((resolve) => setTimeout(resolve, (value(ctx.settings, "import.pauseSek") ?? 1) * 1000));
-  const anlegenKarte = async (input) => { const nummer = await teil.createCard({ projekt: target.id, spalte: "Backlog", ...input }); await pause(); return nummer; };
-  const einzeln = async (titel, fn) => {
-    try { await fn(); } catch (error) {
-      if (STOPP.has(error.code) || !(error instanceof HarnessError)) throw error;
-      result.fehler.push({ titel, grund: error.message });
-    }
-  };
-  const issueArt = (art, name, eltern) => plan.daten.issues.find((i) => artVon(i) === art && (art === "abnahme" ? (eltern && i.eltern === eltern) || titelNormal(i.titel) === titelNormal(ABNAHME_VORSILBE + name) : titelNormal(i.titel) === titelNormal(name)));
-
-  try {
-    const board = plan.daten.boards[0];
-    if (board && plan.beschreibung && !String(board.readme ?? "").trim()) await einzeln("Beschreibung des Projekts", () => github.boardText(pctx, board.id, { titel: plan.titel, beschreibung: plan.beschreibung }));
-    const felder = plan.phasen.length ? await github.datumsFelder(pctx, repo) : {};
-    const meilensteine = new Set(plan.daten.milestones.map((m) => titelNormal(m.titel)));
-    for (const stein of plan.meilensteine) {
-      if (!meilensteine.has(titelNormal(stein.name))) await einzeln(stein.name, () => github.meilensteinAnlegen(pctx, repo, stein));
-    }
-
-    for (const phase of plan.phasen) {
-      await einzeln(phase.name, async () => {
-        const key = titelNormal(phase.name);
-        stand.phasen[key] ??= issueArt("projektphase", phase.name)?.nummer;
-        if (stand.phasen[key]) return;
-        const nummer = await anlegenKarte({ titel: titelBauen(phase.name, { ...format(ctx), vorsatz: "" }), text: phasenText(phase, { herkunft: target.id, art: "projektphase", mitDaten: !felder.beginn }) });
-        stand.phasen[key] = nummer;
-        result.angelegt.phasen += 1;
-        save();
-        await github.etikett(pctx, repo, nummer, "projektphase");
-        if (phase.belegt) await github.datumSetzen(pctx, await idOf(nummer), felder, phase);
-      });
-    }
-
-    for (const karte of plan.karten) {
-      await einzeln(karte.titel, async () => {
-        const phase = karte.phase ? stand.phasen[titelNormal(karte.phase)] : null;
-        let nummer = karte.vorhanden?.nummer;
-        if (nummer) {
-          result.schonDa += 1;
-          // Ein abgebrochener Lauf kann die Karte angelegt, aber noch nicht geschlossen haben.
-          if (karte.erledigt && karte.vorhanden.offen && stand.angelegt[karte.kennung] === nummer) await github.schliessen(pctx, repo, nummer);
-          if (phase && !karte.vorhanden.eltern) await verknuepfen(phase, nummer);
-          return;
-        }
-        nummer = await anlegenKarte({ titel: titelBauen(karte.titel, format(ctx)), text: kartenText(karte, target.id), spalte: karte.spalte });
-        stand.angelegt[karte.kennung] = nummer;
-        result.angelegt.karten += 1;
-        save();
-        if (karte.erledigt) await github.schliessen(pctx, repo, nummer);
-        if (phase) await verknuepfen(phase, nummer);
-        else if (!karte.erledigt) result.ohnePhase.push({ nummer, titel: karte.titel });
-      });
-    }
-
-    for (const phase of plan.phasen) {
-      const nummer = stand.phasen[titelNormal(phase.name)];
-      const offen = plan.karten.some((k) => k.phase === phase.name && !k.erledigt);
-      if (!nummer || !(phase.abnahme || offen)) continue;
-      await einzeln(`${ABNAHME_VORSILBE}${phase.name}`, async () => {
-        const key = titelNormal(phase.name);
-        const vorhanden = issueArt("abnahme", phase.name, nummer);
-        let abnahme = stand.abnahmen[key] ?? vorhanden?.nummer;
-        if (!abnahme) {
-          abnahme = await anlegenKarte({ titel: titelBauen(`${ABNAHME_VORSILBE}${phase.name}`, { ...format(ctx), vorsatz: "" }), text: phasenText(phase, { herkunft: target.id, art: "abnahme" }) });
-          stand.abnahmen[key] = abnahme;
-          result.angelegt.abnahmen += 1;
-          save();
-          await github.etikett(pctx, repo, abnahme, "abnahme");
-        }
-        if (!vorhanden?.eltern) await verknuepfen(nummer, abnahme);
-        if (phase.meilenstein) await github.meilensteinAn(pctx, repo, abnahme, phase.meilenstein);
-        if (phase.abnahme?.spalte === "Done") {
-          await github.schliessen(pctx, repo, abnahme);
-          await github.schliessen(pctx, repo, nummer);
-        }
-      });
-    }
-  } catch (error) {
-    if (!(error instanceof HarnessError)) throw error;
-    result.unterbrochen = error.message;
-  }
-
-  save();
-  if (!result.unterbrochen && !result.fehler.length) {
-    await updateOwn(ctx.harness, (own) => { own.projekte[target.id].importiert = new Date().toISOString().slice(0, 10); });
-    ctx.reload();
-  }
-  return result;
-}
-
-/** Stand eines Imports: was angelegt ist und welche offenen Karten noch keine Projektphase haben (die sortiert Claude ein). */
+/** Stand eines Imports: ob er fertig ist, was angelegt ist und welche offenen Karten noch keine Projektphase haben (die sortiert Claude ein). */
 export async function stand(ctx, id) {
-  const pctx = fuer(ctx, id);
   const repo = await githubRepo(projectDir(ctx.harness, ctx.settings, id));
-  const issues = repo ? (await readIssues(pctx, repo)).issues : [];
+  const issues = repo ? (await alleKarten(fuer(ctx, id), repo)).issues : [];
   const notiert = stateOf(ctx.harness, id);
+  const importiert = ctx.settings.projekte[id]?.importiert ?? null;
   return {
-    projekt: id, repo, importiert: ctx.settings.projekte[id]?.importiert ?? null, angelegt: Object.keys(notiert?.angelegt ?? {}).length,
-    phasen: issues.filter((i) => artVon(i) === "projektphase").map((i) => i.titel),
-    ohnePhase: issues.filter((i) => i.offen && !i.eltern && !artVon(i)).map((i) => ({ nummer: i.nummer, titel: i.titel })),
+    projekt: id, repo, importiert, angelegt: Object.keys(notiert?.angelegt ?? {}).length, unterbrochen: notiert?.ergebnis && !notiert.ergebnis.fertig ? notiert.ergebnis : null,
+    phasen: issues.filter((i) => i.art === "projektphase").map((i) => i.titel),
+    ohnePhase: issues.filter((i) => i.offen && !i.eltern && !i.art).map((i) => ({ nummer: i.nummer, titel: i.titel })),
   };
 }
 
@@ -223,16 +208,16 @@ export async function einsortieren(ctx, id, nummern, phaseName) {
   const pctx = fuer(ctx, id);
   const repo = await githubRepo(projectDir(ctx.harness, ctx.settings, id));
   if (!repo) throw new HarnessError(`Das Projekt ${id} hat kein Repo auf GitHub.`, "REPO_FEHLT");
-  const { issues } = await readIssues(pctx, repo);
-  const phasen = issues.filter((i) => artVon(i) === "projektphase");
+  const { issues } = await alleKarten(pctx, repo);
+  const phasen = issues.filter((i) => i.art === "projektphase");
   const phase = phasen.find((i) => titelNormal(i.titel) === titelNormal(phaseName));
   if (!phase) throw new HarnessError(`Die Projektphase „${phaseName}“ gibt es nicht. Vorhanden: ${phasen.map((i) => i.titel).join(", ") || "keine"}.`, "PHASE_UNBEKANNT");
   const karten = nummern.map((nummer) => {
-    const karte = issues.find((i) => i.nummer === nummer && !artVon(i));
+    const karte = issues.find((i) => i.nummer === nummer && !i.art);
     if (!karte) throw new HarnessError(`Die Karte ${nummer} gibt es in ${repo} nicht.`, "KARTE_UNBEKANNT");
     return karte;
   });
-  const abnahme = issues.find((i) => artVon(i) === "abnahme" && i.eltern === phase.nummer);
+  const abnahme = issues.find((i) => i.art === "abnahme" && i.eltern === phase.nummer);
   for (const karte of karten) {
     await github.unterkarte(pctx, phase.id, karte.id);
     if (abnahme) await github.nachUnten(pctx, phase.id, abnahme.id, karte.id);

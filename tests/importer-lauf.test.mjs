@@ -4,6 +4,7 @@ import path from "node:path";
 import { test } from "node:test";
 import { commands } from "../mod/core/importer/commands.mjs";
 import { einsortieren, planen, stand, ziel } from "../mod/core/importer/index.mjs";
+import { HarnessError } from "../mod/core/lib/result.mjs";
 import { beispiel, fakeGitHub, mit } from "./importer-helpers.mjs";
 import { read, write } from "./helpers.mjs";
 
@@ -22,10 +23,12 @@ test("Die Vorschau liest Projektdatei, Arbeitspakete und Aufgabenliste und legt 
     ["Zielgruppen beschreiben", "Grundlagen", 0, "neu"],
     ["Kostenplan aufstellen", "Grundlagen", 2, "neu"],
     ["Geschichten einlesen", "Ausbau", 2, "neu"],
+    ["Altes Vorhaben", null, 1, "neu"],
     ["Impressum ergänzen", null, 2, "neu"],
+    ["Logo tauschen", null, 0, "neu"],
   ]);
-  assert.deepEqual(daten.ausgelassen.map((a) => a.titel), ["Altes Vorhaben", "Logo tauschen"]);
-  assert.match(answer.satz, /4 Karten, davon 4 neu und 0 schon da, in 2 Projektphasen/u);
+  assert.deepEqual(daten.ausgelassen, []);
+  assert.match(answer.satz, /6 Karten, davon 6 neu und 0 schon da, in 2 Projektphasen/u);
   assert.equal(github.issues.length, 0);
 });
 
@@ -34,10 +37,10 @@ test("Der Import legt Projektphasen, Karten, Abnahmen und Meilenstein an und ver
   const github = fakeGitHub();
   const ctx = mit(h, github);
   const erster = await lauf(ctx);
-  assert.deepEqual(erster.angelegt, { karten: 4, phasen: 2, abnahmen: 2 });
+  assert.deepEqual(erster.angelegt, { karten: 6, phasen: 2, abnahmen: 2 });
   assert.deepEqual(erster.fehler, []);
   assert.equal(erster.unterbrochen, null);
-  assert.equal(github.issues.length, 8);
+  assert.equal(github.issues.length, 10);
 
   const grundlagen = karte(github, "Grundlagen");
   assert.equal(grundlagen.title, "Grundlagen");
@@ -63,15 +66,15 @@ test("Der Import legt Projektphasen, Karten, Abnahmen und Meilenstein an und ver
   assert.match(read(path.join(h.harness, ".rootwork-harness", "settings.json")).projekte.beispiel.importiert, /^\d{4}-\d{2}-\d{2}$/u);
 
   const zweiter = await lauf(ctx);
-  assert.deepEqual(zweiter.angelegt, { karten: 0, phasen: 0, abnahmen: 0 });
-  assert.equal(github.issues.length, 8);
+  assert.deepEqual([zweiter.angelegt, zweiter.ergaenzt], [{ karten: 0, phasen: 0, abnahmen: 0 }, 0]);
+  assert.equal(github.issues.length, 10);
 
   // Auch ohne die Notiz des ersten Laufs werden die Karten erkannt.
   fs.rmSync(stateDatei(h));
   const dritter = await lauf(ctx);
-  assert.deepEqual(dritter.angelegt, { karten: 0, phasen: 0, abnahmen: 0 });
-  assert.equal(dritter.schonDa, 8 - 2 - 2);
-  assert.equal(github.issues.length, 8);
+  assert.deepEqual([dritter.angelegt, dritter.ergaenzt], [{ karten: 0, phasen: 0, abnahmen: 0 }, 0]);
+  assert.equal(dritter.schonDa, 10 - 2 - 2);
+  assert.equal(github.issues.length, 10);
 });
 
 test("Eine Karte, die schon auf GitHub liegt, wird nicht neu angelegt, sondern unter ihre Projektphase gehängt", async (t) => {
@@ -83,7 +86,7 @@ test("Eine Karte, die schon auf GitHub liegt, wird nicht neu angelegt, sondern u
   const vorschau = (await commands.vorschau.run(ctx, { projekt: "beispiel" })).daten;
   assert.deepEqual(vorschau.karten.filter((k) => k.status === "schonDa").map((k) => k.titel), ["Kostenplan aufstellen", "Etwas ganz anderes"]);
   const result = await lauf(ctx);
-  assert.equal(result.angelegt.karten, 3);
+  assert.equal(result.angelegt.karten, 5);
   assert.equal(github.issues[0].parent, karte(github, "Grundlagen").number);
   // Ohne Datumsfelder stehen die Daten im Text der Projektphase.
   assert.match(karte(github, "Grundlagen").body, /\*\*Beginn:\*\* 2027-01-04\n\*\*Ende:\*\* 2027-02-01/u);
@@ -92,22 +95,16 @@ test("Eine Karte, die schon auf GitHub liegt, wird nicht neu angelegt, sondern u
 test("Wenn GitHub mittendrin abbricht, macht der nächste Lauf dort weiter", async (t) => {
   const h = beispiel(t);
   const github = fakeGitHub();
-  const echt = github.karten.createCard;
-  let angelegt = 0;
-  github.karten.createCard = async (input) => {
-    if (angelegt === 3) { const { HarnessError } = await import("../mod/core/lib/result.mjs"); throw new HarnessError("GitHub nimmt gerade keine weiteren Anfragen an.", "GRENZE"); }
-    angelegt += 1;
-    return echt(input);
-  };
+  github.stoerung = (aufruf) => { if (aufruf === "issue create" && github.issues.length === 3) throw new HarnessError("GitHub nimmt gerade keine weiteren Anfragen an.", "GRENZE"); };
   const ctx = mit(h, github);
   const erster = await lauf(ctx);
   assert.match(erster.unterbrochen, /keine weiteren Anfragen/u);
   assert.equal(read(path.join(h.harness, ".rootwork-harness", "settings.json")).projekte.beispiel.importiert, undefined);
-  github.karten.createCard = echt;
+  github.stoerung = null;
   const zweiter = await lauf(ctx);
   assert.equal(zweiter.unterbrochen, null);
-  assert.equal(github.issues.length, 8);
-  assert.equal(new Set(github.issues.map((i) => i.title)).size, 8);
+  assert.equal(github.issues.length, 10);
+  assert.equal(new Set(github.issues.map((i) => i.title)).size, 10);
 });
 
 test("Ohne Repo auf GitHub wird nichts angelegt und kein Repo erzeugt", async (t) => {
@@ -164,7 +161,7 @@ test("Zur Wahl stehen die Ordner, die noch nicht importiert sind, mit ihrer Vors
   fs.mkdirSync(path.join(h.harness, "user-projects", "fertig"));
   const github = fakeGitHub();
   const { daten } = await commands.quellen.run(mit(h, github, {}), {});
-  assert.deepEqual(daten.quellen.map((q) => [q.id, q.karten.length]), [["beispiel", 4], ["leer", 0]]);
+  assert.deepEqual(daten.quellen.map((q) => [q.id, q.karten.length]), [["beispiel", 6], ["leer", 0]]);
   assert.equal(github.calls.length, 0);
 });
 
