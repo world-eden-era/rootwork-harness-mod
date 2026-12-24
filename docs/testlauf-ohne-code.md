@@ -15,13 +15,22 @@
 | Tester | Lauf 3: kam zurecht, prüfte in einer eigenen Kopie jedes Kriterium und schob die Karte weiter | keiner nötig, nur die Klarstellung, dass es keinen Pull Request gibt |
 | Prüfer | Lauf 3: suchte den Commit auf GitHub, wo er nicht liegt. Der dritte Lesefehler hielt den ganzen Lauf an | `pruefer.md` |
 
+Dazu gemessen: Ein Agent in einem Lauf kann keine eigenen Helfer starten, auch nicht mit dem Agententyp des Harness. Das trifft auch Karten mit Code, sobald super-review den „Adversarial mode“ verlangt (ab zehn geänderten Zeilen). Darum bekommt der Prüfer dort einen Satz (`pruefer-code.md`): Er macht ihn selbst, wie super-board es für Codex vorsieht.
+
 Lauf 1 zeigte außerdem, dass `harness karte beginnen` und `karte haken` Karten ablehnten, die super-board für das Agentenkonto beansprucht hatte. Seitdem gehören die Karten eines Laufs den Agenten dieses Laufs.
 
 ## Mit Zusatz
 
-LAUF4
+| Lauf | Karten | Ergebnis |
+| --- | --- | --- |
+| 3 | alle drei ab Ready | Vorprüfung ließ alle drei durch. Alle drei gebaut ohne Code-Kopie, Zweig oder Pull Request; Text und Checkliste als Commit im Projekt, die Betreffzeilen als Text an der Karte |
+| 4 | Betreffzeilen ab QA, die zwei anderen ab Review | Betreffzeilen getestet, geprüft und abgeschlossen. Zwei Prüfer hörten auf: einer, weil er für den „Adversarial mode“ keine Helfer starten konnte, einer, weil er sich wegen der gemeinsamen Sitzung nicht für unabhängig hielt. Darum die zwei ersten Sätze dazu in `pruefer.md` |
+| 5 | die zwei anderen noch einmal ab Review | beide geprüft und mit `harness karte abschliessen` auf Done gesetzt und geschlossen |
+
+In Lauf 3 lehnte der Harness außerdem einen Test und eine Prüfung ab, weil der Testwelt die Kennung je Agent fehlte: Selbst geprüfte Arbeit kommt nicht durch.
 
 ## Was daraus folgt
 
-- Die vier Zusätze liegen in `mod/core/software/zusatz/`. Der Harness hängt sie nur an Karten ohne Code (Etikett „direkt“, „einfach“ oder „erweitert“, deren Auftrag nicht auf dem Software-Weg läuft); an Karten mit Code hängt nichts.
+- Die Zusätze liegen in `mod/core/software/zusatz/`. Vier davon bekommen nur Karten ohne Code (deren Auftrag nicht auf dem Software-Weg läuft), an Karten mit Code hängt nur der Satz für den Prüfer.
+- Eine Karte mit Code ist noch nicht durch einen ganzen Lauf gegangen: Dafür braucht es ein echtes Repo, in das super-board Zweige hochladen darf.
 - Ändert super-board seine Skills, gehört dieser Lauf wiederholt: `tests/stand-in/README.md` erklärt den Aufbau.
