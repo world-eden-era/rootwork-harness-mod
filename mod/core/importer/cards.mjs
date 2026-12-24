@@ -1,38 +1,23 @@
 // Die Schnittstelle zum Schreiben: Karten legt Teil „karte“ an (core/cards); was eine Roadmap dazu braucht (Etikett, Unterkarte, Datum, Meilenstein, Board-Text),
-// schreibt der Import selbst. Die Mutationen folgen dem alten Harness (harness-core/karten/github-felder.mjs). Tests ersetzen `ctx.karten` und `ctx.gh`.
-import path from "node:path";
-import { pathToFileURL } from "node:url";
-import { isFile } from "../lib/files.mjs";
+// schreibt der Import selbst. Die Mutationen folgen dem alten Harness (harness-core/karten/github-felder.mjs). Tests ersetzen `ctx.gh`.
+import { connectBoard } from "../cards/board.mjs";
+import { addItem, setOption } from "../cards/github.mjs";
+import { columnName, createCard } from "../cards/index.mjs";
 import { HarnessError } from "../lib/result.mjs";
-import { pluginRoot } from "../lib/root.mjs";
 import { value } from "../lib/settings.mjs";
 import { gh, graphql } from "../roadmap/github.mjs";
 
-async function modul(relative) {
-  const file = path.join(pluginRoot, "core", relative);
-  return isFile(file) ? import(pathToFileURL(file).href) : null;
+/** { createCard({ projekt, titel, text, spalte }) → Nummer, board(projekt) }. Ist die Karte da und nur nicht auf dem Board, steht ihre Nummer in `error.daten.nummer`. */
+export async function kartenTeil(ctx) {
+  return { board: (projekt) => connectBoard(ctx, { projekt }), createCard: async (input) => (await createCard(ctx, input)).nummer };
 }
 
-/** { createCard({ projekt, titel, text, spalte }) → Nummer, board(projekt) oder null } */
-export async function kartenTeil(ctx) {
-  const own = ctx.karten ?? await (async () => {
-    const [index, commands] = [await modul("cards/index.mjs"), await modul("cards/commands.mjs")];
-    if (!index?.createCard) throw new HarnessError("In dieser Fassung des Harness fehlt der Teil, der Karten anlegt. Es wurde nichts angelegt.", "KARTEN_FEHLEN");
-    const board = commands?.commands?.board;
-    return { createCard: (input) => index.createCard(ctx, input), board: board ? (projekt) => board.run(ctx, { projekt, _: [], rest: [] }) : null };
-  })();
-  return {
-    board: own.board ? async (projekt) => {
-      const answer = await own.board(projekt);
-      if (answer?.ok === false) throw new HarnessError(answer.satz, "BOARD_FEHLT");
-    } : null,
-    createCard: async (input) => {
-      const made = await own.createCard(input);
-      const nummer = made?.nummer ?? made?.number ?? made?.daten?.nummer;
-      if (!nummer) throw new HarnessError(`Die Karte „${input.titel}“ wurde angelegt, aber ihre Nummer fehlt.`, "KARTE_OHNE_NUMMER");
-      return Number(nummer);
-    },
-  };
+/** Setzt eine Karte in eine Spalte; liegt sie noch nicht auf dem Board, kommt sie dazu. */
+export async function platzieren(ctx, board, issueId, spalte) {
+  const name = columnName(ctx, spalte);
+  const option = board.feld.options.find((entry) => entry.name.toLowerCase() === name.toLowerCase());
+  if (!option) throw new HarnessError(`Dem Board fehlt die Spalte „${name}“. Lege sie auf GitHub an oder trage ihren Namen unter board.spalten ein.`, "SPALTE_FEHLT");
+  await setOption(ctx, { boardId: board.id, itemId: await addItem(ctx, board.id, issueId), fieldId: board.feld.id, optionId: option.id });
 }
 
 export async function issueId(ctx, repo, nummer) {
@@ -42,16 +27,17 @@ export async function issueId(ctx, repo, nummer) {
   return id;
 }
 
-/** Die Datumsfelder der Organisation ({ beginn, ende }); ein persönliches Konto hat keine. */
+/** Die Datumsfelder der Organisation: { beginn, ende } mit ihren Kennungen, `namen` mit ihren Namen; ein persönliches Konto hat keine. */
 export async function datumsFelder(ctx, repo) {
-  const names = value(ctx.settings, "board.felder") ?? {};
+  const own = value(ctx.settings, "board.felder") ?? {};
+  const namen = { beginn: own.beginn ?? "Start date", ende: own.frist ?? "Target date" };
   try {
     const data = await graphql(ctx, "query($o:String!){organization(login:$o){issueFields(first:50){nodes{... on IssueFieldDate{id name}}}}}", { o: repo.split("/")[0] });
     const fields = data?.organization?.issueFields?.nodes ?? [];
     const find = (name) => fields.find((field) => field?.name === name)?.id ?? null;
-    return { beginn: find(names.beginn ?? "Start date"), ende: find(names.frist ?? "Target date") };
+    return { beginn: find(namen.beginn), ende: find(namen.ende), namen };
   } catch (error) {
-    if (["NICHT_DA", "GH_FEHLER"].includes(error.code)) return { beginn: null, ende: null };
+    if (["NICHT_DA", "GH_FEHLER"].includes(error.code)) return { beginn: null, ende: null, namen };
     throw error;
   }
 }
@@ -71,7 +57,8 @@ export async function etikett(ctx, repo, nummer, name) {
 
 export const meilensteinAnlegen = (ctx, repo, { name, datum }) => gh(ctx, ["api", `repos/${repo}/milestones`, "-f", `title=${name}`, ...(datum ? ["-f", `due_on=${datum}T12:00:00Z`] : [])]);
 export const meilensteinAn = (ctx, repo, nummer, name) => gh(ctx, ["issue", "edit", String(nummer), "-R", repo, "--milestone", name]);
-export const schliessen = (ctx, repo, nummer) => gh(ctx, ["issue", "close", String(nummer), "-R", repo, "--reason", "completed"]);
+/** `grund`: „completed“ oder „not planned“ (verworfen; die Roadmap zeigt solche Karten nicht). */
+export const schliessen = (ctx, repo, nummer, grund = "completed") => gh(ctx, ["issue", "close", String(nummer), "-R", repo, "--reason", grund]);
 
 /** Problem, Intent, Goal, Scope und Name des Projekts an das Board; die Roadmap liest sie von dort. */
 export const boardText = (ctx, id, { titel, beschreibung }) => graphql(ctx, "mutation($i:UpdateProjectV2Input!){updateProjectV2(input:$i){clientMutationId}}", {

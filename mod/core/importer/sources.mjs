@@ -1,20 +1,24 @@
 // Die Quellen eines Imports lesen: Projektdatei der Roadmap, Arbeitspakete, Aufgabenlisten, Trello-Export und Markdown-Dateien. Es wird nur gelesen.
-// Ergebnis: Phasen, Meilensteine, Beschreibung, Karten einer Form und eine Liste dessen, was nicht übernommen wird, mit Grund.
+// Ergebnis: Phasen, Meilensteine, Beschreibung, Karten einer Form, dazu was nicht übernommen wird (mit Grund) und was die Vorschau sonst sagen muss (Hinweise).
 import fs from "node:fs";
 import path from "node:path";
-import { isDirectory, isFile, readText } from "../lib/files.mjs";
+import { comparable, isDirectory, isFile, isInside, readText } from "../lib/files.mjs";
 import { HarnessError } from "../lib/result.mjs";
 import { projectsDir } from "../lib/root.mjs";
 import { value } from "../lib/settings.mjs";
-import { haken, zeilenMitZaun } from "../roadmap/markdown.mjs";
 import { projektdateiFinden, projektFehler } from "../roadmap/page.mjs";
-import { dateiLesen, istPaketDatei, ordnerLesen } from "./packages.mjs";
+import { merken } from "./hints.mjs";
+import { dateiLesen, istPaketDatei, istPaketOrdner, ordnerLesen } from "./packages.mjs";
+import { listeLesen } from "./tasks.mjs";
+import { trelloLesen } from "./trello.mjs";
 
 const AUFGABENLISTEN = ["TODO.md", "AUFGABEN.md", "docs/TODO.md", "docs/AUFGABEN.md"];
 const listen = (ctx) => value(ctx.settings, "import.aufgabenlisten") ?? AUFGABENLISTEN;
 
 /** Titel zum Vergleichen: ohne Zeichen und Vorsatz des Ticketformats, klein, nur Buchstaben und Ziffern. */
 export const titelNormal = (titel) => String(titel ?? "").replace(/^[^\p{L}\p{N}[]*\[[^\]]*\]\s*(?:[^:]{1,30}:\s)?/u, "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+// Für Kennungen zählt der ganze Titel: Zwei Einträge, die sich nur im Vorsatz unterscheiden, sind zwei.
+const schluessel = (text) => String(text ?? "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
 
 /** Die Projekte, die zum Importieren zur Wahl stehen: Ordner unter user-projects, die noch nicht importiert sind (unbekannte immer, eingetragene nur mit Quellen). */
 export function kandidaten(ctx) {
@@ -32,138 +36,170 @@ export function kandidaten(ctx) {
     .sort((a, b) => b.arten.length - a.arten.length || a.id.localeCompare(b.id, "de"));
 }
 
-const karte = (felder) => ({ phase: null, spalte: "Backlog", erledigt: false, problem: null, intent: null, goal: null, scope: null, auftrag: null, plan: [], issue: null, url: null, kontext: null, hinweis: null, ...felder });
+// `kennung` hängt an der Stelle in der Quelle, `frueher` sind die Kennungen, die ältere Fassungen des Imports vergeben haben.
+const karte = (felder) => ({ phase: null, spalte: "Backlog", erledigt: false, verworfen: false, problem: null, intent: null, goal: null, scope: null, auftrag: null, plan: [], issue: null, url: null, ort: null, kontext: null, angaben: [], frueher: [], hinweis: null, ...felder });
+
+/** Die Nummer einer Karte im Repo des Projekts aus „owner/name#12“ oder einer Adresse; null, wenn sie woanders liegt oder keine ist. */
+function eigeneNummer(bezug, repo) {
+  const hit = /(?:^|github\.com\/|\s)([\w.-]+\/[\w.-]+)(?:#|\/issues\/)(\d+)/u.exec(bezug ?? "");
+  return hit && (!repo || hit[1].toLowerCase() === repo.toLowerCase()) ? Number(hit[2]) : null;
+}
+
+const alsText = (eintrag) => (typeof eintrag === "object" && eintrag !== null ? eintrag.titel ?? eintrag.frage ?? eintrag.text ?? eintrag.name ?? JSON.stringify(eintrag) : String(eintrag));
 
 /** Die Projektdatei der Roadmap. */
-function roadmapLesen(datei, ergebnis, repo) {
+function roadmapLesen(datei, ergebnis, { repo }) {
   let daten;
-  try { daten = JSON.parse(readText(datei)); } catch (error) { ergebnis.ausgelassen.push({ titel: "Projektdatei der Roadmap", grund: `nicht lesbar: ${error.message.split("\n")[0]}` }); return; }
+  try { daten = JSON.parse(readText(datei)); } catch (error) { ergebnis.ausgelassen.push({ titel: "Projektdatei der Roadmap", grund: `Die Projektdatei der Roadmap ist nicht lesbar: ${error.message.split("\n")[0]}.` }); return; }
   const fehler = projektFehler(daten);
-  if (fehler.length) { ergebnis.ausgelassen.push({ titel: "Projektdatei der Roadmap", grund: fehler.slice(0, 3).join("; ") }); return; }
+  if (fehler.length) { ergebnis.ausgelassen.push({ titel: "Projektdatei der Roadmap", grund: `Die Projektdatei der Roadmap kommt nicht mit, weil sie Fehler hat: ${fehler.slice(0, 3).join("; ")}.` }); return; }
   ergebnis.titel = daten.TITEL;
   ergebnis.beschreibung = daten.BESCHREIBUNG;
   ergebnis.meilensteine = (daten.MEILENSTEINE ?? []).map((m) => ({ name: m.name, datum: m.datum ?? null }));
   const name = new Map(daten.PROJEKTPHASEN.map((ph) => [ph.id, ph.name]));
   ergebnis.phasen = daten.PROJEKTPHASEN.map((ph) => ({ name: ph.name, beginn: ph.beginn, ende: ph.ende, belegt: ph.belegt !== false, meilenstein: ph.meilenstein ?? null, abnahme: ph.abnahme ?? null }));
   for (const k of daten.KARTEN) {
-    const kennung = /\/(?:tree|blob)\/[^#?]*?docs\/packages\/([^/#?]+?)(?:\.md)?(?:[/#?]|$)/u.exec(k.url ?? "")?.[1] ?? null;
-    const link = /github\.com\/([^/]+\/[^/]+)\/issues\/(\d+)/u.exec(k.url ?? "");
+    const paket = /\/(?:tree|blob)\/[^#?]*?docs\/packages\/([^/#?]+?)(?:\.md)?(?:[/#?]|$)/u.exec(k.url ?? "")?.[1] ?? null;
     // Eine Nummer zählt nur, wenn sie zum Repo des Projekts gehört.
-    const fremd = link && repo && link[1].toLowerCase() !== repo.toLowerCase();
-    const issue = fremd ? null : Number(k.issue ?? link?.[2]) || null;
+    const fremd = /github\.com\/[^/]+\/[^/]+\/issues\/\d+/u.test(k.url ?? "") && eigeneNummer(k.url, repo) === null;
+    const issue = fremd ? null : Number(k.issue) || eigeneNummer(k.url, repo);
+    const phase = name.get(k.phase) ?? null;
+    const alt = paket ?? (issue ? `issue:${issue}` : `roadmap:${titelNormal(k.titel)}`);
     ergebnis.karten.push(karte({
-      kennung: kennung ?? (issue ? `issue:${issue}` : `roadmap:${titelNormal(k.titel)}`), paket: kennung, titel: k.titel, phase: name.get(k.phase) ?? null, spalte: k.spalte, erledigt: k.spalte === "Done",
+      kennung: paket ? `paket:docs/packages/${paket}` : issue ? `issue:${issue}` : `roadmap:${schluessel(phase)}:${schluessel(k.titel)}`, frueher: [alt], paket, ausRoadmap: true,
+      titel: k.titel, phase, spalte: k.spalte, erledigt: k.spalte === "Done",
       plan: (k.checkliste ?? []).map((item) => ({ text: item.title, done: Boolean(item.done) })), issue, url: k.url ?? null, kontext: k.stand ?? null, quelle: "docs/roadmap/projekt.json",
+      angaben: [["Adresse in der Quelle", paket || issue ? null : k.url], ["Etiketten in der Quelle", (k.labels ?? []).map(alsText).join(", ")], ["Offene Fragen in der Quelle", (k.fragen ?? []).map(alsText).join("\n")]]
+        .filter(([, text]) => text).map(([titel, text]) => ({ name: titel, text })),
     }));
   }
-  for (const [feld, grund] of [["FRAGEN", "offene Fragen"], ["BELEGE", "Belege"], ["ANSICHTEN", "eigene Ansichten"]]) {
-    if (daten[feld]?.length) ergebnis.ausgelassen.push({ titel: `${daten[feld].length} Einträge „${grund}“ aus der Projektdatei`, grund: "Die neue Roadmap liest nur GitHub; die Datei bleibt liegen." });
+  for (const [feld, was] of [["FRAGEN", "Fragen"], ["BELEGE", "Belege"], ["ANSICHTEN", "eigene Ansichten"]]) {
+    const rows = Array.isArray(daten[feld]) ? daten[feld] : [];
+    if (rows.length) ergebnis.ausgelassen.push({ titel: `${rows.length} ${was}, zuerst „${alsText(rows[0])}“`, grund: "Fragen, Belege und eigene Ansichten der Projektdatei kommen nicht mit: Die neue Roadmap liest nur GitHub, die Datei bleibt liegen." });
   }
   ergebnis.quellen.push("Projektdatei der Roadmap");
 }
 
-/** Ein Arbeitspaket zur Karte der Roadmap legen (gleiche Kennung) oder als eigene Karte aufnehmen. */
-function paketEinfuegen(paket, quelle, ergebnis) {
-  const vorhanden = ergebnis.karten.find((k) => k.paket === paket.kennung || titelNormal(k.titel) === titelNormal(paket.titel));
-  if (vorhanden) {
-    Object.assign(vorhanden, { problem: paket.problem, intent: paket.intent, goal: paket.goal, scope: paket.scope, auftrag: paket.auftrag, plan: paket.plan.length ? paket.plan : vorhanden.plan, hinweis: paket.hinweis, quelle });
-    return;
-  }
-  if (paket.erledigt) { ergebnis.ausgelassen.push({ titel: paket.titel, grund: "Das Arbeitspaket ist abgeschlossen und steht nicht auf der Roadmap." }); return; }
-  ergebnis.karten.push(karte({ ...paket, quelle }));
+/** Ein Arbeitspaket zu seiner Karte der Roadmap legen (gleiche Kennung, sonst gleicher Titel) oder als eigene Karte aufnehmen. Eine Karte nimmt höchstens ein Paket auf. */
+function paketEinfuegen(paket, stelle, ergebnis, { repo, quelle = stelle }) {
+  const frei = ergebnis.karten.filter((k) => k.ausRoadmap && !k.mitPaket);
+  const amLink = frei.find((k) => k.paket === paket.kennung);
+  const vorhanden = amLink ?? frei.find((k) => !k.paket && titelNormal(k.titel) === titelNormal(paket.titel));
+  const { kennung, bezug, ...felder } = paket;
+  const eigene = { kennung: `paket:${stelle}`, quelle, issue: eigeneNummer(bezug, repo) };
+  if (!vorhanden) { ergebnis.karten.push(karte({ ...felder, ...eigene, frueher: [kennung], spalte: paket.erledigt ? "Done" : "Backlog", mitPaket: true })); return; }
+  if (!amLink) merken(ergebnis.hinweise, "Ein Arbeitspaket ist nur am gleichen Titel einer Karte der Roadmap zugeordnet; beide werden eine Karte.", paket.titel);
+  if (paket.erledigt && !vorhanden.erledigt) merken(ergebnis.hinweise, "Ein Arbeitspaket ist abgeschlossen, die Roadmap führt es noch als offen; die Karte kommt abgeschlossen.", vorhanden.titel);
+  if (!paket.erledigt && vorhanden.erledigt) merken(ergebnis.hinweise, "Die Roadmap führt eine Karte als fertig, ihr Arbeitspaket nennt sich noch nicht abgeschlossen; die Karte kommt abgeschlossen.", vorhanden.titel);
+  const erledigt = paket.erledigt || vorhanden.erledigt;
+  Object.assign(vorhanden, {
+    ...eigene, issue: vorhanden.issue ?? eigene.issue, frueher: [vorhanden.kennung, kennung, ...vorhanden.frueher], mitPaket: true,
+    problem: paket.problem, intent: paket.intent, goal: paket.goal, scope: paket.scope, auftrag: paket.auftrag, plan: paket.plan.length ? paket.plan : vorhanden.plan,
+    erledigt, verworfen: paket.verworfen, spalte: erledigt ? "Done" : vorhanden.spalte, angaben: [...vorhanden.angaben, ...paket.angaben], hinweis: erledigt ? null : paket.hinweis,
+  });
 }
 
-function paketeLesen(dir, ergebnis) {
+function paketeLesen(dir, ergebnis, umfeld) {
   if (!isDirectory(dir)) return;
-  let count = 0;
-  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+  const pakete = [];
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true }).filter((e) => !e.name.startsWith("."))) {
     const full = path.join(dir, entry.name);
-    const paket = entry.isDirectory() ? ordnerLesen(full) : /\.md$/iu.test(entry.name) && istPaketDatei(readText(full) ?? "") ? dateiLesen(full) : null;
-    if (!paket) continue;
-    count += 1;
-    paketEinfuegen(paket, `docs/packages/${entry.name}`, ergebnis);
+    const ordner = isDirectory(full);
+    const paket = ordner ? ordnerLesen(full, ergebnis.hinweise) : /\.md$/iu.test(entry.name) && istPaketDatei(readText(full) ?? "") ? dateiLesen(full, ergebnis.hinweise) : null;
+    if (paket) pakete.push({ paket, stelle: `docs/packages/${entry.name}` });
+    else ergebnis.ausgelassen.push({ titel: `docs/packages/${entry.name}`, grund: ordner ? "Ein Ordner unter docs/packages kommt nicht mit, weil weder PACKAGE.md noch KARTE.md noch ein Auftrag in OWNER.md darin steht." : "Eine Datei unter docs/packages kommt nicht mit, weil sie nicht wie ein Arbeitspaket aufgebaut ist (Problem, Goal oder Auftrag)." });
   }
-  if (count) ergebnis.quellen.push(`${count} Arbeitspakete`);
+  // Erst die Pakete, auf die die Roadmap verlinkt: Sonst nähme ein gleichnamiges anderes ihnen die Karte weg.
+  const verlinkt = new Set(ergebnis.karten.map((k) => k.paket).filter(Boolean));
+  for (const { paket, stelle } of [...pakete].sort((a, b) => verlinkt.has(b.paket.kennung) - verlinkt.has(a.paket.kennung))) paketEinfuegen(paket, stelle, ergebnis, umfeld);
+  if (pakete.length) ergebnis.quellen.push(`${pakete.length} Arbeitspakete`);
 }
 
-/** Eine Aufgabenliste: jeder Haken der obersten Ebene ist eine Karte, eingerückte Haken darunter sind ihr Plan. */
+/** Eine Aufgabenliste. `name` ist ihr Platz im Projekt; er steht in der Kennung und in der Karte. */
 function aufgabenLesen(file, name, ergebnis) {
-  const karten = [];
-  let abschnitt = null;
-  let current = null;
-  for (const { line, inFence } of zeilenMitZaun(readText(file))) {
-    if (inFence) continue;
-    const head = /^#{1,6}\s+(\S.*)$/u.exec(line);
-    if (head) { abschnitt = head[1].trim(); current = null; continue; }
-    const [item] = haken(line);
-    if (item && (!current || !item.indent)) {
-      current = karte({ kennung: `aufgabe:${name}:${titelNormal(item.title)}`, titel: item.title, erledigt: item.done, spalte: item.done ? "Done" : "Backlog", kontext: abschnitt, quelle: name });
-      karten.push(current);
-    } else if (item) current.plan.push({ text: item.title, done: item.done });
-    else if (line.trim() && !/^\s/u.test(line)) current = null;
-  }
-  for (const k of karten) {
-    if (ergebnis.karten.some((other) => titelNormal(other.titel) === titelNormal(k.titel))) continue;
-    if (k.erledigt) ergebnis.ausgelassen.push({ titel: k.titel, grund: `In ${name} schon abgehakt.` });
-    else ergebnis.karten.push(k);
-  }
-  if (karten.length) ergebnis.quellen.push(`Aufgabenliste ${name}`);
-  else ergebnis.ausgelassen.push({ titel: name, grund: "Keine Aufgaben mit Haken („- [ ]“) in der Datei." });
-}
-
-// Listennamen von Trello, die eine Spalte meinen; eigene Zuordnungen stehen unter import.trelloListen.
-const TRELLO = { Backlog: ["backlog", "ideen", "offen", "to do", "todo", "to-do"], Ready: ["ready", "bereit", "als nächstes", "next"], Building: ["building", "doing", "in arbeit", "in progress"], QA: ["qa", "test", "testen"], Review: ["review", "prüfung", "abnahme"], Blocked: ["blocked", "blockiert", "wartet"], Done: ["done", "fertig", "erledigt"] };
-
-function trelloLesen(ctx, daten, datei, ergebnis) {
-  const eigene = Object.fromEntries(Object.entries(value(ctx.settings, "import.trelloListen") ?? {}).map(([k, v]) => [k.toLowerCase(), v]));
-  const spalteVon = (liste) => eigene[liste.toLowerCase()] ?? Object.keys(TRELLO).find((column) => TRELLO[column].includes(liste.trim().toLowerCase())) ?? null;
-  const lists = new Map((daten.lists ?? []).map((list) => [list.id, list]));
-  const checklists = [...(daten.checklists ?? [])].sort((a, b) => (a.pos ?? 0) - (b.pos ?? 0));
-  for (const card of [...(daten.cards ?? [])].sort((a, b) => (a.pos ?? 0) - (b.pos ?? 0))) {
-    const list = lists.get(card.idList);
-    if (card.closed || list?.closed) { ergebnis.ausgelassen.push({ titel: card.name, grund: "In Trello archiviert." }); continue; }
-    const spalte = spalteVon(list?.name ?? "");
+  const { aufgaben, rest } = listeLesen(readText(file));
+  for (const { titel, done, ort, plan, notizen } of aufgaben) {
+    if (ergebnis.karten.some((other) => titelNormal(other.titel) === titelNormal(titel))) merken(ergebnis.hinweise, "Eine Aufgabe heißt wie eine andere Karte dieses Imports und wird trotzdem eine eigene; woher sie kommt, steht in der Karte.", ort ? `${titel} (${name}, ${ort})` : `${titel} (${name})`);
     ergebnis.karten.push(karte({
-      kennung: `trello:${card.id}`, titel: card.name, spalte: spalte ?? "Backlog", erledigt: spalte === "Done", auftrag: card.desc?.trim() || null,
-      plan: checklists.filter((c) => c.idCard === card.id).flatMap((c) => [...(c.checkItems ?? [])].sort((a, b) => (a.pos ?? 0) - (b.pos ?? 0)).map((i) => ({ text: i.name, done: i.state === "complete" }))),
-      kontext: spalte ? null : `Trello-Liste „${list?.name ?? "?"}“`, quelle: `Trello-Export ${path.basename(datei)}`,
+      kennung: `aufgabe:${name}:${schluessel(ort)}:${schluessel(titel)}`, frueher: [...new Set([name, path.basename(file)])].map((datei) => `aufgabe:${datei}:${titelNormal(titel)}`),
+      titel, erledigt: done, spalte: done ? "Done" : "Backlog", ort, plan, quelle: name, angaben: notizen ? [{ name: "Notizen", text: notizen }] : [],
     }));
+    const offen = plan.filter((punkt) => !punkt.done);
+    if (done && offen.length) merken(ergebnis.hinweise, "Eine abgehakte Aufgabe hat noch offene Unterpunkte; die Karte kommt abgeschlossen, die Haken bleiben offen.", titel);
   }
-  ergebnis.titel ??= daten.name ?? null;
-  ergebnis.quellen.push("Trello-Export");
+  if (!aufgaben.length) { ergebnis.ausgelassen.push({ titel: name, grund: "Eine Markdown-Datei kommt nicht mit, weil keine Aufgabe mit Haken („- [ ]“) darin steht." }); return; }
+  ergebnis.quellen.push(`Aufgabenliste ${name}`);
+  if (rest.length) merken(ergebnis.hinweise, "Zeilen einer Aufgabenliste, die zu keiner Aufgabe mit Haken gehören, kommen nicht mit.", `${rest[0].trim()} (${name})`, rest.length);
 }
 
-function einzelneDatei(ctx, file, ergebnis, repo) {
+/** Der Name einer Datei in Kennung und Karte: ihr Platz im Projekt, sonst ihr Ordner und Name. So ist es dieselbe Quelle, ob der Import den Ordner oder nur die Datei liest. */
+function platzVon(file, ordner) {
+  const teile = isInside(file, ordner) ? path.relative(comparable(ordner), comparable(file)).split(path.sep).length : 2;
+  return path.resolve(file).split(path.sep).filter(Boolean).slice(-teile).join("/");
+}
+
+function einzelneDatei(ctx, file, ergebnis, umfeld) {
+  const name = platzVon(file, umfeld.ordner);
   if (/\.json$/iu.test(file)) {
     let daten;
     try { daten = JSON.parse(readText(file)); } catch (error) { throw new HarnessError(`Die Datei ${file} ist kein gültiges JSON: ${error.message.split("\n")[0]}`, "QUELLE_FALSCH"); }
-    if (Array.isArray(daten?.cards) && Array.isArray(daten?.lists)) return trelloLesen(ctx, daten, file, ergebnis);
-    if (Array.isArray(daten?.KARTEN)) return roadmapLesen(file, ergebnis, repo);
+    if (Array.isArray(daten?.cards) && Array.isArray(daten?.lists)) {
+      trelloLesen(ctx, daten, file, { ...ergebnis, aufnehmen: (felder) => ergebnis.karten.push(karte(felder)) });
+      ergebnis.titel ??= daten.name ?? null;
+      ergebnis.quellen.push("Trello-Export");
+      return;
+    }
+    if (Array.isArray(daten?.KARTEN)) { roadmapLesen(file, ergebnis, umfeld); return; }
     throw new HarnessError(`Die Datei ${file} ist weder ein Trello-Export noch eine Projektdatei der Roadmap.`, "QUELLE_FALSCH");
   }
   if (!/\.md$/iu.test(file)) throw new HarnessError(`Aus ${path.basename(file)} kann der Import nicht lesen; möglich sind .json und .md.`, "QUELLE_FALSCH");
-  if (istPaketDatei(readText(file))) { paketEinfuegen(dateiLesen(file), path.basename(file), ergebnis); ergebnis.quellen.push("Paketdatei"); return; }
-  return aufgabenLesen(file, path.basename(file), ergebnis);
+  // Eine einzelne PACKAGE.md steht für ihren Ordner; der Auftrag und die Kriterien liegen daneben.
+  const ordner = /^(?:PACKAGE|KARTE|OWNER)\.md$/iu.test(path.basename(file)) ? ordnerLesen(path.dirname(file), ergebnis.hinweise) : null;
+  if (ordner) paketEinfuegen(ordner, name.includes("/") ? path.posix.dirname(name) : ordner.kennung, ergebnis, umfeld);
+  else if (istPaketDatei(readText(file))) paketEinfuegen(dateiLesen(file, ergebnis.hinweise), name, ergebnis, umfeld);
+  else { aufgabenLesen(file, name, ergebnis); return; }
+  ergebnis.quellen.push("Paketdatei");
 }
 
-const leer = () => ({ titel: null, beschreibung: null, phasen: [], meilensteine: [], karten: [], ausgelassen: [], quellen: [] });
+/** Ein genannter Ordner ohne Projektdatei, Pakete und Listen: seine Markdown- und JSON-Dateien. */
+function ordnerDateien(ctx, pfad, ergebnis, umfeld) {
+  if (istPaketOrdner(pfad)) { einzelneDatei(ctx, ["PACKAGE.md", "KARTE.md", "OWNER.md"].map((n) => path.join(pfad, n)).find(isFile), ergebnis, umfeld); return; }
+  const names = fs.readdirSync(pfad).filter((n) => !n.startsWith(".")).sort();
+  for (const name of names.filter((n) => /\.(md|json)$/iu.test(n))) {
+    try { einzelneDatei(ctx, path.join(pfad, name), ergebnis, umfeld); } catch (error) { ergebnis.ausgelassen.push({ titel: name, grund: error.message }); }
+  }
+  const ordner = names.filter((n) => isDirectory(path.join(pfad, n)));
+  for (const name of ordner.filter((n) => istPaketOrdner(path.join(pfad, n)))) ordnerDateien(ctx, path.join(pfad, name), ergebnis, umfeld);
+  const unter = ordner.filter((n) => !istPaketOrdner(path.join(pfad, n)));
+  merken(ergebnis.hinweise, "Unterordner eines genannten Ordners liest der Import nicht; nenne sie oder ihre Dateien einzeln.", unter[0], unter.length);
+}
+
+/** Gibt jeder Karte eine eigene Kennung: Stehen an derselben Stelle zwei gleiche Einträge, zählt ihre Reihenfolge. */
+function eindeutig(karten) {
+  const gezaehlt = new Map();
+  for (const k of karten) {
+    const mal = (gezaehlt.get(k.kennung) ?? 0) + 1;
+    gezaehlt.set(k.kennung, mal);
+    if (mal > 1) k.kennung += `:${mal}`;
+  }
+}
 
 /**
- * Liest alle Quellen eines Ordners oder einer Datei. `repo` (owner/name) sagt, welche Kartennummern der Roadmap zum Projekt gehören.
+ * Liest alle Quellen eines Ordners oder einer Datei. `repo` (owner/name) sagt, welche Kartennummern zum Projekt gehören, `ordner` ist der Ordner des Projekts.
  * Ein eigener Ordner ohne Projektdatei, Pakete und Listen wird nach seinen Markdown-Dateien gelesen.
  */
-export function lesen(ctx, pfad, { repo = null, eigenerPfad = false } = {}) {
+export function lesen(ctx, pfad, { repo = null, ordner = pfad, eigenerPfad = false } = {}) {
   if (!fs.existsSync(pfad)) throw new HarnessError(`Den Pfad ${pfad} gibt es nicht.`, "QUELLE_FEHLT");
-  const ergebnis = leer();
-  if (!isDirectory(pfad)) { einzelneDatei(ctx, pfad, ergebnis, repo); return ergebnis; }
-  const datei = projektdateiFinden(pfad);
-  if (datei) roadmapLesen(datei, ergebnis, repo);
-  paketeLesen(path.join(pfad, "docs", "packages"), ergebnis);
-  for (const name of listen(ctx)) if (isFile(path.join(pfad, name))) aufgabenLesen(path.join(pfad, name), name, ergebnis);
-  if (eigenerPfad && !ergebnis.quellen.length) {
-    for (const name of fs.readdirSync(pfad).filter((n) => /\.(md|json)$/iu.test(n)).sort()) {
-      try { einzelneDatei(ctx, path.join(pfad, name), ergebnis, repo); } catch (error) { ergebnis.ausgelassen.push({ titel: name, grund: error.message }); }
-    }
+  const ergebnis = { titel: null, beschreibung: null, phasen: [], meilensteine: [], karten: [], ausgelassen: [], hinweise: [], quellen: [] };
+  const umfeld = { repo, ordner };
+  if (!isDirectory(pfad)) einzelneDatei(ctx, pfad, ergebnis, umfeld);
+  else {
+    const datei = projektdateiFinden(pfad);
+    if (datei) roadmapLesen(datei, ergebnis, umfeld);
+    paketeLesen(path.join(pfad, "docs", "packages"), ergebnis, umfeld);
+    for (const name of listen(ctx)) if (isFile(path.join(pfad, name))) aufgabenLesen(path.join(pfad, name), name, ergebnis);
+    if (eigenerPfad && !ergebnis.quellen.length) ordnerDateien(ctx, pfad, ergebnis, umfeld);
   }
+  eindeutig(ergebnis.karten);
   return ergebnis;
 }

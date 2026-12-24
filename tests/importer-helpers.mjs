@@ -1,83 +1,112 @@
-// Ein ausgedachtes GitHub und ausgedachte Quellen für die Tests von Import und Roadmap. Nichts davon geht ins Netz.
+// Ein ausgedachtes GitHub und ausgedachte Quellen für die Tests von Import und Roadmap. Karten legt der Import über das echte `createCard` an; ersetzt ist nur gh. Nichts davon geht ins Netz.
 import path from "node:path";
-import { context } from "../mod/core/cli.mjs";
+import { context, execute } from "../mod/core/cli.mjs";
+import { COLUMNS } from "../mod/core/lib/defaults.mjs";
+import { failed } from "../mod/core/lib/result.mjs";
 import { git, makeHarness, makeRepo, write } from "./helpers.mjs";
 
-export function fakeGitHub({ repo = "test/beispiel", org = true } = {}) {
+const optionen = (names) => names.map((name, index) => ({ id: `O${index}`, name }));
+
+/**
+ * `issues[].status`: die Spalte auf dem Board, "" ohne Spalte, null nicht auf dem Board. `stoerung(aufruf)` läuft vor jedem Aufruf von gh und darf werfen;
+ * `aufruf` ist „issue create“, „issue close 3“ oder der Name der Änderung, zum Beispiel „addProjectV2ItemById“, sonst „abfrage“.
+ */
+export function fakeGitHub({ repo = "test/beispiel", org = true, spalten = COLUMNS } = {}) {
   const issues = [];
   const boards = [];
   const milestones = [];
   const calls = [];
+  const labels = new Set();
+  const [owner, name] = repo.split("/");
   const byId = (id) => issues.find((i) => i.id === id);
-  const add = ({ titel, text = "", labels = [], status = null }) => {
+  const add = ({ titel, text = "", labels: marks = [], status = null }) => {
     const number = issues.length + 1;
-    const issue = { id: `I${number}`, number, title: titel, body: text, url: `https://github.com/${repo}/issues/${number}`, state: "OPEN", stateReason: null, labels: [...labels], parent: null, milestone: null, dates: {}, status, subs: [] };
+    const issue = { id: `I${number}`, number, title: titel, body: text, url: `https://github.com/${repo}/issues/${number}`, state: "OPEN", stateReason: null, lastEditedAt: null, labels: [...marks], assignees: [], parent: null, milestone: null, dates: {}, status, subs: [] };
     issues.push(issue);
     return issue;
   };
-  const raw = (i) => ({
-    id: i.id, number: i.number, title: i.title, url: i.url, state: i.state, stateReason: i.stateReason, body: i.body, issueType: null,
-    parent: i.parent ? { number: i.parent, repository: { nameWithOwner: repo } } : null, milestone: i.milestone ? { title: i.milestone } : null,
-    labels: { nodes: i.labels.map((name) => ({ name })) }, assignees: { nodes: [] },
-    issueFieldValues: { nodes: Object.entries(i.dates).map(([name, value]) => ({ value, field: { name } })) },
-    projectItems: { nodes: i.status ? [{ fieldValueByName: { name: i.status } }] : [] },
+  const board = (extra = {}) => { const made = { id: `P${boards.length + 1}`, number: boards.length + 1, title: name, readme: "", ...extra }; boards.push(made); return made; };
+  const felderVon = (b) => { b.field ??= { id: `F-${b.id}`, options: optionen(spalten) }; return b.field; };
+  const raw = (i) => i && ({
+    id: i.id, number: i.number, title: i.title, url: i.url, state: i.state, stateReason: i.stateReason, body: i.body, lastEditedAt: i.lastEditedAt ?? null, issueType: null, repository: { nameWithOwner: repo },
+    parent: i.parent ? { number: i.parent, title: issues[i.parent - 1].title, repository: { nameWithOwner: repo }, labels: { nodes: [] } } : null, milestone: i.milestone ? { title: i.milestone } : null,
+    labels: { nodes: i.labels.map((label) => ({ name: label })) }, assignees: { nodes: i.assignees.map((login) => ({ login })) }, comments: { totalCount: 0, nodes: [] }, subIssuesSummary: { total: 0, completed: 0 },
+    issueFieldValues: { nodes: Object.entries(i.dates).map(([field, value]) => ({ value, field: { name: field } })) },
+    projectItems: { nodes: i.status === null || !boards.length ? [] : [{ id: `IT${i.number}`, project: { id: boards[0].id }, fieldValueByName: i.status ? { name: i.status } : null }] },
   });
-  const answer = (query, v) => {
-    if (query.includes("issues(first:100")) return { repository: { projectsV2: { nodes: boards }, milestones: { nodes: milestones }, issues: { pageInfo: { hasNextPage: false }, nodes: issues.map(raw) } } };
-    if (query.includes("issueFields(first")) return { organization: org ? { issueFields: { nodes: [{ id: "F1", name: "Start date" }, { id: "F2", name: "Target date" }] } } : null };
-    if (query.includes("issue(number:$i)")) return { repository: { issue: { id: issues[v.i - 1].id } } };
-    if (query.includes("addSubIssue")) {
-      const parent = byId(v.i.issueId);
-      const child = byId(v.i.subIssueId);
+
+  const aenderungen = {
+    addSubIssue(v) {
+      const [parent, child] = [byId(v.issueId), byId(v.subIssueId)];
       for (const other of issues) other.subs = other.subs.filter((n) => n !== child.number);
       child.parent = parent.number;
       parent.subs.push(child.number);
-      return {};
+    },
+    reprioritizeSubIssue(v) {
+      const parent = byId(v.issueId);
+      const child = byId(v.subIssueId).number;
+      parent.subs = parent.subs.filter((n) => n !== child);
+      parent.subs.splice(parent.subs.indexOf(byId(v.afterId).number) + 1, 0, child);
+    },
+    setIssueFieldValue(v) { for (const field of v.issueFields) byId(v.issueId).dates[field.fieldId === "F1" ? "Start date" : "Target date"] = field.dateValue; },
+    updateProjectV2ItemFieldValue(v) { issues[Number(v.itemId.slice(2)) - 1].status = felderVon(boards.find((b) => b.id === v.projectId)).options.find((o) => o.id === v.value.singleSelectOptionId).name; },
+    updateProjectV2Field(v) {
+      const found = boards.find((b) => felderVon(b).id === v.fieldId);
+      found.field.options = optionen(v.singleSelectOptions.map((o) => o.name));
+      return { updateProjectV2Field: { projectV2Field: found.field } };
+    },
+    addProjectV2ItemById(v) { const issue = byId(v.contentId); issue.status ??= ""; return { addProjectV2ItemById: { item: { id: `IT${issue.number}` } } }; },
+    updateProjectV2(v) { Object.assign(boards.find((b) => b.id === v.projectId), { readme: v.readme, ...(v.title ? { title: v.title } : {}) }); },
+  };
+  const antwort = (query, v) => {
+    // GitHub lehnt eine Abfrage mit ungleichen Klammern ab; das Ersatz-GitHub auch.
+    if (query.split("{").length !== query.split("}").length) throw new Error(`Klammern ungleich: ${query.slice(0, 60)}`);
+    const mutation = /^mutation\([^)]*\)\{(\w+)\(/u.exec(query)?.[1];
+    if (mutation) return { data: aenderungen[mutation](v.i) ?? {} };
+    if (query.includes("issues(first:100")) {
+      const start = v.after ? Number(v.after) : 0;
+      return { data: { repository: { projectsV2: { nodes: boards }, milestones: { nodes: milestones }, issues: { pageInfo: { hasNextPage: issues.length > start + 100, endCursor: String(start + 100) }, nodes: issues.slice(start, start + 100).filter((i) => !i.weg).map(raw) } } } };
     }
-    if (query.includes("reprioritizeSubIssue")) {
-      const parent = byId(v.i.issueId);
-      const child = byId(v.i.subIssueId).number;
-      const rest = parent.subs.filter((n) => n !== child);
-      rest.splice(rest.indexOf(byId(v.i.afterId).number) + 1, 0, child);
-      parent.subs = rest;
-      return {};
-    }
-    if (query.includes("setIssueFieldValue")) {
-      for (const field of v.i.issueFields) byId(v.i.issueId).dates[field.fieldId === "F1" ? "Start date" : "Target date"] = field.dateValue;
-      return {};
-    }
-    if (query.includes("updateProjectV2")) {
-      Object.assign(boards.find((b) => b.id === v.i.projectId), { readme: v.i.readme, ...(v.i.title ? { title: v.i.title } : {}) });
-      return {};
-    }
+    if (query.includes("issueFields(first")) return { data: { organization: org ? { issueFields: { nodes: [{ id: "F1", name: "Start date" }, { id: "F2", name: "Target date" }] } } : null } };
+    if (query.includes("projectsV2(first:20)")) return { data: { repository: { projectsV2: { nodes: boards.map((b) => ({ ...b, url: `https://github.com/orgs/${owner}/projects/${b.number}`, field: felderVon(b) })) } } } };
+    if (query.includes("issue(number:$i)")) { const issue = issues[v.i - 1]; return issue && !issue.weg ? { data: { repository: { issue: raw(issue) } } } : { errors: [{ message: `Could not resolve to an Issue with the number of ${v.i}.` }] }; }
     throw new Error(`unbekannte Abfrage: ${query}`);
   };
-  const gh = async (args, { input } = {}) => {
+
+  const fake = { add, board, issues, boards, milestones, calls, labels, login: "ich", stoerung: null };
+  fake.gh = async (args, { input } = {}) => {
     calls.push(args);
-    if (args[1] === "graphql") {
-      const { query, variables } = JSON.parse(input);
-      return JSON.stringify({ data: answer(query, variables) });
-    }
+    const graphql = args[1] === "graphql" ? JSON.parse(input) : null;
+    const aufruf = graphql ? /^mutation\([^)]*\)\{(\w+)\(/u.exec(graphql.query)?.[1] ?? "abfrage" : args.slice(0, args[1] === "create" ? 2 : 3).join(" ");
+    await fake.stoerung?.(aufruf);
+    if (graphql) return JSON.stringify(antwort(graphql.query, graphql.variables));
+    const alle = (flag) => args.flatMap((arg, index) => (arg === flag ? [args[index + 1]] : []));
+    const nach = (flag) => alle(flag)[0];
+    if (args[0] === "api" && args[1] === "user") return `${fake.login}\n`;
     if (args[0] === "api" && args[1].endsWith("/milestones")) {
-      const field = (name) => args.find((a) => a.startsWith(`${name}=`))?.slice(name.length + 1) ?? null;
+      const field = (key) => args.find((a) => a.startsWith(`${key}=`))?.slice(key.length + 1) ?? null;
       milestones.push({ number: milestones.length + 1, title: field("title"), dueOn: field("due_on") });
       return "{}";
     }
-    if (args[0] === "label") return "";
+    if (args[0] === "label") { labels.add(args[2]); return ""; }
+    if (args[0] === "project" && args[1] === "create") return JSON.stringify({ number: board({ title: nach("--title"), field: { id: "F-neu", options: optionen(["Todo", "In Progress", "Done"]) } }).number });
+    if (args[0] === "project" && args[1] === "link") return "";
+    if (args[0] === "issue" && args[1] === "create") {
+      const issue = add({ titel: nach("--title"), text: input, labels: alle("--label") });
+      issue.assignees = alle("--assignee").map((login) => (login === "@me" ? fake.login : login));
+      return `${issue.url}\n`;
+    }
     if (args[0] === "issue") {
       const issue = issues[Number(args[2]) - 1];
-      if (args[1] === "close") Object.assign(issue, { state: "CLOSED", stateReason: "COMPLETED" });
-      else if (args.includes("--add-label")) issue.labels.push(args[args.indexOf("--add-label") + 1]);
-      else issue.milestone = args[args.indexOf("--milestone") + 1];
+      if (args[1] === "close") Object.assign(issue, { state: "CLOSED", stateReason: nach("--reason") === "not planned" ? "NOT_PLANNED" : "COMPLETED" });
+      else if (args.includes("--body-file")) Object.assign(issue, { body: input, lastEditedAt: "2026-12-24T10:00:00Z" });
+      else if (args.includes("--add-label")) issue.labels.push(nach("--add-label"));
+      else issue.milestone = nach("--milestone");
       return "";
     }
     throw new Error(`unbekannter Aufruf: ${args.join(" ")}`);
   };
-  const karten = {
-    createCard: async ({ titel, text, spalte }) => { const issue = add({ titel, text, status: spalte }); return { nummer: issue.number, url: issue.url }; },
-    board: async () => { boards.push({ id: "P1", number: 1, title: "beispiel", readme: "" }); return { ok: true }; },
-  };
-  return { gh, karten, add, issues, boards, milestones, calls };
+  return fake;
 }
 
 export const PROJEKTDATEI = {
@@ -97,18 +126,27 @@ export const PROJEKTDATEI = {
   FRAGEN: [],
 };
 
-const paket = (dir, { titel, problem = "Es fehlt etwas.", auftrag = "Bitte baue das Beispiel.", gates = "- [ ] G1: Es ist gebaut.", zusatz = "" }) => {
+/** Ein Ordner mit einem Arbeitspaket. */
+export const paket = (dir, { titel, problem = "Es fehlt etwas.", auftrag = "Bitte baue das Beispiel.", gates = "- [ ] G1: Es ist gebaut.", zusatz = "" }) => {
   write(path.join(dir, "PACKAGE.md"), `# Paket\n\nOriginal title: ${titel}.\n\n**Problem:** ${problem}\n**Intent:** Es geht leichter.\n**Goal:** Es ist da.\n**Scope:** Nur das.\n\n${zusatz}`);
   if (auftrag) write(path.join(dir, "OWNER.md"), `# Auftrag\n\n## Original request\n\n${auftrag}\n\n<!-- owner-end -->\n`);
   write(path.join(dir, "GATES.md"), `# Gates\n\n${gates}\n`);
 };
 
+/** Ein leeres Projekt unter user-projects mit einem Repo auf „GitHub“. */
+export function projekt(h, name, { remote = `test/${name}` } = {}) {
+  const dir = path.join(h.harness, "user-projects", name);
+  makeRepo(dir);
+  if (remote) git(dir, "remote", "add", "origin", `https://github.com/${remote}.git`);
+  return dir;
+}
+
+export const leererHarness = (t, settings = {}) => makeHarness(t, { settings: { import: { pauseSek: 0 }, ...settings } });
+
 /** Ein Harness mit einem ausgedachten Projekt aus Projektdatei, Arbeitspaketen und Aufgabenliste, mit Repo auf „GitHub“. */
 export function beispiel(t, { datei = PROJEKTDATEI, remote = true, settings = {} } = {}) {
-  const h = makeHarness(t, { settings: { import: { pauseSek: 0 }, ...settings } });
-  const dir = path.join(h.harness, "user-projects", "beispiel");
-  makeRepo(dir);
-  if (remote) git(dir, "remote", "add", "origin", "https://github.com/test/beispiel.git");
+  const h = leererHarness(t, settings);
+  const dir = projekt(h, "beispiel", { remote: remote ? undefined : null });
   write(path.join(dir, "docs", "roadmap", "projekt.json"), datei);
   paket(path.join(dir, "docs", "packages", "geschichten"), { titel: "Geschichten einlesen", auftrag: "Lies die Geschichten ein.", gates: "- [x] G1: Ordner steht.\n- [ ] G2: Alle Geschichten sind gelesen." });
   paket(path.join(dir, "docs", "packages", "altes"), { titel: "Altes Vorhaben", zusatz: "## Abschluss\n\nStatus: geschlossen\n" });
@@ -116,13 +154,19 @@ export function beispiel(t, { datei = PROJEKTDATEI, remote = true, settings = {}
   return { ...h, dir };
 }
 
-/** Der Kontext eines Befehls mit dem ausgedachten GitHub. */
-export function mit(h, github, args = { projekt: "beispiel" }) {
+/** Die Module laufen aus dem Quellordner; so findet er den Wegwerf-Harness wie beim Entwickeln. */
+function umgebung(h) {
   process.env.GIT_CONFIG_GLOBAL = path.join(h.home, ".gitconfig");
   process.env.GIT_CONFIG_NOSYSTEM = "1";
-  // Die Module laufen aus dem Quellordner; so findet er den Wegwerf-Harness wie beim Entwickeln.
-  const ctx = context({ cwd: h.harness, env: { ...h.env, ROOTWORK_HARNESS_DEV: "1", ROOTWORK_HARNESS_DIR: h.harness }, args });
+  return { ...h.env, ROOTWORK_HARNESS_DEV: "1", ROOTWORK_HARNESS_DIR: h.harness };
+}
+
+/** Der Kontext eines Befehls mit dem ausgedachten GitHub. */
+export function mit(h, github, args = { projekt: "beispiel" }) {
+  const ctx = context({ cwd: h.harness, env: umgebung(h), args });
   ctx.gh = github.gh;
-  ctx.karten = github.karten;
   return ctx;
 }
+
+/** `harness import …` auf demselben Weg wie im Terminal, samt Auswertung der Schalter; nur gh ist ersetzt. Ein Fehler kommt als Ergebnis zurück wie auf der Befehlszeile. */
+export const harnessImport = (h, github, args, extra = {}) => execute(["import", ...args], { cwd: h.harness, env: umgebung(h), adapt: (ctx) => Object.assign(ctx, { gh: github.gh, ...extra }) }).catch(failed);
