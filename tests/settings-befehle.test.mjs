@@ -45,7 +45,8 @@ test("„von oben“ nennt den Wert, der dann gilt, mit seiner Ebene; bei einer 
   // Eine Sitzung im Projektordner hat kein gewähltes Projekt; ihr Ordner zählt trotzdem.
   h.hook({ hook_event_name: "SessionStart", session_id: "s-2" }, { cwd: h.dir });
   assert.match(h.put("--feld", "arbeitsweg", "--von-oben", "--ebene", "sitzung", "--sitzung", "s-2").satz, /Es gilt software \(eingestellt für das Projekt alpha\)/u);
-  assert.equal(h.put("--feld", "arbeitsweg", "--von-oben", "--projekt", "alpha").satz, "Gespeichert für das Projekt alpha: arbeitsweg kommt jetzt von oben. Es gilt erweitert (eingestellt für den ganzen Harness).");
+  // Gilt danach ein Weg, der super-board braucht, richtet der Befehl es ein oder sagt, woran es liegt.
+  assert.match(h.put("--feld", "arbeitsweg", "--von-oben", "--projekt", "alpha").satz, /^Gespeichert für das Projekt alpha: arbeitsweg kommt jetzt von oben\. Es gilt erweitert \(eingestellt für den ganzen Harness\)\. Dieser Weg braucht super-board, und es ist noch nicht eingerichtet: .*harness software einrichten --projekt alpha$/u);
   assert.equal(h.put("--feld", "arbeitsweg", "--wert", "einfach", "--projekt", "alpha").satz, "Gespeichert für das Projekt alpha: arbeitsweg ist jetzt einfach.");
 });
 

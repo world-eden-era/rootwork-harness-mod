@@ -9,7 +9,7 @@ import { addSubSteps, columnName, comment, completeCard, createCard, finish, lis
 import { KINDS } from "./github.mjs";
 import { saidByOwner } from "./owner.mjs";
 import { quality } from "./quality.mjs";
-import { buildText, checklist, points } from "./text.mjs";
+import { buildText, checklist, fromOwner, ownerWords, points, section, unproven } from "./text.mjs";
 import { onBoard, wayOf } from "./way.mjs";
 
 const PROJECT = "[--projekt <Name>]";
@@ -36,13 +36,26 @@ function newText(ctx, args) {
   if (args.datei) {
     const body = fs.readFileSync(path.resolve(ctx.cwd, String(args.datei)), "utf8");
     if (!checklist(body).length || !("problem" in points(body))) throw new HarnessError("Der Text braucht den Abschnitt „## Auftrag“ und einen Plan als Checkliste.", "TEXT_FEHLT");
-    return body;
+    // Ein Wortlaut gibt eine Karte frei; darum zählt er auch aus einer Datei nur, wenn der Mensch ihn wirklich geschrieben hat.
+    return ctx.person || !fromOwner(body) || ownerWords(body).every((part) => saidByOwner(ctx, part)) ? body : unproven(body);
   }
   const values = Object.fromEntries(["problem", "intent", "goal", "scope", "zitat", "kontext", "fix", "risiko"].map((name) => [name, text(args[name])]));
   const plan = args.rest.map(text).filter(Boolean);
   const missing = [...["problem", "intent", "goal", "scope"].filter((name) => !values[name]).map((name) => `--${name}`), ...(plan.length ? [] : ["die Schritte nach „--“"])];
   if (missing.length) throw new HarnessError(`Der Karte fehlt: ${missing.join(", ")}. Problem, Intent, Goal und Scope leitest du aus dem Auftrag ab.`, "KARTE_UNVOLLSTAENDIG");
-  return buildText({ ...values, plan, nach: before(args.nach) ?? [], belegt: ctx.person || saidByOwner(ctx, values.zitat) });
+  const spec = specText(ctx, args.spec);
+  const body = buildText({ ...values, spec, plan, nach: before(args.nach) ?? [], belegt: ctx.person || saidByOwner(ctx, values.zitat) });
+  if (checklist(body).length !== plan.length) throw new HarnessError("In der Spec ist ein Codeblock nicht geschlossen; die Kriterien der Karte stünden sonst darin.", "SPEC_UNKLAR");
+  return body;
+}
+
+/** „--spec <Datei>“: der Text aus /to-spec. Auftrag, Kriterien, Risiko und Reihenfolge schreibt immer der Befehl selbst. */
+function specText(ctx, given) {
+  if (given === undefined) return "";
+  const text = fs.readFileSync(path.resolve(ctx.cwd, String(given)), "utf8");
+  const own = ["Auftrag", "Acceptance Criteria", "Checkliste", "Plan", "Risk", "Blocked by"].filter((name) => section(text, name) !== null);
+  if (own.length) throw new HarnessError(`Diese Abschnitte schreibt der Befehl selbst, nimm sie aus der Spec: ${own.join(", ")}.`, "SPEC_UNKLAR");
+  return text;
 }
 
 /** „--nach 12,13“ oder „--nach keine“: die Karten, die vorher fertig sein müssen; null ohne Angabe. */
@@ -73,7 +86,7 @@ async function inColumn(ctx, spalte) {
 
 export const commands = {
   anlegen: {
-    hilfe: `--titel <Titel> --problem … --intent … --goal … --scope … [--zitat <Wortlaut>] [--kontext …] [--fix …] [--risiko …] [--weg ${WAY}] [--unter <Nummer der Auftragskarte>] [--nach <Nummern, die vorher fertig sein müssen>] [--art bug|feature|qa] [--spalte Ready] ${PROJECT} (oder --datei <Text>) -- <Schritt> <Schritt>`,
+    hilfe: `--titel <Titel> --problem … --intent … --goal … --scope … [--zitat <Wortlaut>] [--kontext …] [--fix …] [--spec <Datei mit dem Text aus /to-spec>] [--risiko …] [--weg ${WAY}] [--unter <Nummer der Auftragskarte>] [--nach <Nummern, die vorher fertig sein müssen>] [--art bug|feature|qa] [--spalte Ready] ${PROJECT} (oder --datei <Text>) -- <Schritt> <Schritt>`,
     async run(ctx, args) {
       const titel = text(args.titel);
       if (!titel) throw new HarnessError("Es fehlt der Titel (--titel).", "TITEL_FEHLT");
@@ -88,7 +101,7 @@ export const commands = {
       // Eine andere Spalte als Backlog läuft über dieselben Regeln wie das Verschieben.
       const spalte = text(args.spalte);
       if (spalte && spalte.toLowerCase() !== columnName(ctx, "Backlog").toLowerCase()) await move(ctx, { projekt: ctx.project, nummer: made.nummer, spalte });
-      const quoted = !ctx.person && text(args.zitat) && !saidByOwner(ctx, text(args.zitat)) ? " Der Wortlaut steht in keiner Sitzung dieses Harness; darum gilt sie noch nicht als Auftrag des Menschen." : "";
+      const quoted = body.includes("<!-- harness-nachgetragen -->") ? " Der Wortlaut steht in keiner Sitzung dieses Harness; darum gilt sie noch nicht als Auftrag des Menschen." : "";
       const weak = quality(body, { board: onBoard(made.danach) });
       const improve = [...weak.fehler, ...weak.hinweise];
       return done(`Karte ${made.nummer} ist angelegt (${WAY_NAMES[made.weg]}): ${titel}${quoted}${improve.length ? ` Bessere sie nach: ${improve.join(" ")}` : ""}`, { ...made, guete: weak });
@@ -164,7 +177,7 @@ export const commands = {
     async run(ctx, args) {
       const { nummer, typ } = card(ctx, args);
       const started = await startCard(ctx, { card: { projekt: ctx.project, nummer }, type: typ });
-      return done(`Du arbeitest jetzt an Karte ${started.nummer} (${started.titel})${started.spalte ? `, Spalte ${started.spalte}` : ""}. ${WAY_NAMES[started.weg]}${started.danach === started.weg ? "" : `, getestet und geprüft nach: ${WAY_NAMES[started.danach]}`}.`, started);
+      return done(`Du arbeitest jetzt an Karte ${started.nummer} (${started.titel})${started.spalte ? `, Spalte ${started.spalte}` : ""}. ${WAY_NAMES[started.weg]}${started.danach === started.weg ? "" : `, getestet und geprüft nach: ${WAY_NAMES[started.danach]}`}.${started.hinweise.length ? ` Beachte: ${started.hinweise.join(" ")}` : ""}`, started);
     },
   },
   haken: {

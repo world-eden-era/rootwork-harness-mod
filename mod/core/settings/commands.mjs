@@ -1,5 +1,5 @@
 // Bereich „einstellung“: zeigen, setzen, erklären. Dieselben Befehle benutzen das Fenster, eine Sitzung und ein Mensch im Terminal.
-import { AGENT_NAMES, HARNESS_FIELDS, LEVEL_FIELDS } from "../lib/defaults.mjs";
+import { AGENT_NAMES, BOARD_WAYS, HARNESS_FIELDS, LEVEL_FIELDS } from "../lib/defaults.mjs";
 import { done, HarnessError } from "../lib/result.mjs";
 import { terminalCommand } from "../lib/root.mjs";
 import { effective, fieldOf, placeWords, setField, value } from "../lib/settings.mjs";
@@ -14,6 +14,13 @@ export function targetOf(ctx, args) {
   if (ebene === "sitzung") return { ebene, id: ctx.session && demandSession(ctx, ctx.session) };
   if (ebene === "projekt") return { ebene, id: typeof args.projekt === "string" ? demandProject(ctx, args.projekt) : ctx.project };
   return { ebene, id: null };
+}
+
+/** Ein Projekt, das auf einen Weg mit super-board gestellt wird, bekommt es gleich eingerichtet. Das Fenster ruft das Einrichten selbst auf, weil es länger dauert als seine Frist fürs Speichern. */
+async function prepare(ctx, settings, { feld, ebene, id }, weg) {
+  if (feld !== "arbeitsweg" || !BOARD_WAYS.includes(weg) || ctx.env.ROOTWORK_HARNESS_FENSTER === "1") return "";
+  if (ebene === "projekt") return ` ${(await (await import("../software/commands.mjs")).ensure({ ...ctx, settings, project: id }, id)).satz}`;
+  return ebene === "harness" ? " Dieser Weg braucht super-board im jeweiligen Projekt; je Projekt richtet es ein: harness software einrichten --projekt <Name>" : "";
 }
 export const inWords = (wert) => (wert === null || wert === undefined ? "leer" : Array.isArray(wert) ? wert.map((entry) => (typeof entry === "string" ? entry : entry.name ?? JSON.stringify(entry))).join(", ") || "leer" : typeof wert === "boolean" ? (wert ? "an" : "aus") : typeof wert === "object" ? JSON.stringify(wert) : String(wert));
 
@@ -56,7 +63,7 @@ export const commands = {
       const now = HARNESS_FIELDS[feld] ? { ...own, wert: value(settings, feld) } : effective(settings, ebene === "sitzung" ? { sitzung: id, projekt: projectOfSession(ctx, id) } : ebene === "projekt" ? { projekt: id } : {}, feld);
       const mine = ctx.env.CLAUDE_CODE_SESSION_ID ?? null;
       const what = reset && ebene !== "harness" ? `kommt jetzt von oben. Es gilt ${inWords(now.wert)}${now.ebene ? ` (eingestellt ${placeWords(now, mine)})` : ""}` : `ist jetzt ${inWords(now.wert)}`;
-      return done(`Gespeichert ${placeWords(own, mine)}: ${feld} ${what}.`, { feld, ...own, ...now });
+      return done(`Gespeichert ${placeWords(own, mine)}: ${feld} ${what}.${await prepare(ctx, settings, { feld, ebene, id }, now.wert)}`, { feld, ...own, ...now });
     },
   },
   erklaeren: {

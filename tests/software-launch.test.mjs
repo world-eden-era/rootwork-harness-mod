@@ -1,0 +1,141 @@
+// Vor einem Lauf von super-board: Was sonst nur als Bitte in einem Text stünde, hält den Start an. Dazu die Originale der Skills, der Kontenvergleich ohne Netz und das Umschalten auf den Weg.
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import test from "node:test";
+import { startCard } from "../mod/core/sessions/index.mjs";
+import * as store from "../mod/core/sessions/store.mjs";
+import { ensure } from "../mod/core/software/commands.mjs";
+import { localLogin, sharedAccount } from "../mod/core/software/identity.mjs";
+import { check } from "../mod/core/software/launch.mjs";
+import { original } from "../mod/core/software/originals.mjs";
+import { logins } from "./accounts-helpers.mjs";
+import { write } from "./helpers.mjs";
+import { setupSoftware, text } from "./software-helpers.mjs";
+
+const GOOD = (ready = "- None.") => `## Auftrag
+
+**Problem:** Die Liste ist unsortiert.
+**Intent:** Man findet einen Eintrag schnell.
+**Goal:** Die Liste steht nach Namen sortiert da.
+**Scope:** Nur die Liste der Mitglieder.
+
+## Acceptance Criteria
+
+- [ ] Die Liste steht von A bis Z
+- [ ] Ein neuer Eintrag steht an seiner Stelle
+
+## Blocked by
+
+${ready}
+`;
+const ROOMY = { free: async () => 64 };
+const cards = (...numbers) => numbers.map((number) => ({ number, status: "Ready", title: `Karte ${number}`, lane: "build", labels: [] }));
+
+/** Ein Projekt mit eingerichtetem super-board und Karten in Ready. */
+async function ready(t, { settings = {}, bodies = [GOOD(), GOOD(), GOOD()], ...rest } = {}) {
+  const s = setupSoftware(t, { settings: { board: { agentenkonto: "my-agent" }, ...settings }, github: { board: true }, session: "s-1", ...rest });
+  await s.run("einrichten");
+  for (const [index, body] of bodies.entries()) s.github.add({ titel: `Karte ${index + 1}`, body, spalte: "Ready", labels: ["weg:erweitert"] });
+  const ctx = s.ctx(s.dir);
+  return { ...s, ctx, go: (list, more = ROOMY) => check(ctx, { args: { configPath: ".claude/super-board/configs/demo.json", cards: list }, dir: s.dir }, more) };
+}
+
+test("Ist alles da, läuft der Start weiter; der Auftrag darf auch als Text kommen", async (t) => {
+  const s = await ready(t);
+  assert.deepEqual(await s.go(cards(1, 2)), { extra: {} });
+  const asText = JSON.stringify({ configPath: "x", cards: cards(1) });
+  assert.deepEqual(await check(s.ctx, { args: asText, dir: s.dir }, ROOMY), { extra: {} });
+  assert.equal(await check(s.ctx, { args: { cards: [] }, dir: s.dir }, ROOMY), null, "ohne Karten erklärt es das Skript von super-board selbst");
+});
+
+test("Mehr Karten als erlaubt: Der Satz nennt die, die jetzt laufen dürfen; eine schon laufende zählt mit", async (t) => {
+  const s = await ready(t, { settings: { board: { agentenkonto: "my-agent", gleichzeitig: 2 } } });
+  assert.match((await s.go(cards(1, 2, 3))).block, /hat 3 Karten\. Mehr als 2 Karten gleichzeitig sind nicht erlaubt .*Starte jetzt nur #1, #2, den Rest danach\./u);
+  await store.update(s.h.harness, "s-9", (record) => store.openCard(record, { projekt: "demo", repo: "acme/demo", nummer: 9, titel: "Andere", agent: null, typ: "bauer", seit: 1 }));
+  assert.match((await s.go(cards(1, 2))).block, /und eine läuft schon\. Starte jetzt nur #1/u);
+  await store.update(s.h.harness, "s-9", (record) => store.openCard(record, { projekt: "demo", repo: "acme/demo", nummer: 8, titel: "Noch eine", agent: "a-2", typ: "bauer", seit: 1 }));
+  assert.match((await s.go(cards(1))).block, /Warte, bis eine Karte fertig ist/u);
+});
+
+test("Zu wenig freier Arbeitsspeicher: Es starten nur so viele Karten, wie hineinpassen", async (t) => {
+  const s = await ready(t);
+  assert.match((await s.go(cards(1, 2, 3), { free: async () => 6 })).block, /Frei sind 6 GB Arbeitsspeicher, je Karte rechnet der Harness mit 1 GB, und 4 GB sollen frei bleiben\. Starte jetzt nur #1, #2/u);
+  assert.match((await s.go(cards(1), { free: async () => 4.2 })).block, /Warte, bis/u);
+});
+
+test("Eine schwache, eine einfache und eine Auftragskarte halten den Lauf an, jede mit ihrem Satz", async (t) => {
+  const s = await ready(t, { bodies: [GOOD(), "## Auftrag\n\nMach mal\n\n## Acceptance Criteria\n- [ ] besser\n", GOOD(), GOOD()] });
+  s.github.issues.get(3).labels = ["weg:einfach"];
+  s.github.add({ titel: "Unterkarte", body: GOOD(), spalte: "Ready", eltern: 4 });
+  const { block } = await s.go(cards(1, 2));
+  assert.match(block, /^Angehalten: Nach Karte 2 kann noch niemand arbeiten: .*Der Planer trägt nach/u);
+  assert.doesNotMatch(block, /Karte 1 /u);
+  assert.match((await s.go(cards(3))).block, /Karte 3 trägt den einfachen Weg/u);
+  assert.match((await s.go(cards(4))).block, /Karte 4 ist die Auftragskarte: Gebaut werden ihre Unterkarten/u);
+  s.github.issues.get(1).spalte = "Backlog";
+  assert.match((await s.go(cards(1))).block, /Karte 1 liegt nicht in Ready/u);
+});
+
+test("Ohne eingerichtetes super-board beginnt kein Lauf; ist GitHub weg, läuft er mit einem Hinweis", async (t) => {
+  const s = await ready(t);
+  s.github.offline = true;
+  const answer = await s.go(cards(1));
+  assert.equal(answer.block, undefined);
+  assert.match(answer.hints[0], /konnte die Karten vor dem Lauf nicht prüfen/u);
+  fs.rmSync(path.join(s.dir, ".claude", "super-board", "configs"), { recursive: true });
+  assert.match((await s.go(cards(1))).block, /kennt das Board des Projekts demo noch nicht.*harness software einrichten --projekt demo/u);
+});
+
+test("Sind Mensch und Agenten dasselbe GitHub-Konto, beginnt kein Lauf; auf einem Rechner nur mit dem Agenten schon", async (t) => {
+  const s = await ready(t);
+  logins(s.h.harness, "person", { gh: "My-Agent" });
+  const ctx = Object.assign(s.ctx, {});
+  ctx.settings.profile.push({ id: "p", name: "P", dienste: { github: { konto: "person" } } });
+  ctx.settings.harness.profil = "p";
+  assert.equal(localLogin(ctx, "demo"), "My-Agent");
+  assert.match((await s.go(cards(1))).block, /Das Agentenkonto my-agent ist dein eigenes GitHub-Konto/u);
+  logins(s.h.harness, "agent", { gh: "my-agent" });
+  assert.equal(sharedAccount(ctx, "my-agent", "my-agent"), null);
+});
+
+test("Eine Karte beginnt auf den Wegen von super-board nur mit brauchbarem Plan; auf dem einfachen Weg ist es ein Hinweis", async (t) => {
+  const weak = "## Auftrag\n\nMach mal\n\n## Acceptance Criteria\n- [ ] besser\n";
+  const s = await ready(t, { bodies: [weak, weak, GOOD()] });
+  s.github.issues.get(2).labels = ["weg:einfach"];
+  await assert.rejects(startCard(s.ctx, { card: { projekt: "demo", nummer: 1 } }), (error) => error.code === "PLAN_SCHWACH" && /Der Planer trägt nach/u.test(error.message));
+  assert.equal(s.github.issues.get(1).spalte, "Ready");
+  assert.deepEqual(s.github.issues.get(1).zustaendige, []);
+  assert.match((await startCard(s.ctx, { card: { projekt: "demo", nummer: 2 } })).hinweise.join(" "), /Der Auftrag fehlt/u);
+  // Fehlt super-board, beginnt keine Code-Karte; auf dem erweiterten Weg steht es nur dabei.
+  fs.rmSync(path.join(s.dir, ".claude", "super-board", "configs"), { recursive: true });
+  assert.match((await startCard(s.ctx, { card: { projekt: "demo", nummer: 3 } })).hinweise.join(" "), /harness software einrichten/u);
+  s.github.add({ titel: "Code", body: GOOD(), spalte: "Ready", labels: ["weg:software"] });
+  await assert.rejects(startCard(s.ctx, { card: { projekt: "demo", nummer: 4 } }), (error) => error.code === "SUPER_BOARD_FEHLT");
+});
+
+test("Beim Umschalten auf den Weg und nach einem Import richtet der Harness super-board ein; ein Fehler hält nichts auf", async (t) => {
+  const s = setupSoftware(t, { settings: { board: { agentenkonto: "my-agent" } }, github: { board: true } });
+  const first = await ensure(s.ctx(s.dir), "demo");
+  assert.match(first.satz, /^super-board 3\.3\.0 ist im Projekt demo eingerichtet\./u);
+  assert.equal(first.fehlt, null);
+  assert.deepEqual(await ensure(s.ctx(s.dir), "demo"), { satz: "super-board ist dafür eingerichtet.", fehlt: null });
+  const broken = setupSoftware(t, { sha: "0".repeat(64) });
+  const answer = await ensure(broken.ctx(broken.dir), "demo");
+  assert.match(answer.satz, /noch nicht eingerichtet: .*Prüfsumme.*harness software einrichten --projekt demo/u);
+});
+
+test("„software anleitung“ nennt das Original: erst das im Projekt, sonst eine Kopie der festen Fassung", async (t) => {
+  const s = setupSoftware(t, { github: { board: true } });
+  const outside = await original(s.ctx(), "/grilling");
+  assert.equal(outside.ausProjekt, false);
+  assert.match(fs.readFileSync(outside.datei, "utf8"), /name: grilling/u);
+  assert.ok(outside.datei.startsWith(path.join(s.h.harness, "runtime")));
+  const loads = s.loads.length;
+  await original(s.ctx(), "grilling");
+  assert.equal(s.loads.length, loads, "nur einmal geladen");
+  write(path.join(s.dir, ".claude", "skills", "grilling", "SKILL.md"), "eigene Fassung\n");
+  assert.deepEqual([(await original(s.ctx(s.dir), "grilling")).ausProjekt, text(s.dir, ".claude/skills/grilling/SKILL.md")], [true, "eigene Fassung\n"]);
+  await assert.rejects(original(s.ctx(), "gibtesnicht"), (error) => error.code === "SKILL_UNBEKANNT");
+  await assert.rejects(original(s.ctx(), "../x"), (error) => error.code === "SKILL_FEHLT");
+});

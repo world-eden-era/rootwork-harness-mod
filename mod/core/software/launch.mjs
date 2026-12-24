@@ -1,0 +1,72 @@
+// Vor jedem Lauf von super-board (Werkzeug „Workflow“ mit super-board-wave.js): Was sonst nur als Bitte in einem Text stünde, hält hier den Start an. Danach arbeitet super-board allein.
+import path from "node:path";
+import { readCard } from "../cards/index.mjs";
+import { quality, REPAIR } from "../cards/quality.mjs";
+import { onBoard } from "../cards/way.mjs";
+import { readText } from "../lib/files.mjs";
+import { value } from "../lib/settings.mjs";
+import { busyCards } from "../sessions/index.mjs";
+import { freeGb } from "../system/memory.mjs";
+import { gap } from "./config.mjs";
+import { agentAccount, localLogin, sharedAccount } from "./identity.mjs";
+import { boardFile } from "./local.mjs";
+
+const de = (number) => number.toLocaleString("de-DE", { maximumFractionDigits: 1 });
+const names = (cards) => cards.map((card) => `#${card.number}`).join(", ");
+const LANES = ["bauer", "tester", "pruefer"];
+
+/** Wie viele Karten jetzt dazukommen dürfen, und warum nicht mehr. */
+function room(ctx, projekt, cards, free) {
+  const gleichzeitig = value(ctx.settings, "board.gleichzeitig");
+  const others = [...busyCards(ctx)].filter((key) => !cards.some((card) => key.endsWith(`#${card.number}`))).length;
+  const byNumber = Math.max(0, gleichzeitig - others);
+  const perCard = value(ctx.settings, "speicher.sitzungGb");
+  const floor = ctx.settings.untergrenzeGb;
+  const byMemory = perCard > 0 ? Math.max(0, Math.floor((free - floor) / perCard + 1e-6)) : cards.length;
+  const fits = Math.min(byNumber, byMemory);
+  if (cards.length <= fits) return null;
+  const why = byMemory < byNumber
+    ? `Frei sind ${de(free)} GB Arbeitsspeicher, je Karte rechnet der Harness mit ${de(perCard)} GB, und ${de(floor)} GB sollen frei bleiben.`
+    : `Mehr als ${gleichzeitig} Karten gleichzeitig sind nicht erlaubt (Einstellung „board.gleichzeitig“)${others ? `, und ${others === 1 ? "eine läuft" : `${others} laufen`} schon` : ""}.`;
+  return `Dieser Lauf hat ${cards.length} Karten. ${why} ${fits ? `Starte jetzt nur ${names(cards.slice(0, fits))}, den Rest danach.` : "Warte, bis eine Karte fertig ist, und versuch es dann noch einmal."}`;
+}
+
+/** Was gegen eine einzelne Karte spricht, oder null. */
+function against(card, found) {
+  const nummer = `Karte ${card.number}`;
+  if (found.unterkarten.gesamt) return `${nummer} ist die Auftragskarte: Gebaut werden ihre Unterkarten, sie selbst schließt du am Ende ab. Lass sie aus dem Lauf.`;
+  if (!onBoard(found.danach)) return `${nummer} trägt den einfachen Weg: Die erledigt eine Sitzung mit dem Menschen, nicht super-board. Lass sie aus dem Lauf.`;
+  if (card.status !== "Ready") return null;
+  if ([null, "Backlog"].includes(found.spalte)) return `${nummer} liegt nicht in Ready: Freigegeben ist sie erst, wenn der Mensch sie dorthin zieht.`;
+  const { fehler } = quality(found.text, { board: true });
+  return fehler.length ? `Nach ${nummer} kann noch niemand arbeiten: ${fehler.join(" ")}` : null;
+}
+
+/** Der kurze Zusatz zu den Skills von super-board für Karten ohne Code, je Agententyp; nur, was ein Testlauf als nötig gezeigt hat (docs/testlauf-ohne-code.md). */
+const addition = (type) => readText(path.join(import.meta.dirname, "zusatz", `${type}.md`))?.trim() || null;
+
+/** `{ block }`, wenn der Lauf nicht beginnen darf, sonst `{ hints, extra }`; `extra` nennt je Karte, was ihre Agenten zusätzlich gesagt bekommen. */
+export async function check(ctx, { args, dir }, { free = freeGb } = {}) {
+  const projekt = ctx.project;
+  if (!projekt) return { block: "Angehalten: Dieser Ordner gehört zu keinem Projekt des Harness. Trag ihn zuerst ein: harness projekt eintragen --projekt <Name>" };
+  const board = boardFile(dir);
+  const stop = gap(dir, projekt) ?? sharedAccount(ctx, localLogin(ctx, projekt), agentAccount(ctx, board));
+  if (stop) return { block: `Angehalten: ${stop}` };
+  let input = args;
+  if (typeof args === "string") try { input = JSON.parse(args); } catch { return null; }
+  // Ohne Karten bricht das Skript von super-board selbst mit einer Erklärung ab.
+  const cards = Array.isArray(input?.cards) ? input.cards.filter((card) => Number(card?.number)) : [];
+  if (!cards.length) return null;
+  const full = room(ctx, projekt, cards, await free());
+  if (full) return { block: `Angehalten: ${full}` };
+
+  let found;
+  try { found = await Promise.all(cards.map((card) => readCard(ctx, { projekt, nummer: card.number }))); }
+  catch (error) { return { hints: [`Der Harness konnte die Karten vor dem Lauf nicht prüfen: ${error.message}`] }; }
+  const reasons = cards.map((card, index) => against(card, found[index])).filter(Boolean);
+  if (reasons.length) return { block: `Angehalten: ${reasons.join(" ")}${reasons.some((text) => text.includes("kann noch niemand arbeiten")) ? ` ${REPAIR}` : ""}` };
+
+  const plain = cards.filter((card, index) => found[index].danach !== "software" && found[index].weg !== "software");
+  const texts = Object.fromEntries(LANES.map((type) => [type, addition(type)]).filter(([, text]) => text));
+  return { extra: Object.keys(texts).length ? Object.fromEntries(plain.map((card) => [card.number, texts])) : {} };
+}

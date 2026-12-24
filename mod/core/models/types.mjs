@@ -13,6 +13,11 @@ export function typeLine(text) {
   const note = found?.[2]?.toLowerCase() ?? "";
   return typ ? { typ, geraten: note.includes("vom harness"), schwere: typ === "bauer" ? /leicht|schwer/u.exec(note)?.[0] ?? null : null } : null;
 }
+/** Das Projekt aus der Zeile „Projekt: <Name>“, wenn es im Harness eingetragen ist: So bekommt auch ein Agent aus dem Harness-Ordner die Werte seines Projekts. */
+export function lineProject(text, settings) {
+  const named = /^[ \t>*-]*Projekt:[ \t*]*([^\n*(]+)/imu.exec(String(text ?? ""))?.[1]?.trim().toLowerCase();
+  return Object.keys(settings.projekte ?? {}).find((id) => id.toLowerCase() === named) ?? null;
+}
 export const lineType = (text) => typeLine(text)?.typ ?? null;
 /** Ob die Zeile vom Harness kommt, weil im Auftrag keine stand: dann ist sie nur eine Vorgabe. */
 export const lineIsGuess = (text) => typeLine(text)?.geraten === true;

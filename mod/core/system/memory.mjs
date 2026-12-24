@@ -18,4 +18,14 @@ export function freeGb({ platform = process.platform, exec = execFileSync } = {}
 export const totalGb = () => gib(os.totalmem());
 
 /** Bleibt nach `needGb` mindestens die Untergrenze frei? `free` setzen nur Tests. */
+const gb = (number) => `${number.toLocaleString("de-DE", { maximumFractionDigits: 1 })} GB`;
+
+/** Der Satz, warum etwas jetzt nicht starten soll, oder null. `needGb`: was es etwa braucht, ohne Angabe so viel wie eine Sitzung. */
+export function shortage(settings, { name, needGb = settings.speicher.sitzungGb, free = freeGb() }) {
+  const floor = settings.untergrenzeGb;
+  if (free - needGb >= floor) return null;
+  const missing = Math.ceil((floor + needGb - free) * 10 - 1e-6) / 10;
+  const need = needGb ? ` braucht etwa ${gb(needGb)} Arbeitsspeicher,` : " wartet:";
+  return `Angehalten: ${name}${need} frei sind ${gb(free)} und ${gb(floor)} sollen frei bleiben, es fehlen ${gb(missing)}; warte kurz und versuche es noch einmal, ohne fremde Programme zu beenden.`;
+}
 export const hasRoomFor = ({ needGb = 0, floorGb, free = freeGb() }) => free - needGb >= floorGb;

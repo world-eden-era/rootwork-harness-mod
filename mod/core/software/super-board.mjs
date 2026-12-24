@@ -24,7 +24,7 @@ export const pinOf = (ctx) => ctx.superBoard?.pin ?? SUPER_BOARD;
 export function bashProgram(env) {
   if (process.platform !== "win32") return "bash";
   const set = env.CLAUDE_CODE_GIT_BASH_PATH;
-  return [env.GIT_BASH, set && path.win32.basename(set).toLowerCase() === "bash.exe" ? set : null, "C:\\Program Files\\Git\\bin\\bash.exe"]
+  return [env.GIT_BASH, set && path.win32.basename(set).toLowerCase() === "bash.exe" ? set : null, "C:\\Program Files\\Git\\bin\\bash.exe", env.LOCALAPPDATA && path.join(env.LOCALAPPDATA, "Programs", "Git", "bin", "bash.exe")]
     .find((file) => file && isFile(file)) ?? null;
 }
 

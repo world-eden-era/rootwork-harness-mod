@@ -9,7 +9,7 @@ import { failed, HarnessError } from "../lib/result.mjs";
 import { terminalCommand } from "../lib/root.mjs";
 import { effective, updateOwn, value } from "../lib/settings.mjs";
 import { registerProject } from "../projects/commands.mjs";
-import { commands as software } from "../software/commands.mjs";
+import { ensure } from "../software/commands.mjs";
 import * as github from "./cards.mjs";
 import { fuer, hinweiseVon, planen } from "./index.mjs";
 import { textSumme } from "./match.mjs";
@@ -167,20 +167,11 @@ async function anlegen(ctx, target, ende) {
 }
 
 /**
- * Was dem Weg des Projekts noch fehlt, wenn er super-board braucht; null, wenn er es nicht braucht. Der Import richtet nichts davon ein, er sagt es nur:
- * { weg, fassung, board, fehlt: [Satzteil], befehl, satz }.
+ * Braucht der Weg des Projekts super-board, richtet der Import es ein: { weg, fehlt, satz }; null, wenn er es nicht braucht. `fehlt` ist ein Satz, wenn danach noch etwas offen ist.
  */
 async function softwareWeg(ctx, id) {
   const weg = effective(ctx.settings, { projekt: id }, "arbeitsweg").wert;
   if (!BOARD_WAYS.includes(weg)) return null;
-  const befehl = `harness software einrichten --projekt ${id}`;
-  let stand;
-  try { stand = (await software.stand.run(fuer(ctx, id), { projekt: id })).daten; }
-  catch (error) { return { weg, fassung: null, board: null, fehlt: ["super-board"], befehl, satz: `Für ${id} gilt „${WAY_NAMES[weg]}“, und der braucht super-board. Ob es eingerichtet ist, ließ sich nicht prüfen: ${error.message} Einrichten geht mit: ${befehl}` }; }
-  const fehlt = [
-    ...(stand.fassung ? [] : ["super-board im Projekt"]), ...(stand.fassung && stand.korrekturen.some((step) => step.art !== "schon") ? ["Einträge des Harness in super-board"] : []),
-    ...(stand.board ? [] : ["die Board-Datei von super-board (einmal /super-board onboard im Projekt tippen, danach noch einmal einrichten)"]),
-  ];
-  const satz = fehlt.length ? `Für ${id} gilt „${WAY_NAMES[weg]}“, und der braucht super-board. Es fehlt noch: ${fehlt.join("; ")}. Einrichten geht mit: ${befehl}` : `Für ${id} gilt „${WAY_NAMES[weg]}“; super-board ist dafür eingerichtet.`;
-  return { weg, fassung: stand.fassung, board: stand.board, fehlt, befehl, satz };
+  const { satz, fehlt } = await ensure(fuer(ctx, id), id);
+  return { weg, fehlt, satz: `Für ${id} gilt „${WAY_NAMES[weg]}“. ${satz}` };
 }

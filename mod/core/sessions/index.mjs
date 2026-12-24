@@ -5,9 +5,11 @@ import { HarnessError } from "../lib/result.mjs";
 import { effective } from "../lib/settings.mjs";
 import { account, gh, repoOf } from "../cards/github.mjs";
 import { demandRelease, move, readCard, remember, setStatus, typeFor } from "../cards/index.mjs";
+import { quality, REPAIR } from "../cards/quality.mjs";
 import { onBoard, wayOf } from "../cards/way.mjs";
 import { currentBranch } from "../guards/shell.mjs";
-import { projectOf } from "../lib/root.mjs";
+import { projectDir, projectOf } from "../lib/root.mjs";
+import { gap } from "../software/config.mjs";
 import { settle } from "./kind.mjs";
 import * as store from "./store.mjs";
 
@@ -49,6 +51,8 @@ export async function startCard(ctx, { card, type }) {
   if (found.zustaendige.length && !found.zustaendige.includes(me)) {
     throw new HarnessError(`An Karte ${found.nummer} ist schon ${found.zustaendige.join(", ")} zuständig. Stimm dich ab oder nimm eine andere Karte.`, "FREMDE_KARTE");
   }
+  // Eine Karte, die schon in Arbeit ist, läuft weiter.
+  const hinweise = builds && [null, "Backlog", "Ready"].includes(found.spalte) ? demandPlan(ctx, projekt, found) : [];
   const repo = found.repo ?? (await repoOf(ctx, projekt));
   if (!found.zustaendige.length) await gh(ctx, ["issue", "edit", String(found.nummer), "-R", repo, "--add-assignee", "@me"], { projekt });
   let spalte = found.spalte;
@@ -66,15 +70,28 @@ export async function startCard(ctx, { card, type }) {
     if (builds) await remember(ctx, `${repo}#${found.nummer}`);
   }
   await setStatus(ctx, { projekt, nummer: found.nummer, typ, stand: "laeuft", schritt: next < 0 ? null : next + 1, text: next < 0 ? "" : found.plan[next].text });
-  return { nummer: found.nummer, titel: found.titel, spalte, typ, weg: found.weg, danach: found.danach };
+  return { nummer: found.nummer, titel: found.titel, spalte, typ, weg: found.weg, danach: found.danach, hinweise };
 }
+
+/** Auf den Wegen von super-board beginnt keine Karte, nach der niemand arbeiten kann, und keine Code-Karte ohne super-board. Sonst steht im Ergebnis, was besser ginge. */
+function demandPlan(ctx, projekt, card) {
+  const board = onBoard(card.danach);
+  // Eine Auftragskarte wird nicht selbst gebaut; geprüft werden ihre Unterkarten.
+  const { fehler, hinweise } = card.unterkarten.gesamt ? { fehler: [], hinweise: [] } : quality(card.text, { board });
+  if (!board) return [...fehler, ...hinweise];
+  if (fehler.length) throw new HarnessError(`Nach Karte ${card.nummer} kann noch niemand arbeiten: ${fehler.join(" ")} ${REPAIR}`, "PLAN_SCHWACH");
+  const lack = projekt ? gap(projectDir(ctx.harness, ctx.settings, projekt), projekt) : null;
+  if (lack && [card.weg, card.danach].includes("software")) throw new HarnessError(`Auf dem Software-Weg baut super-board. ${lack}`, "SUPER_BOARD_FEHLT");
+  return [...hinweise, ...(lack ? [lack] : [])];
+}
+
+/** Die Karten, an denen auf diesem Rechner gerade gebaut wird, als „repo#nummer“. */
+export const busyCards = (ctx) => new Set(store.all(ctx.harness).filter((record) => !record.ende).flatMap((record) => store.cardsOf(record)).filter((entry) => entry.typ === "bauer").map((entry) => `${entry.repo}#${entry.nummer}`.toLowerCase()));
 
 /** Auf den Wegen von super-board laufen höchstens `board.gleichzeitig` Karten zugleich; gezählt werden die Bauten der Sitzungen, die noch laufen. */
 function roomFor(ctx, card) {
   const { settings } = ctx;
-  const busy = store.all(ctx.harness).filter((record) => !record.ende).flatMap((record) => store.cardsOf(record))
-    .filter((entry) => entry.typ === "bauer" && !(entry.nummer === card.nummer && entry.repo?.toLowerCase() === card.repo?.toLowerCase())).map((entry) => `${entry.repo}#${entry.nummer}`);
-  const count = new Set(busy).size;
+  const count = [...busyCards(ctx)].filter((key) => key !== `${card.repo}#${card.nummer}`.toLowerCase()).length;
   if (count >= settings.board.gleichzeitig) throw new HarnessError(`Es laufen schon ${count} Karten gleichzeitig, mehr sind nicht erlaubt (Einstellung „board.gleichzeitig“). Warte, bis eine davon weiter ist.`, "VOLL");
 }
 

@@ -80,6 +80,7 @@ test("super-board: Bauer nach Schwere der Karte, Tester und Prüfer mit ihren We
 
 test("Eine spätere Wahl gilt beim nächsten Lauf, ohne super-board neu einzurichten", async (t) => {
   const h = makeHarness(t);
+  h.hook({ hook_event_name: "SessionStart" });
   const script = `${META}return agent('Prüfe die Seite.')\n`;
   assert.equal((await play(wrapped(h, { script }).script)).agenten[0].model, "haiku");
   assert.equal(h.cli(["einstellung", "setzen", "--feld", "agenten.pruefer.modell", "--wert", "claude-opus", "--sitzung", "s-1"]).ok, true);
@@ -88,6 +89,7 @@ test("Eine spätere Wahl gilt beim nächsten Lauf, ohne super-board neu einzuric
 
 test("Die Hülle kommt nur einmal, und ein fortgesetzter Lauf behält die Werte, mit denen er begonnen hat", async (t) => {
   const h = makeHarness(t);
+  h.hook({ hook_event_name: "SessionStart" });
   const first = wrapped(h, { script: `${META}return agent('Baue X.')\n` }).script;
   assert.equal(start(h, { script: first, resumeFromRunId: "wf_abc123" }), null);
   h.cli(["einstellung", "setzen", "--feld", "agenten.bauer.modell", "--wert", "claude-opus", "--sitzung", "s-1"]);

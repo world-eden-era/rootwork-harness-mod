@@ -11,6 +11,7 @@ import { readJson, readText, writeJson, writeText } from "../lib/files.mjs";
 import { HarnessError } from "../lib/result.mjs";
 import { runtimeDir } from "../lib/root.mjs";
 import { value } from "../lib/settings.mjs";
+import { ownEnvironment } from "../profiles/index.mjs";
 import { freeGb, hasRoomFor } from "../system/memory.mjs";
 import { localEndpoint, serverModels } from "./ollama.mjs";
 
@@ -76,7 +77,7 @@ export async function startLocalRun(ctx, { type, model, prompt, permissionMode, 
   fs.rmSync(folder, { recursive: true, force: true });
 
   const values = pinned(endpoint, found.name);
-  const env = environment(ctx.env, values);
+  const env = environment(ownEnvironment(ctx), values);
   // Die Einstellungen des Aufrufs gehen denen des Projekts vor: So lenkt keine Datei den Lauf zu einem anderen Anbieter um.
   const settingsFile = path.join(folder, "einstellungen.json");
   writeJson(settingsFile, { env: values });

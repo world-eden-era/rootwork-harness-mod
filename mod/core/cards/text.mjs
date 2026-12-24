@@ -90,13 +90,26 @@ export function fromOwner(body, labels = []) {
   return labels.includes("herkunft:owner") || Boolean(order && !/die Quelle nennt keinen Auftrag/u.test(order) && !order.includes(ADDED) && !missing(body).wortlaut);
 }
 
+/** Der Wortlaut im Auftrag, absatzweise und ohne Zitatzeichen. */
+export function ownerWords(body) {
+  const lines = (section(body, "auftrag") ?? "").split("\n").filter((line) => !/^\s*(?:[-*]\s+)?\*\*(?:problem|intent|goal|scope|wortlaut):?\*\*|^\s*<!--/iu.test(line)).map((line) => line.replace(/^\s*>\s?/u, "").trim());
+  return lines.join("\n").split(/\n{2,}/u).map((part) => part.trim()).filter(Boolean);
+}
+
+/** Schreibt an den Auftrag, dass sein Wortlaut nicht belegt ist: Die Karte zählt dann nicht als Auftrag des Menschen. */
+export function unproven(body) {
+  const lines = String(body).split("\n");
+  append(lines, "auftrag", [ADDED], String(body).includes("\r\n") ? "\r" : "");
+  return lines.join("\n");
+}
+
 const oneLine = (text) => String(text ?? "").replace(/\s+/gu, " ").trim();
 const quote = (text) => String(text).trim().split("\n").map((line) => `> ${line.trim()}`).join("\n");
 
 const waits = (nach) => (nach.length ? nach.map((nummer) => `- #${nummer} — muss vorher fertig sein`) : ["- None."]);
 
-/** Der Text einer neuen Karte: Ticketformat von super-board, davor der Auftrag. `belegt`: der Wortlaut stammt nachweislich vom Menschen; `nach`: die Karten, die vorher fertig sein müssen. */
-export function buildText({ problem, intent, goal, scope, zitat, kontext, fix, plan, risiko, nach = [], belegt = true }) {
+/** Der Text einer neuen Karte: Ticketformat von super-board, davor der Auftrag. `belegt`: der Wortlaut stammt nachweislich vom Menschen; `nach`: die Karten, die vorher fertig sein müssen; `spec`: der Text einer Spec, der zwischen Lösung und Kriterien steht. */
+export function buildText({ problem, intent, goal, scope, zitat, kontext, fix, spec = "", plan, risiko, nach = [], belegt = true }) {
   const order = [["Problem", problem], ["Intent", intent], ["Goal", goal], ["Scope", scope]].map(([name, text]) => `**${name}:** ${oneLine(text)}`);
   if (zitat) order.push(`**Wortlaut:**\n\n${quote(zitat)}`);
   if (zitat && !belegt) order.push(ADDED);
@@ -105,6 +118,7 @@ export function buildText({ problem, intent, goal, scope, zitat, kontext, fix, p
     "## Problem", oneLine(problem), "",
     "## Context", kontext ? oneLine(kontext) : "- **Where:** nicht angegeben", "",
     "## Fix", oneLine(fix) || oneLine(goal), "",
+    ...(spec.trim() ? [spec.trim(), ""] : []),
     "## Acceptance Criteria", plan.map((step) => `- [ ] ${oneLine(step)}`).join("\n"), "",
     "## Risk", oneLine(risiko) || "🟡 **Medium** · nicht eingeschätzt", "",
     "## Blocked by", ...waits(nach), "",
