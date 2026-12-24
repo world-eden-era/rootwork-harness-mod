@@ -99,25 +99,26 @@ test("Der Datenblock wird ersetzt, eine alte Projektwahl auch, und Text bleibt T
   const seite = blockEinsetzen(alt, { PROJEKTE: [{ TITEL: titel }] });
   assert.equal((seite.match(/<script data-projekt-wahl>/gu) ?? []).length, 1);
   assert.ok(!seite.includes("alt();"));
-  assert.ok(seite.includes("waehle(wunsch.projekt, wunsch.karte)"));
+  assert.ok(seite.includes("waehle(teile[0], teile[1])"));
   assert.equal(block(seite).PROJEKTE[0].TITEL, titel);
   assert.ok(!seite.includes("</script><script>alert(1)"));
   assert.ok(!seite.includes("<!-- x"));
 });
 
-test("Die Adresse #Projekt/Nummer öffnet das Projekt und seine Karte", () => {
+test("Die Adresse #Projekt/Nummer öffnet das Projekt und die Karte mit dieser Nummer auf GitHub, nicht die mit diesem Platz, und nur einmal", () => {
   const klicks = [];
   const listeners = {};
   const knopf = { querySelector: () => ({ textContent: "Alpha" }), click: () => klicks.push("Projekt") };
   const feld = { focus: () => klicks.push("Fokus"), dispatchEvent: (event) => klicks.push(event.key) };
   const document = {
-    getElementById: () => ({ textContent: JSON.stringify({ PROJEKTE: [{ ID: "alpha", TITEL: "Alpha" }] }) }),
+    getElementById: () => ({ textContent: JSON.stringify({ PROJEKTE: [{ ID: "alpha", TITEL: "Alpha", KARTEN: [{ issue: 3 }, { issue: 12 }] }] }) }),
     querySelectorAll: () => [knopf],
-    querySelector: (selector) => (selector === '[data-kanban-card="alpha:karte-12"]' ? feld : null),
+    querySelector: (selector) => (selector === '[data-kanban-card="alpha:karte-2"]' ? feld : null),
   };
   const sandbox = { window: {}, document, location: { hash: "#alpha/12" }, addEventListener: (name, run) => { listeners[name] = run; }, setTimeout, Date, KeyboardEvent: class { constructor(type, init) { Object.assign(this, init); } } };
   vm.runInNewContext(PROJEKT_WAHL.replace(/^<script[^>]*>|<\/script>$/gu, ""), sandbox);
   listeners.DOMContentLoaded();
+  listeners.hashchange();
   assert.deepEqual(klicks, ["Projekt", "Fokus", "Enter"]);
 });
 

@@ -1,5 +1,5 @@
 // Die Roadmap-Seite aus Vorlage und Daten. Übernommen aus sammeln.mjs der Roadmap-Vorlage des alten Harness:
-// Datenblock, Prüfung einer Projektdatei, eigene Ansichten, Fundort der Projektdatei. Neu ist nur, dass der Wunsch neben dem Projekt auch eine Karte nennen darf.
+// Datenblock, Prüfung einer Projektdatei, eigene Ansichten, Fundort der Projektdatei. Neu sind die Karte im Wunsch und die Fassung der Seite für den Browser der App.
 import fs from "node:fs";
 import path from "node:path";
 import vm from "node:vm";
@@ -61,19 +61,20 @@ export function ansichtenLesen(p, datei) {
 }
 
 /**
- * Die Seite öffnet gleich beim gewünschten Projekt und, wenn genannt, bei der Karte. Zwei Wege zum Wunsch: die Adresse „…#<Projekt-ID>“ oder „…#<Projekt-ID>/<Kartennummer>“ (Browser) oder, weil die Claude-App
- * „#…“ streicht, der Eintrag { projekt, karte?, am } in „data/users/<eigene Kennung>/projektwahl“ der Seiten-Datenbank; nur ein Wunsch der letzten zwei Minuten zählt.
- * Gewählt wird mit einem Klick auf den Projektknopf; die Karte öffnet die Eingabetaste auf ihrem Feld im Board. Gibt es sie dort nicht, bleibt das Board offen.
+ * Die Seite öffnet gleich beim gewünschten Projekt und, wenn genannt, bei der Karte; der Wunsch steht in der Adresse: „…#<Projekt-ID>“ oder „…#<Projekt-ID>/<Nummer der Karte auf GitHub>“.
+ * Gewählt wird mit einem Klick auf den Projektknopf; die Karte öffnet die Eingabetaste auf ihrem Feld im Board. Das Board zählt seine Karten durch: Ihr Feld heißt nach dem Platz in KARTEN, nicht
+ * nach der Nummer auf GitHub. Gibt es die Karte dort nicht, bleibt das Board offen.
  */
 export const PROJEKT_WAHL = `<script data-projekt-wahl>
 (function () {
   var norm = function (s) { return String(s).toLowerCase().replace(/[^a-z0-9-]/g, "-"); };
   var spaeter = function (versuch, ende) { if (Date.now() < ende) setTimeout(versuch, 100); };
   var oeffne = function (projekt, karte) {
-    var nummer = String(karte).split("/").pop();
+    var platz = projekt.KARTEN.findIndex(function (k) { return k.issue === Number(karte); }) + 1;
+    if (!platz) return;
     var ende = Date.now() + 15000;
     (function versuch() {
-      var feld = document.querySelector('[data-kanban-card="' + projekt.ID + ':karte-' + nummer.replace(/[^0-9]/g, "") + '"]');
+      var feld = document.querySelector('[data-kanban-card="' + projekt.ID + ':karte-' + platz + '"]');
       if (!feld) return spaeter(versuch, ende);
       feld.focus();
       feld.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", code: "Enter", bubbles: true }));
@@ -95,24 +96,16 @@ export const PROJEKT_WAHL = `<script data-projekt-wahl>
       spaeter(versuch, ende);
     })();
   };
-  var ausAdresse = function () { var teile = location.hash.slice(1).split("/"); waehle(teile[0], teile[1]); };
+  // Eine Adresse zählt einmal: Wer sie beim Laden setzt, löst sonst beide Ereignisse aus.
+  var gewaehlt = "";
+  var ausAdresse = function () {
+    if (location.hash === gewaehlt) return;
+    gewaehlt = location.hash;
+    var teile = decodeURIComponent(location.hash.slice(1)).split("/");
+    waehle(teile[0], teile[1]);
+  };
   addEventListener("DOMContentLoaded", ausAdresse);
   addEventListener("hashchange", ausAdresse);
-  (async function () {
-    try {
-      var db = window.claude && (await window.claude.use("db"));
-      var user = window.claude && (await window.claude.use("user"));
-      if (!db || !user) return;
-      var gesehen = 0;
-      db.doc("data/users/" + (await user.id()) + "/projektwahl").onSnapshot(function (stand) {
-        if (!stand.exists) return;
-        var wunsch = stand.data();
-        if (wunsch.am === gesehen || Math.abs(Date.now() - wunsch.am) > 120000) return;
-        gesehen = wunsch.am;
-        waehle(wunsch.projekt, wunsch.karte);
-      });
-    } catch (fehler) { /* ohne Datenbank bleibt die Wahl über die Adresse */ }
-  })();
 })();
 </script>`;
 
@@ -127,6 +120,42 @@ export function blockEinsetzen(seite, daten, skripte = []) {
   const block = JSON.stringify(daten, null, 2).replace(/<\//gu, "<\\/").replace(/<!--/gu, "\\u003c!--");
   const ende = e + BLOCK_ENDE.length;
   return `${ohne.slice(0, a)}${BLOCK_ANFANG}\n${block}\n${BLOCK_ENDE}${[PROJEKT_WAHL, ...skripte].map((s) => `\n${s}`).join("")}${ohne.slice(ende)}`;
+}
+
+/** Der Datenblock einer gebauten Seite oder null. */
+export function blockLesen(seite) {
+  const a = seite.indexOf(BLOCK_ANFANG);
+  if (a < 0) return null;
+  try { return JSON.parse(seite.slice(a + BLOCK_ANFANG.length, seite.indexOf(BLOCK_ENDE, a))); } catch { return null; }
+}
+
+/**
+ * Macht aus der Seite eine Datei für den Browser der App. Dort läuft sie nicht in einem sicheren Umfeld: `crypto.randomUUID` fehlt, und ohne Ersatz bleibt sie leer. `ziel` ist „<Projekt-ID>[/<Nummer>]“,
+ * `hinweis` der Satz ganz oben. Die Werte kommen als JSON ins Skript; ohne „<“ darin kann keiner es verlassen.
+ */
+export function ansichtEinsetzen(seite, { ziel, hinweis }) {
+  const sicher = (wert) => JSON.stringify(wert).replace(/</gu, "\\u003c");
+  const skript = `<script data-ansicht>
+if (!crypto.randomUUID) crypto.randomUUID = function () {
+  var b = crypto.getRandomValues(new Uint8Array(16));
+  b[6] = (b[6] & 15) | 64; b[8] = (b[8] & 63) | 128;
+  return Array.from(b, function (x, i) { return ([4, 6, 8, 10].indexOf(i) < 0 ? "" : "-") + x.toString(16).padStart(2, "0"); }).join("");
+};
+(function (ziel, hinweis) {
+  if (ziel) location.hash = "#" + ziel;
+  addEventListener("DOMContentLoaded", function () {
+    var zeile = document.createElement("p");
+    zeile.textContent = hinweis;
+    // Fest am oberen Rand: Auch über einer geöffneten Karte, in der man schreiben kann, steht, dass hier nichts gespeichert wird.
+    zeile.style.cssText = "position:fixed;top:0;left:0;right:0;z-index:2147483647;pointer-events:none;margin:0;padding:3px 12px;font:12px/18px system-ui,sans-serif;text-align:center;color:#57534e;background:#fafaf9";
+    document.body.style.paddingTop = "24px";
+    document.body.prepend(zeile);
+  });
+})(${sicher(ziel)}, ${sicher(hinweis)});
+</script>`;
+  const stelle = [/<meta charset="utf-8">/iu, /<head[^>]*>/iu, /<!doctype[^>]*>/iu].map((muster) => muster.exec(seite)).find(Boolean);
+  const an = stelle ? stelle.index + stelle[0].length : 0;
+  return `${seite.slice(0, an)}${skript}${seite.slice(an)}`;
 }
 
 /** Sortierwert von GELESEN („11.12.2026, 14:30 Uhr“), damit die zuletzt gelesene Fassung gewinnt. */
