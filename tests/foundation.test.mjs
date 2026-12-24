@@ -40,7 +40,11 @@ test("Einstellungen: ein falscher Wert und ein unbekanntes Feld werden mit einem
   const harness = tempDir(t);
   await assert.rejects(setField(harness, { ebene: "harness", feld: "arbeitsweg", wert: "schnell" }), /Möglich ist: einfach, erweitert, software/u);
   await assert.rejects(setField(harness, { ebene: "projekt", id: "a", feld: "arbeitsweg", wert: "direkt" }), /Möglich ist hier: einfach, erweitert, software/u);
-  await assert.rejects(setField(harness, { ebene: "harness", feld: "untergrenzeGb", wert: "viel" }), /Zahl von 1 bis 64/u);
+  for (const wert of ["viel", "2,5", "2.5", 2.5, "-3", "65", "1e1"]) await assert.rejects(setField(harness, { ebene: "harness", feld: "untergrenzeGb", wert }), (error) => error.message === `„${wert}“ geht bei „untergrenzeGb“ nicht. Möglich ist eine ganze Zahl von 1 bis 64.`, String(wert));
+  // Ein leeres Feld ist keine 0, auch wo 0 erlaubt wäre.
+  for (const wert of ["", "  "]) await assert.rejects(setField(harness, { ebene: "harness", feld: "sitzungenTage", wert }), (error) => error.message === "Für „sitzungenTage“ fehlt der Wert. Möglich ist eine ganze Zahl von 0 bis 3650.");
+  for (const wert of ["", " , ", []]) await assert.rejects(setField(harness, { ebene: "harness", feld: "readyAus", wert }), /^HarnessError: Für „readyAus“ muss mindestens ein Eintrag gewählt bleiben\. Möglich sind: ./u);
+  await assert.rejects(setField(harness, { ebene: "harness", feld: "readyAus", wert: "Keller" }), /„Keller“ geht bei „readyAus“ nicht\. Möglich sind: /u);
   await assert.rejects(setField(harness, { ebene: "projekt", id: "a", feld: "untergrenzeGb", wert: "5" }), /gibt es auf der Ebene projekt nicht/u);
   await assert.rejects(setField(harness, { ebene: "harness", feld: "profil", wert: "firma" }), /Dieses Zugangs-Profil gibt es nicht/u);
   await assert.rejects(setField(harness, { ebene: "harness", feld: "sperren.freigabe", wert: "manchmal" }), /Möglich ist: aus, hinweis, sperre/u);

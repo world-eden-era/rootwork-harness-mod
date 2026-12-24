@@ -83,6 +83,7 @@ export function fieldOf(dotted, ebene) {
 
 /** Prüft einen Wert gegen die Beschreibung seines Feldes und gibt ihn in der gespeicherten Form zurück; wirft mit einem Satz für Menschen. */
 export function checkValue(dotted, field, raw, settings, ebene = null) {
+  const absent = (hint) => new HarnessError(`Für „${dotted}“ ${hint}`, "WERT_FALSCH");
   const wrong = (hint) => new HarnessError(`„${raw}“ geht bei „${dotted}“ nicht. ${hint}`, "WERT_FALSCH");
   if (field.werte && field.art !== "liste") {
     const allowed = ebene && ebene !== "sitzung" ? field.werte.filter((entry) => !field.nurSitzung?.includes(entry)) : field.werte;
@@ -92,8 +93,10 @@ export function checkValue(dotted, field, raw, settings, ebene = null) {
   }
   switch (field.art) {
     case "zahl": {
-      const number = Number(raw);
-      if (!Number.isFinite(number) || number < field.min || number > field.max) throw wrong(`Möglich ist eine Zahl von ${field.min} bis ${field.max}.`);
+      const text = String(raw).trim(); const number = Number(text);
+      const range = `Möglich ist eine ganze Zahl von ${field.min} bis ${field.max}.`;
+      if (!text) throw absent(`fehlt der Wert. ${range}`);
+      if (!/^\d+$/u.test(text) || number < field.min || number > field.max) throw wrong(range);
       return number;
     }
     case "jaNein": {
@@ -104,8 +107,9 @@ export function checkValue(dotted, field, raw, settings, ebene = null) {
     }
     case "liste": {
       const list = Array.isArray(raw) ? raw : String(raw).split(",").map((part) => part.trim()).filter(Boolean);
-      const strange = list.filter((entry) => !field.werte.includes(entry));
-      if (strange.length || !list.length) throw wrong(`Möglich sind: ${field.werte.join(", ")}.`);
+      const choice = `Möglich sind: ${field.werte.join(", ")}.`;
+      if (!list.length) throw absent(`muss mindestens ein Eintrag gewählt bleiben. ${choice}`);
+      if (list.some((entry) => !field.werte.includes(entry))) throw wrong(choice);
       return [...new Set(list)];
     }
     case "farbe":
