@@ -3,6 +3,7 @@ import fs from "node:fs";
 import { findTranscript, ownerEvents, WORDS } from "../guards/approval.mjs";
 import { isFile } from "../lib/files.mjs";
 import * as sessions from "../sessions/store.mjs";
+import { isOrder } from "./order.mjs";
 
 const known = new Map();
 /** Die Äußerungen eines Protokolls, die neueste zuerst: seine Nachrichten und seine Antworten im Auswahlfenster. */
@@ -18,25 +19,43 @@ function spoken(file) {
 }
 const own = (ctx) => (ctx.session ? spoken(sessions.read(ctx.harness, ctx.session)?.transcript ?? findTranscript(ctx, ctx.session)) : []);
 
+/** So viele Zeichen braucht ein Wortlaut, damit er sich im Gespräch wiederfinden lässt. */
+const LEAST = 6;
+/** Wie viele der letzten Sätze des Menschen ein Hinweis nennt, und wie lang jeder höchstens ist. */
+const SHOWN = 3;
+const LONG = 160;
 const flat = (text) => ` ${String(text).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim()} `;
 
 /** Ob der Mensch diesen Wortlaut geschrieben hat, in dieser Sitzung oder in einer anderen dieses Harness. „…“ und […] stehen für Ausgelassenes. */
 export function saidByOwner(ctx, quote) {
   const parts = String(quote ?? "").split(/…|\.{3}|\[[^\]]*\]/u).map(flat).filter((part) => part.trim());
-  if (parts.join("").replace(/ /gu, "").length < 6) return false;
+  if (parts.join("").replace(/ /gu, "").length < LEAST) return false;
   const holds = (texts) => { const all = flat(texts.join(" \n ")); return parts.every((part) => all.includes(part)); };
   if (holds(own(ctx))) return true;
   return sessions.remembered(ctx.harness).filter((record) => record.id !== ctx.session && record.transcript).sort((a, b) => (b.benutzt ?? 0) - (a.benutzt ?? 0)).slice(0, 20)
     .some((record) => holds(spoken(record.transcript)));
 }
 
+/** Ein Satz so, wie er in einen Befehl passt: in einer Zeile, ohne Zeichen, die eine Shell deutet, und ein langer mit „…“ gekürzt; `saidByOwner` findet ihn wieder. */
+const quotable = (text) => {
+  const line = text.replace(/["„“”`$\\\s]+/gu, " ").trim();
+  const start = line.length > LONG ? new RegExp(`^.{1,${LONG}}(?=\\s)`, "u").exec(line)?.[0] : null;
+  return start ? `${start} …` : line;
+};
+/** Wie ein Wortlaut an die Karte kommt, der zählt; genannt werden die letzten Sätze des Menschen aus dieser Sitzung, damit ihn niemand noch einmal fragen muss. */
+export function howToQuote(ctx, nummer) {
+  const recent = [...new Set(own(ctx).filter((text) => isOrder(text) && flat(text).replace(/ /gu, "").length >= LEAST).map(quotable))].slice(0, SHOWN);
+  const command = `„harness karte ergaenzen ${nummer} --zitat "<Wortlaut>"“`;
+  return recent.length ? `Trag den Satz, mit dem er sie beauftragt hat, mit ${command} nach. Zuletzt schrieb er hier: ${recent.map((text) => `„${text}“`).join(" | ")}. Passt keiner davon, frag ihn.` : `Trag seinen Wortlaut mit ${command} nach oder frag ihn.`;
+}
+
 const NO = new RegExp(`(?<!\\p{L})(?:${WORDS.nein.join("|")}|nichts|ohne|statt)(?!\\p{L})`, "iu");
 const sentences = (text) => String(text).split(/[.!?;\n]+/u);
 
-/** Ob der Mensch in dieser Sitzung diese Karte genannt hat, ohne Nein im selben Satz. */
+/** Ob der Mensch in dieser Sitzung diese Karte genannt hat, ohne Nein im selben Satz und nicht nur in einer Wissensfrage. */
 export function namesCard(ctx, nummer) {
   const name = new RegExp(`(?:#|/issues/|(?<!\\p{L})(?:karte|issue|ticket)\\s*(?:nr\\.?|nummer)?\\s*#?)${Number(nummer)}(?!\\d)`, "iu");
-  return own(ctx).some((text) => sentences(text).some((sentence) => name.test(sentence) && !NO.test(sentence)));
+  return own(ctx).some((text) => sentences(text).some((sentence) => name.test(sentence) && !NO.test(sentence) && isOrder(sentence)));
 }
 
 const STEMS = { direkt: "direkte?[nrms]?", einfach: "einfache?[nrms]?", erweitert: "erweiterte?[nrms]?", software: "software" };

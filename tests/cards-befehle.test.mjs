@@ -206,7 +206,8 @@ test("ready: nach Herkunft, nur aus den erlaubten Spalten und auf „nur du“ n
 test("anlegen --spalte Ready läuft über dieselbe Regel; Blocked braucht einen Grund", async (t) => {
   const s = setup(t, EINFACH);
   await s.say("Sortier bitte die Liste.");
-  await fails(s.run(s.karte(["--spalte", "Ready", "--zitat", "Das hat er nie gesagt."])), "HERKUNFT");
+  assert.equal((await s.run(s.karte(["--spalte", "Ready", "--zitat", "Das hat er nie gesagt."]))).daten.spalte, "Backlog");
+  assert.equal(spalte(s, 1), "Backlog");
   s.github.issues.clear();
   await s.run(s.karte(["--spalte", "Ready", "--zitat", "Sortier bitte die Liste."]));
   assert.equal(spalte(s, 1), "Ready");
@@ -235,6 +236,7 @@ test("zurueck: mit Befund, nach Ready oder QA, nach drei Runden nach Blocked", a
   await fails(s.run(["karte", "zurueck", "1", "--typ", "tester", "--befund", "x", "--wo", "test"]), "NUR_PRUEFER");
   await fails(s.run(["karte", "zurueck", "1", "--typ", "pruefer"]), "BEFUND_FEHLT");
   assert.equal((await s.run(["karte", "zurueck", "1", "--typ", "tester", "--befund", "Bleibt unsortiert."])).daten.spalte, "Ready");
+  s.github.issues.get(1).spalte = "Review";
   assert.equal((await s.run(["karte", "zurueck", "1", "--typ", "pruefer", "--befund", "Test fehlt.", "--wo", "test"])).daten.spalte, "QA");
   // Zählung auch, wenn die Rückgaben nicht mehr unter den letzten 20 Kommentaren stehen.
   for (let i = 0; i < 25; i += 1) s.github.comment(1, `Kommentar ${i}`);

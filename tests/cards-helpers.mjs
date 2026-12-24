@@ -24,6 +24,8 @@ export function fakeGitHub({ repo = "acme/alpha", board = true, login = "ich", c
 
   const fake = {
     issues, comments, boards, calls, login, labels,
+    /** Die Pull Requests des Repos: { number, state, isDraft, body, headRefName, verbunden }; `verbunden` nennt die Karten, die GitHub selbst mit ihm verbindet. */
+    pulls: [],
     /** Läuft nach jedem Schreiben eines Kartentexts, um fremde Änderungen nachzustellen. */
     afterWrite: null,
     add({ titel = "Karte", body = "", zustaendige = [], spalte = null, offen = true, labels = [], eltern = null } = {}) {
@@ -97,6 +99,11 @@ export function fakeGitHub({ repo = "acme/alpha", board = true, login = "ich", c
       const start = Math.max(0, end - 100);
       return { repository: { issue: { comments: { pageInfo: { hasPreviousPage: start > 0, startCursor: String(start) }, nodes: all.slice(start, end).map((id) => ({ ...comments.get(id) })) } } } };
     }
+    if (query.includes("closedByPullRequestsReferences")) {
+      if (fake.pullsZu) throw new HarnessError("Deinem GitHub-Konto fehlt dafür das Recht.", "KEIN_RECHT");
+      const pull = ({ verbunden, ...given }) => ({ state: "OPEN", isDraft: false, body: "", headRefName: "arbeit", ...given });
+      return { repository: { issue: { closedByPullRequestsReferences: { nodes: fake.pulls.filter((entry) => entry.verbunden?.includes(v.i)).map(pull) } }, pullRequests: { nodes: fake.pulls.map(pull) } } };
+    }
     if (query.includes("issue(number:$i)")) {
       const issue = issues.get(v.i);
       return { repository: { issue: issue ? { ...node(issue), projectItems: items(issue) } : null } };
@@ -161,7 +168,12 @@ export function setup(t, { settings = {}, github = {}, session = "s-1" } = {}) {
     return made;
   };
   // Derselbe Weg wie im Werkzeug, samt Auswertung der Schalter: Ein eigener Weg im Test hat schon einmal einen Fehler verdeckt, der jeden Kartenbefehl traf.
-  const run = (line, { cwd = dir, ...who } = {}) => execute(line, { cwd, env: envOf(who), adapt: (made) => Object.assign(made, { gh: fake.gh }) });
+  // Eine echte Sitzung hat sich längst über einen Hook gemeldet, wenn sie etwas bescheinigt; `gemeldet: false` ist eine Kennung, die es nicht gibt.
+  const run = async (line, { cwd = dir, gemeldet = true, ...who } = {}) => {
+    const id = who.mensch ? null : who.sitzung ?? session;
+    if (id && gemeldet && line[1] === "bericht" && !store.read(h.harness, id)?.cwd) await store.update(h.harness, id, (record) => { record.cwd = dir; });
+    return execute(line, { cwd, env: envOf(who), adapt: (made) => Object.assign(made, { gh: fake.gh }) });
+  };
   /** Was der Mensch in der Sitzung geschrieben hat; `said` und `claude` kommen aus guards-helpers.mjs. */
   const say = async (...texts) => {
     const file = protocol(path.join(h.base, `${session}.jsonl`), ...texts.map((entry) => (typeof entry === "string" ? said(entry) : entry)));

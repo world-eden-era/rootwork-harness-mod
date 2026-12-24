@@ -5,7 +5,7 @@ description: Die vier Arbeitswege des Harness (direkt, einfach, erweitert, softw
 
 # Arbeitsweg
 
-Jede Arbeit, die etwas ändert, hat eine Karte. Ohne Karte gehen: Fragen beantworten, Planen, Karten pflegen und Aufräumen in Git. Unterpunkte, Folgearbeiten und Helfer bleiben auf derselben Karte.
+Jede Arbeit, die etwas ändert, hat eine Karte. Ohne Karte gehen: Fragen beantworten, Planen, Karten pflegen und Aufräumen in Git. Unterpunkte, Folgearbeiten und Helfer bleiben auf derselben Karte. Bauer, Tester und Prüfer legen nie eine Karte an, auch nicht direkt auf GitHub: Was dazukommt, wird ein Unterpunkt (`harness karte unterpunkte <Nummer> --unter <Schritt> -- <Unterpunkt>`), was nicht zur Karte gehört, eine Notiz an ihr (`harness karte notiz <Nummer> <Was dir auffiel>`).
 
 ## Welcher Weg gilt
 
@@ -23,7 +23,7 @@ Jede Arbeit, die etwas ändert, hat eine Karte. Ohne Karte gehen: Fragen beantwo
 
 ## Direkter Weg
 
-Die Karte gibt es schon, und sie ist freigegeben. Du klärst nichts neu mit dem Menschen und legst keine Karte an.
+Die Karte gibt es schon, und sie ist freigegeben. Du klärst nichts neu mit dem Menschen und legst keine Karte an, gleich ob der Weg am Etikett steht oder für die Sitzung gewählt ist.
 
 1. Beginnen: `harness karte beginnen <Nummer>`.
 2. Selbst planen (`/plan`) und jeden Unterpunkt selbst ausarbeiten. Fehlen Unterpunkte, kommen sie an dieselbe Karte: `harness karte unterpunkte <Nummer> --unter <Schritt> -- <Unterpunkt> <Unterpunkt>`.
@@ -33,7 +33,7 @@ Die Karte gibt es schon, und sie ist freigegeben. Du klärst nichts neu mit dem 
 ## Einfacher Weg
 
 1. Unklares mit dem Menschen klären (`/grill-me`); Fakten suchst du selbst. Lässt sich ein Skill von super-board nicht aufrufen, nennt `harness software anleitung <Skill>` seine Datei (für `/grill-me` ist es `grilling`): lies sie ganz und richte dich danach.
-2. Eine Karte im Ticketformat anlegen: `harness karte anlegen --titel … --problem … --intent … --goal … --scope … --zitat <Wortlaut> -- <Schritt 1> <Schritt 2>`. Der Auftrag im Chat ist die Freigabe.
+2. Eine Karte im Ticketformat anlegen: `harness karte anlegen --titel … --problem … --intent … --goal … --scope … --zitat <Wortlaut> -- <Schritt 1> <Schritt 2>`. Der Auftrag im Chat ist die Freigabe: Nimm als Wortlaut den Satz, mit dem der Mensch die Arbeit verlangt hat, Zeichen für Zeichen; ein Gruß oder eine Frage zählt nicht.
 3. Beginnen und abarbeiten wie auf dem direkten Weg.
 4. Testen nach `/super-qa`: jedes Kriterium mit Beleg durchgehen, `harness karte bericht <Nummer> --getestet <je Punkt: getan, gesehen>`.
 5. Prüfen nach `/super-review`: das Ergebnis gegen den Auftrag halten, `harness karte bericht <Nummer> --geprueft <was, womit, was auffiel>`.
@@ -41,7 +41,11 @@ Die Karte gibt es schon, und sie ist freigegeben. Du klärst nichts neu mit dem 
 
 ## Erweiterter Weg und Software-Weg
 
-Du bist Orchestrator und startest super-board selbst: Skill `board-abarbeiten`. Auf dem Software-Weg kommen Arbeitskopie, Tests, Änderungsanfrage und Prüfgate dazu; zusammengeführt wird erst nach dem Menschen.
+Du bist Orchestrator und startest super-board selbst: Skill `board-abarbeiten`. Auf dem Software-Weg kommen Arbeitskopie, Tests, Änderungsanfrage (Pull Request) und Prüfgate dazu. Dort endet eine Karte in dieser Reihenfolge:
+
+1. Der Prüfer schreibt sein Ja als Bericht an die Karte. Damit ist er fertig; die Karte bleibt in Review.
+2. Der Mensch bekommt den Pull Request vorgelegt und lässt ihn zusammenführen.
+3. Danach schließt die Karte, wer sie steuert: `harness karte abschliessen <Nummer>`. Vorher hält der Befehl an und sagt, worauf sie wartet. Hat GitHub sie beim Zusammenführen schon geschlossen, bringt er sie nach Done.
 
 ## Spalten
 

@@ -20,7 +20,8 @@ super-board macht die Arbeit: Es nimmt die Karten aus Ready und startet je Spalt
 1. Wechsle in den Ordner des Projekts und starte `/super-board run`. Die Auftragskarte selbst läuft nicht mit, nur ihre Unterkarten.
 2. Modell und Aufwand je Agententyp setzt der Harness ein. Er prüft jeden Start: Steht dort „Angehalten: …“, tu, was der Satz sagt, und starte dann neu. Er sagt auch, wie viele Karten gerade gleichzeitig laufen dürfen.
 3. Ein bis fünf Karten mit Code gehen auch ohne Lauf auf einem gemeinsamen Zweig: `/implement-spec`. Ist es unklar und groß, hilft vorher `/wayfinder`.
-4. Was in Blocked liegt oder auf das Zusammenführen wartet, legst du dem Menschen vor: die Karte, die Frage, deine Empfehlung.
+4. Was in Blocked liegt, legst du dem Menschen vor: die Karte, die Frage, deine Empfehlung.
+5. Auf dem Software-Weg schließt eine Karte erst, wenn ihr Pull Request zusammengeführt ist. Der Prüfer schreibt sein Ja als Bericht an sie und ist damit fertig; bis dahin bleibt sie in Review, in einem Lauf legt super-board sie mit seiner Bitte an den Menschen in Blocked. Du legst ihm den Pull Request vor. Ist er nach seinem Wort zusammengeführt, schließt du die Karte: `harness karte abschliessen <Nummer>`.
 
 Soll ein Rechner das Board ohne offene Sitzung abarbeiten, zum Beispiel ein Firmenrechner, ist das der Runner: `harness runner einrichten` legt ihn ausgeschaltet an, `harness runner stand` zeigt ihn. Einschalten kann ihn nur der Mensch (`harness runner einschalten`) oder der Installer.
 

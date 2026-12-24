@@ -1,5 +1,7 @@
 // Was an einer Karte bewiesen ist: Test und Prüfung aus ihren Kommentaren. Es zählen die Berichte des Harness und die von super-board („[qa] [report] ✅ …“).
 // Ein Bericht gilt nur für den Stand, den er gesehen hat: nach der letzten Rückgabe und nach der letzten Änderung am Text der Karte (dazu gehört jeder Haken).
+import fs from "node:fs";
+import path from "node:path";
 import { HarnessError } from "../lib/result.mjs";
 import * as store from "../sessions/store.mjs";
 import { markOf, withoutMarks } from "./text.mjs";
@@ -18,7 +20,7 @@ export function evidence(entry) {
     if (mark.offen === "ja" || /^❌ Not done:/mu.test(entry.body)) return null;
     const test = mark.test === "ja" || (mark.typ === "tester" && mark.pruefung === "ja");
     if (!test && mark.pruefung !== "ja") return null;
-    return { art: test ? "test" : "pruefung", zeit, wer: `${mark.sitzung ?? ""}|${mark.agent ?? ""}`, typ: mark.typ ?? null, mensch: mark.von === "mensch" };
+    return { art: test ? "test" : "pruefung", zeit, wer: `${mark.sitzung ?? ""}|${mark.agent ?? ""}`, sitzung: mark.sitzung ?? null, agent: mark.agent ?? null, typ: mark.typ ?? null, mensch: mark.von === "mensch" };
   }
   const board = mark ? null : BOARD_REPORT.exec(withoutMarks(entry.body));
   if (!board) return null;
@@ -28,6 +30,19 @@ export function evidence(entry) {
 /** Ob dieser Agent (null: die Sitzung selbst) an der Karte gebaut hat; ohne Nummer zählt jede Karte des Repos. */
 export const builtBy = (record, { repo, nummer }, agent) => Object.entries(record?.gebaut ?? {}).some(([key, agents]) => agents.includes(agent ?? "")
   && (nummer ? key.toLowerCase() === `${repo}#${nummer}`.toLowerCase() : key.toLowerCase().startsWith(`${repo}#`.toLowerCase())));
+
+/** Ob es diese Sitzung wirklich gab: Einen Merker legt auch ein Befehl mit einer erfundenen Kennung an; der Ordner darin kommt nur von ihrem Hook. */
+export const reported = (record) => Boolean(record?.cwd);
+
+/**
+ * Was der Harness über den Schreiber weiß, den ein Zeichen nennt: `gebaut`, und `unbekannt`, wenn es seine Sitzung hier nicht gibt oder neben ihrem Protokoll kein solcher Agent steht. Ein Zeichen
+ * kann jeder in einen Kommentar schreiben; dass ein Mensch geschrieben hat (von=mensch), lässt sich hier nicht nachsehen, solche Kommentare hält die Sperre beim Schreiben an.
+ */
+function writerOf(ctx, card, { sitzung, agent }) {
+  const record = sitzung ? store.read(ctx.harness, sitzung) : null;
+  const agents = record?.transcript ? path.join(record.transcript.replace(/\.jsonl$/u, ""), "subagents") : null;
+  return { gebaut: builtBy(record, card, agent), unbekannt: !reported(record) || Boolean(agent && agents && fs.existsSync(agents) && !store.agentFile(record.transcript, agent)) };
+}
 
 /**
  * Die Belege aus den Kommentaren einer Karte. Wer einen Bericht von super-board schrieb, steht nicht im Kommentar; hat ihn dieser Rechner hinausgehen sehen (guards/board-reports.mjs), kommt es
@@ -43,6 +58,7 @@ export function evidences(ctx, { repo, nummer }, comments) {
   };
   return comments.map((entry) => {
     const found = evidence(entry);
+    if (found && "sitzung" in found) return found.mensch ? found : { ...found, ...writerOf(ctx, { repo, nummer }, found) };
     const by = found && !markOf(entry.body) ? writer(entry.body) : null;
     return by ? { ...found, wer: by.wer, gebaut: by.gebaut } : found;
   }).filter(Boolean);
@@ -59,7 +75,7 @@ export function nextRound(entries, max) {
 export function valid(entries, { geaendert = null, danach }) {
   const since = entries.filter((entry) => entry.art === "rueckgabe").map((entry) => entry.zeit).concat(geaendert ?? "").sort().at(-1);
   const agents = onBoard(danach);
-  const fits = (entry, typ) => entry.mensch || !agents || (entry.typ === typ && !entry.gebaut);
+  const fits = (entry, typ) => entry.mensch || !agents || (entry.typ === typ && !entry.gebaut && !entry.unbekannt);
   const all = (art, typ) => entries.filter((entry) => entry.art === art && fits(entry, typ));
   const fresh = (art, typ) => all(art, typ).filter((entry) => entry.zeit >= since);
   const checks = fresh("pruefung", "pruefer");
@@ -76,7 +92,9 @@ export function demandProof(nummer, entries, { geaendert, danach }) {
   const found = valid(entries, { geaendert, danach });
   if (found.test && found.pruefung) return found;
   const agents = onBoard(danach);
-  const own = (art) => (agents && entries.some((entry) => entry.art === art && entry.gebaut) ? " Den Bericht dazu hat jemand geschrieben, der selbst an der Karte gebaut hat; er zählt nicht." : "");
+  const last = (art) => (agents && entries.findLast((entry) => entry.art === art && (entry.gebaut || entry.unbekannt))) || {};
+  const own = (art) => (last(art).gebaut ? " Den Bericht dazu hat jemand geschrieben, der selbst an der Karte gebaut hat; er zählt nicht."
+    : last(art).unbekannt ? " Der Bericht dazu nennt eine Sitzung oder einen Agenten, den dieser Harness nicht kennt; er zählt nicht." : "");
   const old = (word) => `${word} ist älter als die letzte Änderung oder Rückgabe der Karte.`;
   if (!found.test) {
     throw new HarnessError(`An Karte ${nummer} steht kein gültiger Test${agents ? " eines Testers" : ""}.${own("test")}${found.altTest ? ` ${old("Der vorhandene")}` : ""} ${agents ? "Starte dafür einen eigenen Agenten (tester)." : `Geh die Kriterien durch und schreib „harness karte bericht ${nummer} --getestet <je Punkt: getan, gesehen>“.`}`, "KEIN_TEST");

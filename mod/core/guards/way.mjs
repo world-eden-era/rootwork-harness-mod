@@ -195,5 +195,6 @@ export async function handle(input, ctx) {
   if (level === "aus") return null;
   if (report) return say(level, report);
   const files = typeof command === "string" ? list.flatMap(writtenFiles) : [file ?? notebook].filter((name) => typeof name === "string").map((name) => path.resolve(ctx.cwd, name));
+  const wrong = await (await load("./card-work.mjs")).wrongWork(ctx, { input, list, files, free: FREE }); if (wrong) return say(level, wrong);
   return (await atClosing(list, ctx, level)) ?? (await atDelivery(input, list, ctx, level)) ?? whileWorking(files, ctx, level);
 }

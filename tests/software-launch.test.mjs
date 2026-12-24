@@ -81,8 +81,9 @@ test("Karten eines gestarteten Laufs zählen vom Start an mit, auch in einem and
   assert.equal((await other.go(cards(1))).block, undefined);
   const third = { ...s.ctx, session: "s-3" };
   assert.match((await check(third, { args: { cards: cards(3) }, dir: s.dir }, ROOMY)).block, /und 2 laufen schon \(acme\/demo#1, acme\/probe#1\)\. Warte, bis eine Karte fertig ist.* Ein abgebrochener Lauf zählt höchstens 30 Minuten mit\.$/u);
-  // Auch wer eine Karte selbst beginnt, kommt nicht daran vorbei.
-  await assert.rejects(startCard({ ...third, person: true }, { card: { projekt: "demo", nummer: 3 } }), { code: "VOLL" });
+  // Auch ein Agent, der eine Karte ohne Lauf beginnt, kommt nicht daran vorbei; ein Mensch erfährt nur, was schon läuft.
+  await assert.rejects(startCard({ ...third, agent: "a-3", env: { CLAUDE_CODE_SESSION_ID: "s-3" } }, { card: { projekt: "demo", nummer: 3 }, type: "bauer" }), { code: "VOLL" });
+  assert.match((await startCard({ ...third, person: true }, { card: { projekt: "demo", nummer: 3 } })).hinweise.join(" "), /laufen schon 2 Karten/u);
 });
 
 test("Zwei Läufe, die im selben Augenblick starten, kommen nicht beide durch", async (t) => {

@@ -213,11 +213,30 @@ export async function projectOfRepo(ctx, repo) {
   return undefined;
 }
 
+/** Die Karte, die ein Zweig nennt (issue-12-… und loop/issue-12 bei super-board, karte-12), oder null. */
+const cardOfBranch = (branch) => Number(/(?:^|\/)(?:issue|karte)-(\d{1,6})(?:-|$)/u.exec(branch ?? "")?.[1]) || null;
+
 /** Ein Pull Request: { karten, ziel }. `karten` schließt er oder nennt sein Zweig (loop/issue-12), `ziel` ist der Zweig, in den er geht. Ohne Nummer gilt der ausgecheckte Zweig. */
 export async function readPull(ctx, repo, nummer, { cwd, ...options } = {}) {
   const raw = JSON.parse(await gh(ctx, ["pr", "view", ...(nummer ? [String(nummer)] : []), ...(repo ? ["-R", repo] : []), "--json", "closingIssuesReferences,headRefName,baseRefName"], { ...options, cwd }));
-  const named = /(?:^|\/)(?:issue|karte)-(\d{1,6})(?:-|$)/u.exec(raw.headRefName ?? "")?.[1];
-  return { karten: [...new Set([...(raw.closingIssuesReferences ?? []).map((issue) => issue.number), ...(named ? [Number(named)] : [])])], ziel: raw.baseRefName ?? null };
+  const named = cardOfBranch(raw.headRefName);
+  return { karten: [...new Set([...(raw.closingIssuesReferences ?? []).map((issue) => issue.number), ...(named ? [named] : [])])], ziel: raw.baseRefName ?? null };
+}
+
+const PULLS = `query($o:String!,$n:String!,$i:Int!){repository(owner:$o,name:$n){
+  issue(number:$i){closedByPullRequestsReferences(first:20,includeClosedPrs:true){nodes{number state isDraft}}}
+  pullRequests(first:100,orderBy:{field:UPDATED_AT,direction:DESC}){nodes{number state isDraft body headRefName}}
+}}`;
+/**
+ * Die Pull Requests zu einer Karte, ohne die verworfenen: [{ number, state, isDraft }]. Verbunden sind sie wie bei super-board: mit einem schließenden Satz („Closes #12“, auch mehrere
+ * Karten auf einem gemeinsamen Zweig) oder über den Namen des Zweigs. GitHub selbst verbindet nur, was auf den Standardzweig geht; darum zählt beides.
+ */
+export async function pullsOf(ctx, repo, nummer, options) {
+  const found = (await graphql(ctx, PULLS, { ...split(repo), i: nummer }, options)).repository;
+  const names = new RegExp(`\\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?):?\\s+(?:([\\w.-]+/[\\w.-]+))?#${nummer}(?!\\d)`, "giu");
+  const closes = (body) => [...(body ?? "").matchAll(names)].some(([, other]) => !other || other.toLowerCase() === repo.toLowerCase());
+  const linked = [...(found.issue?.closedByPullRequestsReferences?.nodes ?? []), ...found.pullRequests.nodes.filter((pull) => cardOfBranch(pull.headRefName) === nummer || closes(pull.body))];
+  return [...new Map(linked.map((pull) => [pull.number, pull])).values()].filter((pull) => pull.state !== "CLOSED");
 }
 
 /** Das Konto, mit dem gh für dieses Projekt angemeldet ist. */
