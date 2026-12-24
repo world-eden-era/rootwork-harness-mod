@@ -45,6 +45,7 @@ export const HANDLERS = {
     { file: "rules/pre-tool.mjs", tools: /^(Agent|Task)$/u, raw: true },
     { file: "rules/agent-role.mjs" },
   ],
+  PostToolUse: [{ file: "projects/post-tool.mjs", tools: /^(Bash|PowerShell)$/u, beside: true }],
   Stop: [{ file: "guards/way-stop.mjs" }, { file: "repo/stop.mjs" }],
   SessionEnd: [{ file: "sessions/session-end.mjs", beside: true }],
 };

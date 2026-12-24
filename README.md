@@ -17,7 +17,9 @@ Im Alltag macht das der Installer von Rootwork. Von Hand, aus einer Kopie dieses
 node install.mjs install --target <Harness-Ordner>
 ```
 
-Jedes Git-Repo unter `user-projects/` wird dabei einmal eingetragen und genannt; `--ohne-projekte` lässt das weg. Diese Angaben schließen vorhandene Anmeldungen gleich mit an:
+Jedes Git-Repo unter `user-projects/` wird dabei einmal eingetragen und genannt; `--ohne-projekte` lässt das weg. Was später dazukommt, trägt der Harness selbst ein: gleich nach dem Befehl, wenn eine Sitzung es klont oder anlegt, sonst beim nächsten Start einer Sitzung im Harness-Ordner. Eine Lücke bleibt: Klonst du ein Projekt außerhalb von Claude und öffnest es dort als Erstes, lädt diese Sitzung den Harness nicht, und keine seiner Sperren gilt. Starte darum vorher eine Sitzung im Harness-Ordner oder trag es mit `harness projekt eintragen --projekt <Name>` ein.
+
+Diese Angaben schließen vorhandene Anmeldungen gleich mit an:
 
 | Schalter | Wofür |
 | --- | --- |
