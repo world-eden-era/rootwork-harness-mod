@@ -122,13 +122,19 @@ test("liste --spalte zeigt die offenen Karten der Spalte mit Zuständigen, Auftr
   const found = await s.run(["karte", "liste", "--spalte", "ready", "--projekt", "alpha"]);
   assert.equal(found.satz, "3 offene Karten in Ready.");
   assert.equal(found.text, [
-    "#1 Liste sortieren · Weg: erweitert · zuständig: niemand · Auftrag: da · Plan: 2 Schritte",
-    "#2 Alte Karte · Weg: erweitert · zuständig: niemand · Auftrag: es fehlt Intent, Goal, Scope · Plan: fehlt",
-    "#3 Ticket zur Spec · Weg: erweitert · zuständig: ich, du · Auftrag: in der Spec · Plan: fehlt",
+    "#1 Liste sortieren · Weg: erweitert · zuständig: niemand · Auftrag: da · Plan: 2 Schritte · Güte: reicht",
+    "#2 Alte Karte · Weg: erweitert · zuständig: niemand · Auftrag: es fehlt Intent, Goal, Scope · Plan: fehlt · Güte: reicht nicht",
+    "#3 Ticket zur Spec · Weg: erweitert · zuständig: ich, du · Auftrag: in der Spec · Plan: fehlt · Güte: Der Abschnitt „## Blocked by“ fehlt oder ist nicht zu lesen: Es gehört „- None.“ hinein oder je Zeile „- #12 — warum“. Sonst beginnt super-board die Karte nie.",
   ].join("\n"));
   assert.equal(found.daten.abgeschnitten, false);
   const spec = await s.run(["karte", "ergaenzen", "3", "--intent", "Egal.", "--", "Schritt"]);
   assert.equal(spec.satz, "Nachgetragen an Karte 3: 1 Schritt. Der Auftrag dieser Karte steht in der Spec, dort gehört er hin.");
+  // Worauf eine Karte wartet, lässt sich nachtragen; was schon dasteht, bleibt.
+  assert.match((await s.run(["karte", "ergaenzen", "3", "--nach", "1"])).satz, /^Nachgetragen an Karte 3: Reihenfolge\./u);
+  assert.match(s.github.issues.get(3).body, /## Blocked by\n- #1 — muss vorher fertig sein\s*$/u);
+  assert.match((await s.run(["karte", "ergaenzen", "3", "--nach", "keine"])).satz, /Schon da und unverändert: Reihenfolge\./u);
+  await s.run(["karte", "ergaenzen", "1", "--nach", "keine"]);
+  assert.match(s.github.issues.get(1).body, /## Blocked by\n- None\.\s*$/u);
   assert.equal((await s.run(["karte", "liste", "--spalte", "QA"])).text, "Keine offene Karte in QA.");
   await fails(s.run(["karte", "liste", "--spalte", "Irgendwo"]), "SPALTE_UNBEKANNT");
   await fails(s.run(["karte", "liste", "--spalte"]), "SCHALTER_WERT");

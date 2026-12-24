@@ -6,9 +6,11 @@ import { startCard } from "../sessions/index.mjs";
 import { connectBoard } from "./board.mjs";
 import { WAY_NAMES, WAYS } from "../lib/defaults.mjs";
 import { addSubSteps, columnName, comment, completeCard, createCard, finish, listColumn, listInWork, move, readCard, report, sendBack, setStatus, setWay, tickStep } from "./index.mjs";
+import { KINDS } from "./github.mjs";
 import { saidByOwner } from "./owner.mjs";
+import { quality } from "./quality.mjs";
 import { buildText, checklist, points } from "./text.mjs";
-import { wayOf } from "./way.mjs";
+import { onBoard, wayOf } from "./way.mjs";
 
 const PROJECT = "[--projekt <Name>]";
 const TYPE = "[--typ bauer|tester|pruefer|planer|orchestrator]";
@@ -40,13 +42,25 @@ function newText(ctx, args) {
   const plan = args.rest.map(text).filter(Boolean);
   const missing = [...["problem", "intent", "goal", "scope"].filter((name) => !values[name]).map((name) => `--${name}`), ...(plan.length ? [] : ["die Schritte nach „--“"])];
   if (missing.length) throw new HarnessError(`Der Karte fehlt: ${missing.join(", ")}. Problem, Intent, Goal und Scope leitest du aus dem Auftrag ab.`, "KARTE_UNVOLLSTAENDIG");
-  return buildText({ ...values, plan, belegt: ctx.person || saidByOwner(ctx, values.zitat) });
+  return buildText({ ...values, plan, nach: before(args.nach) ?? [], belegt: ctx.person || saidByOwner(ctx, values.zitat) });
+}
+
+/** „--nach 12,13“ oder „--nach keine“: die Karten, die vorher fertig sein müssen; null ohne Angabe. */
+function before(value) {
+  const given = text(value);
+  if (!given) return null;
+  const nach = /^keine?$/iu.test(given) ? [] : given.split(/[\s,]+/u).map((part) => part.replace(/^#/u, "")).filter(Boolean);
+  if (nach.some((part) => !/^[1-9]\d*$/u.test(part))) throw new HarnessError("--nach nennt die Nummern der Karten, die vorher fertig sein müssen, zum Beispiel --nach 12,13, oder „keine“.", "NACH_UNKLAR");
+  return nach;
 }
 
 const upper = (name) => name[0].toUpperCase() + name.slice(1);
 
-/** Eine Zeile der Spaltenliste: Nummer, Titel, Zuständige und ob Auftrag und Plan da sind. */
-const columnRow = (k) => `#${k.nummer} ${k.titel} · Weg: ${k.weg} · zuständig: ${k.zustaendige.join(", ") || "niemand"} · Auftrag: ${k.inSpec ? "in der Spec" : k.fehlt.length ? `es fehlt ${k.fehlt.map(upper).join(", ")}` : "da"} · Plan: ${k.plan ? `${k.plan} ${k.plan === 1 ? "Schritt" : "Schritte"}` : "fehlt"}`;
+/** Was an der Karte nicht reicht, ohne das, was in der Zeile schon steht (Auftrag und Plan). */
+const worth = ({ fehler, hinweise }) => [...fehler, ...hinweise].filter((entry) => !/^(?:Der Auftrag fehlt|Im Auftrag fehlt|An der Karte steht kein Plan)/u.test(entry)).join(" ") || (fehler.length ? "reicht nicht" : "reicht");
+
+/** Eine Zeile der Spaltenliste: Nummer, Titel, Zuständige, ob Auftrag und Plan da sind und ob sie zum Arbeiten reichen. */
+const columnRow = (k) => k.unterkarten.gesamt ? `#${k.nummer} ${k.titel} · Auftragskarte: ${k.unterkarten.fertig} von ${k.unterkarten.gesamt} Unterkarten fertig` : `#${k.nummer} ${k.titel} · Weg: ${k.weg} · zuständig: ${k.zustaendige.join(", ") || "niemand"} · Auftrag: ${k.inSpec ? "in der Spec" : k.fehlt.length ? `es fehlt ${k.fehlt.map(upper).join(", ")}` : "da"} · Plan: ${k.plan ? `${k.plan} ${k.plan === 1 ? "Schritt" : "Schritte"}` : "fehlt"} · Güte: ${worth(k.guete)}`;
 
 async function inColumn(ctx, spalte) {
   if (!spalte) throw new HarnessError("Es fehlt die Spalte, zum Beispiel --spalte Ready.", "SPALTE_FEHLT");
@@ -59,7 +73,7 @@ async function inColumn(ctx, spalte) {
 
 export const commands = {
   anlegen: {
-    hilfe: `--titel <Titel> --problem … --intent … --goal … --scope … [--zitat <Wortlaut>] [--kontext …] [--fix …] [--risiko …] [--weg ${WAY}] [--unter <Nummer der Auftragskarte>] [--spalte Ready] ${PROJECT} (oder --datei <Text>) -- <Schritt> <Schritt>`,
+    hilfe: `--titel <Titel> --problem … --intent … --goal … --scope … [--zitat <Wortlaut>] [--kontext …] [--fix …] [--risiko …] [--weg ${WAY}] [--unter <Nummer der Auftragskarte>] [--nach <Nummern, die vorher fertig sein müssen>] [--art bug|feature|qa] [--spalte Ready] ${PROJECT} (oder --datei <Text>) -- <Schritt> <Schritt>`,
     async run(ctx, args) {
       const titel = text(args.titel);
       if (!titel) throw new HarnessError("Es fehlt der Titel (--titel).", "TITEL_FEHLT");
@@ -67,13 +81,17 @@ export const commands = {
       if ([...titel].length > max) throw new HarnessError(`Der Titel ist zu lang (höchstens ${max} Zeichen).`, "TITEL_LANG");
       const body = newText(ctx, args);
       const unter = text(args.unter) || null;
+      const art = text(args.art).toLowerCase() || null;
+      if (art && !KINDS[art]) throw new HarnessError(`Die Art „${art}“ gibt es nicht. Es gibt: ${Object.keys(KINDS).join(", ")}.`, "ART_UNBEKANNT");
       // Der Weg hängt an der Karte: Eine spätere Änderung der Einstellung ändert vorhandene Karten nicht.
-      const made = await createCard(ctx, { projekt: ctx.project, titel, text: body, unter, weg: text(args.weg).toLowerCase() || wayOf(ctx).weg });
+      const made = await createCard(ctx, { projekt: ctx.project, titel, text: body, unter, art, weg: text(args.weg).toLowerCase() || wayOf(ctx).weg });
       // Eine andere Spalte als Backlog läuft über dieselben Regeln wie das Verschieben.
       const spalte = text(args.spalte);
       if (spalte && spalte.toLowerCase() !== columnName(ctx, "Backlog").toLowerCase()) await move(ctx, { projekt: ctx.project, nummer: made.nummer, spalte });
       const quoted = !ctx.person && text(args.zitat) && !saidByOwner(ctx, text(args.zitat)) ? " Der Wortlaut steht in keiner Sitzung dieses Harness; darum gilt sie noch nicht als Auftrag des Menschen." : "";
-      return done(`Karte ${made.nummer} ist angelegt (${WAY_NAMES[made.weg]}): ${titel}${quoted}`, made);
+      const weak = quality(body, { board: onBoard(made.danach) });
+      const improve = [...weak.fehler, ...weak.hinweise];
+      return done(`Karte ${made.nummer} ist angelegt (${WAY_NAMES[made.weg]}): ${titel}${quoted}${improve.length ? ` Bessere sie nach: ${improve.join(" ")}` : ""}`, { ...made, guete: weak });
     },
   },
   zeigen: {
@@ -93,17 +111,19 @@ export const commands = {
     },
   },
   ergaenzen: {
-    hilfe: `<Nummer> [--problem …] [--intent …] [--goal …] [--scope …] [--zitat <Wortlaut>] ${PROJECT} -- <Schritt> <Schritt>  trägt an einer vorhandenen Karte nach, was fehlt`,
+    hilfe: `<Nummer> [--problem …] [--intent …] [--goal …] [--scope …] [--zitat <Wortlaut>] [--nach <Nummern|keine>] ${PROJECT} -- <Schritt> <Schritt>  trägt an einer vorhandenen Karte nach, was fehlt`,
     async run(ctx, args) {
       const werte = Object.fromEntries(["problem", "intent", "goal", "scope"].map((name) => [name, text(args[name])]).filter(([, value]) => value));
       const zitat = text(args.zitat);
       const plan = args.rest.map(text).filter(Boolean);
-      const given = [...Object.keys(werte).map(upper), ...(zitat ? ["Wortlaut"] : []), ...(plan.length ? ["Plan"] : [])];
-      if (!given.length) throw new HarnessError("Es fehlt, was nachgetragen werden soll: --problem, --intent, --goal, --scope, --zitat oder die Schritte nach „--“.", "TEXT_FEHLT");
-      const made = await completeCard(ctx, { projekt: ctx.project, nummer: word(args), werte, zitat, plan });
+      const nach = before(args.nach);
+      const given = [...Object.keys(werte).map(upper), ...(zitat ? ["Wortlaut"] : []), ...(plan.length ? ["Plan"] : []), ...(nach ? ["Reihenfolge"] : [])];
+      if (!given.length) throw new HarnessError("Es fehlt, was nachgetragen werden soll: --problem, --intent, --goal, --scope, --zitat, --nach oder die Schritte nach „--“.", "TEXT_FEHLT");
+      const made = await completeCard(ctx, { projekt: ctx.project, nummer: word(args), werte, zitat, plan, nach });
       const added = made.dazu.map((name) => (/Schritte?$/u.test(name) ? "Plan" : name));
-      const inSpec = made.fehlt.inSpec && given.some((name) => name !== "Plan");
-      const kept = given.filter((name) => !added.includes(name) && !(inSpec && name !== "Plan"));
+      const own = ["Plan", "Reihenfolge"];
+      const inSpec = made.fehlt.inSpec && given.some((name) => !own.includes(name));
+      const kept = given.filter((name) => !added.includes(name) && !(inSpec && !own.includes(name)));
       const open = [...made.fehlt.punkte.map(upper), ...(made.fehlt.plan ? ["Plan"] : [])];
       return done([
         made.dazu.length ? `Nachgetragen an Karte ${made.nummer}: ${made.dazu.join(", ")}.` : `An Karte ${made.nummer} ist nichts geändert.`,

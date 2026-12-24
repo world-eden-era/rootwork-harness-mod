@@ -93,8 +93,10 @@ export function fromOwner(body, labels = []) {
 const oneLine = (text) => String(text ?? "").replace(/\s+/gu, " ").trim();
 const quote = (text) => String(text).trim().split("\n").map((line) => `> ${line.trim()}`).join("\n");
 
-/** Der Text einer neuen Karte: Ticketformat von super-board, davor der Auftrag. `belegt`: der Wortlaut stammt nachweislich vom Menschen. */
-export function buildText({ problem, intent, goal, scope, zitat, kontext, fix, plan, risiko, belegt = true }) {
+const waits = (nach) => (nach.length ? nach.map((nummer) => `- #${nummer} — muss vorher fertig sein`) : ["- None."]);
+
+/** Der Text einer neuen Karte: Ticketformat von super-board, davor der Auftrag. `belegt`: der Wortlaut stammt nachweislich vom Menschen; `nach`: die Karten, die vorher fertig sein müssen. */
+export function buildText({ problem, intent, goal, scope, zitat, kontext, fix, plan, risiko, nach = [], belegt = true }) {
   const order = [["Problem", problem], ["Intent", intent], ["Goal", goal], ["Scope", scope]].map(([name, text]) => `**${name}:** ${oneLine(text)}`);
   if (zitat) order.push(`**Wortlaut:**\n\n${quote(zitat)}`);
   if (zitat && !belegt) order.push(ADDED);
@@ -105,7 +107,7 @@ export function buildText({ problem, intent, goal, scope, zitat, kontext, fix, p
     "## Fix", oneLine(fix) || oneLine(goal), "",
     "## Acceptance Criteria", plan.map((step) => `- [ ] ${oneLine(step)}`).join("\n"), "",
     "## Risk", oneLine(risiko) || "🟡 **Medium** · nicht eingeschätzt", "",
-    "## Blocked by", "- None.", "",
+    "## Blocked by", ...waits(nach), "",
   ].join("\n");
 }
 
@@ -149,9 +151,9 @@ const title = (name) => name[0].toUpperCase() + name.slice(1);
 
 /**
  * Trägt nach, was fehlt, und ändert keine vorhandene Zeile: `{ text, dazu }`. `dazu` nennt, was dazukam.
- * `belegt`: ob der Wortlaut nachweislich vom Menschen stammt; sonst zählt die Karte dadurch nicht als sein Auftrag.
+ * `belegt`: ob der Wortlaut nachweislich vom Menschen stammt; sonst zählt die Karte dadurch nicht als sein Auftrag. `nach`: die Karten, die vorher fertig sein müssen (leer: keine).
  */
-export function supplement(body, { werte = {}, zitat = "", plan = [], labels = [], belegt = false }) {
+export function supplement(body, { werte = {}, zitat = "", plan = [], labels = [], belegt = false, nach = null }) {
   const lines = String(body ?? "").split("\n");
   const cr = String(body ?? "").includes("\r\n") ? "\r" : "";
   const rootwork = isRootwork(body);
@@ -180,12 +182,15 @@ export function supplement(body, { werte = {}, zitat = "", plan = [], labels = [
     else if (rootwork) create(lines, (heading) => heading === "personenblock", ["## Checkliste", ...boxes], cr);
     else create(lines, (heading) => ["risk", "blocked by"].includes(heading), ["## Acceptance Criteria", ...boxes], cr);
   }
+  const order = nach !== null && !section(body, "blocked by");
+  if (order && bounds(lines.join("\n"), "blocked by")) append(lines, "blocked by", waits(nach), cr);
+  else if (order) create(lines, (heading) => heading === "personenblock", ["## Blocked by", ...waits(nach)], cr);
   let text = lines.join("\n");
   if (!belegt && !fromOwner(body, labels) && fromOwner(text, labels)) {
     append(lines, "auftrag", [ADDED], cr);
     text = lines.join("\n");
   }
-  return { text, dazu: [...fill.map(title), ...(words.length ? ["Wortlaut"] : []), ...(steps.length ? [steps.length === 1 ? "1 Schritt" : `${steps.length} Schritte`] : [])] };
+  return { text, dazu: [...fill.map(title), ...(words.length ? ["Wortlaut"] : []), ...(steps.length ? [steps.length === 1 ? "1 Schritt" : `${steps.length} Schritte`] : []), ...(order ? ["Reihenfolge"] : [])] };
 }
 
 /** Hängt Unterpunkte unter den Schritt in Zeile `zeile` (eingerückt, hinter seine vorhandenen Unterpunkte), ohne Zeile ans Ende des Plans. */

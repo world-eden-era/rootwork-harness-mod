@@ -11,6 +11,7 @@ import * as sessions from "../sessions/store.mjs";
 import * as gitHub from "./github.mjs";
 import { namesCard, saidByOwner } from "./owner.mjs";
 import { demandProof, evidence, nextRound, valid } from "./proof.mjs";
+import { quality } from "./quality.mjs";
 import { addSteps, checklist, fromOwner, markOf, missing, points, supplement, tickLine, withMark, withoutMarks } from "./text.mjs";
 import { labelLook, mayLabel, onBoard, wayLabel, wayOf, waysOn } from "./way.mjs";
 
@@ -130,7 +131,10 @@ export async function listColumn(ctx, { projekt = ctx.project, spalte }) {
   const found = await gitHub.boardItems(ctx, board.id, statusFilter(ctx, [column]), { projekt, max: ctx.settings.board.listeMax });
   const karten = found.karten.map((item) => item.karte).filter((card) => card.offen && card.repo?.toLowerCase() === repo.toLowerCase()).map((card) => {
     const gaps = missing(card.text);
-    return { nummer: card.nummer, titel: card.titel, weg: wayFor(ctx, projekt, card).weg, zustaendige: card.zustaendige, fehlt: gaps.punkte, inSpec: gaps.inSpec, plan: checklist(card.text).length, url: card.url };
+    const { weg, danach } = wayFor(ctx, projekt, card);
+    // Eine Auftragskarte wird nicht selbst gebaut; geprüft werden ihre Unterkarten.
+    const guete = card.unterkarten.gesamt ? { fehler: [], hinweise: [] } : quality(card.text, { board: onBoard(danach) });
+    return { nummer: card.nummer, titel: card.titel, weg, zustaendige: card.zustaendige, fehlt: gaps.punkte, inSpec: gaps.inSpec, plan: checklist(card.text).length, guete, unterkarten: card.unterkarten, url: card.url };
   });
   return { spalte: column, karten, abgeschnitten: found.mehr, ...(board.unklar ? { hinweis: gitHub.unclearBoard(repo, board) } : {}) };
 }
@@ -182,9 +186,10 @@ async function place(ctx, board, raw, column, projekt) {
 
 /**
  * Legt eine Karte an (auch für den Import): { nummer, url, weg }. Auf den Wegen von super-board ohne Zuständigen, weil es nur solche Karten nimmt.
- * `weg`: der Arbeitsweg, der als Etikett an die Karte kommt; `unter`: die Auftragskarte, unter der sie als Unterkarte steht.
+ * `weg`: der Arbeitsweg, der als Etikett an die Karte kommt; `unter`: die Auftragskarte, unter der sie als Unterkarte steht; `art`: bug, feature oder qa, danach wählt super-board den Weg
+ * durch die Spalten und die Skills des Bauers.
  */
-export async function createCard(ctx, { projekt = ctx.project, titel, text = "", spalte = null, zustaendige = null, weg = null, unter = null }) {
+export async function createCard(ctx, { projekt = ctx.project, titel, text = "", spalte = null, zustaendige = null, weg = null, unter = null, art = null }) {
   const title = String(titel ?? "").replace(/\s+/gu, " ").trim();
   if (!title) throw new HarnessError("Eine Karte braucht einen Titel.", "TITEL_FEHLT");
   const column = spalte ? columnKey(ctx, spalte) : "Backlog";
@@ -202,6 +207,7 @@ export async function createCard(ctx, { projekt = ctx.project, titel, text = "",
   const chosen = zustaendige ?? (ctx.settings.board.zustaendige.length ? ctx.settings.board.zustaendige : ["@me"]);
   const assignees = onBoard(way.danach) ? [] : chosen;
   if (weg) await gitHub.makeLabels(ctx, repo, labels, { [labels[0]]: labelLook(weg) }, { projekt });
+  if (art) { await gitHub.missingLabels(ctx, repo, [art], { projekt }); labels.push(art); }
   const output = await gitHub.gh(ctx, ["issue", "create", "-R", repo, "--title", title, "--body-file", "-", ...labels.flatMap((name) => ["--label", name]), ...assignees.flatMap((login) => ["--assignee", login])], { input: text, projekt });
   const url = output.split(/\s+/u).filter((part) => /^https:\/\/\S+\/issues\/\d+$/u.test(part)).pop();
   if (!url) throw new HarnessError("GitHub hat keine Adresse der neuen Karte genannt. Sieh im Repo nach, bevor du es noch einmal versuchst.", "GH_FEHLER");
@@ -217,7 +223,7 @@ export async function createCard(ctx, { projekt = ctx.project, titel, text = "",
       catch (error) { throw new HarnessError(`Die Karte ${nummer} ist angelegt, steht aber noch nicht auf dem Board: ${error.message}`, "BOARD_FEHLER", { nummer, url }); }
     }
   }
-  return { nummer, url, weg: way.weg };
+  return { nummer, url, weg: way.weg, danach: way.danach };
 }
 
 /** Ein Kommentar mit der Kennung der Sitzung; `art` notiz, bericht, rueckgabe. */
@@ -366,7 +372,7 @@ export async function tickStep(ctx, { projekt = ctx.project, nummer, schritt, ty
 // --- Nachtragen ----------------------------------------------------------------
 
 /** Trägt an einer vorhandenen Karte nach, was fehlt (Frage 40), nach denselben Regeln wie beim Abhaken. Vorhandene Zeilen bleiben, wie sie sind. */
-export async function completeCard(ctx, { projekt = ctx.project, nummer, werte = {}, zitat = "", plan = [] }) {
+export async function completeCard(ctx, { projekt = ctx.project, nummer, werte = {}, zitat = "", plan = [], nach = null }) {
   const repo = await gitHub.repoOf(ctx, projekt);
   const card = number(nummer);
   const me = await gitHub.account(ctx, { projekt });
@@ -376,7 +382,7 @@ export async function completeCard(ctx, { projekt = ctx.project, nummer, werte =
     for (let attempt = 1; attempt <= 3; attempt += 1) {
       const raw = await gitHub.readIssue(ctx, repo, card, { projekt });
       ownCard(raw, me, "ergänzt sie");
-      const wanted = { werte, zitat, plan, labels: raw.labels, belegt };
+      const wanted = { werte, zitat, plan, labels: raw.labels, belegt, nach };
       const next = supplement(raw.text, wanted);
       if (!next.dazu.length) return { text: raw.text, dazu, versuche: attempt };
       // Vor dem Schreiben prüfen, ob der Harness das Nachgetragene wiederfindet (nicht in einem offenen Codeblock).

@@ -187,6 +187,16 @@ export async function makeLabels(ctx, repo, names, looks, options) {
   for (const name of names) await gh(ctx, ["label", "create", name, "--force", "-R", repo, ...(looks[name]?.color ? ["--color", looks[name].color] : []), ...(looks[name]?.description ? ["--description", looks[name].description] : [])], options);
 }
 
+/** Die Etiketten, nach denen super-board eine Karte durch die Spalten führt. */
+export const KINDS = { bug: { color: "d73a4a", description: "Etwas geht nicht" }, feature: { color: "a2eeef", description: "Etwas Neues" }, qa: { color: "bfd4f2", description: "Nur testen, nichts bauen" } };
+/** Legt Etiketten an, die es im Repo noch nicht gibt; ein vorhandenes behält Farbe und Beschreibung. */
+export async function missingLabels(ctx, repo, names, options) {
+  for (const name of names) {
+    try { await gh(ctx, ["label", "create", name, "-R", repo, ...(KINDS[name] ? ["--color", KINDS[name].color, "--description", KINDS[name].description] : [])], options); }
+    catch (error) { if (!/already exists/iu.test(error.daten?.gh ?? error.message)) throw error; }
+  }
+}
+
 /** Hält an, wenn dieses Repo keine Karten haben kann oder nicht zu lesen ist. */
 export async function demandIssues(ctx, repo, options) {
   const found = (await graphql(ctx, "query($o:String!,$n:String!){repository(owner:$o,name:$n){hasIssuesEnabled}}", split(repo), options))?.repository;
