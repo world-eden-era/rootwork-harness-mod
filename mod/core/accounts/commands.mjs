@@ -8,6 +8,7 @@ import { done, HarnessError } from "../lib/result.mjs";
 import { forTerminal } from "../lib/root.mjs";
 import { assignAccount } from "../profiles/assign.mjs";
 import { profileFor } from "../profiles/index.mjs";
+import { connectLogin } from "../system/connect.mjs";
 import { registerAccount } from "../update/claude-accounts.mjs";
 import { ablaufSatz, baldigerAblauf } from "./ablauf.mjs";
 import { anmeldungen, anmeldungFuerProfil, aufErgebnisWarten, standSchreiben, standZeigen } from "./anmeldestand.mjs";
@@ -125,7 +126,7 @@ async function claudeJahr(ctx, s, slug) {
   if (ergebnis.ok || amTerminal()) ergebnisFesthalten(ctx, "claude", slug, ergebnis.grund);
   if (!ergebnis.ok) throw new HarnessError(ergebnis.grund, "JAHRESZUGANG");
   const offen = await registerAccount(ctx, slug);
-  return done(["Der Claude-Jahres-Zugang ist abgelegt. Läufe ohne Bedienung benutzen ihn; harness konto check warnt vor dem Ablauf.", offen].filter(Boolean).join(" "), { konto: slug });
+  return done(["Der Claude-Jahres-Zugang ist abgelegt. Läufe ohne Bedienung benutzen ihn; harness konto check warnt vor dem Ablauf.", offen, (await connectLogin(ctx)).trim()].filter(Boolean).join(" "), { konto: slug });
 }
 
 async function login(ctx, args) {
@@ -156,7 +157,7 @@ async function login(ctx, args) {
   const auftrag = art === "geraetecode"
     ? { githubUrl: eigeneAdresse(args["github-url"]), apiUrl: eigeneAdresse(args["api-url"]), erwartetLogin: text(args["erwartet-login"]), ersetzen: Boolean(args.ersetzen) }
     : { google: cli.google, adresse, erlaubt: adresse ? [] : erwartet, teilrechte: Boolean(args.teilrechte) };
-  const erster = await anmeldungStarten({ harness: ctx.harness, dienst: dienst.id, konto: slug, ordner, art, profil: profil?.id, profilErsetzen: ausdruecklich, ...auftrag });
+  const erster = await anmeldungStarten({ harness: ctx.harness, person: ctx.person, dienst: dienst.id, konto: slug, ordner, art, profil: profil?.id, profilErsetzen: ausdruecklich, ...auftrag });
   const angaben = standZeigen(erster);
   if (erster.stand === "fertig") return done(erster.satz, angaben);
   const weg = erster.code
@@ -269,17 +270,18 @@ async function run(ctx, args) {
   if (!gefunden) throw new HarnessError(`Das Programm ${befehl[0]} ist nicht installiert oder nicht im Suchpfad.`, "PROGRAMM_FEHLT");
   const lauf = spawnSync(...aufruf(gefunden, argumente), { env: umgebung, cwd: ctx.cwd, stdio: "inherit", windowsHide: true, shell: gefunden.ueberShell });
   if (lauf.error) throw new HarnessError(`${befehl[0]} ließ sich nicht starten (${lauf.error.code ?? lauf.error.message}).`, "PROGRAMM_FEHLT");
-  let offen = null;
+  let offen = "";
   if (args.anmelden && dienst) {
     const geklappt = lauf.status === 0;
     if (!geklappt) ergebnisFesthalten(ctx, dienst, slug, `Die Anmeldung mit ${path.parse(befehl[0]).name} wurde nicht abgeschlossen.`);
     else if (belegPruefen(clis[0], cliOrdner(kontoDir, s.register.clis[clis[0]]), { register: s.register }).angemeldet === true) {
       ergebnisFesthalten(ctx, dienst, slug, null);
       // Ein neues Claude-Konto braucht das Plugin, sonst liefen seine Sitzungen ohne den Harness.
-      if (clis[0] === "claude") offen = await registerAccount(ctx, slug);
+      const plugin = clis[0] === "claude" ? await registerAccount(ctx, slug) : null;
+      offen = [plugin, (await connectLogin(ctx)).trim()].filter(Boolean).join(" ");
     }
   }
-  return { ok: true, satz: offen ?? "", ausgang: lauf.status ?? (lauf.signal ? 1 : 0) };
+  return { ok: true, satz: offen, ausgang: lauf.status ?? (lauf.signal ? 1 : 0) };
 }
 
 // ---- bind, env, Konten ---------------------------------------------------------------------------------------------------------------

@@ -5,6 +5,7 @@ import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { HarnessError } from "../lib/result.mjs";
 import { assignAccount } from "../profiles/assign.mjs";
+import { connectLogin } from "../system/connect.mjs";
 import { ablaufMerken } from "./ablauf.mjs";
 import { lebt, profilVormerken, standLesen, standSchreiben, wartetNoch } from "./anmeldestand.mjs";
 import { kontenEinstellungen, kontoEintragSichern, liesKontenRegister, schreibeKontenRegister } from "./einstellungen.mjs";
@@ -15,6 +16,9 @@ import { kontenWurzel } from "./paths.mjs";
 import { googleHerkunftSetzen } from "./uebernehmen.mjs";
 
 export { anmeldungen, standDatei } from "./anmeldestand.mjs";
+
+// So lange darf das Anschließen nach der Zustimmung dauern; es fragt gh nach dem Namen des Kontos.
+const ANSCHLIESSEN_SEK = 120;
 
 const satzAus = (text) => `${String(text).charAt(0).toUpperCase()}${String(text).slice(1)}`.replace(/([^.!?])$/u, "$1.");
 
@@ -65,7 +69,11 @@ async function insProfil({ harness, dienst, konto, profilErsetzen }) {
 /** Führt eine Anmeldung zu Ende und schreibt ihren Stand. `deps` ersetzt in Tests Netz, Wartezeit und Browser. */
 export async function anmelden(auftrag, deps = {}) {
   const { harness, dienst, konto, art } = auftrag;
-  const melde = (stand) => standSchreiben(harness, { dienst, konto, seit: auftrag.seit, pid: process.pid, profile: auftrag.profil ? [auftrag.profil] : [], ...stand });
+  let wartend = null;
+  const melde = (stand) => {
+    if (stand.stand === "wartet") wartend = stand;
+    standSchreiben(harness, { dienst, konto, seit: auftrag.seit, pid: process.pid, profile: auftrag.profil ? [auftrag.profil] : [], ...stand });
+  };
   const jetzt = deps.jetzt ?? Date.now;
   const bis = (sekunden) => new Date(jetzt() + sekunden * 1000).toISOString();
   try {
@@ -73,7 +81,10 @@ export async function anmelden(auftrag, deps = {}) {
     // Welches Konto das Standardkonto bleibt, zählt vor der Anmeldung: Danach hätte auch das neue Konto eine.
     const weg = { kontenDir: kontenWurzel(harness, einstellungen), standard: standardBeimAnlegen(harness, konto), fristMin: einstellungen.anmeldefristMin, melde, bis, jetzt, deps };
     const name = await (art === "geraetecode" ? mitGithub : mitGoogle)(auftrag, weg);
-    melde({ stand: "fertig", name, satz: `Angemeldet als ${name}.${await insProfil(auftrag)}` });
+    // Ab hier ist das Konto angemeldet: Mit der alten Frist gälte es kurz vor ihrem Ende noch als nicht bestätigt.
+    if (wartend) melde({ ...wartend, bis: bis(ANSCHLIESSEN_SEK) });
+    const imProfil = await insProfil(auftrag);
+    melde({ stand: "fertig", name, satz: `Angemeldet als ${name}.${imProfil}${await connectLogin({ harness, env: process.env, person: auftrag.person })}` });
   } catch (fehler) {
     melde({ stand: "fehler", satz: satzAus(fehler.message) });
   }

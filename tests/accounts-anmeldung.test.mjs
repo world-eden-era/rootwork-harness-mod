@@ -1,5 +1,6 @@
 // Anmelden aus dem Fenster und für den Installer: Eine Anmeldung landet im Profil, sagt, dass sie noch wartet, und lässt den Grund stehen, wenn sie scheitert.
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import test from "node:test";
@@ -9,6 +10,7 @@ import { context } from "../mod/core/cli.mjs";
 import { state } from "../mod/core/profiles/index.mjs";
 import { cliAsync, containsSecret, fakeGithub, logins } from "./accounts-helpers.mjs";
 import { makeHarness, read, write } from "./helpers.mjs";
+import { fakeGh } from "./install-helpers.mjs";
 
 const PENDING = "authorization_pending";
 const dev = (h) => context({ cwd: h.harness, env: { ...h.env, ROOTWORK_HARNESS_DEV: "1" } });
@@ -28,6 +30,52 @@ test("Anmelden in einem Profil ohne gewähltes Konto: das Konto steht danach im 
   assert.equal(ended.daten.stand, "fertig");
   assert.deepEqual(profile(h, "firma").dienste.github, { konto: "person", zustand: "angemeldet", anmelden: "harness", grund: null });
   assert.equal(containsSecret(first.stdout + ended.stdout), false);
+});
+
+test("Eine spätere Anmeldung ist sofort angeschlossen: Umgebung der Sitzungen, Git-Angaben, Zugangs-Profil und Agentenkonto", async (t) => {
+  const h = makeHarness(t);
+  write(h.env.ROOTWORK_GH, fakeGh({ "probe-konto": { id: 11, name: "Erika Muster" }, "agent-konto": { id: 77, name: "Der Agent" } }));
+  const login = async (account, name) => {
+    const github = await fakeGithub(t, { interval: 1, login: name });
+    assert.equal((await cliAsync(h, ["konto", "login", "github", "--konto", account, ...urls(github)])).ok, true);
+    return cliAsync(h, ["konto", "warten", "github", "--konto", account]);
+  };
+  const ended = await login("person", "probe-konto");
+  assert.equal(ended.satz, "Angemeldet als probe-konto.");
+  const block = read(path.join(h.harness, ".claude", "settings.local.json")).env;
+  assert.equal(block.GH_CONFIG_DIR, path.join(h.harness, ".accounts", "person", "gh"));
+  assert.match(fs.readFileSync(path.join(h.harness, ".accounts", "person", "git", "gitconfig"), "utf8"), /11\+probe-konto@users\.noreply\.github\.com/u);
+  const settings = () => read(path.join(h.harness, ".rootwork-harness", "settings.json"));
+  assert.equal(settings().harness.profil, "person");
+  assert.deepEqual(settings().profile, [{ id: "person", name: "Person", dienste: { github: { konto: "person" } } }]);
+
+  assert.equal((await login("agent", "agent-konto")).ok, true);
+  assert.equal(settings().board.agentenkonto, "agent-konto");
+  assert.equal(settings().harness.profil, "person", "die Sitzungen bleiben beim Menschen");
+  const checked = h.cli(["konto", "check"]);
+  assert.deepEqual(checked.daten.befunde.filter((entry) => entry.stufe === "fehler"), []);
+});
+
+test("Fehlt nach der Anmeldung noch etwas, sagt der Satz es; angemeldet ist das Konto trotzdem", async (t) => {
+  const h = makeHarness(t);
+  const github = await fakeGithub(t, { interval: 1 });
+  await cliAsync(h, ["konto", "login", "github", "--konto", "person", ...urls(github)]);
+  const ended = await cliAsync(h, ["konto", "warten", "github", "--konto", "person"]);
+  assert.deepEqual([ended.ok, ended.daten.stand], [true, "fertig"]);
+  assert.match(ended.satz, /^Angemeldet als probe-konto\. Noch offen: Git hat für das Konto person noch keinen Eintrag für Name und E-Mail\./u);
+});
+
+test("Was ein Mensch im eigenen Terminal anmeldet, ist danach genauso angeschlossen", (t) => {
+  const h = makeHarness(t);
+  // Das Ersatzprogramm legt den Nachweis dorthin, wohin der Harness es schickt.
+  const program = write(path.join(h.base, "bin", "vercel.mjs"), "import fs from 'node:fs'; import path from 'node:path'; const at = process.argv[process.argv.indexOf('--global-config') + 1]; fs.mkdirSync(at, { recursive: true }); fs.writeFileSync(path.join(at, 'auth.json'), JSON.stringify({ token: 'ausgedacht' }));");
+  write(path.join(h.base, "bin", "vercel.cmd"), `@"${process.execPath}" "${program}" %*\r\n`);
+  fs.chmodSync(write(path.join(h.base, "bin", "vercel"), `#!/bin/sh\nexec "${process.execPath}" "${program}" "$@"\n`), 0o755);
+  const key = Object.keys(h.env).find((name) => name.toUpperCase() === "PATH");
+  h.env[key] = `${path.join(h.base, "bin")}${path.delimiter}${h.env[key]}`;
+  const ran = spawnSync(process.execPath, [path.join(h.plugin, "core", "cli.mjs"), "konto", "run", "--konto", "person", "--anmelden", "--", "vercel", "login"], { cwd: h.harness, env: h.env, encoding: "utf8" });
+  assert.equal(ran.status, 0, ran.stderr);
+  assert.deepEqual(read(path.join(h.harness, ".rootwork-harness", "settings.json")).profile, [{ id: "person", name: "Person", dienste: { vercel: { konto: "person" } } }]);
 });
 
 test("Ein genanntes Konto kommt ins genannte Profil; eine Wahl, die inzwischen jemand getroffen hat, bleibt", async (t) => {

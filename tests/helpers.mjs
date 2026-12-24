@@ -43,7 +43,8 @@ export function makeHarness(t, { settings = {}, name = "harness" } = {}) {
   fs.mkdirSync(path.dirname(plugin), { recursive: true });
   fs.cpSync(path.join(source, "core"), path.join(plugin, "core"), { recursive: true });
   fs.cpSync(path.join(source, ".claude-plugin", "plugin.json"), path.join(plugin, ".claude-plugin", "plugin.json"));
-  const env = testEnv(home);
+  // Ein gh ohne Netz: Nach einer Anmeldung fragt der Harness gh nach dem Namen des Kontos, und kein Test fragt das echte GitHub.
+  const env = testEnv(home, { ROOTWORK_GH: write(path.join(base, "gh.mjs"), "process.exit(1);\n") });
   /** Ein Aufruf des Befehls wie im Fenster; gibt die eine JSON-Zeile zurück. */
   const cli = (args, { cwd = harness, session = false, input } = {}) => {
     const ran = spawnSync(process.execPath, [path.join(plugin, "core", "cli.mjs"), ...args, "--json"], { cwd, input, encoding: "utf8", env: { ...env, ...(session ? { CLAUDECODE: "1", CLAUDE_CODE_SESSION_ID: session === true ? "s-1" : session } : {}) } });

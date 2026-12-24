@@ -14,7 +14,7 @@ import { fieldOf, readOwn, setField, updateOwn } from "../lib/settings.mjs";
 import { stored } from "../switch/fields.mjs";
 import { findOld, isOldHarness, oldIdentity, readOld } from "../switch/old.mjs";
 import { accountsOf } from "./accounts.mjs";
-import { ownCommand, point } from "./words.mjs";
+import { isError, ownCommand, point } from "./words.mjs";
 
 export const connectFile = (harness) => path.join(runtimeDir(harness), "anschluss.json");
 const ADDRESS = /^https?:\/\/[^\s/?#@]+(?:[/?#]\S*)?$/u;
@@ -147,6 +147,17 @@ export async function connect(ctx, given = {}) {
 
   writeMemory(harness, memory);
   return result();
+}
+
+/**
+ * Schließt eine Anmeldung an, die gerade geklappt hat. Rückgabe: was dem Satz darüber anzufügen ist, sonst "". Die Anmeldung selbst bleibt gültig, auch wenn hier etwas scheitert;
+ * was fehlt, nennt danach auch die Selbstprüfung mit dem fertigen Befehl.
+ */
+export async function connectLogin(ctx) {
+  try {
+    const missing = (await connect(ctx)).punkte.filter(isError).map((entry) => entry.satz);
+    return missing.length ? ` Noch offen: ${missing.join(" ")} Was zu tun ist, sagt: harness rechner pruefen.` : "";
+  } catch (error) { return ` Das Konto ließ sich noch nicht anschließen: ${error.message} Noch einmal versuchen: harness rechner anschliessen.`; }
 }
 
 // Was sich der Harness dazu merkt: `offen` sind Angaben, die noch auf eine Anmeldung warten (ein Name für Git vor der ersten), `angeboten` ist, was er schon einmal eingetragen hat. Nimmt ein Mensch
