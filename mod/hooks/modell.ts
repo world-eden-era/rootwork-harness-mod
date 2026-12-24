@@ -2,8 +2,8 @@
 // Was für Harness und Projekt steht, gilt sonst nur für das, was der Harness startet (core/models/pre-tool.mjs). Ein lokales Modell kann die eigene Sitzung nicht benutzen.
 import type { EngineInterface } from 'claude-code'
 
-import type { Aufwand } from '../types'
-import { eigene, geltendAgent } from './erbe'
+import type { Agententyp, Aufwand, Lokal, Sitzung } from '../types'
+import { type Ziel, eigene, geltendAgent } from './erbe'
 import { leseLauf, leseLokal, setzeLauf } from './zustand'
 
 export type Einsatz = { model?: string; effort?: Aufwand }
@@ -25,6 +25,16 @@ export async function sitzungsEinsatz($: EngineInterface): Promise<Einsatz> {
   const model = kurzname(alle ? geltend.modell.wert : eigen.modell)
   const effort = alle ? geltend.aufwand.wert : eigen.aufwand
   return { ...(model === null ? {} : { model }), ...(effort === null ? {} : { effort }) }
+}
+
+/**
+ * Die andere Sitzung, in die eine Wahl von Modell oder Aufwand eingesetzt wird; null, wenn sie dort nichts ändert (wie oben: nur der eigene Typ, kein lokales Modell, nie auf „aus“).
+ * Diese Sitzung liest ihren Stand am Ende jeder Antwort neu (register.tsx) und merkt die Wahl erst dann.
+ */
+export function andereSitzung(lokal: Lokal, ziel: Ziel, typ: Agententyp, wahl: { modell?: string | null }): Sitzung | null {
+  if (ziel.ebene !== 'sitzung' || ziel.sitzung === lokal.sitzung || lokal.werte.modellEinsetzen === 'aus') return null
+  if (wahl.modell != null && kurzname(wahl.modell) === null) return null
+  return lokal.sitzungen.find(s => s.id === ziel.sitzung && s.agententyp === typ) ?? null
 }
 
 /** Vor der ersten Antwort: das Modell, das in der App gewählt ist. Ohne diese Auskunft sagt die Leiste, dass es noch keines gibt, statt eines zu nennen, das hier nicht gilt. */

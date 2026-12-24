@@ -175,6 +175,8 @@ export const W = {
     erbtVon: (wert: string): string => `von oben: ${wert}`,
     giltHier: 'hier eingestellt',
     gilt: (wert: string, herkunft: string): string => `gilt: ${wert} · ${herkunft}`,
+    /** Nach der Wahl eines Modells für eine andere Sitzung (hooks/modell.ts). */
+    abWannDort: (sitzung: string): string => `In der Sitzung „${sitzung}“ gilt das spätestens, wenn sie das nächste Mal eine Antwort beendet hat; erst dann liest sie ihre Einstellungen neu.`,
     nurHarness: 'Die Sperren gelten für den ganzen Harness; darum stehen sie nur auf der Ebene Harness.',
     keinWert: 'kein Wert',
   },

@@ -13,6 +13,7 @@ import { zeichneEintragen } from './abschnitt-projekt'
 import { fensterBreite, imAbschnitt, imFeld } from './breite'
 import { type Geltend, type Ziel, boardProjekt, eigene, geltend, geltendAgent, profilAm, projektDerSitzung, softwareWeg, vonOben, zielDerWahl } from './erbe'
 import { aendern, anmelden, einstellen, einstellenHarness, neuLaden, pruefeBoard } from './harness'
+import { andereSitzung } from './modell'
 import { type RasterEintrag, zeichneRaster } from './raster'
 import { ABSCHNITT_BOX, ABSTAND, FELD_BOX, HINWEIS_STIL, MIN_BREITE, SCHRIFT, WARN_BOX, dienstStil } from './stil'
 import { knopf, symbolFuer, titel, zustandsZeile } from './symbole'
@@ -88,6 +89,13 @@ async function waehleWeg($: EngineInterface, ziel: Ziel, projekt: string | null,
   if (antwort.ok && wert === 'software' && ziel.ebene !== 'harness' && projekt !== null) await aendern($, ['software', 'einrichten', '--projekt', projekt], 'softwareSek')
   // Gilt jetzt der Software-Weg, gehört zu „Zweige hochladen“ der Satz zu den Prüfläufen.
   await pruefeBoard($)
+}
+
+/** Speichert Modell oder Aufwand eines Agententyps; gilt die Wahl für eine andere Sitzung, sagt der Satz auch, ab wann sie dort gilt. */
+async function waehleAgent($: EngineInterface, lokal: Lokal, ziel: Ziel, typ: Agententyp, feld: 'modell' | 'aufwand', wert: string | null): Promise<void> {
+  const antwort = await einstellen($, ziel, `agenten.${typ}.${feld}`, wert)
+  const dort = andereSitzung(lokal, ziel, typ, feld === 'modell' ? { modell: wert } : {})
+  if (antwort.ok && dort !== null) await setzeMeldung($, `${antwort.satz} ${W.einstellungen.abWannDort(dort.name)}`)
 }
 
 /** Eine andere Ebene, ein anderes Projekt oder eine andere Sitzung; ob deren Projekt ein Board hat, wird danach nachgesehen. */
@@ -395,7 +403,9 @@ export async function zeichneEinstellungen($: EngineInterface, e: RenderInput<'P
         wert => {
           const modell = lokal.modelle.find(m => m.wert === wert)
           const grund = modell?.grund ?? (modell !== undefined && !modell.typen.includes(typ) ? lokal.gesperrt[typ] : undefined)
-          return grund === undefined ? einstellen($, ziel, `agenten.${typ}.${feldName}`, wert === ERBT ? null : wert) : setzeMeldung($, grund)
+          if (grund !== undefined) return setzeMeldung($, grund)
+          const neu = wert === ERBT ? null : wert
+          return feldName === 'modell' ? waehleAgent($, lokal, ziel, typ, 'modell', neu) : einstellen($, ziel, `agenten.${typ}.${feldName}`, neu)
         },
         modellName,
       )
@@ -421,7 +431,7 @@ export async function zeichneEinstellungen($: EngineInterface, e: RenderInput<'P
             ...AUFWAENDE.map(a => ({ value: a, label: W.aufwand[a] })),
           ],
           eigenerAufwand ?? ERBT,
-          wert => einstellen($, ziel, `agenten.${typ}.aufwand`, wert === ERBT ? null : wert),
+          wert => waehleAgent($, lokal, ziel, typ, 'aufwand', wert === ERBT ? null : wert),
         )
       ) : (
         <Text {...klein}>{W.einstellungen.ohneAufwand}</Text>
