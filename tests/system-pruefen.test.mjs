@@ -9,6 +9,7 @@ import { readSettings, setField } from "../mod/core/lib/settings.mjs";
 import { logins } from "./accounts-helpers.mjs";
 import { command, installer, pluginOf, sandbox, sessionText } from "./install-helpers.mjs";
 import { makeRepo, read, write } from "./helpers.mjs";
+import { quiet } from "./projects-helpers.mjs";
 
 const byId = (points) => Object.fromEntries(points.map((entry) => [entry.id, entry]));
 const until = async (step) => { for (let n = 0; n < 300; n += 1) { if (step()) return; await new Promise((resolve) => setTimeout(resolve, 100)); } throw new Error("Das dauert zu lange."); };
@@ -74,6 +75,28 @@ test("Braucht der Weg eines Projekts super-board und es fehlt dort, nennt die Se
   assert.equal(found(), undefined);
   await way("erweitert", "drei");
   assert.match(found().satz, /es fehlt noch in einem Projekt: drei\./u);
+});
+
+test("Ein Repo unter user-projects, das nicht eingetragen ist, ist ein Fehler mit dem fertigen Befehl; ein ausgetragenes ist keiner", async (t) => {
+  const { box } = ready(t);
+  quiet(box);
+  assert.equal(command(box, ["projekt", "austragen", "--projekt", "app"]).ok, true);
+  assert.equal(command(box, ["rechner", "pruefen"]).ausgang, 0, "Absichtlich ausgetragen ist kein Fehler");
+  makeRepo(path.join(box.harness, "user-projects", "neu"));
+  fs.mkdirSync(path.join(box.harness, "user-projects", "nur-ein-ordner"));
+  const bad = command(box, ["rechner", "pruefen"]);
+  assert.equal(bad.ausgang, 1, bad.text);
+  const errors = bad.daten.punkte.filter((entry) => entry.stufe === "fehler");
+  assert.deepEqual(errors.map((entry) => entry.id), ["projekt-neu"]);
+  assert.match(errors[0].satz, /Projekt neu .*nicht eingetragen/u);
+  assert.match(errors[0].tun, /projekt eintragen --projekt neu$/u);
+  const ran = spawnSync(errors[0].tun, { shell: true, cwd: box.base, env: box.env, encoding: "utf8" });
+  assert.equal(ran.status, 0, ran.stderr);
+  // Der Sitzungsstart rechnet diesen Punkt neu und wiederholt nicht, was die letzte Prüfung noch sah; auch nicht für ein Repo, das er eben selbst eingetragen hat.
+  assert.deepEqual(currentPoints(ctxOf(box)).filter((entry) => entry.id === "projekt-neu"), []);
+  makeRepo(path.join(box.harness, "user-projects", "drittes"));
+  assert.doesNotMatch(sessionText(box), /drittes[^\n]*nicht eingetragen/u);
+  assert.equal(command(box, ["rechner", "pruefen"]).ausgang, 0);
 });
 
 test("Ist Claude bei einer früheren Fassung stehen geblieben oder kennt es das Plugin nicht, ist das ein Fehler, und noch einmal Einrichten behebt ihn", (t) => {

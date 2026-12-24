@@ -7,7 +7,7 @@ import path from "node:path";
 import test from "node:test";
 import { pluginKey } from "../mod/core/lib/enable.mjs";
 import { containsSecret, logins } from "./accounts-helpers.mjs";
-import { command, fakeGh, installer, pluginOf, sandbox, snapshot, terminal } from "./install-helpers.mjs";
+import { claudeState, command, fakeGh, installer, pluginOf, sandbox, snapshot, terminal } from "./install-helpers.mjs";
 import { git, makeRepo, read, write } from "./helpers.mjs";
 
 const settingsOf = (box) => read(path.join(box.harness, ".rootwork-harness", "settings.json"));
@@ -65,6 +65,93 @@ test("Einrichten schließt Anmeldungen an, legt Profil und Git-Angaben an und ü
   const second = installer(box, ["install"]);
   assert.equal(second.daten.geaendert, false, second.satz);
   assert.deepEqual(snapshot(box.base), before);
+});
+
+/** Ein alter Harness, in dem ein Mensch und sein Agent angemeldet sind; im neuen ist noch niemand angemeldet. */
+function onlyOld(t, { old: folder = null } = {}) {
+  const box = sandbox(t);
+  const old = folder ? path.join(box.base, folder) : `${box.harness}-alt`;
+  write(path.join(old, ".rootwork-harness.json"), { schemaVersion: 1 });
+  logins(old, "person", { gh: "mensch-konto", claude: true, vercel: true, supabase: true });
+  logins(old, "agent", { gh: "agent-konto" });
+  const at = (...parts) => path.join(old, ".accounts", ...parts);
+  write(at("person", "claude", "projects", "lang", "verlauf.jsonl"), "{}\n");
+  write(at("person", "gcloud", "legacy_credentials", "ich@example.invalid", "adc.json"), { type: "ausgedacht" });
+  write(at("person", "gcloud", "credentials.db"), "ausgedacht");
+  write(at("person", "rootwork", "rootwork-token"), "ausgedacht");
+  write(at("person", "codex", "auth.json"), { ausgedacht: true });
+  write(at("accounts.json"), {
+    schemaVersion: 1, standard: "person", bindung: { konto: "person", variablen: ["GH_CONFIG_DIR"] },
+    konten: { person: { name: "Ich selbst", git: { name: "Erika Muster", email: "erika@example.invalid" }, erwartet: { gh: "mensch-konto" } }, agent: { art: "agent", git: { name: "Der Agent", email: "agent@example.invalid" } } },
+  });
+  return { box, old, at };
+}
+const accountsAt = (box, ...parts) => path.join(box.harness, ".accounts", ...parts);
+
+test("Sind die Anmeldungen nur im alten Harness, übernimmt die Einrichtung sie als Kopie, schließt sie an und legt das Profil an; das Alte bleibt, wie es ist", (t) => {
+  for (const folder of [null, "frueher"]) {
+    const { box, old, at } = onlyOld(t, { old: folder });
+    const untouched = snapshot(old);
+    const first = installer(box, ["install", ...(folder ? ["--aus", old] : [])]);
+    assert.equal(first.ok, true, first.satz);
+    assert.deepEqual(errors(first.daten.fehlt), [], JSON.stringify(first.daten.fehlt));
+    assert.deepEqual(snapshot(old), untouched, "Im alten Harness ändert sich nichts");
+    for (const file of [["person", "gh", "hosts.yml"], ["person", "claude", ".credentials.json"], ["person", "vercel", "auth.json"], ["person", "supabase", "token.env"], ["person", "gcloud", "legacy_credentials", "ich@example.invalid", "adc.json"], ["person", "codex", "auth.json"], ["agent", "gh", "hosts.yml"]]) {
+      assert.ok(fs.existsSync(accountsAt(box, ...file)), file.join("/"));
+      assert.equal(fs.readFileSync(accountsAt(box, ...file), "utf8"), fs.readFileSync(at(...file), "utf8"), file.join("/"));
+    }
+    assert.equal(fs.existsSync(accountsAt(box, "person", "claude", "projects")), false, "Kopiert wird die Anmeldung, nicht der Verlauf");
+    assert.equal(fs.existsSync(accountsAt(box, "person", "rootwork")), false, "Das Token von Rootwork wird nie kopiert");
+    assert.ok(first.daten.hinweise.some((note) => /Rootwork.*nie kopieren/u.test(note)), JSON.stringify(first.daten.hinweise));
+    assert.ok(first.daten.schritte.some((step) => step.includes(old) && /GitHub.*Claude.*Vercel/u.test(step)), JSON.stringify(first.daten.schritte));
+
+    const register = read(accountsAt(box, "accounts.json"));
+    assert.deepEqual([register.standard, register.konten.person.name, register.konten.person.erwartet.gh, register.konten.agent.art], ["person", "Ich selbst", "mensch-konto", "agent"]);
+    assert.equal(read(localOf(box.harness)).env.GH_CONFIG_DIR, accountsAt(box, "person", "gh"));
+    assert.deepEqual(gitOf(box, "person"), { name: "Erika Muster", email: "erika@example.invalid" });
+    const own = settingsOf(box);
+    assert.equal(own.harness.profil, "person");
+    assert.deepEqual(own.profile.map((profile) => [profile.id, Object.keys(profile.dienste).sort()]), [["person", ["claude", "codex", "github", "google", "supabase", "vercel"]]]);
+    assert.equal(claudeState(accountsAt(box, "person", "claude")).installed.length, 1, "Claude kennt das Plugin auch unter dem übernommenen Konto");
+    assert.equal(containsSecret(JSON.stringify(first)), false);
+    assert.equal(installer(box, ["doctor"]).ok, true);
+
+    const before = snapshot(box.base);
+    const second = installer(box, ["install"]);
+    assert.equal(second.daten.geaendert, false, second.satz);
+    assert.deepEqual(snapshot(box.base), before);
+    // Meldet sich ein Mensch danach überall ab, holt der Harness die alten Anmeldungen nicht wieder.
+    for (const account of ["person", "agent"]) fs.rmSync(accountsAt(box, account), { recursive: true });
+    assert.equal(installer(box, ["install"]).ok, true);
+    assert.equal(fs.existsSync(accountsAt(box, "person", "gh", "hosts.yml")), false);
+  }
+});
+
+test("Ist im neuen Harness schon jemand angemeldet, holt die Einrichtung nichts; „konto uebernehmen“ ohne Angaben findet das Alte und ergänzt nur, was fehlt", (t) => {
+  const { box, old, at } = onlyOld(t);
+  logins(box.harness, "person", { gh: "neues-konto" });
+  write(path.join(box.home, ".gitconfig"), "[user]\n\tname = Erika Muster\n\temail = erika@example.invalid\n");
+  assert.equal(installer(box, ["install"]).ok, true);
+  assert.equal(fs.existsSync(accountsAt(box, "person", "claude")), false);
+  assert.equal(fs.existsSync(accountsAt(box, "agent", "gh", "hosts.yml")), false);
+
+  const untouched = snapshot(old); const before = snapshot(box.harness);
+  const planned = command(box, ["konto", "uebernehmen", "--dry-run"]);
+  assert.equal(planned.ok, true, planned.satz);
+  assert.ok(planned.satz.includes(at("person", "claude")) && planned.satz.includes(at("agent", "gh")), planned.satz);
+  assert.match(planned.satz, /claude +geplant/u);
+  assert.deepEqual(snapshot(box.harness), before, "Nur geplant");
+
+  const taken = command(box, ["konto", "uebernehmen"]);
+  assert.equal(taken.ok, true, taken.satz);
+  assert.equal(containsSecret(JSON.stringify([planned, taken])), false);
+  assert.match(fs.readFileSync(accountsAt(box, "person", "gh", "hosts.yml"), "utf8"), /neues-konto/u, "Die neue Anmeldung geht vor");
+  for (const file of [["person", "claude", ".credentials.json"], ["person", "vercel", "auth.json"], ["person", "supabase", "token.env"], ["agent", "gh", "hosts.yml"]]) assert.ok(fs.existsSync(accountsAt(box, ...file)), file.join("/"));
+  assert.deepEqual(snapshot(old), untouched);
+  assert.equal(claudeState(accountsAt(box, "person", "claude")).installed.length, 1);
+  assert.ok(settingsOf(box).profile[0].dienste.claude, "Das Profil kennt den Dienst gleich");
+  assert.equal(command(box, ["konto", "status"]).daten.standard, "person");
+  assert.equal(installer(box, ["doctor"]).ok, true, "Der neue Name weicht vom alten erwarteten ab, das ist kein Fehler");
 });
 
 test("Was ein Mensch danach ändert oder herausnimmt, kommt beim nächsten Einrichten nicht von selbst zurück", (t) => {

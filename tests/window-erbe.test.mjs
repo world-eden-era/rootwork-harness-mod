@@ -73,3 +73,18 @@ test("ohne gewähltes Projekt nimmt das Fenster das der Sitzung und sonst keines
   // Ein Projekt, das inzwischen ausgetragen ist, und eine Sitzung, die es nicht mehr gibt, sind keine Wahl mehr.
   assert.deepEqual(fenster.zielDerWahl(lokal("in-beta"), wahl("sitzung", { projekt: "weg", sitzung: "weg" })), { ebene: "sitzung", projekt: "beta", sitzung: "in-beta" });
 });
+
+test("Das Fenster hält ein Profil für dieselben Sitzungen fest wie der Befehl: nur für laufende, nie für eine beendete", { skip }, (t) => {
+  const { cli, hook } = makeHarness(t, { settings: { ...SETTINGS, harness: {}, projekte: {}, sitzungen: {} } });
+  for (const id of ["beendet", "laeuft"]) {
+    hook({ hook_event_name: "SessionStart", source: "startup", session_id: id });
+    assert.equal(cli(["einstellung", "setzen", "--feld", "profil", "--wert", "privat", "--ebene", "sitzung", "--sitzung", id]).ok, true);
+  }
+  hook({ hook_event_name: "SessionEnd", session_id: "beendet" });
+  const places = () => fenster.profilGiltFuer(cli(["fenster", "lokal", "--sitzung", "fenster"]).daten, "privat");
+  assert.equal(places().length, 1, places().join(", "));
+  assert.equal(cli(["profil", "loeschen", "privat"]).code, "PROFIL_GEWAEHLT");
+  hook({ hook_event_name: "SessionEnd", session_id: "laeuft" });
+  assert.deepEqual(places(), []);
+  assert.equal(cli(["profil", "loeschen", "privat"]).ok, true);
+});

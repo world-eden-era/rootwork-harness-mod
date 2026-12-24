@@ -11,8 +11,9 @@ import { commands as repoCommands } from "../mod/core/repo/commands.mjs";
 import { commands as sessions } from "../mod/core/sessions/commands.mjs";
 import { RENAMED } from "../mod/core/switch/compare.mjs";
 import { logins } from "./accounts-helpers.mjs";
-import { command, installer, sandbox, snapshot } from "./install-helpers.mjs";
+import { command, installer, sandbox, sessionText, snapshot } from "./install-helpers.mjs";
 import { git, makeRepo, read, write } from "./helpers.mjs";
+import { quiet } from "./projects-helpers.mjs";
 
 const call = (name) => ({ type: "command", command: `node "$CLAUDE_PROJECT_DIR/.claude/${name}.js"` });
 const PUSH = "#!/bin/sh\n# rootwork-freigabe pre-push\nexit 0\n";
@@ -99,12 +100,63 @@ test("Stand und Umstellen nennen, was nur im alten Harness liegt und was es im n
     assert.match(answer.text, /Heißt jetzt anders: .*\/save-work → harness repo sichern/u);
     assert.match(answer.text, /Gibt es nicht mehr \(Skills\): \/i-have-adhd/u);
     assert.match(answer.text, /Einstellungen des alten Harness, für die es hier keinen Platz gibt: voice\./u);
+    assert.match(answer.text, words === "davor" ? /nach dem Umstellen als Kopie .*umstellung regeln$/mu : /als Kopie .*umstellung regeln$/mu);
   };
   check(command(box, ["umstellung", "stand"]), "davor");
   assert.equal(git(box.harness, "rev-list", "--count", "HEAD"), "1", "nur gelesen");
   check(command(box, ["umstellung", "einschalten"]), "beim Umstellen");
   check(command(box, ["umstellung", "stand"]), "danach, aus der Sicherung");
   assert.equal(fs.existsSync(at(".claude", "skills")), false, "Kopiert wird nichts");
+});
+
+const RULES = [".claude/rules/owner-rules.md", "docs/08-sessions-rollen.md"];
+
+test("„umstellung regeln“ holt nach dem Umstellen die eigenen Regeln und die Rollentabelle als Kopie, nur auf das Wort eines Menschen", (t) => {
+  const { box, at } = oldHarness(t);
+  const before = theirs(box.harness);
+  const early = command(box, ["umstellung", "regeln"]);
+  assert.equal(early.code, "ERST_UMSTELLEN", early.satz);
+  assert.match(early.satz, /umstellung einschalten$/u);
+  const { sicherung } = command(box, ["umstellung", "einschalten"]).daten;
+  const inSession = command(box, ["umstellung", "regeln"], { session: true });
+  assert.equal(inSession.code, "NUR_PERSON");
+  assert.match(inSession.satz, /umstellung regeln$/u);
+  assert.equal(fs.existsSync(at("docs")), false);
+
+  const taken = command(box, ["umstellung", "regeln"]);
+  assert.equal(taken.ok, true, taken.satz);
+  assert.deepEqual(taken.daten.uebernommen, RULES);
+  for (const name of RULES) assert.deepEqual(fs.readFileSync(at(...name.split("/"))), fs.readFileSync(path.join(sicherung, ...name.split("/"))), `${name} liegt an beiden Orten`);
+  assert.equal(fs.existsSync(at(".claude", "rules", "rootwork-harness")), false, "Die mitgelieferten Regeln des alten bleiben, wo sie sind");
+  // Danach fehlt davon nichts mehr, und die Kopien gelten nicht als alter Harness, der noch mitsteuert.
+  assert.deepEqual(command(box, ["umstellung", "stand"]).daten.fehltImNeuen.weg.map((entry) => entry.art), ["skills", "befehle"]);
+  assert.deepEqual(installer(box, ["doctor"]).daten.punkte.filter((entry) => entry.id === "alter-harness"), []);
+  write(at(".claude", "rules", "owner-rules.md"), "Neu geschrieben\n");
+  assert.deepEqual(command(box, ["umstellung", "regeln"]).daten.uebernommen, []);
+  assert.equal(fs.readFileSync(at(".claude", "rules", "owner-rules.md"), "utf8"), "Neu geschrieben\n", "Überschrieben wird nichts");
+
+  const back = command(box, ["umstellung", "zurueck"]);
+  assert.equal(back.ok, true, back.satz);
+  assert.deepEqual(theirs(box.harness), before, "Auch mit den Kopien führt der Weg ganz zurück");
+});
+
+test("Liegt der alte Harness nebenan, nennt „umstellung stand“ den Befehl, der seine Regeln holt; der alte bleibt, wie er ist", (t) => {
+  const box = sandbox(t);
+  const old = `${box.harness}-alt`;
+  write(path.join(old, "harness-core", "cli.mjs"), "");
+  write(path.join(old, ".claude", "rules", "owner-rules.md"), "Eigene Regel\n");
+  write(path.join(old, "docs", "08-sessions-rollen.md"), "| Sitzung | Rolle | seit |\n| --- | --- | --- |\n| Orchestrator | verteilt Arbeit | 01.12.2026 |\n");
+  assert.equal(installer(box, ["install"]).ok, true);
+  quiet(box);
+  const before = snapshot(old);
+  const { text } = command(box, ["umstellung", "stand"]);
+  assert.match(text, /als Kopie .*umstellung regeln$/mu);
+  assert.doesNotMatch(text, /Skills unter/u, "Von Skills ist keine Rede, wenn keine fehlen");
+  assert.doesNotMatch(sessionText(box), /verteilt Arbeit/u);
+  assert.deepEqual(command(box, ["umstellung", "regeln"]).daten.uebernommen, RULES);
+  assert.match(sessionText(box, { session: "s-2" }), /Orchestrator: verteilt Arbeit/u);
+  assert.deepEqual(snapshot(old), before);
+  assert.equal(command(box, ["umstellung", "stand"]).text.includes("umstellung regeln"), false);
 });
 
 test("Nach dem Umstellen ist der Harness fertig: Anmeldung angeschlossen, Arbeitsweg, Adressen und Agentenkonto übernommen, und die Selbstprüfung findet keinen Fehler mehr", (t) => {

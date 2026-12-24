@@ -1,7 +1,8 @@
-// Was der alte Harness an Skills, Befehlen, Agenten und Regeln hatte und der neue nicht: getrennt in „heißt jetzt anders“ und „gibt es nicht mehr“. Übernommen wird davon nichts, nur genannt.
+// Was der alte Harness an Skills, Befehlen, Agenten und Regeln hatte und der neue nicht: getrennt in „heißt jetzt anders“ und „gibt es nicht mehr“. Übernommen wird davon nichts von allein; eigene Regeln holt „umstellung regeln“ (rules.mjs).
 import fs from "node:fs";
 import path from "node:path";
 import { isFile } from "../lib/files.mjs";
+import { terminalCommand } from "../lib/root.mjs";
 import { materialOf } from "./parts.mjs";
 
 // Nur, was der neue Harness nachweislich unter anderem Namen tut. Der Test hält diese Liste gegen die wirklichen Befehle, Skills und Agenten.
@@ -18,7 +19,7 @@ const ROLES = "docs/08-sessions-rollen.md";
 const names = (dir) => { try { return fs.readdirSync(dir); } catch { return []; } };
 const bare = (file) => path.posix.basename(file).replace(/\.md$/u, "");
 
-/** { anders: [{ art, alt, neu }], weg: [{ art, alt }] }; `old` ist der Ordner des alten Harness, `pluginRoot` das Plugin des neuen. Was im Harness-Ordner selbst schon liegt, fehlt nicht. */
+/** { anders: [{ art, alt, neu }], weg: [{ art, alt, datei? }] }, `datei` nur bei Regeln; `old` ist der Ordner des alten Harness, `pluginRoot` das Plugin des neuen. Was im Harness-Ordner selbst schon liegt, fehlt nicht. */
 export function compareOld(old, { harness, pluginRoot }) {
   const before = materialOf(old);
   const now = old === harness ? { skills: [], befehle: [], agenten: [], regeln: [] } : materialOf(harness);
@@ -37,22 +38,24 @@ export function compareOld(old, { harness, pluginRoot }) {
   // Die mitgelieferten Regeln des alten Harness (.claude/rules/rootwork-harness) ersetzt der Regelblock des neuen; eigene Regeln ersetzt nichts.
   const shipped = before.regeln.filter((file) => file.startsWith(".claude/rules/rootwork-harness/"));
   if (shipped.length) anders.push({ art: "regeln", alt: `.claude/rules/rootwork-harness (${shipped.length} Dateien)`, neu: "die Regeln, die der neue Harness bei jeder Nachricht mitgibt" });
-  for (const file of before.regeln) if (!shipped.includes(file) && !now.regeln.includes(file)) weg.push({ art: "regeln", alt: file });
-  if (isFile(path.join(old, ...ROLES.split("/"))) && (old === harness || !isFile(path.join(harness, ...ROLES.split("/"))))) weg.push({ art: "regeln", alt: `${ROLES} (die Rollentabelle der Sitzungen)` });
+  for (const file of before.regeln) if (!shipped.includes(file) && !now.regeln.includes(file)) weg.push({ art: "regeln", alt: file, datei: file });
+  if (isFile(path.join(old, ...ROLES.split("/"))) && (old === harness || !isFile(path.join(harness, ...ROLES.split("/"))))) weg.push({ art: "regeln", alt: `${ROLES} (die Rollentabelle der Sitzungen)`, datei: ROLES });
   return { anders, weg };
 }
 
 const TITLES = { skills: "Skills", befehle: "Befehle", agenten: "Agenten", regeln: "Eigene Regeln" };
 const shown = (art, alt) => (art === "befehle" || art === "skills" ? `/${alt}` : alt);
 
-/** Je Zeile ein Satz für Menschen; leer, wenn nichts fehlt. `harness` ist der Ordner, in dem eigene Regeln und Skills wieder liegen dürfen. */
-export function compareLines({ anders, weg }, harness) {
+/** Je Zeile ein Satz für Menschen; leer, wenn nichts fehlt. `harness` ist der Ordner, in dem eigene Skills wieder liegen dürfen; `here`: Dort läuft noch der alte. */
+export function compareLines({ anders, weg }, harness, here = false) {
   const lines = [];
   if (anders.length) lines.push(`Heißt jetzt anders: ${anders.map(({ art, alt, neu }) => `${shown(art, alt)} → ${neu}`).join("; ")}.`);
   for (const [art, title] of Object.entries(TITLES)) {
     const gone = weg.filter((entry) => entry.art === art).map((entry) => shown(art, entry.alt));
     if (gone.length) lines.push(`Gibt es nicht mehr (${title}): ${gone.join(", ")}.`);
   }
-  if (weg.length) lines.push(`Übernommen wird davon nichts von allein. Was du weiter brauchst, legst du neu an: Skills unter ${path.join(harness, ".claude", "skills")}, Regeln unter ${path.join(harness, ".claude", "rules")}, die Rollentabelle als ${path.join(harness, ...ROLES.split("/"))}.`);
+  if (weg.length) lines.push("Übernommen wird davon nichts von allein.");
+  if (weg.some((entry) => entry.art !== "regeln")) lines.push(`Skills, die du weiter brauchst, legst du neu an, unter ${path.join(harness, ".claude", "skills")}.`);
+  if (weg.some((entry) => entry.art === "regeln")) lines.push(`Deine eigenen Regeldateien holst du${here ? " nach dem Umstellen" : ""} als Kopie mit diesem Befehl, im eigenen Terminal: ${terminalCommand(["umstellung", "regeln"])}`);
   return lines;
 }

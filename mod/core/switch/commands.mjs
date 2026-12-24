@@ -6,6 +6,7 @@ import { connect, oldOf } from "../system/connect.mjs";
 import { compareLines, compareOld } from "./compare.mjs";
 import { onlyHere, onlyHereSentence } from "./only-here.mjs";
 import { readOld } from "./old.mjs";
+import { takeRules } from "./rules.mjs";
 import { NO_PLACE, status, steering, steeringWords, switchBack, switchOn } from "./switch.mjs";
 
 const PLACE = { hier: "im selben Ordner", sicherung: "in der Sicherung", daneben: "im Nachbarordner", genannt: "in einem genannten Ordner" };
@@ -17,7 +18,7 @@ async function compared(ctx, old) {
 }
 const comparedLines = (ctx, found) => [
   onlyHereSentence(found.nurDort),
-  ...compareLines(found.fehltImNeuen, ctx.harness),
+  ...compareLines(found.fehltImNeuen, ctx.harness, found.alterHarness?.ort === "hier"),
   found.nichtUebernommen.length ? `Einstellungen des alten Harness, für die es hier keinen Platz gibt: ${found.nichtUebernommen.map((entry) => entry.feld).join(", ")}.` : null,
 ].filter(Boolean);
 
@@ -57,6 +58,16 @@ export const commands = {
       if (result.geblieben.length) parts.push(`Stehen geblieben, weil es nicht zum alten Harness gehört: ${result.geblieben.join(", ")}.`);
       parts.push(`Neue Sitzungen arbeiten mit dem neuen Harness. Rückgängig: ${terminalCommand(["umstellung", "zurueck"])}`);
       return { ...done(parts.join(" "), data), text: lines.join("\n") };
+    },
+  },
+  regeln: {
+    hilfe: "holt die eigenen Regeldateien des alten Harness und seine Rollentabelle als Kopie; der alte bleibt, wie er ist, und überschrieben wird nichts",
+    person: true,
+    run(ctx) {
+      const old = oldOf(ctx.harness);
+      const files = old ? takeRules(ctx, old) : [];
+      if (!files.length) return done(old ? `Im alten Harness (${old.ordner}) liegen keine eigenen Regeln, die hier fehlen.` : "Zu diesem Ordner gibt es keinen alten Harness.", { uebernommen: files });
+      return done(`Übernommen aus ${old.ordner}: ${files.join(", ")}. Neue Sitzungen lesen sie mit. Sieh sie durch: Sie können Befehle nennen, die es im neuen Harness nicht gibt.`, { uebernommen: files });
     },
   },
   zurueck: {

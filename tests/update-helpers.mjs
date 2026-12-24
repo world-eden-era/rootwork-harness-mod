@@ -53,6 +53,14 @@ export function sessionStart(box, { cwd = box.harness, env = {} } = {}) {
   return ran.stdout ? JSON.parse(ran.stdout).hookSpecificOutput.additionalContext : "";
 }
 
+/** Der Hook nach einem Befehl, wie hooks.json ihn für dieses Werkzeug bestellt; gibt den Text zurück, den die Sitzung bekommt. */
+export function afterTool(box, { tool = "Bash", input = { command: "git clone" }, cwd = box.harness } = {}) {
+  const hooks = read(path.join(pluginOf(box.harness), "hooks", "hooks.json")).hooks.PostToolUse ?? [];
+  if (!hooks.some((entry) => new RegExp(`^(?:${entry.matcher})$`, "u").test(tool))) return "";
+  const ran = spawnSync(process.execPath, [path.join(pluginOf(box.harness), "core", "hook.mjs")], { cwd, env: box.env, encoding: "utf8", input: JSON.stringify({ hook_event_name: "PostToolUse", session_id: "s-1", cwd, tool_name: tool, tool_input: input, tool_response: {} }) });
+  return ran.stdout ? JSON.parse(ran.stdout).hookSpecificOutput.additionalContext : "";
+}
+
 /** Wartet, bis `check` gilt und der Hintergrundprozess seine Sperre und seinen Nebenordner wieder weggeräumt hat. */
 export async function until(box, check) {
   const busy = () => {

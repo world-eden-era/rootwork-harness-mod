@@ -18,7 +18,7 @@ export function readRecord(harness) {
     throw new HarnessError(`Die Aufzeichnung der Umstellung (${file}) ist unvollständig. Der Harness ändert darum nichts. Die gesicherten Dateien des alten Harness liegen daneben in ${baseDir(harness)}.`, "UMSTELLUNG_KAPUTT");
   }
   // Aufzeichnungen aus der ersten Fassung kennen nur die Aufrufe, keine verschobenen Teile.
-  return own && { umzuege: [], geblieben: [], arbeitskopien: [], statusZeilen: {}, einstellungen: [], gitHooks: [], ...own };
+  return own && { umzuege: [], geblieben: [], arbeitskopien: [], statusZeilen: {}, einstellungen: [], gitHooks: [], uebernommen: [], ...own };
 }
 
 /** Der Ordner, in dem der alte Harness seit dem Umstellen liegt, oder null. */

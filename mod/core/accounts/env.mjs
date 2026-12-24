@@ -94,7 +94,7 @@ export function hostsYmlAuswerten(text, host = "github.com") {
 
 // ---- Beleg „angemeldet“ ---------------------------------------------------------------------------------------------------------------
 
-const globZuAusdruck = (muster) => new RegExp(`^${muster.replace(/[.+?^${}()|[\]\\]/gu, "\\$&").replaceAll("*", "[^\\\\/]*")}$`, "iu");
+export const globZuAusdruck = (muster) => new RegExp(`^${muster.replace(/[.+?^${}()|[\]\\]/gu, "\\$&").replaceAll("*", "[^\\\\/]*")}$`, "iu");
 
 function dateiMitInhalt(pfad) {
   let info;
@@ -152,7 +152,7 @@ export function belegZeit(cliId, ordner, optionen = {}) {
   try { return fs.statSync(path.join(ordner, beleg.datei)).mtimeMs; } catch { return null; }
 }
 
-const KONTO_NAME = /^[a-z0-9](?:[a-z0-9_-]{0,38}[a-z0-9])?$/u;
+export const KONTO_NAME = /^[a-z0-9](?:[a-z0-9_-]{0,38}[a-z0-9])?$/u;
 
 /** Das GitHub-Konto des Zugangs-Profils, das für den ganzen Harness gilt, oder null. */
 function kontoDesHarnessProfils(wurzel) {

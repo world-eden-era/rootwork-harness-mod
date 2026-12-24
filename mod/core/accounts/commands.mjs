@@ -8,9 +8,10 @@ import { done, HarnessError } from "../lib/result.mjs";
 import { forTerminal } from "../lib/root.mjs";
 import { assignAccount } from "../profiles/assign.mjs";
 import { profileFor } from "../profiles/index.mjs";
-import { connectLogin } from "../system/connect.mjs";
+import { connectLogin, oldElsewhere, registerTaken } from "../system/connect.mjs";
 import { registerAccount } from "../update/claude-accounts.mjs";
 import { ablaufSatz, baldigerAblauf } from "./ablauf.mjs";
+import { ausAltemHarness, NUR_NOCH_HIER, uebernommen } from "./alter-harness.mjs";
 import { anmeldungen, anmeldungFuerProfil, aufErgebnisWarten, standSchreiben, standZeigen } from "./anmeldestand.mjs";
 import { anmeldungStarten } from "./anmeldung.mjs";
 import { audit, auditText } from "./audit.mjs";
@@ -22,7 +23,7 @@ import { googleKonten, googleKontenText } from "./google-konten.mjs";
 import { cliOrdner, kontenOrdner, kontenWurzel } from "./paths.mjs";
 import { pruefen } from "./pruefen.mjs";
 import { cliEintrag, clisFuerProgramm, eigeneDatei, liesRegister, mischen } from "./register.mjs";
-import { erwartetGhEintragen, herkunftEintragen, uebernahmeText, uebernehmen } from "./uebernehmen.mjs";
+import { erwartetGhEintragen, herkunftEintragen, STANDARD_CLIS, uebernahmeText, uebernehmen } from "./uebernehmen.mjs";
 
 const liste = (wert) => (typeof wert === "string" ? wert.split(",").map((teil) => teil.trim()).filter(Boolean) : []);
 const text = (wert) => (typeof wert === "string" && wert.trim() !== "" ? wert.trim() : null);
@@ -361,7 +362,8 @@ function angabenEintragen(s, args, eintrag, neu) {
   if (text(args.modus)) neu.modus = text(args.modus);
 }
 
-function uebernehmenBefehl(ctx, args) {
+/** Sucht zuerst im alten Harness: Dort steht an jeder Anmeldung, zu welchem Konto sie gehört. Was er nicht hat, kommt von den früheren Orten des Rechners; eine genannte Quelle gilt allein. */
+async function uebernehmenBefehl(ctx, args) {
   const von = {};
   for (const eintrag of liste(args.von)) {
     const trenner = eintrag.indexOf("=");
@@ -369,16 +371,35 @@ function uebernehmenBefehl(ctx, args) {
     von[eintrag.slice(0, trenner)] = eintrag.slice(trenner + 1);
   }
   const s = stand(ctx);
-  const konto = genannt(s, args);
+  const clis = liste(args.clis);
+  const dryRun = Boolean(args["dry-run"]);
+  const wahl = standardKonto(ctx.harness, s);
+  const alt = Object.keys(von).length || args["google-adresse"] || args["aus-tresor"] ? null : oldElsewhere(ctx.harness);
+  const berichte = alt ? ausAltemHarness(ctx.harness, alt.ordner, { konto: genannt(s, args), clis, dryRun }) : [];
+  const konto = genannt(s, args) ?? (wahl.vorgabe && berichte.length ? berichte[0].konto : wahl.slug);
+  const eigener = berichte.find((bericht) => bericht.konto === konto);
+  const gefunden = (eigener?.ergebnisse ?? []).filter((eintrag) => eintrag.status !== "offen").map((eintrag) => eintrag.cli);
+  const rest = (clis.length ? clis : STANDARD_CLIS).filter((id) => !gefunden.includes(id));
+  const frueher = rest.length ? vonFrueherenOrten(ctx, { konto, clis: rest, von, googleAdressen: liste(args["google-adresse"]), dryRun, ausTresor: Boolean(args["aus-tresor"]), env: ctx.env }) : null;
+
+  const haupt = { ...(frueher ?? eigener), ergebnisse: [...(eigener?.ergebnisse ?? []), ...(frueher?.ergebnisse ?? [])], ok: (eigener?.ok ?? true) && (frueher?.ok ?? true) };
+  const weitere = berichte.filter((bericht) => bericht !== eigener);
+  const neu = [haupt, ...weitere].filter((bericht) => uebernommen(bericht).length);
+  await registerTaken(ctx, neu);
+  const satz = [uebernahmeText(haupt, weitere), berichte.some((bericht) => uebernommen(bericht).length) ? NUR_NOCH_HIER : null, neu.length ? (await connectLogin(ctx)).trim() : null];
+  return { ...done(satz.filter(Boolean).join("\n"), { ...haupt, weitere }), ausgang: [haupt, ...weitere].every((bericht) => bericht.ok) ? 0 : 1 };
+}
+
+function vonFrueherenOrten(ctx, optionen) {
+  const s = stand(ctx);
   // Vorher gefragt: Danach hätte auch das übernommene Konto eine Anmeldung.
-  const bisher = standardBeimAnlegen(ctx.harness, konto ?? standard(ctx, s), s);
-  const ergebnis = uebernehmen(ctx.harness, { konto, clis: liste(args.clis), von, googleAdressen: liste(args["google-adresse"]), dryRun: Boolean(args["dry-run"]), ausTresor: Boolean(args["aus-tresor"]), env: ctx.env });
-  if (!ergebnis.dryRun) {
-    const mitGh = erwartetGhEintragen(liesKontenRegister(s.kontenDir), ergebnis, bisher);
-    const neu = herkunftEintragen(mitGh ?? liesKontenRegister(s.kontenDir), ergebnis) ?? mitGh;
-    if (neu) schreibeKontenRegister(s.kontenDir, neu);
-  }
-  return { ...done(uebernahmeText(ergebnis), ergebnis), ausgang: ergebnis.ok ? 0 : 1 };
+  const bisher = standardBeimAnlegen(ctx.harness, optionen.konto, s);
+  const ergebnis = uebernehmen(ctx.harness, optionen);
+  if (ergebnis.dryRun) return ergebnis;
+  const mitGh = erwartetGhEintragen(liesKontenRegister(s.kontenDir), ergebnis, bisher);
+  const neu = herkunftEintragen(mitGh ?? liesKontenRegister(s.kontenDir), ergebnis) ?? mitGh;
+  if (neu) schreibeKontenRegister(s.kontenDir, neu);
+  return ergebnis;
 }
 
 async function googleKontenBefehl(ctx, args) {

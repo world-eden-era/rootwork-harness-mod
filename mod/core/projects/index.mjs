@@ -85,25 +85,19 @@ export async function catchUp(ctx) {
 // Ohne git zu starten: Nur die üblichen Hook-Ordner werden angesehen. Liegen sie woanders, sieht das Einsetzen selbst nach.
 const complete = (harness, dir) => isEnabled(harness, dir) && (!hasGit(dir) || HOOKS.every((name) => readText(path.join(dir, ".git", "hooks", name))?.includes("# rootwork-harness")));
 
-/** Die Repos unter user-projects, die noch nie eingetragen waren. */
-const newRepos = (harness, settings, record) => repoNames(harness).filter((name) => !settings.projekte[name] && !record.projekte?.includes(name));
+/** Die Repos unter user-projects, die noch nie eingetragen waren; ein absichtlich ausgetragenes gehört nicht dazu. */
+export const newRepos = (harness, settings, record) => repoNames(harness).filter((name) => !settings.projekte[name] && !record.projekte?.includes(name));
 
-/** Beim Start einer Sitzung: neue Repos eintragen, neu geklonte wieder schützen, Reste ausgetragener wegnehmen. Gibt Sätze für den Menschen zurück; meist keinen. */
-export async function onSessionStart(ctx) {
+/** Führt `action` aus; scheitert es, steht der Grund in `sentences`, und es geht weiter. */
+const attempt = async (sentences, what, action) => { try { await action(); } catch (error) { sentences.push(`${what}: ${error.message}`); } };
+
+/** Trägt neue Repos ein und richtet eingetragene nach, die nicht mehr `ready` sind (neu geklont). Gibt Sätze für den Menschen zurück. */
+async function takeIn(ctx, settings, record, ready) {
   const { harness } = ctx;
-  if (!isFile(installFile(harness))) return [];
-  const record = readRecord(harness);
-  const settings = readSettings(harness);
   const sentences = [];
-  const attempt = async (what, action) => { try { await action(); } catch (error) { sentences.push(`${what}: ${error.message}`); } };
-
-  const known = [harness, ...Object.keys(settings.projekte).map((id) => projectDir(harness, settings, id))];
-  const leftover = (record.hooks ?? []).filter((repo) => isDirectory(repo) && !known.some((dir) => same(dir, repoRoot(repo) ?? repo)));
-  if (leftover.length) await attempt("Bei einem ausgetragenen Projekt blieb der Git-Schutz liegen", () => unprotect(ctx, leftover));
-
   for (const [id, dir] of Object.keys(settings.projekte).map((name) => [name, projectDir(harness, settings, name)])) {
-    if (!isDirectory(dir) || complete(harness, dir)) continue;
-    await attempt(`Im Projekt „${id}“ ließen sich Plugin und Git-Schutz nicht einrichten`, async () => {
+    if (!isDirectory(dir) || ready(harness, dir)) continue;
+    await attempt(sentences, `Im Projekt „${id}“ ließen sich Plugin und Git-Schutz nicht einrichten`, async () => {
       const results = await equip(ctx, dir);
       await remember(harness, (next) => { next.hooks = union(next.hooks, hooked(results)); });
     });
@@ -111,7 +105,7 @@ export async function onSessionStart(ctx) {
 
   const added = [];
   for (const id of newRepos(harness, settings, record)) {
-    await attempt(`Das neue Projekt „${id}“ ließ sich nicht eintragen`, async () => {
+    await attempt(sentences, `Das neue Projekt „${id}“ ließ sich nicht eintragen`, async () => {
       const { hinweise } = await registerProject(ctx, id);
       added.push(id);
       sentences.push(...hinweise.map((note) => `Im Projekt „${id}“: ${note}`));
@@ -123,3 +117,19 @@ export async function onSessionStart(ctx) {
   }
   return sentences;
 }
+
+/** Beim Start einer Sitzung: neue Repos eintragen, neu geklonte wieder schützen, Reste ausgetragener wegnehmen. Gibt Sätze für den Menschen zurück; meist keinen. */
+export async function onSessionStart(ctx) {
+  const { harness } = ctx;
+  if (!isFile(installFile(harness))) return [];
+  const record = readRecord(harness);
+  const settings = readSettings(harness);
+  const sentences = [];
+  const known = [harness, ...Object.keys(settings.projekte).map((id) => projectDir(harness, settings, id))];
+  const leftover = (record.hooks ?? []).filter((repo) => isDirectory(repo) && !known.some((dir) => same(dir, repoRoot(repo) ?? repo)));
+  if (leftover.length) await attempt(sentences, "Bei einem ausgetragenen Projekt blieb der Git-Schutz liegen", () => unprotect(ctx, leftover));
+  return [...sentences, ...await takeIn(ctx, settings, record, complete)];
+}
+
+/** Nach einem Befehl in einer Sitzung: was er eben geklont oder angelegt hat. Sieht nur auf das Plugin im Ordner, damit der Hook ohne Neues kein git startet. */
+export const afterCommand = (ctx) => (isFile(installFile(ctx.harness)) ? takeIn(ctx, ctx.settings, readRecord(ctx.harness), isEnabled) : []);

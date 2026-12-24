@@ -87,3 +87,20 @@ test("konto check: eine nicht angeschlossene Anmeldung und fehlende Git-Angaben 
   assert.equal(after.ausgang, 0, JSON.stringify(after.daten?.befunde));
   assert.deepEqual(after.daten.befunde.filter((entry) => entry.stufe === "fehler"), []);
 });
+
+test("konto check und Selbstprüfung sind sich einig: Fehlt die Anmeldung, die das gewählte Zugangs-Profil nennt, ist das in beiden ein Fehler, und nur einer", (t) => {
+  const h = makeHarness(t);
+  logins(h.harness, "person", { gh: "probe-konto", claude: true });
+  assert.equal(h.cli(["rechner", "anschliessen", "--git-name", "Erika Muster", "--git-email", "erika@example.invalid"]).ok, true);
+  assert.equal(h.cli(["konto", "check"]).ausgang, 0);
+  fs.rmSync(path.join(h.harness, ".accounts", "person", "gh"), { recursive: true });
+  const checked = h.cli(["konto", "check"]);
+  assert.equal(checked.ausgang, 1, checked.satz);
+  const errors = checked.daten.befunde.filter((entry) => entry.stufe === "fehler");
+  assert.deepEqual(errors.map((entry) => entry.code), ["PROFIL_ANMELDUNG"]);
+  assert.match(errors[0].text, /„Person“ nennt für GitHub das Konto person; dort ist niemand angemeldet.*konto login github --konto person$/u);
+  const named = h.cli(["rechner", "pruefen"]).daten.punkte.filter((entry) => entry.satz.includes("dort ist niemand angemeldet"));
+  assert.deepEqual(named.map((entry) => [entry.id, entry.stufe]), [["profil-github", "fehler"]]);
+  // Wer nach einem anderen Konto fragt, hört nur von diesem.
+  assert.deepEqual(h.cli(["konto", "check", "--konto", "firma"]).daten.befunde.filter((entry) => entry.code === "PROFIL_ANMELDUNG"), []);
+});

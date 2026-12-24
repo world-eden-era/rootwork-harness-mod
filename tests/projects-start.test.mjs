@@ -6,7 +6,7 @@ import test from "node:test";
 import { command } from "./install-helpers.mjs";
 import { git, makeRepo, read, write } from "./helpers.mjs";
 import { HOOKS, added, enabled, hooksOf, projekt, quiet, registered } from "./projects-helpers.mjs";
-import { eingerichtet, sessionStart } from "./update-helpers.mjs";
+import { afterTool, eingerichtet, sessionStart } from "./update-helpers.mjs";
 
 test("Ein neues Repo unter user-projects wird beim nächsten Start eingetragen und genannt, danach nicht mehr", (t) => {
   const box = eingerichtet(t, { vorher: (b) => makeRepo(projekt(b, "alpha")) });
@@ -63,4 +63,43 @@ test("Lässt sich ein neues Repo nicht eintragen, sagt der Start den Grund, und 
   assert.match(text, /lässt sich nicht lesen/u);
   assert.match(text, /b-gut/u);
   assert.deepEqual(registered(box), ["b-gut"], "Ein halb eingetragenes Projekt bleibt nicht stehen");
+});
+
+test("Entsteht in einer Sitzung ein neues Repo unter user-projects, ist es gleich nach dem Befehl eingetragen und geschützt", (t) => {
+  const box = eingerichtet(t, { vorher: (b) => makeRepo(projekt(b, "alpha")) });
+  quiet(box);
+  assert.equal(afterTool(box), "", "Ohne neues Repo bleibt der Hook still");
+  // Der echte Weg: klonen aus einem Repo daneben.
+  makeRepo(path.join(box.base, "quelle"));
+  git(box.harness, "clone", "-q", path.join(box.base, "quelle"), projekt(box, "geklont"));
+  const text = afterTool(box, { input: { command: "git clone quelle user-projects/geklont" } });
+  assert.equal(added(text), "„geklont“");
+  assert.match(text, /harness projekt austragen --projekt geklont/u);
+  assert.deepEqual([registered(box), hooksOf(projekt(box, "geklont")), enabled(projekt(box, "geklont"))], [["alpha", "geklont"], HOOKS, true]);
+  assert.equal(afterTool(box), "", "Gesagt wird es einmal");
+  // Dasselbe gilt für das Terminal der App und den Desktop Commander, nicht für ein Werkzeug, das nur liest.
+  for (const [name, tool] of [["zwei", "PowerShell"], ["drei", "mcp__terminal__run_in_terminal"], ["vier", "mcp__Desktop_Commander__start_process"]]) {
+    makeRepo(projekt(box, name));
+    assert.equal(added(afterTool(box, { tool })), `„${name}“`, tool);
+  }
+  makeRepo(projekt(box, "fuenf"));
+  assert.equal(afterTool(box, { tool: "Read", input: {} }), "");
+  assert.equal(added(afterTool(box)), "„fuenf“");
+  // Ein eingetragenes Projekt, das jemand löscht und neu klont, ist auch gleich wieder geschützt.
+  fs.rmSync(projekt(box, "geklont"), { recursive: true, force: true, maxRetries: 5 });
+  git(box.harness, "clone", "-q", path.join(box.base, "quelle"), projekt(box, "geklont"));
+  afterTool(box);
+  assert.deepEqual([hooksOf(projekt(box, "geklont")), enabled(projekt(box, "geklont"))], [HOOKS, true]);
+});
+
+test("Lässt sich ein eben geklontes Repo nicht eintragen, sagt die Sitzung den Grund einmal und nicht nach jedem Befehl", (t) => {
+  const box = eingerichtet(t);
+  quiet(box);
+  sessionStart(box);
+  const kaputt = makeRepo(projekt(box, "kaputt"));
+  write(path.join(kaputt, ".claude", "settings.local.json"), "{ das ist kein JSON");
+  assert.match(afterTool(box), /„kaputt“ ließ sich nicht eintragen.*lässt sich nicht lesen/u);
+  assert.equal(afterTool(box), "");
+  write(path.join(kaputt, ".claude", "settings.local.json"), {});
+  assert.equal(added(afterTool(box)), "„kaputt“", "Nach dem Reparieren kommt es dazu");
 });

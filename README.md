@@ -17,7 +17,9 @@ Im Alltag macht das der Installer von Rootwork. Von Hand, aus einer Kopie dieses
 node install.mjs install --target <Harness-Ordner>
 ```
 
-Jedes Git-Repo unter `user-projects/` wird dabei einmal eingetragen und genannt; `--ohne-projekte` lässt das weg. Diese Angaben schließen vorhandene Anmeldungen gleich mit an:
+Jedes Git-Repo unter `user-projects/` wird dabei einmal eingetragen und genannt; `--ohne-projekte` lässt das weg. Was später dazukommt, trägt der Harness selbst ein: gleich nach dem Befehl, wenn eine Sitzung es klont oder anlegt, sonst beim nächsten Start einer Sitzung im Harness-Ordner. Eine Lücke bleibt: Klonst du ein Projekt außerhalb von Claude und öffnest es dort als Erstes, lädt diese Sitzung den Harness nicht, und keine seiner Sperren gilt. Starte darum vorher eine Sitzung im Harness-Ordner oder trag es mit `harness projekt eintragen --projekt <Name>` ein.
+
+Diese Angaben schließen vorhandene Anmeldungen gleich mit an:
 
 | Schalter | Wofür |
 | --- | --- |
@@ -25,7 +27,9 @@ Jedes Git-Repo unter `user-projects/` wird dabei einmal eingetragen und genannt;
 | `--git-name`, `--git-email` | der Name an deinen Commits |
 | `--rootwork <Adresse>`, `--roadmap <Adresse>` | wohin die Knöpfe „In Rootwork öffnen“ und „Roadmap öffnen“ führen |
 | `--agentenkonto <GitHub-Name>` | das Konto, unter dem super-board Karten beansprucht |
-| `--aus <Ordner>` | ein alter Harness, aus dem Anmeldungen und Einstellungen übernommen werden |
+| `--aus <Ordner>` | ein alter Harness, aus dem Einstellungen und Anmeldungen übernommen werden; einen Ordner `<Harness-Ordner>-alt` daneben findet die Einrichtung von selbst |
+
+Anmeldungen kommen aus dem alten Harness als Kopie und nur, solange im neuen noch niemand angemeldet ist; der alte bleibt, wie er ist. Was später noch fehlt, holt `harness konto uebernehmen`. Arbeite danach nur noch im neuen: Claude und Vercel erneuern ihre Anmeldung laufend, und an zwei Orten benutzt kann sie an einem verloren gehen.
 
 Fertig ist die Einrichtung erst, wenn die Selbstprüfung nichts mehr nennt: `harness rechner pruefen`, oder `node install.mjs doctor --target <Harness-Ordner>`. Sie sagt je Punkt, was fehlt und mit welchem Befehl es sich beheben lässt. `uninstall` entfernt das Plugin wieder und lässt Einstellungen, Anmeldungen und Projekte liegen. Das Plugin gilt nur für diesen Harness-Ordner und seine Projekte.
 
@@ -35,7 +39,7 @@ Läuft im Ordner noch der alte Harness, ersetzt ihn das Umstellen. Was zum alten
 node .rootwork-harness/plugin/rootwork-harness/core/cli.mjs umstellung einschalten
 ```
 
-`umstellung stand` zeigt vorher, was der alte Harness hatte und der neue nicht hat; `umstellung zurueck` stellt ihn wieder her.
+`umstellung stand` zeigt vorher, was der alte Harness hatte und der neue nicht hat; `umstellung regeln` holt danach deine eigenen Regeldateien als Kopie, von allein kommen sie nicht mit; `umstellung zurueck` stellt ihn wieder her.
 
 ## Auf einem Firmenrechner
 
