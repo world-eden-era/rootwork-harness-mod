@@ -36,6 +36,7 @@ export const HANDLERS = {
     { file: "guards/memory.mjs", tools: /^(Bash|PowerShell|Monitor|mcp__ccd_session__start_session|mcp__Claude_Browser__preview_start)$/u },
     // Was die Eingabe ändert, bekommt den Aufruf, wie er ist.
     { file: "models/pre-tool.mjs", tools: START, beside: true, raw: true },
+    { file: "models/workflow.mjs", tools: /^Workflow$/u, beside: true, raw: true },
     { file: "profiles/pre-tool.mjs", tools: /^PowerShell$/u, beside: true, raw: true },
     { file: "sessions/pre-tool.mjs", tools: /^(Bash|PowerShell)$/u, beside: true, raw: true },
   ],

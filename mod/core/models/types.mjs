@@ -1,0 +1,40 @@
+// Woran der Harness erkennt, als was ein Agent oder eine Untersitzung arbeitet: am Namen (rootwork-harness:bauer), an der Zeile „Agententyp: Bauer“ im Auftrag, sonst daran, was zuerst
+// verlangt ist. Dieselben Wörter benutzt die Hülle um einen Ablauf (workflow.mjs).
+import { ROLE_NAMES, TYPES } from "../lib/defaults.mjs";
+import { PLUGIN_NAME } from "../lib/root.mjs";
+
+const TYPE_LINE = /^[ \t>*-]*Agententyp:[ \t*]*(\p{L}+)[ \t*]*(?:\(([^)\n]*)\))?/imu;
+const BY_NAME = { ...Object.fromEntries(Object.entries(ROLE_NAMES).map(([type, name]) => [name.toLowerCase(), type])), pruefer: "pruefer" };
+
+/** Die Zeile „Agententyp: …“: { typ, geraten, schwere } oder null. `geraten`: Der Harness hat sie geschrieben, weil keine da war; `schwere`: leicht oder schwer beim Bauer. */
+export function typeLine(text) {
+  const found = TYPE_LINE.exec(String(text ?? ""));
+  const typ = found ? BY_NAME[found[1].toLowerCase()] ?? null : null;
+  const note = found?.[2]?.toLowerCase() ?? "";
+  return typ ? { typ, geraten: note.includes("vom harness"), schwere: typ === "bauer" ? /leicht|schwer/u.exec(note)?.[0] ?? null : null } : null;
+}
+export const lineType = (text) => typeLine(text)?.typ ?? null;
+/** Ob die Zeile vom Harness kommt, weil im Auftrag keine stand: dann ist sie nur eine Vorgabe. */
+export const lineIsGuess = (text) => typeLine(text)?.geraten === true;
+export const pluginType = (name) => TYPES.find((type) => name === `${PLUGIN_NAME}:${type}`) ?? null;
+
+/** Agenten ohne eigene Aufgabe: Nur für sie gelten die Werte eines Agententyps. Explore, Plan und die Agenten anderer Plugins behalten ihre eigenen. */
+export const GENERAL = ["general-purpose", "claude", "workflow-subagent"];
+
+/** Wortanfänge, an denen man die Arbeit erkennt; es zählt, was im Auftrag zuerst steht („Baue X und prüfe es“ ist Bauen). */
+export const CLUES = {
+  pruefer: "prüf|pruef|überprüf|ueberpruef|review|verif|kontrollier|begutacht|gegenles|audit|refut|widerleg",
+  tester: "test|ausprobier|probier|qa(?!\\p{L})",
+  planer: "plane(?!\\p{L})|planen|planung|entwirf|entwerf|spezifi|spec(?!\\p{L})|karten? schneid|in karten",
+  bauer: "bau|build|implement|umsetz|setze|beheb|behebe|reparier|fix|schreib|änder|aender|erstell|ergänz|migrier|migrat|transform|leg",
+  sitzung: "recherch|lies|lese|such|finde|untersuch|analysier|vergleich|miss|messe|sammel|sammle|erklär|fass|research|read|search|find|investigat|explor|compare|summar",
+};
+/** Der Agententyp nach dem ersten erkennbaren Wort, oder null. */
+export function guessType(text) {
+  let best = null;
+  for (const [typ, words] of Object.entries(CLUES)) {
+    const at = new RegExp(`(?<!\\p{L})(?:${words})`, "iu").exec(String(text ?? ""))?.index;
+    if (at !== undefined && (!best || at < best.at)) best = { typ, at };
+  }
+  return best?.typ ?? null;
+}

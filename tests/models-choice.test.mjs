@@ -51,10 +51,39 @@ test("Befehl: modell liste", (t) => {
 
 test("Agent: der Typ des Plugins oder die Zeile „Agententyp“ setzt Modell und Aufwand, auch gegen die Angabe der Sitzung", () => {
   assert.deepEqual(agent({ subagent_type: "rootwork-harness:bauer", prompt: "bau", model: "opus" }).updatedInput, { subagent_type: "rootwork-harness:bauer", prompt: "bau", model: "sonnet", effort: "xhigh" });
-  assert.deepEqual(agent({ prompt: "Prüfe das.\n\nAgententyp: Prüfer" }).updatedInput, { prompt: "Prüfe das.\n\nAgententyp: Prüfer", model: "haiku", effort: "xhigh" });
-  assert.equal(agent({ subagent_type: "general-purpose", prompt: "suche" }), null);
+  assert.deepEqual(agent({ prompt: "Sieh das an.\n\nAgententyp: Prüfer" }).updatedInput, { prompt: "Sieh das an.\n\nAgententyp: Prüfer", subagent_type: "rootwork-harness:pruefer", model: "haiku", effort: "xhigh" }, "die Zeile bringt auch die Rolle mit");
   assert.equal(agent({ subagent_type: "fork", prompt: "Agententyp: Bauer" }), null);
   assert.equal(agent({ subagent_type: "rootwork-harness:bauer", model: "sonnet", effort: "xhigh" }), null, "steht schon richtig da");
+});
+
+test("Allgemeine Agenten: Modell und Aufwand nach dem, was zuerst verlangt ist; Explore, Plan und fremde bleiben unberührt", () => {
+  const values = (input) => { const next = agent(input)?.updatedInput; return next ? [next.model, next.effort, next.subagent_type] : null; };
+  assert.deepEqual(values({ subagent_type: "general-purpose", description: "Prüfe den Text", prompt: "Lies die Seite." }), ["haiku", "xhigh", "general-purpose"]);
+  assert.deepEqual(values({ description: "Formular ausprobieren", prompt: "Klick es an." }), ["haiku", "medium", undefined]);
+  assert.deepEqual(values({ description: "Vorhaben planen", prompt: "Karten schneiden." }), ["opus", "medium", undefined]);
+  assert.deepEqual(values({ subagent_type: "claude", description: "Seite", prompt: "Baue die Seite und prüfe sie danach." }), ["sonnet", "xhigh", "claude"]);
+  assert.deepEqual(values({ subagent_type: "general-purpose", description: "Quellen suchen", prompt: "Finde drei Quellen." }), ["sonnet", "xhigh", "general-purpose"], "alles andere läuft wie der Bauer");
+  for (const subagent_type of ["Explore", "Plan", "web-fetch", "anderes-plugin:pruefer"]) assert.equal(agent({ subagent_type, prompt: "Prüfe das." }), null, subagent_type);
+});
+
+test("Der Bauer nach der Schwere der Karte: „Bauer (leicht)“ und „Bauer (schwer)“", () => {
+  const model = (line) => agent({ prompt: `Baue.\n${line}` }).updatedInput.model;
+  assert.deepEqual(["Agententyp: Bauer (leicht)", "Agententyp: Bauer", "Agententyp: Bauer (schwer)"].map(model), ["haiku", "sonnet", "opus"]);
+});
+
+test("Ersetzt der Harness ein Modell, das die Sitzung genannt hat, sagt er es und nennt den Weg für einen anderen Wunsch des Menschen", () => {
+  assert.match(agent({ subagent_type: "rootwork-harness:pruefer", model: "opus", prompt: "prüfe" }).hint, /haiku.*statt opus.*einstellung setzen --feld agenten\.pruefer\.modell/u);
+  assert.equal(agent({ subagent_type: "rootwork-harness:pruefer", prompt: "prüfe" }).hint, undefined);
+});
+
+test("Untersitzung: Die ergänzte Zeile passt zum Auftrag; wer nur liest, ist kein Bauer", () => {
+  const line = (input) => child({ initiation: "user_asked", ...input }).updatedInput;
+  assert.match(line({ title: "Texte prüfen", prompt: "Sieh dir die Seite an." }).prompt, /Agententyp: Prüfer \(vom Harness gesetzt\)$/u);
+  assert.equal(line({ title: "Texte prüfen", prompt: "Sieh dir die Seite an." }).model, "haiku");
+  assert.match(line({ title: "Anmeldung testen", prompt: "Probier es." }).prompt, /Agententyp: Tester/u);
+  const reads = line({ title: "Anbieter recherchieren", prompt: "Vergleiche drei Anbieter.", model: "opus" });
+  assert.match(reads.prompt, /Agententyp: Sitzung \(vom Harness gesetzt\)$/u);
+  assert.equal(reads.model, "opus", "für eine lesende Sitzung gibt es kein eingestelltes Modell; es bleibt das genannte");
 });
 
 test("Untersitzung: ohne Zeile wird sie ergänzt, die Rückfrage und ein Vorschlag bleiben unberührt", () => {
