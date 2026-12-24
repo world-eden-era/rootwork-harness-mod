@@ -5,7 +5,7 @@ import fs from "node:fs";
 import path from "node:path";
 import test from "node:test";
 import { command, installer, sandbox } from "./install-helpers.mjs";
-import { makeRepo, read, write } from "./helpers.mjs";
+import { makeRepo, read, repo, write } from "./helpers.mjs";
 
 const call = (name) => ({ type: "command", command: `node "$CLAUDE_PROJECT_DIR/.claude/${name}.js"` });
 const OLD_SETTINGS = `${JSON.stringify({
@@ -60,7 +60,7 @@ test("Umstellen schaltet die alten Aufrufe ab, übernimmt die Einstellungen und 
   assert.equal(claude.statusLine, undefined);
   assert.deepEqual(claude.env, { X: "1" });
   const own = read(at(".rootwork-harness", "settings.json"));
-  assert.equal(own.harness.ready, "jeder");
+  assert.equal(own.harness?.ready, undefined, "„ready“ kommt nicht mit");
   assert.deepEqual(own.board, { spalten: { Building: "In Arbeit" }, titelMax: 60 });
   assert.equal(own.zugaengeUebersicht, false);
   assert.match(text(".git", "hooks", "pre-push"), /# rootwork-harness pre-push/u);
@@ -74,8 +74,38 @@ test("Umstellen schaltet die alten Aufrufe ab, übernimmt die Einstellungen und 
   assert.equal(text(".git", "hooks", "pre-push"), OLD_PUSH);
   assert.match(text(".git", "hooks", "post-checkout"), /# rootwork-harness/u);
   const back = read(at(".rootwork-harness", "settings.json"));
-  assert.equal(back.harness.ready, undefined);
   assert.equal(back.zugaengeUebersicht, undefined);
+});
+
+test("„ready“ aus dem alten Harness gilt hier nicht: Der Satz sagt, was gilt, und der genannte Befehl stellt es um; ein früher übernommener Wert bleibt und wird erklärt", (t) => {
+  const { box, at } = oldHarness(t);
+  const on = command(box, ["umstellung", "einschalten"]);
+  assert.match(on.text, /„ready“ des alten Harness \(agenten\) wird nicht übernommen\. Hier gilt: Nach Ready ziehst du die Karte selbst/u);
+  const run = (words) => { const ran = spawnSync(words, { shell: true, cwd: box.base, env: box.env, encoding: "utf8" }); assert.equal(ran.status, 0, ran.stderr); };
+  const ready = () => read(at(".rootwork-harness", "settings.json")).harness?.ready;
+  const hint = () => installer(box, ["doctor"]).daten.punkte.find((entry) => entry.id === "ready-uebernommen");
+  run(/stellst du es um mit: (.+)$/mu.exec(on.text)[1]);
+  assert.equal(ready(), "herkunft");
+  assert.equal(command(box, ["umstellung", "stand"]).text.includes("„ready“"), false, "Wer selbst gewählt hat, liest es nicht noch einmal");
+  assert.equal(hint(), undefined, "Eigene Wahl braucht keinen Hinweis");
+
+  // So hielt es die vorige Fassung fest, wenn sie den Wert übernommen hatte.
+  const file = at(".rootwork-harness", "umstellung", "umstellung.json");
+  write(file, { ...read(file), einstellungen: [{ feld: "ready", wert: "herkunft" }] });
+  assert.equal(command(box, ["aktualisierung", "stand"]).ok, true);
+  assert.equal(ready(), "herkunft", "angefasst wird er nicht");
+  assert.equal(hint().stufe, "hinweis");
+  assert.match(hint().satz, /darf Claude sie ohne dich nach Ready ziehen und beginnen.*kam ursprünglich aus dem alten Harness/u);
+  run(hint().tun);
+  assert.deepEqual([ready(), hint()], ["weg", undefined]);
+});
+
+test("Der Weg zur ersten Anmeldung nennt den Reiter, den das Fenster wirklich hat", (t) => {
+  const { box } = oldHarness(t);
+  const { tun } = installer(box, ["doctor"]).daten.punkte.find((entry) => entry.id === "anmeldung-fehlt");
+  const words = fs.readFileSync(path.join(repo, "mod", "hooks", "woerter.ts"), "utf8");
+  const tabs = [.../reiter: \{([^}]+)\}/u.exec(words)[1].matchAll(/'([^']+)'/gu)].map((match) => match[1]);
+  assert.ok(tabs.includes(/im Fenster des Harness unter „([^“]+)“/u.exec(tun)[1]), tun);
 });
 
 test("Zurück behält, was seither geändert wurde; Entfernen stellt die alten Aufrufe wieder her", (t) => {

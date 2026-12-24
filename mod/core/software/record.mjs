@@ -4,7 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 
 const PLACES = [".claude", ".agents", ".codex", ".opencode", "AGENTS.md", "CLAUDE.md", "skills-lock.json", ".gitignore", "docs/agents/issue-tracker.md", "docs/super-board"];
-const SKIP = new Set(["worktrees", "node_modules"]);
+const SKIP = new Set(["worktrees", "node_modules", "__pycache__"]);
 
 const look = (file) => {
   let stat;

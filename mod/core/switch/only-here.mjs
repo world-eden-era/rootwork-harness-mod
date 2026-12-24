@@ -3,6 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { run } from "../lib/exec.mjs";
 import { comparable, isDirectory } from "../lib/files.mjs";
+import { placesOf } from "./old.mjs";
 import { KEEP, worktreesOf } from "./parts.mjs";
 
 // Ohne die Sperrdatei von Git: Sonst stieße das Lesen mit einem laufenden Git zusammen.
@@ -33,11 +34,11 @@ async function repoWork(repo, without = []) {
  * Was es in diesem alten Harness nur hier gibt: [{ ordner, commits, dateien, arbeitskopien, weggelegt }], je Repo ein Eintrag; { ordner, problem }, wenn Git den Stand nicht nennen kann.
  * Liegt der alte Harness in einem eigenen Ordner, zählen seine Projekte mit; sonst gehören die Projekte schon zum neuen.
  */
-export async function onlyHere({ ordner, ort }) {
-  const projects = ["daneben", "genannt"].includes(ort) ? folders(path.join(ordner, "user-projects")).filter(isRepo) : [];
-  const repos = [...(isRepo(ordner) ? [ordner] : []), ...projects];
-  const unique = [...new Map(repos.map((dir) => [comparable(dir), dir])).values()];
-  return (await Promise.all(unique.map((dir) => repoWork(dir, dir === ordner ? KEEP : [])))).filter(Boolean);
+export async function onlyHere(old) {
+  const own = placesOf(old).filter(isRepo);
+  const projects = ["daneben", "genannt"].includes(old.ort) ? folders(path.join(old.ordner, "user-projects")).filter(isRepo) : [];
+  const unique = [...new Map([...own, ...projects].map((dir) => [comparable(dir), dir])).values()];
+  return (await Promise.all(unique.map((dir) => repoWork(dir, own.includes(dir) ? KEEP : [])))).filter(Boolean);
 }
 
 const count = (number, one, many) => (number ? [`${number} ${number === 1 ? one : many}`] : []);

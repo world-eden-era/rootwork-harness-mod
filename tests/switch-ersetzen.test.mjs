@@ -9,49 +9,14 @@ import { fileURLToPath } from "node:url";
 import { commands as cards } from "../mod/core/cards/commands.mjs";
 import { commands as repoCommands } from "../mod/core/repo/commands.mjs";
 import { commands as sessions } from "../mod/core/sessions/commands.mjs";
-import { RENAMED } from "../mod/core/switch/compare.mjs";
+import { commands as switching } from "../mod/core/switch/commands.mjs";
+import { RENAMED, RULE_BLOCK } from "../mod/core/switch/compare.mjs";
+import { rules } from "../mod/core/rules/text.mjs";
 import { logins } from "./accounts-helpers.mjs";
 import { command, installer, sandbox, sessionText, snapshot } from "./install-helpers.mjs";
-import { git, makeRepo, read, write } from "./helpers.mjs";
+import { git, read, write } from "./helpers.mjs";
 import { quiet } from "./projects-helpers.mjs";
-
-const call = (name) => ({ type: "command", command: `node "$CLAUDE_PROJECT_DIR/.claude/${name}.js"` });
-const PUSH = "#!/bin/sh\n# rootwork-freigabe pre-push\nexit 0\n";
-
-/** Ein alter Harness, dessen Repo der Harness-Ordner selbst ist, wie er wirklich dasteht: versioniert, mit eigenem Zustand, einer Arbeitskopie, Projekten und fremden Dateien daneben. */
-function oldHarness(t) {
-  const box = sandbox(t);
-  const at = (...parts) => path.join(box.harness, ...parts);
-  write(at(".gitignore"), "runtime/\nuser-projects/\n.accounts/\n.secrets/\n.claude/state/\n.claude/worktrees/\n.claude/settings.local.json\n.rootwork-harness/\n.rootwork-harness.local.json\n");
-  write(at(".claude", "settings.json"), { hooks: { PreToolUse: [{ matcher: "Bash", hooks: [call("github-delete-guard"), call("mein-eigener")] }] }, statusLine: call("statusline") });
-  for (const name of ["github-delete-guard", "statusline", "mein-eigener"]) write(at(".claude", `${name}.js`), "");
-  write(at(".claude", "skills", "i-have-adhd", "SKILL.md"), "---\nname: i-have-adhd\n---\n");
-  write(at(".claude", "commands", "regeln-pruefen.md"), "Regeln prüfen\n");
-  write(at(".claude", "commands", "save-work.md"), "Sichern\n");
-  write(at(".claude", "rules", "rootwork-harness", "kern.md"), "Regel\n");
-  write(at(".claude", "rules", "owner-rules.md"), "Eigene Regel\n");
-  write(at("docs", "08-sessions-rollen.md"), "| Rolle | Aufgabe |\n");
-  write(at("harness-core", "cli.mjs"), "");
-  write(at("CLAUDE.md"), "@.claude/rules/owner-rules.md\n");
-  write(at("package.json"), { name: "alter-harness" });
-  write(at(".rootwork-harness.json"), { karten: { ready: "agenten" }, voice: { an: true } });
-  makeRepo(box.harness);
-  write(at(".rootwork-harness.local.json"), { agentenkonto: { login: "agent-konto" } });
-  write(at(".claude", "state", "arbeitsweg", "s.json"), {});
-  write(at(".accounts", "notiz.txt"), "bleibt\n");
-  write(at("runtime", "protokoll.txt"), "bleibt\n");
-  write(at("notizen", "eigene.md"), "Das gehört niemandem als mir\n");
-  const project = makeRepo(at("user-projects", "app"));
-  git(box.harness, "worktree", "add", "-q", "-b", "neben", at(".claude", "worktrees", "neben"));
-  write(at(".claude", "worktrees", "neben", "offen.txt"), "ungesichert\n");
-  write(at(".git", "hooks", "pre-push"), PUSH);
-  const answer = installer(box, ["install"]);
-  assert.equal(answer.ok, true, answer.satz);
-  assert.equal(answer.daten.alterHarness, true);
-  return { box, at, project };
-}
-/** Nur, was dem Menschen und dem alten Harness gehört; der neue schreibt in .rootwork-harness, runtime/harness und die lokale Einstellungsdatei. */
-const theirs = (harness) => Object.fromEntries(Object.entries(snapshot(harness)).filter(([file]) => !/^(?:\.rootwork-harness|runtime)[\\/]|settings\.local\.json$/u.test(file)));
+import { oldHarness, PUSH, theirs } from "./switch-helpers.mjs";
 
 test("Umstellen zieht alles vom alten Harness in die Sicherung, Projekte und Zugänge bleiben, das Zurück stellt alles wieder her", (t) => {
   const { box, at, project } = oldHarness(t);
@@ -95,10 +60,11 @@ test("Stand und Umstellen nennen, was nur im alten Harness liegt und was es im n
     assert.match(answer.text, /1 Commit, der auf keinem Server liegt/u);
     assert.ok(answer.text.includes(mine.ordner), answer.text);
     const { anders, weg } = answer.daten.fehltImNeuen;
-    assert.deepEqual(weg.map((entry) => entry.alt), ["i-have-adhd", "regeln-pruefen", ".claude/rules/owner-rules.md", "docs/08-sessions-rollen.md (die Rollentabelle der Sitzungen)"]);
+    assert.deepEqual(weg.map((entry) => entry.alt), ["ohne-ersatz", "alter-befehl", ".claude/rules/owner-rules.md", "docs/08-sessions-rollen.md (die Rollentabelle der Sitzungen)"]);
     assert.ok(anders.some((entry) => entry.alt === "save-work" && entry.neu === "harness repo sichern"));
     assert.match(answer.text, /Heißt jetzt anders: .*\/save-work → harness repo sichern/u);
-    assert.match(answer.text, /Gibt es nicht mehr \(Skills\): \/i-have-adhd/u);
+    assert.match(answer.text, /\/i-have-adhd → die Regeln, die der neue Harness bei jeder Nachricht mitgibt; .*\/regeln-pruefen → harness umstellung regeln/u);
+    assert.match(answer.text, /Gibt es nicht mehr \(Skills\): \/ohne-ersatz\./u);
     assert.match(answer.text, /Einstellungen des alten Harness, für die es hier keinen Platz gibt: voice\./u);
     assert.match(answer.text, words === "davor" ? /nach dem Umstellen als Kopie .*umstellung regeln$/mu : /als Kopie .*umstellung regeln$/mu);
   };
@@ -237,11 +203,11 @@ test("Entfernen nach dem Umstellen stellt den alten Harness ganz wieder her", (t
   const files = (all) => Object.fromEntries(Object.entries(all).filter(([file]) => !file.endsWith("exclude")));
   assert.deepEqual(files(theirs(box.harness)), files(before));
   assert.equal(fs.readFileSync(at(".git", "hooks", "pre-push"), "utf8"), PUSH);
-  assert.deepEqual(fs.readdirSync(at("runtime")), ["protokoll.txt"], "Vom neuen bleibt keine Laufzeitdatei");
+  assert.deepEqual(fs.readdirSync(at("runtime")).filter((name) => !name.startsWith("neuer-harness-")), ["protokoll.txt"], "Vom neuen bleibt keine Laufzeitdatei, nur seine Einstellungen als Sicherung");
 });
 
 test("Jeder neue Name, den die Umstellung nennt, gibt es wirklich", () => {
-  const areas = { karte: cards, repo: repoCommands, sitzung: sessions };
+  const areas = { karte: cards, repo: repoCommands, sitzung: sessions, umstellung: switching };
   const plugin = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "mod");
   // Was super-board selbst ins Projekt mitbringt, steht in der Liste, nach der der Harness es einrichtet.
   const packed = JSON.parse(/PACK_SKILLS = (\[[^\]]+\])/u.exec(fs.readFileSync(path.join(plugin, "core", "software", "commands.mjs"), "utf8"))[1]);
@@ -249,6 +215,7 @@ test("Jeder neue Name, den die Umstellung nennt, gibt es wirklich", () => {
     const [, skill, foreign] = /^der Skill (\S+)( von super-board)?$/u.exec(target) ?? [];
     if (foreign) assert.ok(packed.includes(skill), target);
     else if (skill) assert.ok(fs.existsSync(path.join(plugin, "skills", skill, "SKILL.md")), target);
+    else if (target === RULE_BLOCK) assert.ok(rules("block.md").includes("ganzen Sätzen und einfachem Deutsch"), target);
     else { const [, area, name] = target.split(" "); assert.ok(areas[area]?.[name], target); }
   }
 });

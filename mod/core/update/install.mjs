@@ -8,9 +8,9 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { parseArgs } from "../lib/switches.mjs";
-import { disableFolder, enableFolder, foldersOf, marketName, missingFolders } from "../lib/enable.mjs";
+import { checkFolders, disableFolder, enableFolder, foldersOf, localFile, marketName, missingFolders } from "../lib/enable.mjs";
 import { run } from "../lib/exec.mjs";
-import { comparable, isDirectory, isFile, readJson, readText, writeJson, writeText } from "../lib/files.mjs";
+import { comparable, damageOf, isDirectory, isFile, readJson, readText, replaceFileSync, writeJson, writeText } from "../lib/files.mjs";
 import { done, failed, HarnessError } from "../lib/result.mjs";
 import { oldHarnessActive, projectsDir, runtimeDir } from "../lib/root.mjs";
 import { readSettings, settingsFile, updateOwn } from "../lib/settings.mjs";
@@ -20,14 +20,14 @@ import { checkGiven, connect, connectFile, oldOf } from "../system/connect.mjs";
 import { isError, ownCommand, point, pointLines, repairCommand } from "../system/words.mjs";
 import { leftFile } from "../repo/foreign.mjs";
 import { removeAll } from "../runner/commands.mjs";
-import { compareOld } from "../switch/compare.mjs";
+import { compareHere } from "../switch/compare.mjs";
 import { findOld, isOldHarness } from "../switch/old.mjs";
 import { configDirs, register, requireClaude, settle, state, unregister } from "./claude.mjs";
 import { compareVersions, DEFAULT_SOURCE, forgetFailure, NOT_TAKEN, stateFile } from "./latest.mjs";
-import { checkPlugin, freshDir, installedVersion, installFile, marketDir, placePlugin, pluginDir, previousDir } from "./place.mjs";
+import { checkPlugin, freshDir, installedVersion, installFile, marketDir, ownFiles, placePlugin, pluginDir, previousDir } from "./place.mjs";
 import { readRecord, remember, union } from "./record.mjs";
 import { gitHooks, repoFolders, reposOf } from "./repos.mjs";
-import { switchBack } from "../switch/switch.mjs";
+import { checkBack, freshName, switchBack } from "../switch/switch.mjs";
 
 // Die Fassung, zu der diese Datei gehört: mod/ im Repo oder das installierte Plugin.
 const SOURCE = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
@@ -73,20 +73,13 @@ function refuseOlder(harness, version, allowed) {
   throw new HarnessError(`In ${harness} ist schon Version ${installed} eingerichtet; diese Einrichtung bringt die ältere Version ${version} mit. Es wurde nichts geändert. Hol die neueste Fassung, oder nimm die ältere ausdrücklich mit --auch-aelter.`, "AELTERE_FASSUNG", { installiert: installed, angeboten: version });
 }
 
-const localFile = (dir) => path.join(dir, ...LOCAL.split("/"));
-/** Wirft mit einem Satz, wenn sich in die eigene Einstellungsdatei von Claude in diesem Ordner nichts eintragen lässt. */
-function checkLocal(dir) {
-  let own;
-  try { own = readJson(localFile(dir)); } catch (error) { throw new HarnessError(`${localFile(dir)} lässt sich nicht lesen: ${error.message}.`, "LOKALE_EINSTELLUNG_KAPUTT"); }
-  if (own !== null && (typeof own !== "object" || Array.isArray(own))) throw new HarnessError(`${localFile(dir)} ist kein JSON-Objekt.`, "LOKALE_EINSTELLUNG_KAPUTT");
-}
-
 /** Trägt die Projekte ein, die gesund sind. Ein kaputtes hält die anderen nicht auf: Es bleibt draußen und wird genannt; ein späteres Einrichten holt es nach. */
 async function enterProjects(harness, names) {
   const entered = []; const broken = [];
   for (const name of names) {
-    try { checkLocal(path.join(projectsDir(harness), name)); entered.push(name); }
-    catch (error) { broken.push(point(`projekt-${name}`, "fehler", `Das Projekt ${name} ist nicht eingetragen: ${error.message}`, `Repariere die Datei und richte noch einmal ein: ${repairCommand(harness)}`)); }
+    const damage = damageOf(localFile(path.join(projectsDir(harness), name)));
+    if (!damage) entered.push(name);
+    else broken.push(point(`projekt-${name}`, "fehler", `Das Projekt ${name} ist nicht eingetragen: ${damage}`, `Repariere die Datei und richte noch einmal ein: ${repairCommand(harness)}`));
   }
   if (entered.length) await updateOwn(harness, (own) => { own.projekte = { ...Object.fromEntries(entered.map((name) => [name, {}])), ...own.projekte }; });
   return { entered, broken };
@@ -98,7 +91,7 @@ async function finish({ harness, env, given, steps, notes, extra = [] }) {
   let enabled = 0;
   for (const folder of await missingFolders(harness, settings)) {
     // Eine kaputte Datei in einem Projekt hält den Rest nicht auf; die Selbstprüfung nennt den Ordner.
-    try { await enableFolder(harness, folder); enabled += 1; } catch (error) { notes.push(error.message.replace(UNCHANGED, "")); }
+    try { await enableFolder(harness, folder); enabled += 1; } catch (error) { notes.push(error.message); }
   }
   if (enabled) steps.push("In Harness und Projekten eingeschaltet");
   const hooked = await gitHooks(context(harness, env), "install", reposOf(harness, settings));
@@ -108,15 +101,15 @@ async function finish({ harness, env, given, steps, notes, extra = [] }) {
 
   const joined = await connect(context(harness, env), given);
   steps.push(...joined.schritte);
-  notes.push(...joined.hinweise, ...missingFromOld(harness, env));
+  notes.push(...joined.hinweise, ...await missingFromOld(harness, env));
   return checkAfter(context(harness, env), [...extra, ...joined.punkte]);
 }
 
 /** Ein Satz, wenn der alte Harness Skills, Befehle oder eigene Regeln hatte, die es hier nicht gibt; die Liste zeigt „umstellung stand“. */
-function missingFromOld(harness, env) {
+async function missingFromOld(harness, env) {
   let old = null;
   try { old = oldOf(harness); } catch { return []; } // steht schon als Punkt da
-  const { weg } = old ? compareOld(old.ordner, context(harness, env)) : { weg: [] };
+  const { weg } = old ? await compareHere(old, context(harness, env)) : { weg: [] };
   if (!weg.length) return [];
   const rules = weg.filter((entry) => entry.art === "regeln").length; const others = weg.length - rules;
   const counted = [others ? `${others} Skills, Befehle oder Agenten` : null, rules ? `${rules} eigene Regeldateien` : null].filter(Boolean).join(" und ");
@@ -135,7 +128,7 @@ export async function install({ harness, env, projects = [], withProjects = true
   await requireClaude(env);
   readRecord(harness);
   readSettings(harness);
-  try { checkLocal(harness); } catch (error) { throw new HarnessError(`${error.message} Repariere sie und richte dann noch einmal ein. Es wurde nichts geändert.`, error.code); }
+  checkFolders([harness]);
   for (const name of projects) {
     if (path.basename(name) !== name) throw new HarnessError(`Ein Projekt heißt wie sein Ordner unter user-projects; „${name}“ ist kein solcher Name. Es wurde nichts geändert.`, "NAME_FALSCH");
     if (!isDirectory(path.join(projectsDir(harness), name))) throw new HarnessError(`Den Ordner ${path.join(projectsDir(harness), name)} gibt es nicht. Es wurde nichts geändert.`, "ORDNER_FEHLT");
@@ -240,11 +233,14 @@ function tidy(file) {
   else fs.rmSync(file);
 }
 
-/** Die Zeile in jeder Kopie wegnehmen; die Ausnahme in Git erst, wenn keine Kopie des Repos die Datei mehr hat. */
+/** Die Zeile in jeder Kopie wegnehmen; die Ausnahme in Git erst, wenn keine Kopie des Repos die Datei mehr hat. Gibt Sätze zurück, wo sie stehen blieb. */
 async function disableEverywhere(harness, folders) {
-  const excludes = new Map();
-  for (const folder of folders.filter(isDirectory)) {
-    const file = path.join(folder, ...LOCAL.split("/"));
+  const excludes = new Map(); const left = [];
+  for (const folder of folders) {
+    const file = localFile(folder);
+    // Nur eine Arbeitskopie des alten Harness, die eben erst zurückgekommen ist, kann hier noch kaputt sein.
+    const damage = damageOf(file);
+    if (damage) { left.push(`${damage} Dort bleibt die Zeile für das Plugin stehen.`); continue; }
     const had = isFile(file);
     disableFolder(harness, folder);
     if (had && isFile(file)) tidy(file);
@@ -259,6 +255,18 @@ async function disableEverywhere(harness, folders) {
     const text = gone && !kept ? readText(file) : null;
     if (text !== null) writeText(file, text.split("\n").filter((line) => line.trim() !== LOCAL).join("\n"));
   }
+  return left;
+}
+
+/** Der alte Harness hält alles für einen Schaden, was er in .rootwork-harness nicht kennt. Liegt er hier, zieht darum um, was vom neuen noch dort ist. Gibt den Satz dazu zurück. */
+function clearForOld(harness) {
+  const left = isOldHarness(harness) ? ownFiles(harness) : [];
+  if (!left.length) return "Einstellungen, Anmeldungen und Projekte sind noch da.";
+  const runtime = path.join(harness, "runtime");
+  const to = path.join(runtime, freshName(runtime, "neuer-harness"));
+  fs.mkdirSync(to, { recursive: true });
+  for (const name of left) replaceFileSync(path.join(harness, ".rootwork-harness", name), path.join(to, name));
+  return `Anmeldungen und Projekte sind noch da. Die Einstellungen des neuen Harness (${left.join(", ")}) liegen jetzt in ${to}, denn der alte hielte sie in .rootwork-harness für einen Schaden. Richtest du den neuen wieder ein, leg settings.json vorher dorthin zurück.`;
 }
 
 /** `runner` ersetzt im Test, was der Runner draußen anfasst (runner/outside.mjs). */
@@ -268,23 +276,27 @@ export async function uninstall({ harness, env, runner }) {
   const notes = [];
   const settings = readSettings(harness);
   const ctx = { ...context(harness, env), runner };
+  const folders = async () => union(await foldersOf(harness, settings), record.ordner).filter(isDirectory);
+  const repos = union(reposOf(harness, settings), (record.hooks ?? []).filter(isDirectory));
+  // Erst alles lesen, was gleich geändert wird: Eine kaputte Datei hält das Entfernen an, bevor etwas weg ist.
+  await checkBack(harness, union(await folders(), repos));
   // Zuerst die Agenten: Ihre geplanten Aufgaben zeigten danach ins Leere, und einem laufenden würde der Boden weggezogen.
   try { notes.push(...await removeAll(ctx)); }
   catch (error) { throw new HarnessError(`${error.message} Der Harness ist noch da; entfern ihn danach noch einmal.`, error.code); }
   // Sonst bliebe der Ordner ohne alten und ohne neuen Schutz.
   if ((await switchBack(ctx)).geaendert) notes.push("Die Aufrufe des alten Harness sind wieder eingesetzt, und alles, was zu ihm gehört, liegt wieder an seinem Platz.");
-  await gitHooks(ctx, "remove", union(reposOf(harness, settings), (record.hooks ?? []).filter(isDirectory)));
-  const folders = union(await foldersOf(harness, settings), record.ordner);
+  await gitHooks(ctx, "remove", repos);
   for (const dir of record.claude ?? []) {
     try { await unregister(harness, env, dir); }
     catch (error) { notes.push(`Bei Claude blieb der Eintrag in ${dir}: ${error.message}`); }
   }
-  await disableEverywhere(harness, folders);
+  // Noch einmal gefragt: Arbeitskopien des alten Harness liegen erst seit dem Zurückstellen wieder an ihrem Platz.
+  notes.push(...await disableEverywhere(harness, await folders()));
   for (const target of [marketDir(harness), previousDir(harness), freshDir(harness), installFile(harness), stateFile(harness), connectFile(harness), checkFile(harness), leftFile(harness)]) fs.rmSync(target, { recursive: true, force: true, maxRetries: 5 });
   // Leere Laufzeitordner gehen mit; wo Sitzungen oder Protokolle liegen, bleibt alles.
   const runtime = runtimeDir(harness);
   for (const dir of [path.join(runtime, "locks"), runtime, path.dirname(runtime)]) try { fs.rmdirSync(dir); } catch { /* nicht da oder nicht leer */ }
-  return done(`Der Harness ist aus ${harness} entfernt. Einstellungen, Anmeldungen und Projekte sind noch da. ${notes.join(" ")}`.trim(), { harness, entfernt: true, hinweise: notes });
+  return done(`Der Harness ist aus ${harness} entfernt. ${clearForOld(harness)} ${notes.join(" ")}`.trim(), { harness, entfernt: true, hinweise: notes });
 }
 
 const SWITCHES = { target: "wert", json: "ja", projekt: "liste", "ohne-projekte": "ja", "claude-ordner": "liste", quelle: "wert", zweig: "wert", entfernen: "kann", "auch-aelter": "ja",

@@ -13,7 +13,8 @@ import { HarnessError } from "../lib/result.mjs";
 import { runtimeDir } from "../lib/root.mjs";
 import { fieldOf, readOwn, setField, updateOwn } from "../lib/settings.mjs";
 import { stored } from "../switch/fields.mjs";
-import { findOld, isOldHarness, oldIdentity, readOld } from "../switch/old.mjs";
+import { findOld, isOldHarness, oldIdentity, readOld, readyWords } from "../switch/old.mjs";
+import { readRecord as readSwitch } from "../switch/record.mjs";
 import { registerAccounts } from "../update/claude-accounts.mjs";
 import { readRecord } from "../update/record.mjs";
 import { accountsOf } from "./accounts.mjs";
@@ -84,7 +85,7 @@ export async function connect(ctx, given = {}) {
   if (named.aus) memory.alt = path.resolve(named.aus);
 
   // Der alte Harness: wo er liegt und was dort eingestellt ist.
-  let old = null; let values = { felder: [], rootwork: null, fremd: [] };
+  let old = null; let values = { felder: [], ready: null, rootwork: null, fremd: [] };
   try { old = oldOf(harness, memory); if (old) values = readOld(old, harness); }
   catch (error) { points.push(oldPoint(error)); }
 
@@ -153,8 +154,20 @@ export async function connect(ctx, given = {}) {
   if (taken.length) steps.push(takenWords(old, taken));
   if (values.fremd.length && old.ort !== "sicherung") notes.push(`Aus dem alten Harness nicht übernommen, weil es dafür hier keine Einstellung gibt: ${values.fremd.join(", ")}.`);
 
+  // Einmal gesagt genügt; beim Umstellen und in „umstellung stand“ steht der Satz ohnehin.
+  const ready = elsewhere(old) && !offered.has("satz:ready") ? readyWords(harness, values) : "";
+  if (ready) { notes.push(ready); offered.add("satz:ready"); }
+
   writeMemory(harness, memory);
   return result();
+}
+
+/** Ob der Wert, der hier für dieses Feld steht, beim Umstellen oder Einrichten aus dem alten Harness kam. */
+export function cameFromOld(harness, feld) {
+  const wert = stored(readOwn(harness), feld);
+  if (wert === undefined) return false;
+  const record = readSwitch(harness);
+  return (record?.aktiv === true && record.einstellungen.some((entry) => entry.feld === feld && entry.wert === wert)) || readMemory(harness).angeboten.has(`feld:${feld}`);
 }
 
 /**
@@ -243,7 +256,7 @@ export const gitPoint = (harness, { slug }, missing, isMain) => point(`git-name-
 export function loginPoint(harness, konten) {
   const agents = konten.filter((account) => account.agent && account.dienste.length).map((account) => account.slug);
   return point("anmeldung-fehlt", "fehler", agents.length ? `Angemeldet ist nur ein Konto für Agenten (${agents.join(", ")}). Es fehlt deine eigene Anmeldung.` : "In diesem Harness ist noch niemand angemeldet.",
-    `Melde dich im Fenster des Harness unter „Zugänge“ an oder mit: ${ownCommand(harness, ["konto", "login", "github", "--konto", "person"])}`);
+    `Melde dich im Fenster des Harness unter „Profile“ an oder mit: ${ownCommand(harness, ["konto", "login", "github", "--konto", "person"])}`);
 }
 
 /** Je Menschen-Konto ein Zugangs-Profil, auf einem Firmenrechner ohne Menschen eins für den Agenten; vorhandene bekommen nur dazu, was in ihrem Konto angemeldet ist und noch fehlt. */

@@ -7,6 +7,8 @@ import { isFile, readJson, readText, writeJson, writeText } from "../lib/files.m
 
 export const COPY = "rootwork-lokal";
 const BOARD = ".claude/super-board";
+/** Hier legt Python ab, was es aus den Skripten von super-board übersetzt: nie Arbeit, die jemand sichern müsste. */
+const CACHE = ".claude/bin/__pycache__";
 const SHORTCUTS = { name: "ponytail-debt", kind: "cli", target: "node .claude/bin/rootwork-shortcuts.mjs" };
 
 const activeSlug = (dir) => (readText(path.join(dir, BOARD, "active")) ?? "").trim().replace(/\.json$/u, "");
@@ -49,7 +51,7 @@ function width(copy, gleichzeitig) {
 }
 
 /** Nimmt weg, was nur dieser Rechner bekommen hat. */
-export const removeLocal = (dir) => [`configs/${COPY}.json`, "agentenkonten.json"].forEach((name) => fs.rmSync(path.join(dir, BOARD, name), { force: true }));
+export const removeLocal = (dir) => [`${BOARD}/configs/${COPY}.json`, `${BOARD}/agentenkonten.json`, CACHE].forEach((name) => fs.rmSync(path.join(dir, name), { recursive: true, force: true }));
 
 const copyFile = (dir) => path.join(dir, BOARD, "configs", `${COPY}.json`);
 
@@ -74,7 +76,7 @@ export function addSource(dir) {
 export async function applyLocal(dir, { agent, gleichzeitig }) {
   const board = boardFile(dir);
   // Den Halt nach einem Lesefehler schreibt super-board selbst (super-board-github-read.py). Er gilt nur hier, und unversioniert machte er den Ordner für den nächsten Lauf unsauber.
-  const ignored = [`${BOARD}/github-halt*.json`];
+  const ignored = [`${BOARD}/github-halt*.json`, `${CACHE}/`];
   if (board) {
     const copy = copyFile(dir);
     const own = { max_workers: width(copy, gleichzeitig), rootwork: { gleichzeitig }, notifications: { ...board.config.notifications, bot_identity: agent || botIdentity(board.config) || null } };

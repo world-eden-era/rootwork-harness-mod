@@ -14,6 +14,8 @@ export const previousDir = (harness) => inHarness(harness, "plugin-vorher");
 export const freshDir = (harness) => inHarness(harness, "plugin-neu");
 export const pluginDir = (harness) => path.join(marketDir(harness), PLUGIN_NAME);
 export const installFile = (harness) => inHarness(harness, "install.json");
+/** Was vom neuen Harness gerade in .rootwork-harness liegt; den Ordner teilt er sich mit dem alten. */
+export const ownFiles = (harness) => ["install.json", "plugin", "plugin-vorher", "plugin-neu", "settings.json", "register.json", "umstellung"].filter((name) => fs.existsSync(inHarness(harness, name)));
 
 const REQUIRED = [[".claude-plugin", "plugin.json"], ["core", "cli.mjs"], ["core", "hook.mjs"], ["hooks", "hooks.json"]];
 /** Was nicht in eine Installation gehört: die Tests des Plugins und die Typen, die Claude beim Entwickeln erzeugt. */
