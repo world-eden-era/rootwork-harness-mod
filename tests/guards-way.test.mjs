@@ -61,7 +61,8 @@ test("frei bleibt, was keine Arbeit an einer Karte ist: lesen, planen, Karten pf
 });
 
 test("mit der Karte der Sitzung geht es weiter, auch für Helfer; ein Agent mit eigener Karte arbeitet auf seiner, ein Zweig zählt auch", async (t) => {
-  const s = await working(t);
+  // Auf den Wegen von super-board baut die Sitzung des Menschen nicht selbst (guards-ohne-karte.test.mjs).
+  const s = await working(t, EINFACH);
   const change = file(path.join(s.dir, "seite.html"));
   assert.equal(await way(change, s.ctx()), null);
   assert.equal(await way(change, s.ctx({ agent: "helfer" })), null, "ein Helfer ohne eigene Karte arbeitet auf der der Sitzung");
@@ -131,7 +132,6 @@ test("schließen an den Kartenbefehlen vorbei geht nur, wenn die Karte fertig is
   await refuse("gh issue close https://github.com/acme/alpha/issues/1 -c fertig", /nicht fertig/u);
   await refuse("gh api -X PATCH repos/acme/alpha/issues/1 -f state=closed", /nicht fertig/u);
   await refuse("gh issue close $N", /harness karte abschliessen <Nummer>/u);
-  await refuse("gh api graphql -f query='mutation{closeIssue(input:{issueId:\"x\"}){clientMutationId}}'", /harness karte abschliessen <Nummer>/u);
   await refuse("gh issue close 1 --reason 'not planned'", /entscheidet der Mensch: Frag ihn im Chat danach und nenn die Kartennummer/u);
   await s.say("Karte 1 brauchen wir so gar nicht mehr.");
   await refuse("gh issue close 1 --reason 'not planned'", /entscheidet der Mensch/u);

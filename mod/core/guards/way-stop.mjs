@@ -1,7 +1,9 @@
 // Am Ende einer Antwort: Meldet Claude die Arbeit als fertig, während die Karte noch offen ist, geht die Antwort einmal zurück. Sagt sie selbst, was offen ist, bleibt sie stehen.
+// Ohne Karte steht hier, was sich während der Antwort geändert hat, ohne dass eine Karte davon weiß (unseen.mjs).
 import fs from "node:fs";
 import * as store from "../sessions/store.mjs";
 import { answer } from "./shell.mjs";
+import { after } from "./unseen.mjs";
 
 const DONE = /(?<!\p{L})(?:fertig|erledigt|abgeschlossen|umgesetzt)(?!\p{L})/iu;
 const NOT = /(?<!\p{L})(?:nicht|noch|nie|kein\p{L}*|sobald|wenn|falls|bevor|bis|ob|fast|halb|teilweise|wird|werden)(?!\p{L})/iu;
@@ -38,7 +40,9 @@ export async function handle(input, ctx) {
   const level = ctx.settings.sperren.arbeitsweg;
   const record = ctx.session ? store.read(ctx.harness, ctx.session) : null;
   const ref = store.cardOf(record, null);
-  if (level === "aus" || input.stop_hook_active || !ref || !claimsDone(lastAnswer(input))) return null;
+  if (level === "aus" || !record) return null;
+  if (!ref) return after(ctx, (await import("./way.mjs")).isFree);
+  if (input.stop_hook_active || !claimsDone(lastAnswer(input))) return null;
   const { current } = await import("../sessions/index.mjs");
   const card = await current(ctx, ctx.session, null).catch(() => null);
   if (!card?.offen) return null;

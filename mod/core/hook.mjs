@@ -2,13 +2,14 @@
 // Der eine Einstieg für alle klassischen Hooks: `node hook.mjs`. Liest das Ereignis von Claude, sucht den Harness und schweigt außerhalb. Je Ereignis eine Liste von Modulen;
 // jedes exportiert `handle(input, ctx)` und liefert null oder { block?, hint?, context?, updatedInput?, output? }. Die erste Sperre gewinnt, Hinweise und Kontext werden gesammelt.
 // `tools`: nur bei diesen Werkzeugen laden. `outward`: schützt, was nach außen geht; wirft so ein Modul, wird angehalten statt durchgelassen. `name`: fällt es aus, erfährt die Sitzung das; sonst steht der Grund nur im Protokoll. `beside`: läuft auch neben dem alten Harness.
+// `instead`: ruht nur, solange dieser eine Hook des alten Harness in der Sitzung wirklich läuft, der dasselbe tut.
 // `raw`: bekommt das Werkzeug, wie es heißt; alle anderen sehen das Terminal der App und den Desktop Commander als das, was sie tun (lib/tools.mjs).
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { isFile } from "./lib/files.mjs";
+import { comparable, isFile } from "./lib/files.mjs";
 import { knownTool } from "./lib/tools.mjs";
-import { findHarness, oldHarnessActive, pluginRoot, projectOf, runtimeDir, version } from "./lib/root.mjs";
+import { findHarness, OLD_CARD_LOCK, oldHarnessActive, pluginRoot, projectOf, runtimeDir, version } from "./lib/root.mjs";
 import { readSettings } from "./lib/settings.mjs";
 
 const SHELL = /^(Bash|PowerShell|Monitor)$/u;
@@ -25,7 +26,7 @@ export const HANDLERS = {
     { file: "update/session-start.mjs", beside: true },
     { file: "system/session-start.mjs", beside: true },
   ],
-  UserPromptSubmit: [{ file: "sessions/prompt.mjs", beside: true }, { file: "rules/prompt.mjs" }, { file: "rules/news.mjs" }],
+  UserPromptSubmit: [{ file: "sessions/prompt.mjs", beside: true }, { file: "guards/unseen.mjs", instead: OLD_CARD_LOCK }, { file: "rules/prompt.mjs" }, { file: "rules/news.mjs" }],
   SubagentStart: [{ file: "rules/subagent-start.mjs" }],
   SubagentStop: [{ file: "sessions/subagent-stop.mjs", beside: true }],
   PreToolUse: [
@@ -35,8 +36,8 @@ export const HANDLERS = {
     { file: "guards/credentials.mjs", tools: new RegExp(`${SHELL.source}|${FILES.source}`, "u"), outward: true, beside: true },
     { file: "guards/privacy.mjs", tools: /^(Bash|PowerShell|Monitor|Read|Grep|Edit|MultiEdit|Write|NotebookEdit|WebFetch|mcp__.*)$/u, outward: true, beside: true, raw: true },
     { file: "guards/settings.mjs", tools: /^(Bash|PowerShell|Monitor|Edit|MultiEdit|Write)$/u, beside: true },
-    { file: "guards/way.mjs", tools: /^(Bash|PowerShell|Monitor|Edit|MultiEdit|Write|NotebookEdit|mcp__.*)$/u, name: "Die Arbeitsweg-Sperre" },
-    { file: "guards/memory.mjs", tools: /^(Bash|PowerShell|Monitor|mcp__ccd_session__start_session|mcp__Claude_Browser__preview_start)$/u },
+    { file: "guards/way.mjs", tools: /^(Bash|PowerShell|Monitor|Edit|MultiEdit|Write|NotebookEdit|mcp__.*)$/u, name: "Die Arbeitsweg-Sperre", instead: OLD_CARD_LOCK },
+    { file: "guards/memory.mjs", tools: /^(Bash|PowerShell|Monitor|mcp__ccd_session__start_session|mcp__Claude_Browser__preview_start)$/u, beside: true },
     // Was die Eingabe ändert, bekommt den Aufruf, wie er ist.
     { file: "models/pre-tool.mjs", tools: START, beside: true, raw: true },
     { file: "models/workflow.mjs", tools: /^Workflow$/u, beside: true, raw: true },
@@ -46,7 +47,7 @@ export const HANDLERS = {
     { file: "rules/agent-role.mjs" },
   ],
   PostToolUse: [{ file: "projects/post-tool.mjs", tools: /^(Bash|PowerShell)$/u, beside: true }],
-  Stop: [{ file: "guards/way-stop.mjs" }, { file: "repo/stop.mjs" }],
+  Stop: [{ file: "guards/way-stop.mjs", instead: OLD_CARD_LOCK }, { file: "repo/stop.mjs" }],
   SessionEnd: [{ file: "sessions/session-end.mjs", beside: true }],
 };
 
@@ -72,6 +73,8 @@ export async function handle(input, { env = process.env, handlers = HANDLERS, lo
   try { settings = readSettings(harness); }
   catch (error) { logError(harness, "Einstellungen", error); const { withDefaults } = await import("./lib/settings.mjs"); settings = withDefaults({}); }
   const old = oldHarnessActive(harness);
+  // Die alten Hooks stehen in den Einstellungen des Harness-Ordners; in einer Sitzung, die in einem Projekt begonnen hat, laufen sie nicht.
+  const replaced = (script) => old && (!env.CLAUDE_PROJECT_DIR || comparable(env.CLAUDE_PROJECT_DIR) === comparable(harness)) && oldHarnessActive(harness, script);
   // Läuft die Sitzung im Ordner des Harness, gilt das Projekt, das für sie gewählt ist (sessions/kind.mjs).
   const projectAt = (dir) => projectOf(harness, dir) ?? settings.sitzungen[input.session_id]?.projekt ?? null;
   const ctx = { harness, cwd, env, settings, pluginRoot: root, version: version(), session: input.session_id ?? null, agent: input.agent_id ?? null, agentType: input.agent_type ?? null, project: projectAt(cwd), oldHarness: old };
@@ -80,7 +83,7 @@ export async function handle(input, { env = process.env, handlers = HANDLERS, lo
   for (const entry of list) {
     const seen = entry.raw ? { name: input.tool_name, input: toolInput, cwd: null } : knownTool(input.tool_name, toolInput);
     if (entry.tools && !entry.tools.test(seen.name ?? "")) continue;
-    if (old && !entry.beside) continue;
+    if (entry.instead ? replaced(entry.instead) : old && !entry.beside) continue;
     const file = path.join(root, "core", ...entry.file.split("/"));
     let answer = null;
     try {
