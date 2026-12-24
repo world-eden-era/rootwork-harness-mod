@@ -2,7 +2,7 @@
 // durch; Kommentare werden nur angehängt, nur der Statuskommentar einer Sitzung wird geändert. Welcher Arbeitsweg an einer Karte gilt, sagt way.mjs; was Test und Prüfung zählen, sagt
 // proof.mjs. Vorlagen: harness-core/karten/direkt-befehle.mjs, ready.mjs, bericht.mjs.
 import path from "node:path";
-import { AGENT_NAMES, COLUMNS, ROLE_NAMES, TYPES } from "../lib/defaults.mjs";
+import { COLUMNS, ROLE_NAMES, TYPES } from "../lib/defaults.mjs";
 import { withLock } from "../lib/lock.mjs";
 import { HarnessError } from "../lib/result.mjs";
 import { runtimeDir } from "../lib/root.mjs";
@@ -34,7 +34,7 @@ export function typeFor(ctx, typ) {
   if (typ && !ROLE_NAMES[typ]) throw new HarnessError(`Den Agententyp „${typ}“ gibt es nicht. Es gibt: ${TYPES.join(", ")}.`, "TYP_UNBEKANNT");
   const record = ctx.session ? sessions.read(ctx.harness, ctx.session) : null;
   const real = sessions.pluginType(ctx.agentType) ?? (ctx.agent ? null : sessions.startedAs(record));
-  if (real && typ && typ !== real && !ctx.person) throw new HarnessError(`Du bist als ${AGENT_NAMES[real]} gestartet, nicht als ${AGENT_NAMES[typ]}: Lass --typ weg oder starte dafür einen eigenen Agenten.`, "FALSCHER_TYP");
+  if (real && typ && typ !== real && !ctx.person) throw new HarnessError(`Du bist als ${ROLE_NAMES[real]} gestartet, nicht als ${ROLE_NAMES[typ]}: Lass --typ weg oder starte dafür einen eigenen Agenten.`, "FALSCHER_TYP");
   const board = onBoard(settingFor(ctx, record?.projekt ?? ctx.project, "arbeitsweg"));
   return real ?? typ ?? sessions.cardsOf(record).find((entry) => ctx.agent && entry.agent === ctx.agent)?.typ ?? sessions.typeOf(record) ?? (board ? "orchestrator" : "sitzung");
 }

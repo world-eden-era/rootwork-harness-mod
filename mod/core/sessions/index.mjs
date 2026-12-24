@@ -10,20 +10,24 @@ import { onBoard, wayOf } from "../cards/way.mjs";
 import { currentBranch } from "../guards/shell.mjs";
 import { projectDir, projectOf } from "../lib/root.mjs";
 import { gap } from "../software/config.mjs";
-import { settle } from "./kind.mjs";
+import { describe } from "../window/names.mjs";
+import { settle, spelled } from "./kind.mjs";
 import * as store from "./store.mjs";
 
 export { typeOf } from "./store.mjs";
 
+/** Ob der Mensch diese Sitzung selbst auf „Direkt“ gestellt hat: Dann erledigt sie jede Karte selbst, und ein Etikett sagt nur noch, wie die Karte getestet und geprüft wird. */
+export const chosenDirect = ({ wert, ebene }) => wert === "direkt" && ebene === "sitzung";
+
 /**
- * Der Weg einer Sitzung ({ wert, ebene, id }): Das Etikett ihrer Karte geht vor, sonst gilt, was eingestellt ist. Hat der Mensch sie auf „Direkt“ gestellt, erledigt sie die Karte selbst; das
- * Etikett sagt dann nur noch, wie die Karte getestet und geprüft wird. Ohne `labels` zählt, was zuletzt an der Karte stand; ist auch das nicht bekannt, was der Sitzung zuletzt gesagt wurde.
+ * Der Weg einer Sitzung ({ wert, ebene, id }): Das Etikett ihrer Karte geht vor, sonst gilt, was eingestellt ist (Ausnahme: chosenDirect).
+ * Ohne `labels` zählt, was zuletzt an der Karte stand; ist auch das nicht bekannt, was der Sitzung zuletzt gesagt wurde.
  */
 export function sessionWay(ctx, record, { projekt = ctx.project, labels = null } = {}) {
   const id = record?.id ?? ctx.session;
   const set = effective(ctx.settings, { sitzung: id, projekt }, "arbeitsweg");
   const card = store.ownCard(record);
-  if (!card || (set.wert === "direkt" && set.ebene === "sitzung")) return set;
+  if (!card || chosenDirect(set)) return set;
   const known = labels ?? (record.stand?.nummer === card.nummer && record.stand.projekt === card.projekt ? record.stand.karte.labels : null);
   const told = record.angesagt;
   if (!known) return told?.wegVon === "karte" && told.karte === card.nummer ? { wert: told.weg, ebene: "karte", id: card.nummer } : set;
@@ -36,22 +40,66 @@ export function roleOf(ctx, record, projekt = record?.projekt ?? ctx.project) {
   return store.typeOf(record) ?? (onBoard(sessionWay(ctx, record, { projekt }).wert) ? "orchestrator" : "sitzung");
 }
 
-/** Eine Sitzung beginnt eine Karte: Zuständigkeit, Spalte, Statuskommentar, Merker. */
+/** Ein Zeitpunkt in Worten, kurz. */
+export const when = (at) => new Date(at).toLocaleString("de-DE", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+
+/** Woran der Mensch eine Sitzung erkennt: ihr Titel in der App, sonst ihre Kennung. */
+export const sessionName = (record) => { const { titel } = describe(record); return titel ? `„${titel}“` : `Sitzung ${record.id.slice(0, 8)}`; };
+
+/** Die anderen laufenden Sitzungen, die an einer dieser Karten arbeiten, je Karte und Sitzung ein Eintrag. `cards`: die Karten dieser Sitzung und ihrer Agenten. */
+export function sharedWith(ctx, cards) {
+  const key = (entry) => `${entry.repo}#${entry.nummer}`.toLowerCase();
+  const mine = new Set(cards.map(key));
+  if (!mine.size) return [];
+  const here = (record) => store.cardsOf(record).filter((entry) => mine.has(key(entry)));
+  return store.all(ctx.harness, (record) => record.id !== ctx.session && !record.ende && here(record).length).filter((record) => !record.ende)
+    .flatMap((record) => [...new Map(here(record).map((entry) => [key(entry), entry]))].map(([karte, { nummer, typ, seit }]) => ({ schluessel: `${karte} ${record.id}`, karte, nummer, typ, seit, name: sessionName(record) })));
+}
+
+/** Der Hinweis dazu, je Karte ein Satz; er hält nichts an. */
+export function sharedWords(others) {
+  return [...new Set(others.map((entry) => entry.karte))].map((karte) => {
+    const here = others.filter((entry) => entry.karte === karte);
+    const names = here.map(({ name, typ, seit }) => `${name} (${ROLE_NAMES[typ]}${seit ? `, seit ${when(seit)}` : ""})`).join(", ");
+    return `Achtung: An Karte ${here[0].nummer} ${here.length === 1 ? "arbeitet noch eine andere laufende Sitzung" : `arbeiten noch ${here.length} andere laufende Sitzungen`}: ${names}. Gehört ihr nicht zum selben Auftrag, frag den Menschen, welche Sitzung weitermacht, bevor du etwas änderst; sonst überschreibt ihr euch Dateien und Haken.`;
+  }).join("\n");
+}
+
+/** Die neuesten Notizen, die schon an der Karte stehen; "" wenn es keine gibt. */
+function notesWords(card, max) {
+  const shown = card.kommentare.slice(-max).map((note) => `— ${note.sitzung}, ${when(note.zeit)}: ${note.text}`);
+  if (!shown.length) return "";
+  const older = card.kommentare.length > shown.length;
+  const one = shown.length === 1;
+  const head = older ? `stehen schon mehrere Notizen; hier ${one ? "ist die neueste" : `sind die ${shown.length} neuesten, die jüngste zuletzt`}, die übrigen stehen unter ${card.url}` : one ? "steht schon eine Notiz" : `stehen schon ${shown.length} Notizen, die neueste zuletzt`;
+  return [`An Karte ${card.nummer} ${head}:`, ...shown].join("\n");
+}
+
+/** Eine Sitzung beginnt eine Karte: Zuständigkeit, Spalte, Statuskommentar, Merker. `mehr` ist, was sie dabei wissen muss: wer noch daran arbeitet und welche Notizen schon daran stehen. */
 export async function startCard(ctx, { card, type }) {
   const typ = typeFor(ctx, type);
-  const projekt = card.projekt ?? ctx.project;
-  const found = await readCard(ctx, { projekt, nummer: card.nummer });
+  const projekt = spelled(ctx, card.projekt) ?? card.projekt ?? ctx.project;
+  const read = await readCard(ctx, { projekt, nummer: card.nummer });
+  // Es zählt, was für diese Sitzung gilt, nicht für die, die zuletzt an der Karte war.
+  const way = wayOf(ctx, { labels: read.labels, eltern: read.eltern?.labels, projekt });
+  const found = { ...read, danach: way.danach, weg: chosenDirect(effective(ctx.settings, { sitzung: ctx.session, projekt }, "arbeitsweg")) ? "direkt" : way.weg };
   if (!found.offen) throw new HarnessError(`Karte ${found.nummer} ist geschlossen.`, "KARTE_ZU");
   if (found.spalte === "Blocked" && !ctx.person) throw new HarnessError(`Karte ${found.nummer} liegt in Blocked und wartet auf den Owner. Zieh sie erst nach Ready, wenn das geklärt ist.`, "BLOCKIERT");
   const builds = ["orchestrator", "bauer", "sitzung"].includes(typ);
+  const repo = found.repo ?? (await repoOf(ctx, projekt));
+  const others = ctx.session ? sharedWith(ctx, [{ repo, nummer: found.nummer }]) : [];
+  const mehr = [sharedWords(others), notesWords(found, ctx.settings.board.notizen)].filter(Boolean).join("\n\n");
+  const open = (record) => {
+    store.openCard(record, { projekt, repo, nummer: found.nummer, titel: found.titel, agent: ctx.agent ?? null, typ, seit: Date.now() });
+    record.geteilt = [...new Set([...(record.geteilt ?? []), ...others.map((entry) => entry.schluessel)])];
+  };
   // Aus dem Backlog beginnt ein Agent nur, was er auch nach Ready ziehen dürfte.
   if (builds && [null, "Backlog"].includes(found.spalte)) demandRelease(ctx, { projekt, card: found, column: found.spalte });
   if (builds && onBoard(found.danach)) roomFor(ctx, found);
   // Im Lauf merkt sich der Harness nur, wer woran arbeitet; Spalten und Kommentare schreibt super-board selbst.
   if (ctx.agent && store.inRun(store.read(ctx.harness, ctx.session), { projekt, nummer: found.nummer })) {
-    const repo = found.repo ?? (await repoOf(ctx, projekt));
-    await store.update(ctx.harness, ctx.session, (record) => store.openCard(record, { projekt, repo, nummer: found.nummer, titel: found.titel, agent: ctx.agent, typ, seit: Date.now() }));
-    return { nummer: found.nummer, titel: found.titel, spalte: found.spalte, typ, weg: found.weg, danach: found.danach, hinweise: [] };
+    await store.update(ctx.harness, ctx.session, open);
+    return { nummer: found.nummer, titel: found.titel, spalte: found.spalte, typ, weg: found.weg, danach: found.danach, hinweise: [], mehr };
   }
   const me = await account(ctx, { projekt });
   if (found.zustaendige.length && !found.zustaendige.includes(me)) {
@@ -59,14 +107,13 @@ export async function startCard(ctx, { card, type }) {
   }
   // Eine Karte, die schon in Arbeit ist, läuft weiter.
   const hinweise = builds && [null, "Backlog", "Ready"].includes(found.spalte) ? demandPlan(ctx, projekt, found) : [];
-  const repo = found.repo ?? (await repoOf(ctx, projekt));
   if (!found.zustaendige.length) await gh(ctx, ["issue", "edit", String(found.nummer), "-R", repo, "--add-assignee", "@me"], { projekt });
   let spalte = found.spalte;
   if (builds && [null, "Backlog", "Ready"].includes(spalte)) spalte = (await move(ctx, { projekt, nummer: found.nummer, spalte: "Building", intern: true })).spalte;
   const next = found.plan.findIndex((step) => step.stand !== "erledigt");
   if (ctx.session) {
     const record = await store.update(ctx.harness, ctx.session, (record) => {
-      store.openCard(record, { projekt, repo, nummer: found.nummer, titel: found.titel, agent: ctx.agent ?? null, typ, seit: Date.now() });
+      open(record);
       // Der Typ eines Agenten gilt für ihn, nicht für die Sitzung, die ihn gestartet hat.
       if (!ctx.agent && typ !== "sitzung") record.typ = typ;
       record.projekt ??= projekt;
@@ -76,7 +123,7 @@ export async function startCard(ctx, { card, type }) {
     if (builds) await remember(ctx, `${repo}#${found.nummer}`);
   }
   await setStatus(ctx, { projekt, nummer: found.nummer, typ, stand: "laeuft", schritt: next < 0 ? null : next + 1, text: next < 0 ? "" : found.plan[next].text });
-  return { nummer: found.nummer, titel: found.titel, spalte, typ, weg: found.weg, danach: found.danach, hinweise };
+  return { nummer: found.nummer, titel: found.titel, spalte, typ, weg: found.weg, danach: found.danach, hinweise, mehr };
 }
 
 /** Auf den Wegen von super-board beginnt keine Karte, nach der niemand arbeiten kann, und keine Code-Karte ohne super-board. Sonst steht im Ergebnis, was besser ginge. */

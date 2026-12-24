@@ -1,4 +1,4 @@
-// Die Frage am Anfang einer Sitzung (Owner 23.12.2026: „er fragt mich nicht was das für eine sitzung ist (neues projekt, bestehendes projekt, recherche, oder direkt“). Sie steht beim Start und bei
+// Die Frage am Anfang einer Sitzung (Owner 23.12.2026: „er fragt mich nicht was das für eine sitzung ist (neues projekt, bestehendes projekt, recherche, oder direkt“). Sie steht bei
 // der ersten Nachricht ganz da, danach nur noch ein Satz. Wann gefragt wird, sagt sessions/kind.mjs; nach dem Arbeitsweg wird nie gefragt.
 import { KINDS } from "../lib/defaults.mjs";
 import { projectOf } from "../lib/root.mjs";

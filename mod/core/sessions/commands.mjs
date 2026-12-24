@@ -3,8 +3,9 @@ import { KINDS, ROLE_NAMES } from "../lib/defaults.mjs";
 import { done, HarnessError } from "../lib/result.mjs";
 import { projectOf } from "../lib/root.mjs";
 import { news } from "../rules/news.mjs";
-import { current, list, startCard } from "./index.mjs";
+import { current, list, sessionName, startCard } from "./index.mjs";
 import { NEXT, setKind } from "./kind.mjs";
+import { read } from "./store.mjs";
 
 /** Beginnt die genannte Karte. Die Art gilt dann schon: Erst mit ihr steht fest, nach welchem Weg die Karte begonnen wird. */
 async function beginCard(ctx, projekt, nummer) {
@@ -21,6 +22,13 @@ const elsewhere = (ctx, projekt) => {
   return here && projekt && here !== projekt ? ` Diese Sitzung liegt aber im Ordner von ${here}, und dort gelten dessen Einstellungen: Wechsle in den Ordner von ${projekt}.` : "";
 };
 
+/** Eine Zeile der Liste. Arbeiten zwei Sitzungen an derselben Karte, unterscheidet sie nur der Titel in der App. */
+function line(ctx, row) {
+  const which = row.id === ctx.session ? "diese Sitzung" : sessionName(read(ctx.harness, row.id));
+  const about = `(${ROLE_NAMES[row.typ]}${row.projekt ? `, ${row.projekt}` : ""})`;
+  return row.name ? `${row.name} ${about}, ${which}` : `${which} ${about}`;
+}
+
 export const commands = {
   art: {
     hilfe: "<neu|bestehend|recherche|direkt> [--projekt <Name>] [--karte <Nummer>]  wofür diese Sitzung da ist; danach gelten hier die Einstellungen dieses Projekts. --karte beginnt bei „direkt“ gleich die Karte",
@@ -28,9 +36,11 @@ export const commands = {
       if (args.karte !== undefined && args._[0] !== "direkt") throw new HarnessError("Eine Karte (--karte) gibt es nur bei „direkt“. Sonst beginnst du sie mit „harness karte beginnen <Nummer>“.", "KARTE_NUR_DIREKT");
       const { art, projekt } = await setKind(ctx, { art: args._[0], projekt: typeof args.projekt === "string" ? args.projekt : null });
       ctx.reload();
+      // Ab hier zählt der richtige Name des Projekts, nicht, wie er getippt war.
+      ctx.project = projekt ?? ctx.project;
       const card = args.karte === undefined ? null : await beginCard(ctx, projekt, args.karte);
       // Claude arbeitet gleich weiter und erfährt hier, was jetzt gilt; wählt der Mensch im Fenster, erfährt es die Sitzung mit der nächsten Nachricht.
-      const text = ctx.person || ctx.agent ? null : await news(ctx);
+      const text = [ctx.person || ctx.agent ? null : await news(ctx), card?.mehr].filter(Boolean).join("\n\n");
       return { ...done(`${KINDS[art]}${projekt ? `: ${projekt}` : ""}. ${NEXT[art](projekt, card)}${elsewhere(ctx, projekt)}`, { art, projekt, karte: card && { nummer: card.nummer, titel: card.titel } }), ...(text ? { text } : {}) };
     },
   },
@@ -38,7 +48,7 @@ export const commands = {
     hilfe: "die laufenden Sitzungen dieses Harness",
     run(ctx) {
       const rows = list(ctx);
-      return { ...done(`${rows.length === 1 ? "Eine Sitzung läuft" : `${rows.length} Sitzungen laufen`}.`, { sitzungen: rows }), text: rows.map((row) => `${row.name ?? `Sitzung ${row.id.slice(0, 8)}`} (${ROLE_NAMES[row.typ]}${row.projekt ? `, ${row.projekt}` : ""})`).join("\n") || "Keine Sitzung läuft." };
+      return { ...done(`${rows.length === 1 ? "Eine Sitzung läuft" : `${rows.length} Sitzungen laufen`}.`, { sitzungen: rows }), text: rows.map((row) => line(ctx, row)).join("\n") || "Keine Sitzung läuft." };
     },
   },
   aktiv: {

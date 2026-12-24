@@ -7,7 +7,7 @@ import { isFile } from "../lib/files.mjs";
 import { projectDir } from "../lib/root.mjs";
 import { placeWords } from "../lib/settings.mjs";
 import { inWords, levelRows } from "../settings/commands.mjs";
-import { sessionWay } from "../sessions/index.mjs";
+import { chosenDirect, sessionWay } from "../sessions/index.mjs";
 import { kindOf, NEXT } from "../sessions/kind.mjs";
 import * as store from "../sessions/store.mjs";
 import { roleText, way } from "./text.mjs";
@@ -35,13 +35,16 @@ export function stateOf(ctx, record, labels = null) {
   const weg = sessionWay(ctx, record, { labels });
   const alone = record?.bedient === false || ctx.env?.CLAUDE_CODE_SESSION_ATTENDED === "0";
   const typ = store.typeOf(record);
-  return { rolle: typ ?? (alone ? null : onBoard(weg.wert) ? "orchestrator" : "sitzung"), vorgabe: store.isGuess(record), weg, gesetzt: way(ctx), projekt: ctx.project ?? null, art: kindOf(ctx).art };
+  return { rolle: typ ?? (alone ? null : onBoard(weg.wert) ? "orchestrator" : "sitzung"), vorgabe: store.isGuess(record), helfer: store.isHelper(record), weg, gesetzt: way(ctx), projekt: ctx.project ?? null, art: kindOf(ctx).art };
 }
 export const brief = (state) => ({ rolle: state.rolle, weg: state.weg.wert, gesetzt: state.gesetzt.wert, wegVon: state.weg.ebene, karte: state.weg.ebene === "karte" ? state.weg.id : null, projekt: state.projekt, art: state.art });
 
-const GUESS = "In deinem Auftrag stand keine Rolle; „Bauer“ hat der Harness nur eingesetzt. Es zählt der Auftrag: Sollst du lesen, antworten oder prüfen, änderst du nichts und meldest nur das Ergebnis; an einer Karte sagst du mit `--typ planer`, `--typ tester` oder `--typ pruefer`, was du bist. Sollst du etwas umsetzen, gilt:";
+const guess = (name) => `In deinem Auftrag stand keine Rolle; „${name}“ hat der Harness nur eingesetzt. Es zählt der Auftrag: Sollst du lesen, antworten oder prüfen, änderst du nichts und meldest nur das Ergebnis; an einer Karte sagst du mit \`--typ planer\`, \`--typ bauer\`, \`--typ tester\` oder \`--typ pruefer\`, was du bist. Passt „${name}“, gilt:`;
+/** Für eine Untersitzung, die nur lesen oder recherchieren soll: Sie gehört nicht dem Menschen, verteilt nichts und fragt nicht, was sie ist. */
+const HELPER = "Du bist Helfer für genau einen Auftrag, den dir eine andere Sitzung gegeben hat. Erledige ihn selbst und ganz und verteil keine Arbeit. Ändere nichts, was dort nicht ausdrücklich verlangt ist; sollst du eine Datei ändern, beginn zuerst die Karte, zu der das gehört (`harness karte beginnen <Nummer>`). Antworte mit dem Ergebnis, nenn zu jeder Aussage die Stelle, an der sie steht, und sag, was du nicht gefunden hast.";
+const roleName = (state) => (state.helfer ? "Helfer für diesen Auftrag" : ROLE_NAMES[state.rolle]);
 /** Der Text der Rolle; hat der Harness sie nur geraten, steht davor, dass der Auftrag zählt. */
-export const roleOfState = (state) => (state.rolle ? [state.vorgabe ? GUESS : null, roleText(state.rolle)].filter(Boolean).join("\n\n") : null);
+export const roleOfState = (state) => (state.helfer ? HELPER : state.rolle ? [state.vorgabe ? guess(ROLE_NAMES[state.rolle]) : null, roleText(state.rolle)].filter(Boolean).join("\n\n") : null);
 
 /** Wo das Konzept des Projekts steht (ohne Projekt: das des Harness), oder null. */
 export function conceptLine(ctx, projekt = ctx.project) {
@@ -60,9 +63,12 @@ function ownSettings(ctx, started) {
 
 const kindWords = ({ art, projekt }) => `„${KINDS[art]}“${projekt ? `, ${projekt}` : ""}`;
 
+/** Was ein Etikett an einer Karte für diese Sitzung bedeutet. */
+const labelWords = (weg) => (chosenDirect(weg) ? "Das gilt auch für eine Karte mit einem Etikett weg:…; das Etikett sagt dann nur, wie sie getestet und geprüft wird" : "Trägt eine Karte ein Etikett weg:…, gilt für sie das Etikett");
+
 /** Alles, was gilt, für den Anfang einer Sitzung. */
 export const introduction = (ctx, state) => [
-  `Hier gilt ${wayName(state.weg, ctx)}: ${wayWhat(state.weg)}. Trägt eine Karte ein Etikett weg:…, gilt für sie das Etikett; nennt der Mensch im Chat einen anderen Weg, gilt der.`,
+  `Hier gilt ${wayName(state.weg, ctx)}: ${wayWhat(state.weg)}. ${labelWords(state.weg)}; nennt der Mensch im Chat einen anderen Weg, gilt der.`,
   state.art ? `Für diese Sitzung ist gewählt: ${kindWords(state)}.` : null,
   ownSettings(ctx, false),
   roleOfState(state),
@@ -77,13 +83,15 @@ export function placeLine(ctx, record, state) {
 /** Was sich geändert hat, in einem Satz; dazu, was daraus folgt. Leer, wenn alles beim Alten ist. */
 export function changes(ctx, told, state) {
   const kind = told.art !== state.art; const project = told.projekt !== state.projekt; const role = told.rolle !== state.rolle && state.rolle;
+  // Mit „Direkt“ für diese Sitzung gilt für Karten mit Etikett etwas anderes, als ihr vorher gesagt wurde, und danach wieder das Alte.
+  const labels = chosenDirect({ wert: told.weg, ebene: told.wegVon }) !== chosenDirect(state.weg);
   const parts = [
     kind && state.art ? `gewählt ist ${kindWords(state)}` : project ? (state.projekt ? `das Projekt ist ${state.projekt}` : "kein Projekt ist mehr gewählt") : null,
-    told.weg !== state.weg.wert ? `es gilt ${wayName(state.weg, ctx)}, ${wayWhat(state.weg)}`
+    told.weg !== state.weg.wert || labels ? `es gilt ${wayName(state.weg, ctx)}, ${wayWhat(state.weg)}`
       // Wer im Fenster einen Weg wählt, während die Karte ein Etikett hat, soll nicht glauben, dass Claude es nicht gehört hat.
       : state.weg.ebene === "karte" && told.gesetzt !== state.gesetzt.wert ? `gewählt ist ${wayName(state.gesetzt, ctx)}, an Karte ${state.weg.id} gilt aber weiter ihr Etikett weg:${state.weg.wert}` : null,
-    role ? `deine Rolle ist ${ROLE_NAMES[state.rolle]}${told.rolle ? ` statt ${ROLE_NAMES[told.rolle]}` : ""}` : null,
+    role ? `deine Rolle ist ${roleName(state)}${told.rolle ? ` statt ${ROLE_NAMES[told.rolle]}` : ""}` : null,
   ].filter(Boolean);
   if (!parts.length) return [];
-  return [`Ab jetzt in dieser Sitzung: ${parts.join("; ")}.`, kind && state.art ? NEXT[state.art](state.projekt, store.ownCard(store.read(ctx.harness, ctx.session))) : null, project ? ownSettings(ctx, true) : null, project ? conceptLine(ctx) : null, role ? roleOfState(state) : null];
+  return [`Ab jetzt in dieser Sitzung: ${parts.join("; ")}.${labels ? ` ${labelWords(state.weg)}.` : ""}`, kind && state.art ? NEXT[state.art](state.projekt, store.ownCard(store.read(ctx.harness, ctx.session))) : null, project ? ownSettings(ctx, true) : null, project ? conceptLine(ctx) : null, role ? roleOfState(state) : null];
 }

@@ -3,8 +3,9 @@ import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
 import { test } from "node:test";
 import { listInWork } from "../mod/core/cards/index.mjs";
-import { list } from "../mod/core/sessions/index.mjs";
+import { list, sharedWith } from "../mod/core/sessions/index.mjs";
 import * as store from "../mod/core/sessions/store.mjs";
+import { local, PARTS } from "../mod/core/window/commands.mjs";
 import { setup } from "./cards-helpers.mjs";
 import { write } from "./helpers.mjs";
 
@@ -49,6 +50,30 @@ test("Auch wer sich länger als „live.stillMinuten“ nicht gemeldet hat, läu
   assert.equal(await plan(s), "laeuft");
 });
 
+test("Eine Sitzung, deren Prozess nachweislich noch läuft, bleibt auch nach langer Stille in Liste und Fenster; hat ein anderer Prozess nur ihre Nummer bekommen, nicht", async (t) => {
+  const s = setup(t);
+  const other = spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"], { stdio: "ignore" });
+  t.after(() => other.kill());
+  s.env.CLAUDE_PID = String(other.pid);
+  s.hook({ hook_event_name: "SessionStart", session_id: "s-ruhig" }, { cwd: s.dir });
+  silent(s, "s-ruhig", 24 * 60);
+  assert.deepEqual(list(s.ctx()).map((row) => row.id), ["s-ruhig"]);
+  assert.ok((await local(s.ctx(), { sitzungen: PARTS.sitzungen })).sitzungen.some((row) => row.id === "s-ruhig"), "auch in der Auswahl des Fensters");
+  assert.match((await s.run(["sitzung", "liste"])).satz, /^Eine Sitzung läuft/u);
+  // Zuletzt gesehen, bevor es diesen Prozess gab: Es war ein anderer.
+  write(store.fileOf(s.harness, "s-ruhig"), { ...store.read(s.harness, "s-ruhig"), prozessGesehen: Date.now() - 60 * MINUTE });
+  assert.deepEqual(list(s.ctx()), []);
+  // In einem Prozess läuft höchstens eine Sitzung: die, die sich zuletzt daraus gemeldet hat.
+  s.hook({ hook_event_name: "SessionStart", session_id: "s-ruhig" }, { cwd: s.dir });
+  s.hook({ hook_event_name: "SessionStart", session_id: "s-neu" }, { cwd: s.dir });
+  silent(s, "s-ruhig", 40);
+  silent(s, "s-neu", 40);
+  assert.deepEqual(list(s.ctx()).map((row) => row.id), ["s-neu"]);
+  await store.update(s.harness, "s-ruhig", (record) => { store.openCard(record, { projekt: "alpha", repo: "acme/alpha", nummer: 1, titel: "Liste", agent: null, typ: "bauer", seit: 1 }); });
+  silent(s, "s-ruhig", 40);
+  assert.deepEqual(sharedWith(s.ctx({ sitzung: "s-neu" }), [{ repo: "acme/alpha", nummer: 1 }]), [], "die Sitzung, die vorher in diesem Prozess lief, arbeitet nicht mehr an der Karte");
+});
+
 test("Eine Sitzung meldet sich bei jeder Nachricht und bei jedem Werkzeug, höchstens einmal je Takt; ihr Prozess wird gemerkt und nie beendet", async (t) => {
   const s = setup(t);
   const other = spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"], { stdio: "ignore" });
@@ -58,9 +83,8 @@ test("Eine Sitzung meldet sich bei jeder Nachricht und bei jedem Werkzeug, höch
   assert.equal(store.read(s.harness, "s-1").prozess, other.pid);
   for (const event of [{ hook_event_name: "PreToolUse", tool_name: "Read", tool_input: { file_path: "a.txt" } }, { hook_event_name: "UserPromptSubmit", prompt: "Hallo" }]) {
     silent(s, "s-1", 40);
-    assert.equal(list(s.ctx()).length, 0);
     s.hook(event, { cwd: s.dir });
-    assert.equal(list(s.ctx()).length, 1, event.hook_event_name);
+    assert.ok(Date.now() - store.read(s.harness, "s-1").benutzt < MINUTE, event.hook_event_name);
   }
   const { benutzt } = store.read(s.harness, "s-1");
   s.hook({ hook_event_name: "PreToolUse", tool_name: "Read", tool_input: { file_path: "a.txt" } }, { cwd: s.dir });

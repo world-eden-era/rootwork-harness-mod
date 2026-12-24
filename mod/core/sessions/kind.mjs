@@ -45,11 +45,15 @@ export function projects(ctx) {
 }
 const listed = (names) => names.join(", ") || "noch keines";
 
-/** Das genannte Projekt in seiner richtigen Schreibweise: Unter Windows öffnet „Alpha“ denselben Ordner wie „alpha“, die Einstellungen kennen aber nur einen Namen. */
-export function demandProject(ctx, name) {
+/** Das genannte Projekt in seiner richtigen Schreibweise oder null: Unter Windows öffnet „Alpha“ denselben Ordner wie „alpha“, die Einstellungen kennen aber nur einen Namen. */
+export function spelled(ctx, name) {
+  if (!name) return null;
   const all = projects(ctx);
-  const found = all.find((id) => id === name) ?? all.find((id) => id.toLowerCase() === String(name).toLowerCase());
-  if (!found) throw new HarnessError(`Das Projekt „${name}“ gibt es nicht. Es gibt: ${listed(all)}.`, "PROJEKT_UNBEKANNT");
+  return all.find((id) => id === name) ?? all.find((id) => id.toLowerCase() === String(name).toLowerCase()) ?? null;
+}
+export function demandProject(ctx, name) {
+  const found = spelled(ctx, name);
+  if (!found) throw new HarnessError(`Das Projekt „${name}“ gibt es nicht. Es gibt: ${listed(projects(ctx))}.`, "PROJEKT_UNBEKANNT");
   return found;
 }
 
@@ -80,7 +84,7 @@ function offered(ctx) {
 
 /** Die Projekte für die Startfrage: das des Ordners zuerst, dann die zuletzt benutzten, dann der Rest. */
 export function recentProjects(ctx) {
-  const used = store.all(ctx.harness).sort((a, b) => (b.benutzt ?? 0) - (a.benutzt ?? 0)).flatMap((record) => [store.cardOf(record)?.projekt, record.projekt]);
+  const used = store.remembered(ctx.harness).sort((a, b) => (b.benutzt ?? 0) - (a.benutzt ?? 0)).flatMap((record) => [store.cardOf(record)?.projekt, record.projekt]);
   const all = projects(ctx).filter(offered(ctx));
   return [...new Set([ctx.project, ...used, ...all])].filter((id) => all.includes(id));
 }

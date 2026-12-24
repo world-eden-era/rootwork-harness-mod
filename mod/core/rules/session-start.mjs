@@ -7,13 +7,13 @@ import { markOf } from "../cards/text.mjs";
 import { ROLE_NAMES } from "../lib/defaults.mjs";
 import { readText } from "../lib/files.mjs";
 import { value } from "../lib/settings.mjs";
+import { when } from "../sessions/index.mjs";
 import * as store from "../sessions/store.mjs";
 import { question } from "./question.mjs";
 import { brief, conceptLine, introduction, soon, stateOf } from "./state.mjs";
 import { checkerRules, ruleCount, rules } from "./text.mjs";
 
 const ROLES = "docs/08-sessions-rollen.md";
-const when = (time) => new Date(time).toLocaleString("de-DE", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
 
 /** Was andere seit dem letzten Mal an die Karte dieser Sitzung geschrieben haben: nur wie viel und von wem, nie der Inhalt. */
 function notes(ctx, record, card, raw) {
@@ -34,15 +34,16 @@ function roleTable(ctx) {
   if (text === null) return null;
   const width = value(ctx.settings, "regeln.rolleZeichen") ?? 110;
   const clean = (cell) => cell.replace(/\*\*|`/gu, "").trim();
-  const bare = (cell) => cell.toLocaleLowerCase("de-DE").replace(/[()\s_-]+/gu, "");
   const rows = [];
-  for (const line of text.split(/\r?\n/u)) {
-    if (!line.startsWith("|") || line.includes("---")) continue;
+  const lines = text.split(/\r?\n/u);
+  const rule = (line) => /^\|[\s:|-]*-[\s:|-]*$/u.test(line ?? "");
+  for (const [index, line] of lines.entries()) {
+    // Die Kopfzeile ist die über dem Strich, wie sie auch heißt.
+    if (!line.startsWith("|") || rule(line) || rule(lines[index + 1])) continue;
     const cells = line.trim().replace(/^\||\|$/gu, "").split("|").map((cell) => cell.trim());
     if (cells.length < 3) continue;
     const title = clean(cells[0]).replace(/\s*\(diese[^)]*\)/u, "");
     let role = clean(cells[1]);
-    if (bare(title) === "sessiontitel" && /^(rolle|ebene|zweck)$/u.test(bare(role))) continue; // die Kopfzeile
     if (role.length > width) role = `${role.slice(0, width).replace(/\s\S*$/u, "")} …`;
     const since = clean(cells[2]).replace(/^seit\s+/iu, "");
     if (title && role) rows.push(`- ${title}: ${role}${since ? ` (seit ${since})` : ""}`);
@@ -58,14 +59,14 @@ function tooLong(input, ctx) {
   return `Der Regelblock hat ${count} Regeln, eingestellt sind höchstens ${max} (Einstellung regeln.hoechstens). Er wird weiter ganz mitgegeben; sag das dem Menschen einmal.`;
 }
 
-// Beim ersten Start kennt Claude die erste Nachricht noch nicht; steht darin eine Rolle, kommt deren Text mit ihr (news.mjs).
-const OTHER = "Nennt die erste Nachricht einen Agententyp (Zeile „Agententyp: …“), gilt der statt dieser Rolle, und die Frage nach der Sitzung entfällt.";
-
 export async function handle(input, ctx) {
   const record = ctx.session ? store.read(ctx.harness, ctx.session) : null;
   const card = store.ownCard(record);
   const raw = card ? await soon(ctx, () => readIssue(ctx, card.repo, card.nummer, { projekt: card.projekt })) : null;
-  const state = stateOf(ctx, record, raw?.labels ?? null);
+  // Vor der ersten Nachricht weiß niemand, ob ein Mensch sie schreibt oder eine andere Sitzung einen Auftrag gibt: Rolle und Startfrage kommen dann erst mit ihr (news.mjs).
+  const early = !store.typeOf(record) && record?.auftrag === undefined && !store.startPrompt(record?.transcript);
+  const all = stateOf(ctx, record, raw?.labels ?? null);
+  const state = early ? { ...all, rolle: null } : all;
   const note = card ? notes(ctx, record, card, raw) : null;
   if (record) {
     await store.update(ctx.harness, ctx.session, (entry) => {
@@ -73,8 +74,7 @@ export async function handle(input, ctx) {
       if (note) entry.notizenBis = { ...entry.notizenBis, [`${card.repo}#${card.nummer}`]: note.bis };
     });
   }
-  const open = state.rolle && !store.typeOf(record) && record?.auftrag === undefined && !store.startPrompt(record?.transcript);
   // super-board startet ohne Workflow je Karte ein eigenes `claude -p`; das hat keine Agenten-Starts, darum bekommt die Sitzung selbst die Prüfregeln.
   const unattended = ctx.env.CLAUDE_CODE_SESSION_ATTENDED === "0" ? checkerRules(state.weg.wert) : "";
-  return { context: [...introduction(ctx, state), open ? OTHER : null, note?.text, conceptLine(ctx), roleTable(ctx), tooLong(input, ctx), unattended, question(ctx, record)].filter(Boolean).join("\n\n") };
+  return { context: [...introduction(ctx, state), note?.text, conceptLine(ctx), roleTable(ctx), tooLong(input, ctx), unattended, early ? null : question(ctx, record)].filter(Boolean).join("\n\n") };
 }

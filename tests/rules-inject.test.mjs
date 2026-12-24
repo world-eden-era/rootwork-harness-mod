@@ -25,7 +25,8 @@ test("Regelblock: höchstens 15 Regeln, je eine Zeile, ohne Zitate und ohne Fund
 test("Bei jeder Nachricht kommt der Block; ist der Sitzung schon alles gesagt, kommt nichts dazu", (t) => {
   const h = makeHarness(t, { settings: { startfrage: false } });
   h.hook({ hook_event_name: "SessionStart", source: "startup" });
-  assert.equal(context(h.hook({ hook_event_name: "UserPromptSubmit", prompt: "Hallo" })), rules("block.md"));
+  assert.ok(context(h.hook({ hook_event_name: "UserPromptSubmit", prompt: "Hallo" })).startsWith(rules("block.md")));
+  assert.equal(context(h.hook({ hook_event_name: "UserPromptSubmit", prompt: "Weiter" })), rules("block.md"));
 });
 
 test("Agenten bekommen den Block mit dem geltenden Weg; wo super-board arbeitet, dazu die Regeln für Tester und Prüfer, auch als Agent eines Workflows", async (t) => {
@@ -63,6 +64,16 @@ test("Start: die Rollentabelle des Harness, wenn es sie gibt", async (t) => {
   assert.match(text, /\n- Orchestrator: hält den Stand \(seit 01\.12\.2026\)\n/u);
   assert.match(text, /- Bau: (baut sehr viel )+.* … \(seit 02\.12\.2026\)/u);
   assert.doesNotMatch(text, /Session-Titel/u);
+});
+
+test("Start: die Kopfzeile der Rollentabelle ist nie eine Sitzung, wie sie auch heißt", async (t) => {
+  const h = makeHarness(t);
+  const file = path.join(h.harness, "docs", "08-sessions-rollen.md");
+  for (const [head, rule] of [["| Sitzung | Rolle | seit |", "|---|---|---|"], ["| Wer | Was | Wann |", "| :-- | :-: | --: |"], ["| Name | Aufgabe | Beginn", "| - | - | -"]]) {
+    write(file, ["# Rollen", "", head, rule, "| Bau --- Haupthaus | baut | 02.12.2026 |", "| Prüfung | prüft | 03.12.2026 |", ""].join("\n"));
+    const text = (await sessionStart({}, session(h))).context;
+    assert.deepEqual(text.split("\n").filter((line) => line.startsWith("- ")), ["- Bau --- Haupthaus: baut (seit 02.12.2026)", "- Prüfung: prüft (seit 03.12.2026)"]);
+  }
 });
 
 test("Start: ein zu langer Block wird einmal beim Start gemeldet und nicht gekürzt", async (t) => {

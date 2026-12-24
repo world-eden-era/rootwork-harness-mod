@@ -8,7 +8,7 @@ const DAY = 24 * 60 * 60 * 1000;
 async function cleanUp(ctx, id) {
   const days = ctx.settings.sitzungenTage;
   const limit = Date.now() - days * DAY;
-  if (days > 0) for (const record of store.all(ctx.harness)) if (record.id !== id && (record.benutzt ?? 0) < limit) store.remove(ctx.harness, record.id);
+  if (days > 0) for (const record of store.remembered(ctx.harness)) if (record.id !== id && (record.benutzt ?? 0) < limit) store.remove(ctx.harness, record.id);
   const today = new Date().toISOString().slice(0, 10);
   const stale = (entry) => days > 0 && entry.benutzt && Date.parse(entry.benutzt) < limit;
   const entries = Object.entries(readOwn(ctx.harness).sitzungen ?? {});

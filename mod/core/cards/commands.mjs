@@ -173,11 +173,11 @@ export const commands = {
     },
   },
   beginnen: {
-    hilfe: `<Nummer> ${TYPE} ${PROJECT}  die Karte beginnt in dieser Sitzung`,
+    hilfe: `<Nummer> ${TYPE} ${PROJECT}  die Karte beginnt in dieser Sitzung; die Antwort nennt, wer noch daran arbeitet und welche Notizen schon daran stehen`,
     async run(ctx, args) {
       const { nummer, typ } = card(ctx, args);
       const started = await startCard(ctx, { card: { projekt: ctx.project, nummer }, type: typ });
-      return done(`Du arbeitest jetzt an Karte ${started.nummer} (${started.titel})${started.spalte ? `, Spalte ${started.spalte}` : ""}. ${WAY_NAMES[started.weg]}${started.danach === started.weg ? "" : `, getestet und geprüft nach: ${WAY_NAMES[started.danach]}`}.${started.hinweise.length ? ` Beachte: ${started.hinweise.join(" ")}` : ""}`, started);
+      return { ...done(`Du arbeitest jetzt an Karte ${started.nummer} (${started.titel})${started.spalte ? `, Spalte ${started.spalte}` : ""}. ${WAY_NAMES[started.weg]}${started.danach === started.weg ? "" : `, getestet und geprüft nach: ${WAY_NAMES[started.danach]}`}.${started.hinweise.length ? ` Beachte: ${started.hinweise.join(" ")}` : ""}`, started), ...(started.mehr ? { text: started.mehr } : {}) };
     },
   },
   haken: {

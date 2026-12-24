@@ -76,6 +76,8 @@ test("Wer als Bauer gestartet ist, kann sich an der Karte nicht als Prüfer ausg
   await s.run(s.karte());
   await store.update(s.harness, "s-1", (record) => { record.agentType = "rootwork-harness:bauer"; });
   await assert.rejects(s.run(["karte", "notiz", "1", "fertig", "--typ", "pruefer"]), /als Bauer gestartet, nicht als Prüfer/u);
+  await store.update(s.harness, "s-1", (record) => { delete record.agentType; record.auftrag = "Agententyp: Sitzung"; });
+  await assert.rejects(s.run(["karte", "beginnen", "1", "--typ", "bauer"]), /als Sitzung gestartet, nicht als Bauer/u);
 });
 
 test("Eine Zeile, die der Harness selbst gesetzt hat, ist nur eine Vorgabe", (t) => {
