@@ -1,0 +1,162 @@
+#!/usr/bin/env node
+// pgrep für die Git-Bash unter Windows (Git for Windows liefert keins).
+// Aufruf wie das echte pgrep, soweit super-board und der Harness es brauchen:
+//   pgrep [-f] [-x] [-i] [-l|-a] [-c] [-P ppid[,ppid]] [--win] [muster]
+// Das Muster ist ein regulärer Ausdruck (JavaScript, für diese Fälle gleich dem ERE des
+// echten pgrep). Ohne -f wird der Prozessname ohne ".exe" geprüft, mit -f die ganze Befehlszeile.
+// Ausgabe: je Zeile eine PID, aufsteigend; Exit 0 bei Treffer, 1 ohne Treffer, 2 bei falschem Aufruf.
+// PIDs: die der Git-Bash (MSYS, so wie `ps` und `kill` sie kennen); für native Windows-Prozesse
+// ist das Windows-PID + 4194304. `--win` oder PGREP_WINPID=1 gibt Windows-PIDs aus.
+// Der Aufruf selbst und seine Kindprozesse (PowerShell, ps) kommen nie als Treffer vor.
+import { execFileSync } from 'node:child_process';
+
+const MSYS_OFFSET = 4194304;
+
+// Ein Absturz (ungültiges Muster, PowerShell nicht erreichbar) endet mit Exit 2, nie mit 1 („kein Treffer“): sonst
+// hielte ein Prüfbefehl wie `pgrep -f muster; test $? -eq 1` einen kaputten Ersatz für gesund.
+process.on('uncaughtException', (fehler) => {
+  process.stderr.write(`pgrep: ${fehler && fehler.message ? fehler.message : fehler}${String.fromCharCode(10)}`);
+  process.exit(2);
+});
+
+// POSIX-Klammerausdrücke kennen keinen Rückstrich-Zeichenschutz: in `[/\]` ist der Rückstrich ein Zeichen. JavaScript liest
+// ihn als Schutzzeichen; darum im Klammerausdruck jeden Rückstrich verdoppeln.
+function posixKlammern(muster) {
+  const RUECK = String.fromCharCode(92);
+  let aus = '';
+  let drin = false;
+  for (let i = 0; i < muster.length; i++) {
+    const zeichen = muster[i];
+    if (!drin) {
+      if (zeichen === RUECK) { aus += zeichen + (muster[i + 1] ?? ''); i++; continue; }
+      if (zeichen === '[') {
+        drin = true; aus += zeichen;
+        if (muster[i + 1] === '^') { aus += '^'; i++; }
+        if (muster[i + 1] === ']') { aus += RUECK + ']'; i++; }
+        continue;
+      }
+      aus += zeichen;
+    } else if (zeichen === ']') { drin = false; aus += zeichen; }
+    else aus += zeichen === RUECK ? RUECK + RUECK : zeichen;
+  }
+  return aus;
+}
+
+function usage(msg) {
+  if (msg) process.stderr.write(`pgrep: ${msg}\n`);
+  process.stderr.write('Aufruf: pgrep [-f] [-x] [-i] [-l|-a] [-c] [-P ppid[,ppid]] [--win] [muster]\n');
+  process.exit(2);
+}
+
+const opts = { full: false, exact: false, icase: false, list: false, listFull: false, count: false, parents: null, win: process.env.PGREP_WINPID === '1' };
+let pattern = null;
+const argv = process.argv.slice(2);
+for (let i = 0; i < argv.length; i++) {
+  const a = argv[i];
+  if (a === '--') { pattern = argv[i + 1] ?? null; break; }
+  if (a === '--win') { opts.win = true; continue; }
+  if (a === '--full') { opts.full = true; continue; }
+  if (a === '--exact') { opts.exact = true; continue; }
+  if (a === '--ignore-case') { opts.icase = true; continue; }
+  if (a === '--count') { opts.count = true; continue; }
+  if (a === '--parent') { opts.parents = (argv[++i] ?? '').split(','); continue; }
+  if (a.startsWith('--parent=')) { opts.parents = a.slice(9).split(','); continue; }
+  if (a.startsWith('-') && a.length > 1 && !a.startsWith('--')) {
+    for (const ch of a.slice(1)) {
+      if (ch === 'f') opts.full = true;
+      else if (ch === 'x') opts.exact = true;
+      else if (ch === 'i') opts.icase = true;
+      else if (ch === 'l') opts.list = true;
+      else if (ch === 'a') opts.listFull = true;
+      else if (ch === 'c') opts.count = true;
+      else if (ch === 'P') { opts.parents = (argv[++i] ?? '').split(','); break; }
+      else usage(`Option -${ch} wird nicht unterstützt`);
+    }
+    continue;
+  }
+  if (a.startsWith('--')) usage(`Option ${a} wird nicht unterstützt`);
+  if (pattern === null) pattern = a; else usage('mehr als ein Muster');
+}
+if (pattern === null && opts.parents === null) usage('Muster oder -P fehlt');
+
+if (process.platform !== 'win32') {
+  // Auf Linux und macOS gibt es das echte pgrep; dieses Skript ist nur der Ersatz für Windows.
+  usage('nur für Windows gedacht, dort das echte pgrep nehmen');
+}
+
+function windowsProcesses() {
+  // Eine Zeile je Prozess: PID, Eltern-PID, Name, Befehlszeile als Base64 (kein Zeilenumbruch, keine Codepage-Probleme).
+  const ps = "Get-CimInstance Win32_Process | ForEach-Object { '{0}|{1}|{2}|{3}' -f $_.ProcessId, $_.ParentProcessId, $_.Name, [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes([string]$_.CommandLine)) }";
+  const out = execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', ps], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, windowsHide: true });
+  const procs = [];
+  for (const line of out.split(/\r?\n/)) {
+    const m = line.match(/^(\d+)\|(\d+)\|([^|]*)\|([A-Za-z0-9+/=]*)$/);
+    if (m) procs.push({ pid: Number(m[1]), ppid: Number(m[2]), name: m[3], cmd: Buffer.from(m[4], 'base64').toString('utf8') });
+  }
+  return procs;
+}
+
+function msysPidMap() {
+  // `ps -W` zeigt MSYS-PID (Spalte 1) und Windows-PID (Spalte 4) nebeneinander.
+  const map = new Map();
+  try {
+    const out = execFileSync('ps', ['-W'], { encoding: 'utf8', windowsHide: true });
+    for (const line of out.split(/\r?\n/).slice(1)) {
+      const m = line.trim().split(/\s+/);
+      if (m.length >= 4 && /^\d+$/.test(m[0]) && /^\d+$/.test(m[3])) map.set(Number(m[3]), Number(m[0]));
+    }
+  } catch { /* ohne ps bleibt die Umrechnung Windows-PID + Versatz */ }
+  return map;
+}
+
+const flags = opts.icase ? 'i' : '';
+const musterJs = pattern === null ? null : posixKlammern(pattern);
+const re = musterJs === null ? null : new RegExp(opts.exact ? `^(?:${musterJs})$` : musterJs, flags);
+const procs = windowsProcesses();
+
+// Selbstschutz: der eigene Prozess und alles, was er gestartet hat.
+const excluded = new Set([process.pid]);
+for (let grew = true; grew;) {
+  grew = false;
+  for (const p of procs) if (!excluded.has(p.pid) && excluded.has(p.ppid)) { excluded.add(p.pid); grew = true; }
+}
+
+// Unter MSYS startet `#!/usr/bin/env node` einen env.exe-Mantel, dessen Befehlszeile das Muster auch trägt:
+// die Vorfahren, die nur dieses Skript tragen (env.exe oder Befehlszeile mit dem Skriptpfad), zählen nicht.
+const byPid = new Map(procs.map((p) => [p.pid, p]));
+const vorwaerts = (text) => text.replaceAll('\\', '/');
+const skript = vorwaerts(String(process.argv[1] ?? '')).split('/').pop();
+for (let p = byPid.get(byPid.get(process.pid)?.ppid); p; p = byPid.get(p.ppid)) {
+  const traegtSkript = /^env(\.exe)?$/i.test(p.name) || (skript && vorwaerts(p.cmd).includes(`/${skript}`));
+  if (!traegtSkript) break;
+  excluded.add(p.pid);
+}
+
+
+const map = opts.win ? new Map() : msysPidMap();
+// -P nimmt MSYS-PIDs (wie `$!` und `$$` sie liefern); Windows-PIDs gehen mit --win.
+const toWin = (n) => {
+  if (opts.win) return n;
+  for (const [win, msys] of map) if (msys === n) return win;
+  return n >= MSYS_OFFSET ? n - MSYS_OFFSET : n;
+};
+const wantedParents = opts.parents === null ? null : new Set(opts.parents.map((v) => toWin(Number(v))));
+let hits = procs.filter((p) => {
+  if (excluded.has(p.pid)) return false;
+  if (wantedParents && !wantedParents.has(p.ppid)) return false;
+  if (!re) return true;
+  const subject = opts.full ? p.cmd || p.name : p.name.replace(/\.exe$/i, '');
+  return re.test(subject);
+});
+
+const shown = (p) => (opts.win ? p.pid : (map.get(p.pid) ?? p.pid + MSYS_OFFSET));
+hits = hits.sort((a, b) => shown(a) - shown(b));
+
+if (opts.count) {
+  process.stdout.write(`${hits.length}\n`);
+} else {
+  for (const p of hits) {
+    process.stdout.write(opts.listFull ? `${shown(p)} ${p.cmd || p.name}\n` : opts.list ? `${shown(p)} ${p.name.replace(/\.exe$/i, '')}\n` : `${shown(p)}\n`);
+  }
+}
+process.exit(hits.length > 0 ? 0 : 1);
