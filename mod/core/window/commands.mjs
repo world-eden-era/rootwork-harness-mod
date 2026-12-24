@@ -41,7 +41,7 @@ export const PARTS = {
     const record = ctx.session ? store.read(ctx.harness, ctx.session) ?? { id: ctx.session } : null;
     return {
       alle: (await sessions.list(ctx)).map((row) => ({ ...row, ...describe(store.read(ctx.harness, row.id)) })), eigene: await ownCard(ctx, sessions), hinweis: record?.hinweis ?? null,
-      rolle: record ? sessions.roleOf(ctx, record) : null, start: { fragen: Boolean(record) && kind.asks(ctx, record), ...kind.kindOf(ctx), projekte: kind.projects(ctx) },
+      rolle: record ? sessions.roleOf(ctx, record) : null, start: { fragen: Boolean(record) && kind.asks(ctx, record), ...kind.kindOf(ctx), projekte: kind.recentProjects(ctx) },
     };
   }],
   ordner: ["Projektordner", (ctx) => ask(ctx, "projects", "liste")],
