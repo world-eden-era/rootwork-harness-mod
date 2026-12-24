@@ -74,6 +74,7 @@ test("super-board: Bauer nach Schwere der Karte, Tester und Prüfer mit ihren We
   assert.deepEqual(of("review:#1"), { model: "haiku", effort: "xhigh", agentType: "rootwork-harness:pruefer" });
   assert.deepEqual(of("classify:#1"), { model: "haiku", effort: undefined, agentType: undefined }, "die kurzen Helfer von super-board bleiben, wie sie sind");
   assert.ok(agenten.filter((entry) => /^(?:build|qa|review)/u.test(entry.label)).every((entry) => entry.prompt.includes(dir.replaceAll("\\", "/"))), "jeder erfährt den Ordner des Projekts");
+  assert.match(agenten.find((entry) => entry.label === "qa:#2").prompt, /^Karte #2, Rolle tester\.$/mu, "daran erkennt der Harness, wer an welcher Karte arbeitet");
   assert.equal(ergebnis.cards.length, 3);
   assert.equal(fs.readFileSync(file, "utf8"), original);
 });

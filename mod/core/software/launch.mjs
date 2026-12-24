@@ -6,6 +6,7 @@ import { onBoard } from "../cards/way.mjs";
 import { readText } from "../lib/files.mjs";
 import { value } from "../lib/settings.mjs";
 import { busyCards } from "../sessions/index.mjs";
+import { update } from "../sessions/store.mjs";
 import { freeGb } from "../system/memory.mjs";
 import { gap } from "./config.mjs";
 import { agentAccount, localLogin, sharedAccount } from "./identity.mjs";
@@ -66,6 +67,8 @@ export async function check(ctx, { args, dir }, { free = freeGb } = {}) {
   const reasons = cards.map((card, index) => against(card, found[index])).filter(Boolean);
   if (reasons.length) return { block: `Angehalten: ${reasons.join(" ")}${reasons.some((text) => text.includes("kann noch niemand arbeiten")) ? ` ${REPAIR}` : ""}` };
 
+  // Ab hier gehören die Karten dieser Sitzung: Ihre Agenten dürfen sie beginnen und abhaken (sessions/store.mjs).
+  if (ctx.session) await update(ctx.harness, ctx.session, (record) => { record.lauf = { projekt, karten: found.map(({ nummer }) => nummer), titel: Object.fromEntries(found.map(({ nummer, titel }) => [nummer, titel])), repo: found[0].repo ?? null, zeit: Date.now(), gesehen: [] }; });
   const plain = cards.filter((card, index) => found[index].danach !== "software" && found[index].weg !== "software");
   const texts = Object.fromEntries(LANES.map((type) => [type, addition(type)]).filter(([, text]) => text));
   return { extra: Object.keys(texts).length ? Object.fromEntries(plain.map((card) => [card.number, texts])) : {} };

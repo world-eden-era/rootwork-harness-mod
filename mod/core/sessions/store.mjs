@@ -98,6 +98,10 @@ export function openCard(record, card) {
   record.fertig = (record.fertig ?? []).filter((entry) => !same(entry, card));
   delete record.karte; delete record.stand; delete record.hinweis; delete record.ohneKarte;
 }
+/** Ob die Karte im Lauf von super-board steckt, den diese Sitzung gestartet hat (software/launch.mjs): Dort ist sie für das Agentenkonto beansprucht, nicht für die eigene Anmeldung. */
+export const inRun = (record, { projekt, nummer }) => record?.lauf?.projekt === projekt && record.lauf.karten.includes(nummer);
+/** Ein Agent ist fertig: Seine Karten gehören ihm nicht mehr. */
+export const leave = (record, agent) => { if (record.karten) record.karten = record.karten.filter((entry) => entry.agent !== agent); };
 /** Eine abgeschlossene Karte bleibt gemerkt: Hochgeladen wird oft erst danach, und dafür zählt sie noch. */
 export function closeCard(record, card) {
   record.karten = cardsOf(record).filter((entry) => !same(entry, card));

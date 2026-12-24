@@ -38,9 +38,11 @@ function dress(agent, plan) {
   return (prompt, options = {}) => {
     const text = String(prompt ?? "");
     const [, lane, card] = (plan.board && /^(classify|preflight|build|qa|review):#(\d+)/u.exec(options.label ?? "")) || [];
+    const role = { build: "bauer", qa: "tester", review: "pruefer" }[lane];
     const start = (more) => {
-      const folder = lane ? `Ordner des Projekts: ${plan.folder} (dort liegen .claude/ und das Git; wechsle vor dem ersten Befehl dorthin).\n` : "";
-      const extra = plan.extra[card]?.[{ build: "bauer", qa: "tester", review: "pruefer" }[lane] ?? lane] ?? "";
+      // Die erste Zeile liest sessions/alive.mjs aus dem Protokoll des Agenten.
+      const folder = lane ? `${role ? `Karte #${card}, Rolle ${role}.\n` : ""}` + `Ordner des Projekts: ${plan.folder} (dort liegen .claude/ und das Git; wechsle vor dem ersten Befehl dorthin).\n` : "";
+      const extra = plan.extra[card]?.[role ?? lane] ?? "";
       return agent(folder || extra ? `${folder}${text}${extra ? `\n\n${extra}` : ""}` : prompt, { ...options, ...more });
     };
     const kind = options.agentType ?? "";
@@ -49,7 +51,7 @@ function dress(agent, plan) {
     if (lane === "classify") return start({}).then((found) => { weight[card] = found?.complexity; return found; });
     if (lane === "preflight") return start({});
     const line = /^[ \t>*-]*Agententyp:[ \t*]*(\p{L}+)[ \t*]*(?:\(([^)\n]*)\))?/imu.exec(text);
-    const said = own ?? { build: "bauer", qa: "tester", review: "pruefer" }[lane] ?? plan.names[line?.[1].toLowerCase()];
+    const said = own ?? role ?? plan.names[line?.[1].toLowerCase()];
     const guess = first(options.label ?? "") ?? first(options.phase ?? "") ?? first(text.slice(0, 300));
     const typ = said ?? (plan.values?.[guess] ? guess : "bauer");
     const heavy = typ !== "bauer" ? null : { low: "leicht", high: "schwer" }[weight[card]] ?? /leicht|schwer/iu.exec(line?.[2] ?? "")?.[0].toLowerCase();
