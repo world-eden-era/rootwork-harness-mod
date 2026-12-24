@@ -1,8 +1,8 @@
-// Die Regeltexte liegen neben diesem Modul: block.md (bei jeder Nachricht und für jeden Agenten), checkers.md (Tester und Prüfer im Software-Weg) und readers.md (Agenten, die nur lesen).
+// Die Regeltexte liegen neben diesem Modul: block.md (bei jeder Nachricht und für jeden Agenten), checkers.md (Tester und Prüfer auf den Wegen von super-board) und readers.md (Agenten, die nur lesen).
 // Je Regel eine Zeile mit „- “. Der Text einer Rolle hat genau eine Quelle: für die Agententypen ihre Datei in mod/agents, für die Sitzung des Menschen sitzung.md.
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { ROLE_NAMES } from "../lib/defaults.mjs";
+import { BOARD_WAYS, ROLE_NAMES } from "../lib/defaults.mjs";
 import { readText } from "../lib/files.mjs";
 import { pluginRoot } from "../lib/root.mjs";
 import { effective } from "../lib/settings.mjs";
@@ -25,5 +25,5 @@ export function roleText(rolle) {
 /** Der eingestellte Arbeitsweg der Sitzung mit seiner Herkunft ({ wert, ebene, id }). */
 export const way = (ctx) => effective(ctx.settings, { sitzung: ctx.session, projekt: ctx.project }, "arbeitsweg");
 
-/** Die Regeln für Tester und Prüfer, wenn der Software-Weg gilt, sonst "". Sie gelten auch, wenn die Sitzung im Ordner des Harness läuft. */
-export const checkerRules = (weg) => (weg === "software" ? rules("checkers.md") : "");
+/** Die Regeln für Tester und Prüfer, wenn super-board die Karten abarbeitet, sonst "". Sie gelten auch, wenn die Sitzung im Ordner des Harness läuft. */
+export const checkerRules = (weg) => (BOARD_WAYS.includes(weg) ? rules("checkers.md") : "");

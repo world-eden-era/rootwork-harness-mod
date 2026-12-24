@@ -1,34 +1,28 @@
 ---
 name: board-abarbeiten
-description: Als Orchestrator die Karten eines Boards nacheinander von Ready bis Done bringen (erweiterter Weg). Nimm ihn, wenn mehrere Karten abgearbeitet werden sollen.
+description: Als Orchestrator mit super-board die Karten eines Boards abarbeiten lassen (erweiterter Weg und Software-Weg), vom Auftrag bis zur geschlossenen Auftragskarte. Nimm ihn, wenn mehrere Karten abgearbeitet werden sollen oder super-board im Spiel ist.
 ---
 
 # Board abarbeiten
 
+super-board macht die Arbeit: Es nimmt die Karten aus Ready und startet je Spalte seine Agenten. Du startest es, hältst den Stand und fragst den Menschen, was nur er entscheidet. Er muss keinen Befehl tippen: Lässt sich ein Skill nicht aufrufen, nennt `harness software anleitung <Skill>` seine Datei; lies sie ganz und richte dich danach.
+
 ## Vorher
 
-- Das Projekt hat ein Board. Fehlt es, halte an: Ein Mensch legt es an (im Fenster, „Board einrichten“).
-- Wie viele Karten gleichzeitig laufen dürfen: `harness einstellung zeigen --feld board.gleichzeitig`.
+1. **Steht super-board?** `harness software stand --projekt <Name>` nennt, was fehlt; `harness software einrichten --projekt <Name>` richtet es ein. Ein Board legt nur ein Mensch an (im Fenster, „Board einrichten“).
+2. **Gibt es die Karten?** Sonst starte den Planer (Zeile „Agententyp: planer“ im Auftrag, dazu Projekt, Kartennummer und der Wortlaut des Menschen). Er legt eine Auftragskarte an und je Teilschritt eine Unterkarte mit eigenem Weg. Was er vom Menschen wissen muss, fragst du ihn.
+3. **Sind die Karten gut genug?** `/super-board lint`. Was es findet, trägt der Planer nach.
+4. **Sind sie freigegeben?** Bearbeitet werden nur Karten in Ready, und dorthin zieht sie der Mensch. Nenn ihm die Karten, die bereit sind.
 
-## Je Karte
+## Lauf
 
-1. **Nimm eine Karte aus Ready:** `harness karte liste --spalte Ready --projekt <Name>` zeigt je Karte Nummer, Titel, Zuständige und ob Auftrag und Plan da sind. Fehlt etwas davon, geht zuerst der Planer daran und trägt es nach.
-2. **Speicher prüfen** vor jedem neuen Agenten: `harness rechner speicher`. Reicht er nicht, warte.
-3. **Eigener Ordner:** `harness projekt arbeitskopie --projekt <Name> --karte <Nummer>`.
-4. **Agenten starten,** je Spalte einen anderen, mit diesen Zeilen im Auftrag: „Agententyp: bauer“ (oder tester, pruefer), Kartennummer, Projekt, Ordner.
-
-| Spalte | Agent | Danach |
-|---|---|---|
-| Building | Bauer (Skill `bauen`) | `harness karte spalte <Nummer> QA` |
-| QA | Tester (Skill `testen`) | `harness karte spalte <Nummer> Review` |
-| Review | Prüfer (Skill `pruefen`) | Er schließt ab oder gibt zurück. |
-
-5. **Zurückgegeben:** Liegt die Karte wieder in Ready, geht sie erneut an den Bauer, liegt sie in QA, an den Tester. In Blocked frag den Menschen und nenne den Befund.
-
-Läuft ein Agent mit einem lokalen Modell, meldet der Harness das und nennt eine Kennung; dann wartest du mit `harness modell warten --lauf <Kennung>`.
+1. Wechsle in den Ordner des Projekts und starte `/super-board run`. Die Auftragskarte selbst läuft nicht mit, nur ihre Unterkarten.
+2. Modell und Aufwand je Agententyp setzt der Harness ein. Er prüft jeden Start: Steht dort „Angehalten: …“, tu, was der Satz sagt, und starte dann neu. Er sagt auch, wie viele Karten gerade gleichzeitig laufen dürfen.
+3. Ein bis fünf Karten mit Code gehen auch ohne Lauf auf einem gemeinsamen Zweig: `/implement-spec`. Ist es unklar und groß, hilft vorher `/wayfinder`.
+4. Was in Blocked liegt oder auf das Zusammenführen wartet, legst du dem Menschen vor: die Karte, die Frage, deine Empfehlung.
 
 ## Am Ende
 
-- Führe die Zweige der fertigen Karten auf einem Zweig im Projekt zusammen (`harness repo stand` zeigt, was noch ungesichert ist).
-- Lade einmal gesammelt hoch, nicht je Karte; auf den Hauptzweig nur nach dem Ja des Menschen.
-- Sag in wenigen Sätzen: was fertig ist, was wartet und worauf.
+1. Sind alle Unterkarten fertig, halte die Auftragskarte gegen die Worte des Menschen. Fehlt etwas, wird es eine weitere Unterkarte.
+2. Sonst schließ sie ab: `harness karte abschliessen <Nummer>`.
+3. Sag in wenigen Sätzen, was fertig ist, was wartet und worauf.

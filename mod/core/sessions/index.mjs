@@ -81,7 +81,7 @@ function demandPlan(ctx, projekt, card) {
   if (!board) return [...fehler, ...hinweise];
   if (fehler.length) throw new HarnessError(`Nach Karte ${card.nummer} kann noch niemand arbeiten: ${fehler.join(" ")} ${REPAIR}`, "PLAN_SCHWACH");
   const lack = projekt ? gap(projectDir(ctx.harness, ctx.settings, projekt), projekt) : null;
-  if (lack && [card.weg, card.danach].includes("software")) throw new HarnessError(`Auf dem Software-Weg baut super-board. ${lack}`, "SUPER_BOARD_FEHLT");
+  if (lack && card.weg === "software") throw new HarnessError(`Auf dem Software-Weg baut super-board. ${lack}`, "SUPER_BOARD_FEHLT");
   return [...hinweise, ...(lack ? [lack] : [])];
 }
 

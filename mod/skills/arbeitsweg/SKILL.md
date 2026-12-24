@@ -32,7 +32,7 @@ Die Karte gibt es schon, und sie ist freigegeben. Du klärst nichts neu mit dem 
 
 ## Einfacher Weg
 
-1. Unklares mit dem Menschen klären (`/grill-me`); Fakten suchst du selbst.
+1. Unklares mit dem Menschen klären (`/grill-me`); Fakten suchst du selbst. Lässt sich ein Skill von super-board nicht aufrufen, nennt `harness software anleitung <Skill>` seine Datei (für `/grill-me` ist es `grilling`): lies sie ganz und richte dich danach.
 2. Eine Karte im Ticketformat anlegen: `harness karte anlegen --titel … --problem … --intent … --goal … --scope … --zitat <Wortlaut> -- <Schritt 1> <Schritt 2>`. Der Auftrag im Chat ist die Freigabe.
 3. Beginnen und abarbeiten wie auf dem direkten Weg.
 4. Testen nach `/super-qa`: jedes Kriterium mit Beleg durchgehen, `harness karte bericht <Nummer> --getestet <je Punkt: getan, gesehen>`.
@@ -41,7 +41,7 @@ Die Karte gibt es schon, und sie ist freigegeben. Du klärst nichts neu mit dem 
 
 ## Erweiterter Weg und Software-Weg
 
-Du bist Orchestrator: Skill `board-abarbeiten`, bei Code dazu Skill `software-weg`.
+Du bist Orchestrator und startest super-board selbst: Skill `board-abarbeiten`. Auf dem Software-Weg kommen Arbeitskopie, Tests, Änderungsanfrage und Prüfgate dazu; zusammengeführt wird erst nach dem Menschen.
 
 ## Spalten
 
