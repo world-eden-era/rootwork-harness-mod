@@ -86,9 +86,13 @@ test("Mit einem Board schreibt der Harness die Board-Datei selbst: Jede Zusammen
   assert.equal(read(path.join(dir, LOCAL)).max_workers, 2);
   assert.match(text(dir, ".gitignore"), /^\.claude\/super-board\/inflight\/$/mu);
   assert.match(text(dir, ".gitignore"), /^\.claude\/super-board\/active$/mu);
+  // Den Halt nach einem Lesefehler legt super-board hier ab; der nächste Lauf verlangt einen sauberen Ordner.
+  const halt = path.join(dir, ".claude/super-board/github-halt.json");
+  write(halt, { version: 1 });
   const status = git(dir, "status", "--porcelain", "--untracked-files=all");
+  fs.rmSync(halt);
   assert.match(status, /configs\/demo\.json/u);
-  assert.doesNotMatch(status, /rootwork-lokal|super-board\/active|agentenkonten/u);
+  assert.doesNotMatch(status, /rootwork-lokal|super-board\/active|agentenkonten|github-halt/u);
 
   // Nur fehlende Etiketten kommen dazu, vorhandene behalten Farbe und Text.
   const made = github.calls.filter((call) => call.startsWith("label create"));
@@ -167,7 +171,7 @@ test("Eine Board-Datei aus /super-board onboard bleibt; dieser Rechner bekommt s
 
   await run("entfernen");
   assert.deepEqual(files(dir), { ...original, [CONFIG]: onboarded, ".claude/super-board/active": "demo" });
-  assert.doesNotMatch(fs.readFileSync(path.join(dir, ".git/info/exclude"), "utf8"), /rootwork-lokal|agentenkonten/u);
+  assert.doesNotMatch(fs.readFileSync(path.join(dir, ".git/info/exclude"), "utf8"), /rootwork-lokal|agentenkonten|github-halt/u);
   assert.match((await run("entfernen")).satz, /nichts angelegt/u);
 });
 

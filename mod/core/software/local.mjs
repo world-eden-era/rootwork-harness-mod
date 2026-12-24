@@ -62,7 +62,8 @@ export async function applyLocal(dir, { agent, gleichzeitig }) {
       writeJson(board.file, board.config);
     }
   }
-  const ignored = [];
+  // Den Halt nach einem Lesefehler schreibt super-board selbst (super-board-github-read.py). Er gilt nur hier, und unversioniert machte er den Ordner für den nächsten Lauf unsauber.
+  const ignored = [`${BOARD}/github-halt*.json`];
   if (board) {
     const copy = path.join(dir, BOARD, "configs", `${COPY}.json`);
     const own = { max_workers: width(copy, gleichzeitig), rootwork: { gleichzeitig }, notifications: { ...board.config.notifications, bot_identity: agent || botIdentity(board.config) || null } };
@@ -77,5 +78,5 @@ export async function applyLocal(dir, { agent, gleichzeitig }) {
     if (readText(list) !== text) writeText(list, text);
     ignored.push(`${BOARD}/agentenkonten.json`);
   }
-  return ignored.length ? exclude(dir, ignored) : [];
+  return exclude(dir, ignored);
 }

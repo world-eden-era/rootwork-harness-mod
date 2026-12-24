@@ -44,7 +44,7 @@ function against(card, found) {
   return fehler.length ? `Nach ${nummer} kann noch niemand arbeiten: ${fehler.join(" ")}` : null;
 }
 
-/** Der kurze Zusatz zu den Skills von super-board für Karten ohne Code, je Agententyp und für ihre Vorprüfung; nur, was ein Testlauf als nötig gezeigt hat (docs/testlauf-ohne-code.md). */
+/** Der kurze Zusatz zu den Skills von super-board, je Agententyp und für die Vorprüfung; nur, was ein Testlauf als nötig gezeigt hat (docs/testlauf-ohne-code.md). */
 const addition = (type) => readText(path.join(import.meta.dirname, "zusatz", `${type}.md`))?.replaceAll("\r", "").trim() || null;
 
 /** `{ block }`, wenn der Lauf nicht beginnen darf, sonst `{ hints, extra }`; `extra` nennt je Karte, was ihre Agenten zusätzlich gesagt bekommen. */
@@ -75,6 +75,7 @@ export async function check(ctx, { args, dir }, { free = freeGb } = {}) {
 
   // Ab hier gehören die Karten dieser Sitzung: Ihre Agenten dürfen sie beginnen und abhaken (sessions/store.mjs).
   if (ctx.session) await update(ctx.harness, ctx.session, (record) => { record.lauf = { projekt, karten: found.map(({ nummer }) => nummer), titel: Object.fromEntries(found.map(({ nummer, titel }) => [nummer, titel])), repo: found[0].repo ?? null, zeit: Date.now(), gesehen: [] }; });
-  const texts = Object.fromEntries(LANES.map((type) => [type, addition(type)]).filter(([, text]) => text));
-  return { extra: Object.keys(texts).length ? Object.fromEntries(cards.filter((card) => !withCode.includes(card)).map((card) => [card.number, texts])) : {} };
+  const load = (types) => Object.fromEntries(Object.entries(types).map(([type, name]) => [type, addition(name)]).filter(([, text]) => text));
+  const [plain, code] = [load(Object.fromEntries(LANES.map((type) => [type, type]))), load({ pruefer: "pruefer-code" })];
+  return { extra: Object.fromEntries(cards.map((card) => [card.number, withCode.includes(card) ? code : plain]).filter(([, texts]) => Object.keys(texts).length)) };
 }

@@ -183,7 +183,9 @@ test("Karten ohne Code: keine Code-Kopie und kein Pull Request; Karten mit Code 
   const s = await ready(t, { settings: { projekte: { demo: { zweigeHochladen: true } } } });
   s.github.issues.get(2).labels = ["weg:software"];
   const { extra } = await s.go(cards(1, 2));
-  assert.deepEqual(Object.keys(extra), ["1"]);
+  // Mit Code bekommt nur der Prüfer einen Satz: Im Lauf kann er keine eigenen Helfer starten (docs/testlauf-ohne-code.md).
+  assert.deepEqual(Object.keys(extra[2]), ["pruefer"]);
+  assert.match(extra[2].pruefer, /Adversarial mode/u);
   assert.deepEqual(Object.keys(extra[1]), ["bauer", "tester", "pruefer", "vorpruefung"]);
   assert.match(extra[1].bauer, /Keine Code-Kopie, kein Zweig, kein Pull Request/u);
   assert.match(extra[1].pruefer, /harness karte abschliessen/u);
