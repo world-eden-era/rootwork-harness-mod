@@ -85,8 +85,8 @@ export type Sitzung = { id: string; name: string; projekt: string | null; agente
 /** Ein Konto, das irgendwo angemeldet ist, ob ein Profil es benutzt oder nicht; `text` ist der Dienst mit dem Namen dort, zum Beispiel „GitHub (beispiel)“. */
 export type Anmeldung = { konto: string; dienste: readonly { id: Dienst | null; text: string }[] }
 
-/** `grund`: ein Satz, warum die letzte Anmeldung nicht geklappt hat; fehlt: es gibt nichts zu sagen. */
-export type ProfilDienst = { konto: string | null; zustand: DienstZustand; anmelden?: Anmeldeweg | null; grund?: string | null }
+/** `grund`: ein Satz, warum die letzte Anmeldung nicht geklappt hat; fehlt: es gibt nichts zu sagen. `tage`: nur bei `laeuftAb`, die Tage bis dahin, unter 0 ist sie abgelaufen. */
+export type ProfilDienst = { konto: string | null; zustand: DienstZustand; anmelden?: Anmeldeweg | null; grund?: string | null; tage?: number }
 export type Profil = { id: string; name: string; dienste: Record<Dienst, ProfilDienst> }
 
 /** `typen`: für welche Agententypen ein Modell wählbar ist; `grund`: warum es noch gar nicht wählbar ist. */
@@ -135,7 +135,7 @@ export type Werte = {
   aussehen: Aussehen
 }
 
-export type Hinweis = { art: 'ungesichert' | 'fremdmaterial'; grund: string; satz: string; funde?: { satz: string; ordner: string }[] }
+export type Hinweis = { art: 'ungesichert' | 'fremdmaterial'; grund: string; satz: string; namen?: string[]; weitere?: number; funde?: { satz: string; ordner: string }[] }
 
 /** Eine Karte, die ein Import aus einem Projekt anlegen würde. */
 export type ImportStatus = 'neu' | 'schonDa' | 'fehler'
@@ -168,7 +168,7 @@ export type Lokal = {
   /** Der Satz der Arbeitsweg-Sperre, solange die Sitzung ohne Karte arbeitet oder an ihrer Karte etwas fehlt; null: nichts. */
   kartenHinweis?: string | null
   /** `geprueft`: wann zuletzt erfolgreich nachgesehen wurde (ISO-Zeit); null oder fehlt: noch nie. */
-  fassung: { installiert: string | null; neuester: string | null; neuer: boolean; fehler: string | null; geprueft?: string | null } | null
+  fassung: { installiert: string | null; neuester: string | null; neuer: boolean; art?: Aktualisierung; fehler: string | null; geprueft?: string | null; aktualisiert?: string | null } | null
   /** Was die Selbstprüfung zuletzt gefunden hat; leer: alles in Ordnung; fehlt oder null: noch nicht geprüft. */
   selbstpruefung?: Pruefpunkt[] | null
   speicher: { freeGb: number; totalGb: number } | null
@@ -242,6 +242,8 @@ declare module 'claude-code' {
       startArbeit: Shaped<StartArbeit>
       /** Der Dienst, bei dem sich das weitere Konto anmelden soll; leer: der erste. */
       kontoDienst: string
+      /** Das Profil, in das das weitere Konto kommt; leer: in keines. */
+      kontoProfil: string
       /** Der Ordner unter user-projects, der eingetragen werden soll; leer: keiner gewählt. */
       eintragOrdner: string
     }

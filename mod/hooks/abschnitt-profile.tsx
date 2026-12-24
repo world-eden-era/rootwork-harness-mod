@@ -15,12 +15,14 @@ import { getippterText, leereFeld, tippe } from './eingaben'
 import { profilGiltFuer } from './erbe'
 import { aendern, anmelden, befehl, ladeLokal } from './harness'
 import { type RasterEintrag, zeichneRaster } from './raster'
-import { ABSCHNITT_BOX, ABSTAND, DIENST_STIL, FELD_BOX, MIN_BREITE, SCHRIFT } from './stil'
+import { ABSCHNITT_BOX, ABSTAND, FELD_BOX, MIN_BREITE, SCHRIFT, dienstStil } from './stil'
 import { knopf, symbolFuer, titel, zustandsZeile } from './symbole'
-import { W, zugangName } from './woerter'
-import { leseKontoDienst, leseProfilArbeit, setzeKontoDienst, setzeMeldung, setzeProfilArbeit } from './zustand'
+import { W, zugangName, zustandsWort } from './woerter'
+import { leseKontoDienst, leseKontoProfil, leseProfilArbeit, setzeKontoDienst, setzeKontoProfil, setzeMeldung, setzeProfilArbeit } from './zustand'
 
 const KEIN_KONTO = '__kein-konto__'
+/** Der Wert der Auswahl „Kommt ins Profil“, wenn das weitere Konto in keines soll. */
+const KEIN_PROFIL = '__kein-profil__'
 /** Der Wert der Auswahl „Zugang hinzufügen …“, solange nichts gewählt ist. */
 const NEUER_ZUGANG = '__neuer-zugang__'
 const KONTO_FELD = 'konto-name'
@@ -67,22 +69,20 @@ async function profilAusKonto($: EngineInterface, { konto, dienste }: Anmeldung)
   await setzeMeldung($, satz)
 }
 
-/** Ein weiteres Konto: anlegen und gleich beim gewählten Dienst anmelden. */
-async function weiteresKonto($: EngineInterface, dienst: string): Promise<void> {
+/** Ein weiteres Konto: Ein Befehl legt es an, meldet es beim gewählten Dienst an und trägt es, sobald das geklappt hat, ins gewählte Profil ein. */
+async function weiteresKonto($: EngineInterface, dienst: string, profil: string | null): Promise<void> {
   const name = getippterText(KONTO_FELD).trim()
   if (name === '') {
     await setzeMeldung($, W.profile.kontoNameFehlt)
     return
   }
-  const antwort = await aendern($, ['konto', 'anlegen', name])
-  if (!antwort.ok) return
-  leereFeld(KONTO_FELD)
-  await anmelden($, dienst, { konto: (antwort.daten as { konto?: string } | undefined)?.konto ?? name, profil: null })
+  // Klappt es nicht, bleibt der Name stehen: Der nächste Versuch gilt demselben Konto.
+  if ((await anmelden($, dienst, { konto: null, profil, neuesKonto: name })).ok) leereFeld(KONTO_FELD)
 }
 
-async function weiteresKontoMit($: EngineInterface, name: string, dienst: string): Promise<void> {
+async function weiteresKontoMit($: EngineInterface, name: string, dienst: string, profil: string | null): Promise<void> {
   tippe(KONTO_FELD, name)
-  await weiteresKonto($, dienst)
+  await weiteresKonto($, dienst, profil)
 }
 
 export async function zeichneProfile($: EngineInterface, e: RenderInput<'Pane'>, lokal: Lokal) {
@@ -104,7 +104,7 @@ export async function zeichneProfile($: EngineInterface, e: RenderInput<'Pane'>,
         <Box key={schluessel} {...FELD_BOX} flexDirection="column" flexGrow={1} gap={ABSTAND.zeile}>
           <Text weight={SCHRIFT.name}>{zugangName(d, lokal.zugaenge)}</Text>
           <Text wrap="wrap">{z.konto ?? W.keinKonto}</Text>
-          {zustandsZeile($, e, DIENST_STIL[z.zustand], W.dienstZustand[z.zustand], { schluessel: `${schluessel}-zustand`, klein: true })}
+          {zustandsZeile($, e, dienstStil(z), zustandsWort(z), { schluessel: `${schluessel}-zustand`, klein: true })}
           {z.grund != null && z.grund !== '' && (
             <Text key={`${schluessel}-grund`} size={SCHRIFT.klein} dimColor wrap="wrap">
               {W.profile.grund(z.grund)}
@@ -177,6 +177,8 @@ export async function zeichneProfile($: EngineInterface, e: RenderInput<'Pane'>,
   const anmeldbare = lokal.zugaenge.filter(z => z.anmelden === 'harness' || z.anmelden === 'anleitung')
   const gewaehlt = await leseKontoDienst($)
   const dienst = anmeldbare.find(z => z.id === gewaehlt)?.id ?? anmeldbare[0]?.id
+  const gewaehltesProfil = await leseKontoProfil($)
+  const insProfil = lokal.profile.find(p => p.id === gewaehltesProfil)?.id ?? null
   const weiteres = dienst !== undefined && (
     <Box key="konto-neu" {...ABSCHNITT_BOX} flexDirection="column" gap={ABSTAND.zeile}>
       {titel($, e, symbolFuer('profile'), W.profile.weiteres, { schluessel: 'konto-neu-titel', weight: SCHRIFT.abschnitt })}
@@ -190,11 +192,20 @@ export async function zeichneProfile($: EngineInterface, e: RenderInput<'Pane'>,
         value={getippterText(KONTO_FELD)}
         submitLabel={W.profile.anlegenUndAnmelden}
         onInput={text => tippe(KONTO_FELD, text)}
-        onSubmit={text => weiteresKontoMit($, text, dienst)}
+        onSubmit={text => weiteresKontoMit($, text, dienst, insProfil)}
       />
       <Select key="konto-dienst" label={W.profile.dienst} options={anmeldbare.map(z => ({ value: z.id, label: z.name }))} value={dienst} onSelect={wert => setzeKontoDienst($, wert)} />
+      {lokal.profile.length > 0 && (
+        <Select
+          key="konto-profil"
+          label={W.profile.insProfil}
+          options={[{ value: KEIN_PROFIL, label: W.profile.inKeins }, ...lokal.profile.map(p => ({ value: p.id, label: p.name }))]}
+          value={insProfil ?? KEIN_PROFIL}
+          onSelect={wert => setzeKontoProfil($, wert === KEIN_PROFIL ? '' : wert)}
+        />
+      )}
       <Box key="konto-neu-reihe" columnGap={ABSTAND.knoepfe}>
-        {knopf($, e, 'konto-anlegen', 'log-in', W.profile.anlegenUndAnmelden, () => weiteresKonto($, dienst), { platz: innen, variant: 'primary' })}
+        {knopf($, e, 'konto-anlegen', 'log-in', W.profile.anlegenUndAnmelden, () => weiteresKonto($, dienst, insProfil), { platz: innen, variant: 'primary' })}
       </Box>
     </Box>
   )

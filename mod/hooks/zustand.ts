@@ -27,6 +27,7 @@ const standFehlerAtom = atom({ plugin: 'rootwork-harness', key: 'standFehler' } 
 const liveAnsichtAtom = atom({ plugin: 'rootwork-harness', key: 'liveAnsicht' } as const, { suche: '', mehr: 0 } as LiveAnsicht, { shape: 'liveansicht-1' })
 const startArbeitAtom = atom({ plugin: 'rootwork-harness', key: 'startArbeit' } as const, { offen: false, art: null, projekt: '' } as StartArbeit, { shape: 'startarbeit-1' })
 const kontoDienstAtom = atom({ plugin: 'rootwork-harness', key: 'kontoDienst' } as const, '')
+const kontoProfilAtom = atom({ plugin: 'rootwork-harness', key: 'kontoProfil' } as const, '')
 const eintragOrdnerAtom = atom({ plugin: 'rootwork-harness', key: 'eintragOrdner' } as const, '')
 
 export function leseLokal($: EngineInterface): Promise<Lokal | null> {
@@ -163,6 +164,14 @@ export function leseKontoDienst($: EngineInterface): Promise<string> {
 
 export function setzeKontoDienst($: EngineInterface, dienst: string): Promise<unknown> {
   return update($, kontoDienstAtom, () => dienst)
+}
+
+export function leseKontoProfil($: EngineInterface): Promise<string> {
+  return read($, kontoProfilAtom)
+}
+
+export function setzeKontoProfil($: EngineInterface, profil: string): Promise<unknown> {
+  return update($, kontoProfilAtom, () => profil)
 }
 
 export function leseEintragOrdner($: EngineInterface): Promise<string> {

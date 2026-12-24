@@ -1,7 +1,7 @@
 // Tests des Reiters „Harness“: Selbstprüfung, Aktualisierung, Roadmap und Importieren.
 import { expect } from 'claude-code/testing'
 
-import { harnessBefehl } from '../hooks/abschnitt-harness'
+import { angabenBefehl, harnessBefehl } from '../hooks/abschnitt-harness'
 import { W } from '../hooks/woerter'
 import { alleKnoten, gibt, mitSchluessel, textVon, textZeilen } from './baum'
 import { LOKAL, ROADMAP, VORSCHAU } from './beispiel'
@@ -89,6 +89,9 @@ test('Harness: nur ein fertiger Befehl des Harness bekommt einen Knopf, nie ein 
     'harness',
   ])
     expect(harnessBefehl(tun), tun).toBeNull()
+  // Ein Feld bekommt nur eine Angabe, die das Fenster beim Namen nennen kann.
+  expect(angabenBefehl('harness rechner anschliessen --git-konto firma --git-name "<Name>"')).toEqual(['rechner', 'anschliessen', '--git-konto', 'firma', '--git-name', '<Name>'])
+  for (const tun of ['harness rechner anschliessen', 'harness rechner anschliessen --aus "<alter Harness>"', 'harness einstellung setzen --feld profil --wert "<Kennung>"', 'Repariere die Datei.']) expect(angabenBefehl(tun), tun).toBeNull()
 })
 
 test('Harness: ein unterbrochener Import macht auf Knopfdruck weiter', async ($, on) => {

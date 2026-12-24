@@ -14,9 +14,9 @@ import { fensterBreite, imAbschnitt, imFeld } from './breite'
 import { type Geltend, type Ziel, boardProjekt, eigene, geltend, geltendAgent, profilAm, projektDerSitzung, softwareWeg, vonOben, zielDerWahl } from './erbe'
 import { aendern, anmelden, einstellen, einstellenHarness, neuLaden, pruefeBoard } from './harness'
 import { type RasterEintrag, zeichneRaster } from './raster'
-import { ABSCHNITT_BOX, ABSTAND, DIENST_STIL, FELD_BOX, HINWEIS_STIL, MIN_BREITE, SCHRIFT, WARN_BOX } from './stil'
+import { ABSCHNITT_BOX, ABSTAND, FELD_BOX, HINWEIS_STIL, MIN_BREITE, SCHRIFT, WARN_BOX, dienstStil } from './stil'
 import { knopf, symbolFuer, titel, zustandsZeile } from './symbole'
-import { W, zeitpunkt, zugangName } from './woerter'
+import { W, zeitpunkt, zugangName, zustandsWort } from './woerter'
 import { aendereWahl, leseBoards, leseSperreWartet, leseWahl, leseZweigeSaetze, setzeMeldung, setzeSperreWartet } from './zustand'
 
 /** Der Wert eines Auswahlfeldes, der „von oben“ heißt: das Feld ist auf dieser Ebene leer. */
@@ -259,7 +259,7 @@ export async function zeichneEinstellungen($: EngineInterface, e: RenderInput<'P
     feld(`profil-dienst-${d}`, platz => [
       <Text weight={SCHRIFT.name}>{zugangName(d, lokal.zugaenge)}</Text>,
       <Text wrap="wrap">{z.konto ?? W.keinKonto}</Text>,
-      zustandsZeile($, e, DIENST_STIL[z.zustand], W.dienstZustand[z.zustand], { schluessel: `profil-dienst-${d}-zustand`, klein: true }),
+      zustandsZeile($, e, dienstStil(z), zustandsWort(z), { schluessel: `profil-dienst-${d}-zustand`, klein: true }),
       z.grund != null && z.grund !== '' && (
         <Text key={`profil-dienst-${d}-grund`} {...klein} wrap="wrap">
           {W.profile.grund(z.grund)}
