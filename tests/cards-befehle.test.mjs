@@ -94,6 +94,20 @@ test("zwei gleichzeitige Haken an derselben Karte bleiben beide stehen", async (
   assert.deepEqual(checklist(s.github.issues.get(1).body).map((step) => step.done), [true, true]);
 });
 
+test("mehrere Schritte hakt ein Befehl in einem Zug ab; gibt es einen davon nicht, bleibt alles, wie es war", async (t) => {
+  const s = setup(t);
+  await s.run(s.karte());
+  const done = () => checklist(s.github.issues.get(1).body).map((step) => step.done);
+  await fails(s.run(["karte", "haken", "1", "1", "9"]), "SCHRITT_UNBEKANNT");
+  assert.deepEqual(done(), [false, false]);
+  const before = s.github.calls.length;
+  assert.match((await s.run(["karte", "haken", "1", "1", "2"])).satz, /2 Schritte\. Alle Schritte sind erledigt/u);
+  assert.deepEqual(done(), [true, true]);
+  const calls = s.github.calls.slice(before);
+  assert.equal(calls.filter((call) => call.startsWith("issue edit")).length, 1);
+  assert.ok(calls.length <= 4, calls.join(" | "));
+});
+
 test("schreibt jemand dazwischen, wird der Haken wiederholt; nach drei Mal meldet er sich", async (t) => {
   const s = setup(t);
   await s.run(s.karte());

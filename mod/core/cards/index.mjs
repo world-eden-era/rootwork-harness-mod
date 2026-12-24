@@ -338,23 +338,24 @@ function ownCard(ctx, projekt, raw, me, was) {
   }
 }
 
-/** Hakt genau eine Zeile ab: frisch lesen, schreiben, zurücklesen, bis zu dreimal, unter einer Sperre je Karte. */
+/** Hakt genau die genannten Zeilen ab (`schritt`: einer oder mehrere), alle in einem Zug: frisch lesen, schreiben, zurücklesen, bis zu dreimal, unter einer Sperre je Karte. */
 export async function tickStep(ctx, { projekt = ctx.project, nummer, schritt, typ }) {
   const repo = await gitHub.repoOf(ctx, projekt);
   const card = number(nummer);
   const me = await gitHub.account(ctx, { projekt });
   const result = await locked(ctx, repo, card, async () => {
-    let wanted = schritt;
+    let wanted = [schritt].flat();
     for (let attempt = 1; attempt <= 3; attempt += 1) {
       const raw = await gitHub.readIssue(ctx, repo, card, { projekt });
       ownCard(ctx, projekt, raw, me, "hakt ab");
       const steps = checklist(raw.text);
-      const index = findStep(steps, wanted);
-      if (steps[index].done) return { steps, index, versuche: attempt };
-      wanted = steps[index].text;
-      await gitHub.setBody(ctx, repo, card, tickLine(raw.text, steps[index].zeile), { projekt });
+      const found = wanted.map((entry) => findStep(steps, entry));
+      const missingTicks = found.filter((index) => !steps[index].done);
+      if (!missingTicks.length) return { steps, index: found.at(-1), versuche: attempt };
+      wanted = found.map((index) => steps[index].text);
+      await gitHub.setBody(ctx, repo, card, missingTicks.reduce((text, index) => tickLine(text, steps[index].zeile), raw.text), { projekt });
       const after = checklist((await gitHub.readIssue(ctx, repo, card, { projekt })).text);
-      if (after.some((step) => step.text === wanted && step.done)) return { steps: after, index: after.findIndex((step) => step.text === wanted), versuche: attempt };
+      if (wanted.every((text) => after.some((step) => step.text === text && step.done))) return { steps: after, index: after.findIndex((step) => step.text === wanted.at(-1)), versuche: attempt };
     }
     throw new HarnessError(`Der Haken an Karte ${card} ist dreimal wieder verschwunden: Jemand anderes schreibt gerade an der Karte. Versuch es später noch einmal.`, "HAKEN_WEG");
   });

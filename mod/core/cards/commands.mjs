@@ -193,8 +193,7 @@ export const commands = {
         await setStatus(ctx, { projekt, nummer, typ, stand: "fehlgeschlagen", schritt: index + 1, text: text(args.fehlgeschlagen) || found.plan[index].text });
         return done(`An Karte ${found.nummer} steht jetzt: Schritt ${index + 1} ist fehlgeschlagen.`, { nummer: found.nummer, schritt: index + 1 });
       }
-      let result;
-      for (const schritt of steps) result = await tickStep(ctx, { projekt, nummer, schritt, typ });
+      const result = await tickStep(ctx, { projekt, nummer, schritt: steps, typ });
       return done(`Abgehakt an Karte ${result.nummer}: ${steps.length === 1 ? result.text : `${steps.length} Schritte`}. ${result.offen ? `Noch offen: ${result.offen} von ${result.gesamt}.` : "Alle Schritte sind erledigt."}`, result);
     },
   },
