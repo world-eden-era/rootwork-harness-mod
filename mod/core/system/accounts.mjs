@@ -5,6 +5,7 @@ import { ghBenutzerLesen, standardKonto } from "../accounts/env.mjs";
 import { cliOrdner, kontenOrdner, kontenWurzel } from "../accounts/paths.mjs";
 import { liesRegister } from "../accounts/register.mjs";
 import { serviceState } from "../profiles/index.mjs";
+import { ownCommand, point } from "./words.mjs";
 
 const SLUG = /^[a-z0-9](?:[a-z0-9_-]{0,38}[a-z0-9])?$/u;
 
@@ -33,4 +34,11 @@ export function accountsOf(harness, named = null) {
   // Ein genanntes oder schon gebundenes Konto ist eine Wahl und bleibt; von selbst wird nie das Konto eines Agenten genommen.
   const main = open(named) ?? open(kontenRegister.bindung?.konto) ?? human(standardKonto(harness, a).slug) ?? konten.find((account) => human(account.slug));
   return { ...a, konten, dienste, haupt: main?.slug ?? null };
+}
+
+/** Je Dienst ein Punkt, für den das Zugangs-Profil ein Konto nennt, in dem niemand angemeldet ist; `only` fragt nur nach diesem Konto. Selbstprüfung und „konto check“ sagen damit dasselbe. */
+export function missingLogins(harness, accounts, profile, only = null) {
+  const wanted = accounts.dienste.map((service) => ({ service, slug: profile?.dienste?.[service.id]?.konto })).filter(({ slug }) => slug && (!only || slug === only));
+  return wanted.filter(({ service, slug }) => !accounts.konten.find((account) => account.slug === slug)?.dienste.includes(service.id))
+    .map(({ service, slug }) => point(`profil-${service.id}`, "fehler", `Das Zugangs-Profil „${profile.name}“ nennt für ${service.name} das Konto ${slug}; dort ist niemand angemeldet.`, ownCommand(harness, ["konto", "login", service.id, "--konto", slug])));
 }

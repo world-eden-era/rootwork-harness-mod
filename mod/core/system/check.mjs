@@ -16,7 +16,7 @@ import { steering, steeringWords } from "../switch/switch.mjs";
 import { configDirs, state } from "../update/claude.mjs";
 import { checkPlugin, installFile, pluginDir } from "../update/place.mjs";
 import { guardState, repoFolders, reposOf } from "../update/repos.mjs";
-import { accountsOf } from "./accounts.mjs";
+import { accountsOf, missingLogins } from "./accounts.mjs";
 import { gitPoint, loginPoint, missingIdentity, pendingOld } from "./connect.mjs";
 import { isError, ownCommand, point, repairCommand } from "./words.mjs";
 
@@ -64,10 +64,7 @@ function access({ harness, settings }) {
   if (!settings.profile.length) points.push(point("profil-fehlt", "fehler", "Es gibt noch kein Zugangs-Profil. Es sagt, welches Konto je Dienst gilt.", main ? command("rechner", "anschliessen") : "Es entsteht von selbst, sobald du angemeldet bist."));
   else if (!active) points.push(point("profil-wahl", "fehler", "Für den Harness ist kein Zugangs-Profil gewählt.", command("einstellung", "setzen", "--feld", "profil", "--wert", settings.profile.length === 1 ? settings.profile[0].id : "<Kennung>")));
   else {
-    for (const service of accounts.dienste) {
-      const slug = active.dienste?.[service.id]?.konto;
-      if (slug && !accounts.konten.find((account) => account.slug === slug)?.dienste.includes(service.id)) points.push(point(`profil-${service.id}`, "fehler", `Das Zugangs-Profil „${active.name}“ nennt für ${service.name} das Konto ${slug}; dort ist niemand angemeldet.`, command("konto", "login", service.id, "--konto", slug)));
-    }
+    points.push(...missingLogins(harness, accounts, active));
     if (!active.dienste?.rootwork?.adresse) points.push(point("rootwork-adresse", "hinweis", "Die Adresse von Rootwork fehlt.", command("rechner", "anschliessen", "--rootwork", "<Adresse>")));
   }
 
@@ -148,9 +145,9 @@ async function projects(ctx) {
   return points;
 }
 
-/** Was „konto check“ darüber hinaus als Fehler kennt; Anschluss und Git-Angaben stehen schon oben. */
+/** Was „konto check“ darüber hinaus als Fehler kennt; Anschluss, Git-Angaben und die Anmeldungen des Profils stehen schon oben. */
 function accountErrors({ harness, env }) {
-  const covered = new Set(["NICHT_GEBUNDEN", "ABWEICHUNG", "GIT_ANGABEN", "KONTEN", "REGISTER", "REGISTER_JSON"]);
+  const covered = new Set(["NICHT_GEBUNDEN", "ABWEICHUNG", "GIT_ANGABEN", "PROFIL_ANMELDUNG", "KONTEN", "REGISTER", "REGISTER_JSON"]);
   const checked = pruefen(harness, { env });
   return checked.befunde.filter((entry) => entry.stufe === "fehler" && !covered.has(entry.code)).map((entry, index) => point(`konto-${entry.code.toLowerCase().replaceAll("_", "-")}${index ? `-${index + 1}` : ""}`, "fehler", `Konten: ${entry.text}`,
     ownCommand(harness, entry.text.includes("konto bind") && checked.konto ? ["konto", "bind", "--konto", checked.konto] : ["konto", "check"])));

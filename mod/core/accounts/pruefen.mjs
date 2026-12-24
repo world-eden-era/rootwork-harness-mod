@@ -4,6 +4,7 @@
 //   NICHT_IGNORIERT ein geschützter Ort wird von Git nicht ausgenommen
 //   GH_KONFIG       hosts.yml ohne config.yml (gh zöge die Tokens in den Windows-Tresor um)
 //   BELEG_FEHLT     ein benutztes CLI hat keine Anmeldung im Konten-Ordner (fehler im Modus strikt, sonst hinweis)
+//   PROFIL_ANMELDUNG das Zugangs-Profil des Harness nennt ein Konto, in dem niemand angemeldet ist (immer fehler)
 //   KONTO_ABWEICHUNG der angemeldete Name weicht vom erwarteten Namen in accounts.json ab
 //   NICHT_GEBUNDEN  eine Anmeldung ist da, aber nicht angeschlossen (fehler); oder der env-Block nennt etwas, das nicht mehr zur Bindung gehört (warnung)
 //   GIT_ANGABEN     ein Konto ist bei GitHub angemeldet, aber Git hat dafür keinen Namen oder keine E-Mail (Windows öffnet dann ein Anmeldefenster)
@@ -21,6 +22,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { forTerminal } from "../lib/root.mjs";
+import { readSettings } from "../lib/settings.mjs";
 import { ablaufSatz, baldigerAblauf } from "./ablauf.mjs";
 import { KontenFehler, istObjekt, kontenEinstellungen, kontoSlug, liesKontenRegister } from "./einstellungen.mjs";
 import { belegPruefen, benutzteClis, ghBenutzerLesen, kontoUmgebung, mcpEintraege, standardKonto } from "./env.mjs";
@@ -30,7 +32,7 @@ import { baselineDatei, baselineLesen, baselineSchreiben, globaleAenderungen, gl
 import { cliOrdner, kontenOrdner, kontenWurzel, liegtInnerhalb, runtimeOrdner } from "./paths.mjs";
 import { liesRegister } from "./register.mjs";
 import { schutzOrte } from "./bind.mjs";
-import { accountsOf } from "../system/accounts.mjs";
+import { accountsOf, missingLogins } from "../system/accounts.mjs";
 import { gitPoint, missingIdentity } from "../system/connect.mjs";
 import { ownCommand } from "../system/words.mjs";
 
@@ -137,6 +139,9 @@ export function pruefen(wurzel, optionen = {}) {
       : belegPruefen(cli.belegVon ?? id, cliOrdner(kontoDir, cli.belegVon ? register.clis[cli.belegVon] : cli), { register });
     if (beleg.angemeldet === false) melde(modus === "strikt" ? "fehler" : "hinweis", "BELEG_FEHLT", `Konto ${slug}: ${cli.titel} hat keine Anmeldung im Konten-Ordner (${beleg.grund}); harness konto login ${id} --konto ${slug} zeigt den Weg`);
   }
+  const settings = readSettings(wurzel);
+  const profil = settings.profile.find((eintrag) => eintrag.id === settings.harness.profil);
+  for (const punkt of missingLogins(wurzelAbs, konten, profil, optionen.konto ? slug : null)) melde("fehler", "PROFIL_ANMELDUNG", `${punkt.satz} ${punkt.tun}`);
   // Rechtzeitig vor dem Ablauf warnen (Einstellung anmeldungWarnTage), mit denselben Regeln wie Fenster und Sitzungsstart.
   for (const [id, cli] of Object.entries(register.clis)) {
     const ablauf = baldigerAblauf(id, cliOrdner(kontoDir, cli), { register, einstellungen, kontoEintrag, jetzt: optionen.jetzt });
