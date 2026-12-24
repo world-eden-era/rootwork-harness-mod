@@ -354,8 +354,9 @@ Ob das Repo später umbenannt wird, entscheidest du.
 
 **Frage:** Die Sperre prüft dein Ja direkt in deiner Nachricht. Was zählt?
 **Entscheidung:** Vor einem Push auf `main`, einem Release oder einer Auslieferung liest sie deine letzten Nachrichten dieser Sitzung.
-- Es zählt: ein Satz von dir, der das Hochladen oder Veröffentlichen nennt; ein kurzes Ja direkt auf eine Frage, die es nennt; deine Wahl im Auswahlfenster zu so einer Frage.
-- Es zählt nicht: eine Frage, ein Satz mit „nicht“ oder „noch nicht“, eine Nachricht einer anderen Sitzung oder eines Programms und ein Ja, das schon für einen früheren Push verbraucht ist.
+- Es zählt: ein Auftrag von dir, der die Handlung nennt; deine Zustimmung, wenn Claude in seiner letzten Antwort nach genau dieser Handlung gefragt hat, auch mit einem Satz drumherum; deine Wahl im Auswahlfenster zu so einer Frage. Beim Löschen auf GitHub muss der Satz die Sache nennen, die gelöscht wird.
+- Es zählt nicht: eine Verneinung, ein Aufschub, ein Nebensatz, ein Bericht, eine Frage, „mache ich selbst“, ein anderes Ziel, eine Nachricht einer anderen Sitzung oder eines Programms.
+- Ein Ja gilt einmal und für einen Inhalt; schlägt der Befehl fehl, darf derselbe noch einmal laufen.
 Findet sie nichts, hält sie an und sagt Claude, dass er dich fragen soll.
 **Warum:** Im Plan steht: „die Freigabe-Sperre prüft das Ja des Owners direkt in seiner Nachricht, ohne Register und Deutungsblock“ (Punkt 14). Im Protokoll der Sitzung tragen deine Nachrichten die Herkunft „Mensch“; Einträge ohne Herkunft zählen nicht. Deine Wahl im Auswahlfenster steht dort an anderer Stelle, als Antwort des Fensters; wie man sie liest, wird aus der alten Arbeitsweg-Sperre übernommen. Von mir abgeleitet: Ein Ja gilt für einen Push.
 **Zurücknehmen:** Die Wörter und die Zahl der gelesenen Nachrichten sind einstellbar.
