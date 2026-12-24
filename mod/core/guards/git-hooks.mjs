@@ -12,9 +12,9 @@ import { findHarness, harnessOfPlugin, projectOf } from "../lib/root.mjs";
 import { effective, readSettings, withDefaults } from "../lib/settings.mjs";
 import { branchesOf, permit, refusal } from "./approval.mjs";
 import { CARD_BRANCH, isOutward, normalizeRemote, stateOf } from "./release.mjs";
+import { HOOK_NAMES, MARK } from "./settings.mjs";
 
-export const HOOK_NAMES = ["post-checkout", "pre-push"];
-const MARK = "# rootwork-harness";
+export { HOOK_NAMES };
 const quote = (text) => `'${text.replaceAll("'", "'\\''")}'`;
 
 // Fehlt das Plugin inzwischen, darf der Hook niemanden aufhalten.
@@ -106,7 +106,7 @@ async function prePush(harness, [remote, url], env, input) {
   // Ein Push ist eine Handlung, auch wenn er mehrere geschützte Zweige trägt. Die Ziele heißen wie in release.mjs, damit ein Ja für beide Prüfungen reicht.
   const actions = [
     ...(shas.length ? [{ kind: "push", target: `push ${target}`, commit: stateOf(shas) }] : []),
-    ...(named.some((entry) => entry.tag) ? [{ kind: "release", target: `release ${target} tags`, once: true }] : []),
+    ...(named.some((entry) => entry.tag) ? [{ kind: "release", target: `release ${target} tags`, content: named.filter((entry) => entry.tag).map((entry) => `${entry.name} ${entry.sha}`).sort().join(" ") }] : []),
     ...(cards.length && !allowed ? [{ kind: "branch", target: `branch ${target} ${cards.join(" ")}` }] : []),
   ];
   if (!actions.length) return 0;

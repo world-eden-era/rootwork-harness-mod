@@ -45,6 +45,7 @@ test("was als Ja zählt und was nicht", async (t) => {
     ["das spätere Nein gilt", [said("Push das."), claude("Gleich."), said("Stopp, doch nicht pushen.")], false],
     // Ein Verbot und ein Bericht sind kein Auftrag.
     ["nichts hochladen", [said("Lade nichts hoch.")], false],
+    ["erst morgen hochladen", [said("Pushen erst morgen.")], false],
     ["ohne zu pushen", [said("Mach weiter, ohne zu pushen.")], false],
     ["statt zu pushen", [said("Statt zu pushen räum erst auf.")], false],
     ["vergiss es", [said("Vergiss den Push.")], false],
@@ -82,8 +83,7 @@ test("ein Ja gilt für einen Push; derselbe Stand darf noch einmal, ein neuer ni
   const yes = said("Push das auf main.");
   assert.equal(await granted(s, [yes]), true);
   assert.equal(await granted(s, [yes]), true);
-  assert.deepEqual(await permit(s.ctx, [{ ...PUSH, commit: "c2" }], { transcript: s.transcript }), { ok: false, why: "spent", kind: "push" });
-  assert.deepEqual(await permit(s.ctx, [{ ...PUSH, target: "push github.com/a/andere" }], { transcript: s.transcript }), { ok: false, why: "spent", kind: "push" });
+  for (const other of [{ ...PUSH, commit: "c2" }, { ...PUSH, target: "push github.com/a/andere" }]) assert.deepEqual(await permit(s.ctx, [other], { transcript: s.transcript }), { ok: false, why: "spent", action: other });
   assert.equal(await granted(s, [yes, said("Push auch den neuen Stand.")], { ...PUSH, commit: "c2" }), true);
 });
 

@@ -163,7 +163,7 @@ export const HARNESS_FIELDS = {
   "freigabe.nachrichten": { art: "zahl", min: 1, max: 50, person: true, text: "Wie viele deiner letzten Nachrichten die Freigabe-Sperre nach deinem Ja durchsucht." },
   "freigabe.zweige": { art: "texte", person: true, text: "Auf welche Zweige das Hochladen und das erzwungene Überschreiben dein Ja braucht; Löschen braucht es bei jedem Zweig. Leer heißt: main und master." },
   "freigabe.testziele": { art: "texte", person: true, text: "Projekte bei Vercel oder Supabase (Kennung oder Name), die nur zum Testen da sind; dort braucht es dein Ja nicht." },
-  "freigabe.woerter": { art: "zuordnung", person: true, text: "Eigene Wörter, an denen die Freigabe-Sperre dein Ja, dein Nein und die Handlung erkennt (hochladen, zusammenfuehren, veroeffentlichen, live, datenbank, loeschen, ja, nein); leer heißt wie mitgeliefert." },
+  "freigabe.woerter": { art: "zuordnung", person: true, text: "Eigene Wörter, an denen die Freigabe-Sperre dein Ja, dein Nein und die Handlung erkennt (hochladen, zusammenfuehren, veroeffentlichen, live, datenbank, loeschen, ueberschreiben, ja, nein); leer heißt wie mitgeliefert." },
   "zugangsdaten.dateien": { art: "texte", person: true, text: "Weitere Namen von Zugangsdateien, die Claude nicht lesen darf; * steht für beliebige Zeichen. Die mitgelieferte Liste gilt immer." },
   "konten.ordner": { art: "text", person: true, text: "Der Ordner im Harness, in dem die Anmeldungen liegen." },
   "konten.standard": { art: "text", person: true, text: "Das Konto, das gilt, wenn kein Zugangs-Profil etwas anderes sagt." },

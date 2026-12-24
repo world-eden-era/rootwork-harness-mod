@@ -5,7 +5,7 @@ import path from "node:path";
 import test from "node:test";
 import { deliveries, handle, releaseActions, writesSql } from "../mod/core/guards/release.mjs";
 import { git, makeRepo, write } from "./helpers.mjs";
-import { said, setup } from "./guards-helpers.mjs";
+import { claude, result, said, setup } from "./guards-helpers.mjs";
 
 const URL = "https://github.com/example/produkt.git";
 
@@ -54,6 +54,20 @@ test("was nach main oder als Release hinausgeht", async (t) => {
     ["gh workflow run release.yml", main, "release"], ["gh workflow run pruefung.yml", main, null], ["gh workflow list", main, null],
     ["npm run deploy", main, "live"], ["npm run hinaus", main, "live"], ["npm run bauen", main, null], ["bash scripts/deploy.sh", main, "live"], ["node scripts/release.mjs", main, "live"],
     ["node scripts/release.mjs --dry-run", main, null], ["node scripts/bauen.mjs", main, null], ["cat scripts/deploy.sh", main, null],
+    // Schalter vor dem Befehlswort, auch mit einem Wert dahinter
+    ["npm --prefix x publish", main, "live"], ["npm -w pkg publish", main, "live"], ["npm --workspace=pkg publish", main, "live"], ["npm --tag next publish --access public", main, "live"], ["pnpm --filter pkg publish", main, "live"], ["pnpm -C x publish", main, "live"],
+    ["yarn workspace pkg publish", main, "live"], ["npm --prefix . run deploy", main, "live"], ["npm --prefix . run hinaus", main, "live"], ["netlify --filter web deploy --prod", main, "live"], ["npm --prefix x publish --dry-run", main, null],
+    ["npm --prefix x test", main, null], ["npm install publish", main, null], ["npm --prefix x install publish", main, null], ["npm view paket version", main, null],
+    // Die Schnittstelle von GitHub ohne gh
+    ["curl -X PUT https://api.github.com/repos/a/b/pulls/3/merge", main, "merge"], ["curl -XPUT -H 'Authorization: token x' \"https://api.github.com/repos/a/b/pulls/3/merge\"", main, "merge"], ["curl --request PUT --url https://api.github.com/repos/a/b/pulls/3/merge", main, "merge"],
+    ["wget --method=PUT https://api.github.com/repos/a/b/pulls/3/merge", main, "merge"], ["http PUT https://api.github.com/repos/a/b/pulls/3/merge", main, "merge"], ["Invoke-RestMethod -Method Put -Uri https://api.github.com/repos/a/b/pulls/3/merge", main, "merge"],
+    ["curl -X PUT 'https://api.github.com/repos/a/b/pulls/3/merge?x=1'", main, "merge"],
+    ["curl https://api.github.com/graphql -d '{\"query\":\"mutation{mergePullRequest(input:{})}\"}'", main, "merge"], ["curl -d '{\"tag_name\":\"v1\"}' https://api.github.com/repos/a/b/releases", main, "release"],
+    ["curl -X PATCH -d '{\"sha\":\"abc\"}' https://api.github.com/repos/a/b/git/refs/heads/main", main, "push"], ["curl -X PUT -d '{\"branch\":\"pkg/x\"}' https://api.github.com/repos/a/b/contents/a.md", main, null],
+    ["curl https://api.github.com/repos/a/b/pulls/3", main, null], ["curl https://api.github.com/repos/a/b/pulls/3/merge", main, null], ["curl -X POST https://example.com/pulls/3/merge", main, null], ["echo curl -X PUT https://api.github.com/repos/a/b/pulls/3/merge", main, null],
+    // Der Zweigwechsel in derselben Zeile zählt mit
+    ["git checkout main && git push", side, "push"], ["git switch main; git push origin HEAD", side, "push"], ["git checkout pkg/x && git push origin HEAD", main, null], ["git checkout -b neu && git push -u origin HEAD", main, null],
+    ["git checkout - && git push", side, "push"], [`git --git-dir="${main}/.git" push`, side, "push"], [`GIT_DIR="${main}/.git" git push`, side, "push"], ["git checkout main -- a.md && git push", side, null],
     // Verkleidet: Kurzname, Variable
     ["git config alias.hoch push; git hoch origin main", main, "push"], ["git -c alias.hoch=push hoch --no-verify origin main", main, "push"], ["G=git; $G push origin main", main, "push"],
     ["env -u CLAUDECODE git push origin main", main, "push"], ["$g = 'git'; & $g push origin main", main, "push"],
@@ -62,10 +76,12 @@ test("was nach main oder als Release hinausgeht", async (t) => {
   ];
   write(path.join(main, "package.json"), { scripts: { hinaus: "npm run bauen && vercel --prod", bauen: "vite build --mode release" } });
   write(path.join(main, ".github", "workflows", "pruefung.yml"), "on: workflow_dispatch\njobs: { test: { steps: [{ run: npm test }] } }\n");
+  const wrong = [];
   for (const [command, cwd, kind] of table) {
-    const actions = await releaseActions(command, cwd, s.env);
-    assert.deepEqual(actions.map((action) => action.kind), kind ? [kind] : [], command);
+    const found = (await releaseActions(command, cwd, s.env)).map((action) => action.kind).join(", ");
+    if (found !== (kind ?? "")) wrong.push(`${command}: „${found}“ statt „${kind ?? ""}“`);
   }
+  assert.deepEqual(wrong, []);
 });
 
 test("ohne Ja angehalten, mit Ja genau einmal je Stand", async (t) => {
@@ -136,7 +152,7 @@ test("Verbindungen zu Diensten: Vercel, Supabase und GitHub; Testziele sind frei
   assert.match((await handle(call, s.ctx)).block, /^Angehalten: Eine Datenbank im Netz/u);
   s.say(said("Spiel die Migration ein."));
   assert.equal(await handle(call, s.ctx), null);
-  assert.equal(await handle(call, s.ctx), null, "ein zweiter Versuch kurz danach");
+  assert.equal(await handle(call, s.ctx), null, "ein zweiter Versuch kurz danach, solange das Ergebnis nicht dasteht");
   assert.ok((await handle({ ...call, tool_input: { project_id: "andere" } }, s.ctx)).block);
   for (const [sql, writes] of [["select 1", false], ["with a as (select 1) select * from a -- delete", false], ["/* drop */ explain select 1", false], ["insert into t values (1)", true], ["select 1; drop table x", true]]) assert.equal(writesSql(sql), writes, sql);
 });
@@ -156,4 +172,42 @@ test("die Stufe entscheidet", async (t) => {
   assert.ok((await handle(hint.call("gh release create v1"), hint.ctx)).hint);
   const off = setup(t, { settings: { sperren: { freigabe: "aus" } } });
   assert.equal(await handle(off.call("gh release create v1"), off.ctx), null);
+});
+
+test("Datenbank und Live-Stellen: Ein Ja gilt einmal und nur für den Inhalt, zu dem gefragt wurde; nach einem Fehlschlag darf derselbe Befehl noch einmal", async (t) => {
+  const s = setup(t);
+  const dir = withRepo(s, "projekt", URL);
+  const ctx = { ...s.ctx, cwd: dir };
+  const talk = [claude("Darf ich die Migration auf die Datenbank anwenden?"), said("ja")];
+  const migrate = (query, id, name = "apply_migration") => handle({ tool_name: `mcp__a3fb__${name}`, tool_input: { project_id: "abc", query }, tool_use_id: id, transcript_path: s.transcript }, ctx);
+  const run = (command, id) => handle({ ...s.call(command), tool_use_id: id }, ctx);
+  const ended = (id, failed = false) => { const entry = result(failed ? "Fehler" : "fertig", id); if (failed) entry.message.content[0].is_error = true; return entry; };
+  s.say(...talk);
+  assert.equal(await migrate("create table a()", "d1"), null);
+  for (const [query, name] of [["drop table kunden"], ["delete from kunden", "execute_sql"], ["create table a(); drop table kunden"]]) assert.match((await migrate(query, "d2", name)).block, /anderen Inhalt verbraucht/u, query);
+  s.say(...talk, ended("d1", true));
+  assert.equal(await migrate("create table a()", "d3"), null, "derselbe Inhalt nach einem Fehlschlag");
+  assert.ok((await migrate("drop table kunden", "d4")).block, "ein anderer Inhalt auch nach einem Fehlschlag nicht");
+  s.say(...talk, ended("d1", true), ended("d3"));
+  assert.ok((await migrate("create table a()", "d5")).block, "nach dem Erfolg ist das Ja eingelöst");
+  s.say(...talk, ended("d3"), claude("Soll ich die Datenbank ändern? Ich lösche die alte Tabelle."), said("ja"));
+  assert.equal(await migrate("drop table alt", "d6"), null, "ein neues Ja");
+  // Live stellen
+  const live = said("Stell die Seite live.");
+  s.say(live);
+  assert.equal(await run("vercel --prod", "l1"), null);
+  assert.ok((await run("vercel promote abc", "l2")).block);
+  assert.equal(await run("vercel --prod 2>&1", "l3"), null, "dasselbe mit anderer Ausgabe, solange kein Ergebnis dasteht");
+  s.say(live, ended("l3"));
+  assert.ok((await run("vercel --prod", "l4")).block, "dreimal nacheinander live stellen braucht drei Ja");
+  s.say(said("Stell alles live."));
+  assert.equal(await run("supabase functions deploy a && supabase functions deploy b", "l5"), null, "was ein Befehl zusammen hinausträgt, ist ein Inhalt");
+  assert.ok((await run("supabase functions deploy c", "l6")).block);
+  // Beim Befehl zählen auch die Migrationen, die er mitnimmt.
+  write(path.join(dir, "supabase", "migrations", "1_a.sql"), "create table a();");
+  s.say(said("Spiel die Migration ein."));
+  assert.equal(await run("supabase db push", "p1"), null);
+  assert.equal(await run("supabase db push", "p2"), null);
+  write(path.join(dir, "supabase", "migrations", "2_b.sql"), "delete from kunden;");
+  assert.ok((await run("supabase db push", "p3")).block, "eine Migration mehr ist ein anderer Inhalt");
 });

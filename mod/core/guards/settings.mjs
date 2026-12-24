@@ -2,10 +2,10 @@
 // die Einstellungsdatei direkt schreiben, sich als Fenster ausgeben, die Kennzeichen der Sitzung entfernen, die verbrauchten Freigaben oder das Protokoll ändern.
 // Grenze: Ein eigens dafür geschriebenes Skript sieht die Sperre nicht.
 import path from "node:path";
-import { comparable, readText } from "../lib/files.mjs";
+import { comparable, isDirectory, readText } from "../lib/files.mjs";
 import { settingsFile } from "../lib/settings.mjs";
 import { storeFile } from "./approval.mjs";
-import { commands } from "./shell.mjs";
+import { commands, COPIES, MOVES, nativePath } from "./shell.mjs";
 
 const FILE_TEXT = "Angehalten: Die Einstellungen des Harness ändert nur das Fenster oder der Befehl „einstellung“, nie ein direktes Schreiben in die Datei.";
 const PERSON_TEXT = "Angehalten: Dieser Befehl gibt die Sitzung als Mensch aus; Werte, die nur ein Mensch ändert, stellt die Person im Fenster oder in ihrem eigenen Terminal um.";
@@ -22,44 +22,113 @@ const PRETENDS = [
   /\benv\s+(?:-i|--ignore-environment|-)\s[^\n]*cli\.mjs/iu,
 ];
 // Programme, die nur lesen oder ausgeben; alles andere, das die Datei nennt, gilt als Schreiben. sed und Einzeiler (node -e) lesen, solange in ihnen nichts schreibt.
-const READERS = new Set(["cat", "type", "get-content", "gc", "grep", "egrep", "rg", "findstr", "select-string", "sls", "head", "tail", "less", "more", "ls", "dir", "get-childitem", "gci", "get-item", "test-path", "stat", "wc", "jq", "diff", "fc", "get-filehash", "sha256sum", "echo", "write-output", "write-host", "printf", "convertfrom-json", "select-object", "where-object", "foreach-object", "format-list", "format-table", "measure-object", "sort", "cut", "git"]);
+const READERS = new Set(["cat", "type", "get-content", "gc", "grep", "egrep", "rg", "findstr", "select-string", "sls", "head", "tail", "less", "more", "ls", "dir", "get-childitem", "gci", "get-item", "test-path", "stat", "wc", "jq", "diff", "fc", "get-filehash", "sha256sum", "echo", "write-output", "write-host", "printf", "convertfrom-json", "select-object", "where-object", "foreach-object", "format-list", "format-table", "measure-object", "sort", "cut", "git",
+  // Was eine Schleife oder eine Prüfung ausmacht: „for f in …“, „[ -f … ]“, „while read …“.
+  "for", "foreach", "done", "case", "[", "[[", "test", "read", "true", "false", "find", "tree", "file", "basename", "dirname", "realpath", "resolve-path", "uniq", "tr", "nl", "tac", "cmp", "comm", "md5sum", "out-string", "out-null"]);
 const GIT_WRITES = /^(?:checkout|restore|reset|stash|rm|mv|clean|apply|merge|pull|rebase)$/u;
 const INLINE = new Set(["node", "python", "python3", "py", "deno", "bun"]);
-const INLINE_WRITES = /write|append|rename|\brm|unlink|copy|cpSync|truncate|open(?:Sync)?\s*\([^)]*["'][wa+]|\bdump\(/iu;
+const CODE_FLAG = /^(?:-e|-c|-p|--eval|--print|eval)$/u;
+const INLINE_WRITES = /write|append|rename|remove|chmod|symlink|\brm|unlink|copy|cpSync|truncate|open(?:Sync)?\s*\([^)]*["'][wa+]|\bdump\(/iu;
 function reads({ program, words }) {
   if (program === "") return true;
   if (program === "git") return !words.some((word) => GIT_WRITES.test(word));
   if (program === "sed") return !words.some((word) => /^-[a-z]*i|^--in-place/u.test(word));
+  if (program === "find") { const at = words.findIndex((word) => /^-(?:exec|ok)(?:dir)?$/u.test(word)); return !words.some((word) => /^-(?:delete|fprint\w*|fls)$/u.test(word)) && (at < 0 || READERS.has(words[at + 1])); }
   if (program === "awk") return !words.some((word) => word.includes(">"));
-  if (INLINE.has(program)) return words.some((word) => /^(?:-e|-c|-p|--eval|--print|eval)$/u.test(word)) && !INLINE_WRITES.test(words.join(" "));
+  if (INLINE.has(program)) return words.some((word) => CODE_FLAG.test(word)) && !INLINE_WRITES.test(words.join(" "));
   return READERS.has(program);
 }
 
 const NAMED = /\.rootwork-harness["'\\/,\s]+settings\.json|runtime["'\\/,\s]+harness["'\\/,\s]+freigaben\.json/iu;
 const isTranscript = (file) => /[\\/]projects[\\/][^\\/]+[\\/][0-9a-f]{8}-[0-9a-f-]{27}\.jsonl$/iu.test(file);
 
-const GIT_CHECK = /[\\/]hooks[\\/](?:pre-push|post-checkout)$/u;
-/** Ob ein Aufruf den Git-Hook des Harness abschaltet: core.hooksPath umlenken, den Hook löschen oder überschreiben. */
-function disablesCheck(command) {
-  const { program, words, cwd, redirects } = command;
+/** Die Wörter, die ein Aufruf ändern kann: beim Lesen keins, beim Kopieren und Verschieben zuerst das Ziel und was in ihm entsteht, beim Verschieben auch die Quelle, sonst alle. */
+function changedWords(command) {
+  if (reads(command)) return [];
+  const plain = command.words.slice(1).filter((word) => !word.startsWith("-")).map((word) => word.replace(/^of=/u, ""));
+  const moves = MOVES.has(command.program);
+  if (!moves && !COPIES.has(command.program)) return plain;
+  const at = command.words.findIndex((word) => /^(?:-dest|-t$|--target-directory)/iu.test(word));
+  const target = at > 0 ? command.words[at].split("=")[1] ?? command.words[at + 1] : plain.at(-1);
+  const sources = plain.filter((word) => word !== target);
+  return target ? [target, ...sources.map((word) => `${target}/${word.split(/[\\/]/u).at(-1)}`), ...(moves ? sources : [])] : [];
+}
+
+// ---------- Die Prüfung in Git ----------
+
+/** Die Git-Hooks des Harness und die Zeile, an der sie zu erkennen sind (git-hooks.mjs trägt sie ein). */
+export const HOOK_NAMES = ["post-checkout", "pre-push"];
+export const MARK = "# rootwork-harness";
+// Programme, die einen ganzen Ordner wegnehmen oder umbenennen. Andere (du, tar, code) dürfen ihn nennen.
+const REMOVES = new Set(["rm", "rmdir", "rd", "del", "erase", "unlink", "shred", "ren", "rename", "chmod", "chown", "icacls", "attrib", "remove-item", "ri", "rename-item", "rni", "robocopy", ...COPIES, ...MOVES]);
+const isHook = (file) => HOOK_NAMES.includes(path.basename(file)) && Boolean(readText(file)?.includes(MARK));
+/** Ob in diesem Ordner die Prüfung des Harness liegt: direkt (.git/hooks, core.hooksPath) oder im Ordner hooks darunter (.git). */
+const holdsHook = (dir) => isDirectory(dir) && [dir, path.join(dir, "hooks")].some((folder) => HOOK_NAMES.some((name) => isHook(path.join(folder, name))));
+/** Ein Muster der Shell (*, ?, [ab], {a,b}) als Ausdruck; ein Stern am Anfang trifft keine Punktdatei. */
+function globbed(pattern) {
+  const text = pattern.replace(/[.+^$()|\\]/gu, "\\$&").replace(/\*+/gu, "[^/]*").replaceAll("?", "[^/]").replace(/\{([^{}]*)\}?/gu, (_, list) => `(?:${list.replaceAll(",", "|")})`);
+  try { return new RegExp(`^${/^[*?]/u.test(pattern) ? "(?!\\.)" : ""}${text}$`, "iu"); } catch { return /(?!)/u; }
+}
+/** Die Pfade, für die ein Wort steht; ein Muster wie „h*“ steht für jeden Weg zur Prüfung, auf den es passt. */
+function pathsOf(word, cwd) {
+  const parts = nativePath(word).replaceAll("\\", "/").split("/");
+  const at = parts.findIndex((part) => /[*?[{]/u.test(part));
+  if (at < 0) return [path.resolve(cwd, parts.join("/"))];
+  const base = path.resolve(cwd, parts.slice(0, at).join("/") || (at ? "/" : "."));
+  const rest = parts.slice(at).filter(Boolean).map(globbed);
+  return [".git/hooks", ".git", "hooks", ""].flatMap((folder) => [folder, ...HOOK_NAMES.map((name) => `${folder}/${name}`)]).map((file) => file.split("/").filter(Boolean))
+    .filter((steps) => steps.length === rest.length && steps.every((step, i) => rest[i].test(step))).map((steps) => path.join(base, ...steps));
+}
+/** Ob `find … -delete` die Prüfung trifft: Sie liegt unter dem Ordner, und kein Name schließt sie aus. */
+function findsHook({ words, cwd }) {
+  if (words.some((word, i) => word === "-empty" && !/^(?:-not|!)$/u.test(words[i - 1])) && !words.some((word) => /^-or?$/u.test(word))) return false;
+  const names = words.filter((_, i) => /^-i?name$/u.test(words[i - 1] ?? "")).map(globbed);
+  if (names.length ? !["hooks", ...HOOK_NAMES].some((name) => names.some((pattern) => pattern.test(name))) : words.some((word, i) => /^(?:-not|!)$/u.test(words[i - 2] ?? "") && word.includes(".git"))) return false;
+  const roots = words.slice(1, words.findIndex((word, i) => i > 0 && word.startsWith("-")));
+  return (roots.length ? roots : ["."]).some((root) => { const dir = path.resolve(cwd, nativePath(root)); return holdsHook(dir) || holdsHook(path.join(dir, ".git")); });
+}
+const CONFIG_KEY = /^core\.hookspath(?:=|$)/iu;
+const IN_CODE = /pre-push|post-checkout|\.git["'\\/,\s]+hooks|core\.hookspath/iu;
+const GIT_CONFIG = /(?:^|[\\/])(?:\.git[\\/]config|\.gitconfig)$/iu;
+
+/** Ob der `index`-te Aufruf der Zeile die Prüfung in Git abschaltet: ihren Ordner oder ihre Dateien löschen, umbenennen oder überschreiben, core.hooksPath umlenken. */
+function disablesCheck(list, index, line) {
+  const { program, words, before, cwd, redirects } = list[index];
+  const command = list[index];
+  const reading = reads(command);
+  if (/GIT_CONFIG_\w+["'\]]*\s*=[^\n]*core\.hookspath/iu.test([...before, ...(reading ? [] : words)].join(" "))) return true;
   if (program === "git") {
-    const at = words.findIndex((word) => /^core\.hookspath(?:=|$)/iu.test(word));
-    return at > 0 && (words[at].includes("=") || (words[at - 1] !== "--get" && (words[at + 1] !== undefined || words[at - 1] === "--unset")));
+    if (words.some((word, i) => /^(?:--)?(?:remove|rename)-section$/u.test(word) && words[i + 1] === "core") || words.some((word) => /^--config-env=core\.hookspath/iu.test(word))) return true;
+    const at = words.findIndex((word) => CONFIG_KEY.test(word));
+    if (at > 0 && (words[at].includes("=") || words.slice(1, at).some((word) => /^(?:--unset(?:-all)?|unset|--config-env)$/u.test(word)))) return true;
+    return at > 0 && words[at + 1] !== undefined && !words.slice(1, at).some((word) => /^(?:--get(?:-all)?|get)$/u.test(word));
   }
-  return [...redirects, ...(reads(command) ? [] : words)].some((word) => GIT_CHECK.test(word) && readText(path.resolve(cwd, word))?.includes("# rootwork-harness"));
+  if (INLINE.has(program) && !reading && words.some((word) => CODE_FLAG.test(word)) && IN_CODE.test(words.join(" "))) return true;
+  const changed = changedWords(command);
+  if (/hookspath/iu.test(line) && [...redirects, ...changed].some((word) => GIT_CONFIG.test(word))) return true;
+  if (program === "find") return !reading && findsHook(command);
+  const removes = REMOVES.has(program);
+  if (removes && /rev-parse\b[^;&|)\n]*(?:--git-path[ =]hooks|--git(?:-common)?-dir\)?["']?[\\/]hooks)/u.test(line)) return true;
+  // „ls .git/hooks/* | xargs rm“: Die Pfade nennt der Aufruf davor.
+  if (removes && [...before, ...(list[index - 1]?.program === "" ? list[index - 1].before : [])].includes("xargs")) changed.push(...(list.slice(0, index).findLast((other) => other.program)?.words.slice(1) ?? []));
+  // Steht der Ordner erst beim Lauf fest ($ORDNER/.git/hooks), gilt er als einer mit Prüfung.
+  if ([...redirects, ...(removes ? changed : [])].some((word) => word.includes("$") && /[\\/]\.git[\\/]hooks(?:[\\/](?:pre-push|post-checkout|\*))?[\\/]?$/u.test(word))) return true;
+  const hits = (list, test) => list.flatMap((word) => pathsOf(word, cwd)).some(test);
+  // Beim Kopieren und Verschieben in den Ordner zählt die Datei, die dort entsteht, nicht der Ordner: Ein pre-commit bleibt frei.
+  return hits([...redirects, ...changed], isHook) || (removes && hits(changed.slice(COPIES.has(program) || MOVES.has(program) ? 1 : 0), holdsHook));
 }
 
 function shellProblem(line, ctx) {
   const list = commands(line, ctx.cwd);
   // Bei einem Programm, das nur liest oder etwas weitergibt (git commit -m), zählt nur, was vor ihm steht: „env -u CLAUDECODE git …“ läuft wirklich ohne das Kennzeichen.
   if (list.some((command) => PRETENDS.some((pattern) => pattern.test(`${[...command.before, ...(reads(command) ? [] : command.words)].join(" ")} `)))) return PERSON_TEXT;
-  if (list.some((command) => disablesCheck(command))) return CHECK_TEXT;
+  if (list.some((_, i) => disablesCheck(list, i, line))) return CHECK_TEXT;
   const files = [settingsFile(ctx.harness), storeFile(ctx.harness)].map(comparable);
   const isProtected = (word, dir) => files.includes(comparable(path.resolve(dir, word)));
   // Auch ein Leseprogramm schreibt, wenn seine Ausgabe in die Datei geht (`> datei`, `text>datei`).
   const redirected = list.some(({ words, redirects, cwd }) => [...redirects, ...words.flatMap((word) => /^[^\s>]*>([^\s>]+)$/u.exec(word)?.[1] ?? [])]
     .some((target) => NAMED.test(target) || isProtected(target, cwd)));
-  const written = list.some((command) => !reads(command) && (NAMED.test(command.words.join(" ")) || command.words.some((word) => /\.json$/iu.test(word) && isProtected(word, command.cwd))));
+  const written = list.some((command) => { const changed = changedWords(command); return NAMED.test(changed.join(" ")) || changed.some((word) => /\.json$/iu.test(word) && isProtected(word, command.cwd)); });
   return redirected || written ? FILE_TEXT : null;
 }
 
@@ -72,6 +141,7 @@ export async function handle(input, ctx) {
   const target = input.tool_input?.file_path;
   if (typeof target !== "string") return null;
   const full = path.resolve(ctx.cwd, target);
+  if (isHook(full) || (GIT_CONFIG.test(full) && /hookspath/iu.test(JSON.stringify(input.tool_input)))) return { block: CHECK_TEXT };
   if (comparable(full) === comparable(settingsFile(ctx.harness))) return { block: FILE_TEXT };
   return comparable(full) === comparable(storeFile(ctx.harness)) || isTranscript(full) ? { block: CONSENT_TEXT } : null;
 }
