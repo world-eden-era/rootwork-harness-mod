@@ -27,7 +27,9 @@ export const HANDLERS = {
   ],
   UserPromptSubmit: [{ file: "sessions/prompt.mjs", beside: true }, { file: "rules/prompt.mjs" }, { file: "rules/news.mjs" }],
   SubagentStart: [{ file: "rules/subagent-start.mjs" }],
+  SubagentStop: [{ file: "sessions/subagent-stop.mjs", beside: true }],
   PreToolUse: [
+    { file: "sessions/alive.mjs", beside: true },
     { file: "guards/github-delete.mjs", tools: OUTWARD, outward: true, beside: true },
     { file: "guards/release.mjs", tools: OUTWARD, outward: true, beside: true },
     { file: "guards/credentials.mjs", tools: new RegExp(`${SHELL.source}|${FILES.source}`, "u"), outward: true, beside: true },
@@ -39,7 +41,6 @@ export const HANDLERS = {
     { file: "models/pre-tool.mjs", tools: START, beside: true, raw: true },
     { file: "models/workflow.mjs", tools: /^Workflow$/u, beside: true, raw: true },
     { file: "profiles/pre-tool.mjs", tools: /^PowerShell$/u, beside: true, raw: true },
-    { file: "sessions/alive.mjs", beside: true },
     { file: "sessions/pre-tool.mjs", tools: /^(Bash|PowerShell)$/u, beside: true, raw: true },
     { file: "rules/pre-tool.mjs", tools: /^(Agent|Task)$/u, raw: true },
     { file: "rules/agent-role.mjs" },

@@ -56,6 +56,8 @@ export const commands = {
         const change = args["von-oben"] ? ["--von-oben"] : ["--wert", String(args.wert ?? "<Wert>")];
         throw new HarnessError(`„${feld}“ stellt nur ein Mensch um: im Fenster des Harness oder in seinem eigenen Terminal mit ${terminalCommand(["einstellung", "setzen", "--feld", feld, ...change, "--ebene", ebene, ...(id ? [`--${ebene}`, id] : [])])}`, "NUR_PERSON");
       };
+      // Ein Wert für ein ausgetragenes Projekt trüge es wieder ein, aber ohne seine Sperren in Git.
+      if (ebene === "projekt" && id && !ctx.settings.projekte[id]) throw new HarnessError(`Das Projekt ${id} ist im Harness nicht eingetragen. Zuerst: harness projekt eintragen --projekt ${id}`, "NICHT_EINGETRAGEN");
       const reset = Boolean(args["von-oben"]);
       if (!reset && args.wert === undefined) throw new HarnessError("Es fehlt der neue Wert (--wert) oder --von-oben.", "WERT_FEHLT");
       const settings = await setField(ctx.harness, { ebene, id, feld, wert: reset ? null : args.wert });

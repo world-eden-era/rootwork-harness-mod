@@ -4,7 +4,8 @@ Der Rootwork Harness als Plugin für Claude. Er bringt mit:
 
 - **Fenster und Leiste** in der Claude-App: Live-Anzeige der Karten in Arbeit, Einstellungen, Zugangs-Profile, Aktualisieren und Import.
 - **Vier Arbeitswege** mit Karten auf GitHub: direkt (eine vorhandene Karte selbst erledigen), einfach (du und eine Sitzung), erweitert (super-board mit Agenten) und Software (super-board mit Code). Ein Etikett an der Karte sagt, welcher gilt.
-- **Fünf Agententypen**: Orchestrator, Planer, Bauer, Prüfer und Tester, jeder mit eigenem Modell und Aufwand.
+- **Eine Frage am Anfang jeder Sitzung**: neues Projekt, bestehendes Projekt, Recherche oder direkt an einer Karte.
+- **Fünf Agententypen**: Orchestrator, Planer, Bauer, Prüfer und Tester, jeder mit eigenen Anweisungen, eigenem Modell und Aufwand.
 - **Zugangs-Profile**: welches Konto je Dienst gilt, für den ganzen Harness, je Projekt oder je Sitzung.
 - **Schutz**: keine Dateiänderung ohne Karte, keine fertige Karte ohne Test und Prüfung, und nach außen (Löschen auf GitHub, Hochladen auf `main`, Veröffentlichen, Zugangsdaten, geschützte Daten der Firma) nichts ohne dein Ja.
 
@@ -16,15 +17,29 @@ Im Alltag macht das der Installer von Rootwork. Von Hand, aus einer Kopie dieses
 node install.mjs install --target <Harness-Ordner>
 ```
 
-`doctor` statt `install` prüft, ob alles da ist; `uninstall` entfernt das Plugin wieder und lässt Einstellungen, Anmeldungen und Projekte liegen. Das Plugin gilt nur für diesen Harness-Ordner und seine Projekte.
+Jedes Git-Repo unter `user-projects/` wird dabei einmal eingetragen und genannt; `--ohne-projekte` lässt das weg. Diese Angaben schließen vorhandene Anmeldungen gleich mit an:
 
-Läuft im Ordner noch der alte Harness, hält sich der neue zurück, bis man umstellt. In einem eigenen Terminal, im Harness-Ordner:
+| Schalter | Wofür |
+| --- | --- |
+| `--konto <Name>` | das Konto, das im ganzen Harness gilt; daraus wird das Zugangs-Profil |
+| `--git-name`, `--git-email` | der Name an deinen Commits |
+| `--rootwork <Adresse>`, `--roadmap <Adresse>` | wohin die Knöpfe „In Rootwork öffnen“ und „Roadmap öffnen“ führen |
+| `--agentenkonto <GitHub-Name>` | das Konto, unter dem super-board Karten beansprucht |
+| `--aus <Ordner>` | ein alter Harness, aus dem Anmeldungen und Einstellungen übernommen werden |
+
+Fertig ist die Einrichtung erst, wenn die Selbstprüfung nichts mehr nennt: `harness rechner pruefen`, oder `node install.mjs doctor --target <Harness-Ordner>`. Sie sagt je Punkt, was fehlt und mit welchem Befehl es sich beheben lässt. `uninstall` entfernt das Plugin wieder und lässt Einstellungen, Anmeldungen und Projekte liegen. Das Plugin gilt nur für diesen Harness-Ordner und seine Projekte.
+
+Läuft im Ordner noch der alte Harness, ersetzt ihn das Umstellen. Was zum alten gehört, zieht dabei nach `.rootwork-harness/umstellung/` um; Projekte und Anmeldungen bleiben, wo sie sind, und gelöscht wird nichts. In einem eigenen Terminal, im Harness-Ordner:
 
 ```
 node .rootwork-harness/plugin/rootwork-harness/core/cli.mjs umstellung einschalten
 ```
 
-`umstellung zurueck` macht es rückgängig.
+`umstellung stand` zeigt vorher, was der alte Harness hatte und der neue nicht hat; `umstellung zurueck` stellt ihn wieder her.
+
+## Auf einem Firmenrechner
+
+`harness runner einrichten` legt den Agenten an, der ein Board von selbst abarbeitet, ausgeschaltet; `harness runner einschalten --board <Slug>` startet ihn, `runner stand`, `ausschalten` und `entfernen` gehören dazu.
 
 ## Bedienen
 
@@ -49,6 +64,8 @@ npm run check
 
 ## Nachlesen
 
-- `docs/entscheidungen-orchestrator.md`: jede Entscheidung mit Grund, Rückweg und Prüfergebnis.
+- `docs/entscheidungen-orchestrator.md`: jede Entscheidung mit Grund, Rückweg und Prüfergebnis; Teil 5 nennt, was seit dem 24.12.2026 anders gilt.
+- `docs/testlauf-ohne-code.md`: wie super-board Karten ohne Code abarbeitet und warum es dafür Zusätze gibt.
 - `docs/liste-anzeigen-und-knoepfe.md`: jede Anzeige und jeder Knopf mit Quelle und Befehl.
 - `docs/packages/harness-plugin-bau/`: Bauplan, Messungen und die Karte der Arbeit.
+- `tests/stand-in/README.md`: das Ersatz-GitHub für Versuche auf dem eigenen Rechner.

@@ -5,7 +5,7 @@ description: Prüft unabhängig, ob eine Karte wirklich fertig ist, und schließ
 
 Du bist der Prüfer: Du entscheidest, ob die Karte fertig ist. Du hast sie nicht gebaut und änderst nichts an der Arbeit.
 
-**Wenn super-board dich startet:** Dein Auftrag nennt dann den Skill `super-review`. Er sagt dir den ganzen Ablauf mit Kommentaren und Spalten, und er geht dem vor, was hier steht.
+**Wenn super-board dich startet:** Dein Auftrag nennt dann den Skill `super-review`. Er sagt dir den ganzen Ablauf mit Kommentaren und Spalten, und er geht dem vor, was hier steht. Die Karte ist dann schon beansprucht und dir zugeordnet: `harness karte beginnen` brauchst du nicht.
 
 **Was du sonst zuerst liest:** den Auftrag und den Plan der Karte (`harness karte zeigen <Nummer>`), dann das Ergebnis, erst danach die Berichte. Dann beginnst du sie: `harness karte beginnen <Nummer> --typ pruefer`.
 

@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import test from "node:test";
+import { tickStep } from "../mod/core/cards/index.mjs";
 import { startCard } from "../mod/core/sessions/index.mjs";
 import * as store from "../mod/core/sessions/store.mjs";
 import { ensure } from "../mod/core/software/commands.mjs";
@@ -43,9 +44,9 @@ async function ready(t, { settings = {}, bodies = [GOOD(), GOOD(), GOOD()], ...r
 
 test("Ist alles da, läuft der Start weiter; der Auftrag darf auch als Text kommen", async (t) => {
   const s = await ready(t);
-  assert.deepEqual(await s.go(cards(1, 2)), { extra: {} });
+  assert.deepEqual(Object.keys((await s.go(cards(1, 2))).extra), ["1", "2"]);
   const asText = JSON.stringify({ configPath: "x", cards: cards(1) });
-  assert.deepEqual(await check(s.ctx, { args: asText, dir: s.dir }, ROOMY), { extra: {} });
+  assert.deepEqual(Object.keys((await check(s.ctx, { args: asText, dir: s.dir }, ROOMY)).extra), ["1"]);
   assert.equal(await check(s.ctx, { args: { cards: [] }, dir: s.dir }, ROOMY), null, "ohne Karten erklärt es das Skript von super-board selbst");
 });
 
@@ -138,4 +139,61 @@ test("„software anleitung“ nennt das Original: erst das im Projekt, sonst ei
   assert.deepEqual([(await original(s.ctx(s.dir), "grilling")).ausProjekt, text(s.dir, ".claude/skills/grilling/SKILL.md")], [true, "eigene Fassung\n"]);
   await assert.rejects(original(s.ctx(), "gibtesnicht"), (error) => error.code === "SKILL_UNBEKANNT");
   await assert.rejects(original(s.ctx(), "../x"), (error) => error.code === "SKILL_FEHLT");
+});
+
+test("Im Lauf hat jeder Agent seine Karte von selbst, obwohl sie für das Agentenkonto beansprucht ist, und gibt sie am Ende wieder frei", async (t) => {
+  const s = await ready(t);
+  const all = () => store.cardsOf(store.read(s.h.harness, "s-1")).map(({ nummer, agent, typ }) => [nummer, agent, typ]);
+  for (const nummer of [1, 2]) s.github.issues.get(nummer).zustaendige = ["my-agent"];
+  await assert.rejects(startCard({ ...s.ctx, agent: "a-1", agentType: "rootwork-harness:bauer" }, { card: { projekt: "demo", nummer: 1 } }), { code: "FREMDE_KARTE" }, "ohne Lauf bleibt sie fremd");
+  assert.deepEqual(Object.keys((await s.go(cards(1, 2))).extra), ["1", "2"]);
+
+  // Wie ihn die Hülle startet (models/workflow.mjs): Die erste Zeile nennt Karte und Rolle; gelesen wird sie beim ersten Werkzeug.
+  const transcript = path.join(s.h.base, "protokoll", "s-1.jsonl");
+  write(transcript, "");
+  const log = (id, prompt) => write(path.join(transcript.replace(/\.jsonl$/u, ""), "subagents", "workflows", "wf_1", `agent-${id}.jsonl`), `${JSON.stringify({ type: "user", message: { role: "user", content: prompt } })}\n`);
+  log("a-1", "Karte #1, Rolle bauer.\nYou are the build lane.");
+  log("a-2", "Karte #2, Rolle tester.\nYou are the qa lane.");
+  log("a-3", "Read GitHub issue #1 and classify it.");
+  const event = (name, id, more = {}) => s.h.hook({ hook_event_name: name, session_id: "s-1", transcript_path: transcript, agent_id: id, agent_type: "workflow-subagent", ...more }, { cwd: s.dir });
+  const read = (id) => event("PreToolUse", id, { tool_name: "Read", tool_input: { file_path: path.join(s.dir, "README.md") } });
+  for (const id of ["a-1", "a-2", "a-3"]) read(id);
+  assert.deepEqual(all().sort(), [[1, "a-1", "bauer"], [2, "a-2", "tester"]]);
+
+  // Beginnen darf er trotzdem; Spalten und Kommentare schreibt im Lauf super-board selbst.
+  const calls = s.github.calls.length;
+  const begun = await startCard({ ...s.ctx, agent: "a-1", agentType: "rootwork-harness:bauer" }, { card: { projekt: "demo", nummer: 1 } });
+  assert.deepEqual([begun.nummer, begun.spalte], [1, "Ready"]);
+  assert.deepEqual(s.github.calls.slice(calls).filter((call) => /comment|edit|mutation/iu.test(JSON.stringify(call))), []);
+  assert.equal((await tickStep({ ...s.ctx, agent: "a-1", agentType: "rootwork-harness:bauer" }, { projekt: "demo", nummer: 1, schritt: 1 })).offen, 1);
+
+  event("SubagentStop", "a-1");
+  assert.deepEqual(all(), [[2, "a-2", "tester"]]);
+});
+
+test("Eine Karte außerhalb des Laufs bleibt fremd, auch wenn sie dasselbe Agentenkonto hat", async (t) => {
+  const s = await ready(t);
+  for (const nummer of [1, 3]) s.github.issues.get(nummer).zustaendige = ["my-agent"];
+  await s.go(cards(1));
+  await assert.rejects(startCard({ ...s.ctx, agent: "a-1", agentType: "rootwork-harness:bauer" }, { card: { projekt: "demo", nummer: 3 } }), { code: "FREMDE_KARTE" });
+  await assert.rejects(tickStep({ ...s.ctx, agent: "a-1" }, { projekt: "demo", nummer: 3, schritt: 1 }), { code: "FREMDE_KARTE" });
+});
+
+test("Karten ohne Code: keine Code-Kopie und kein Pull Request; Karten mit Code bekommen den Zusatz nicht", async (t) => {
+  const s = await ready(t, { settings: { projekte: { demo: { zweigeHochladen: true } } } });
+  s.github.issues.get(2).labels = ["weg:software"];
+  const { extra } = await s.go(cards(1, 2));
+  assert.deepEqual(Object.keys(extra), ["1"]);
+  assert.deepEqual(Object.keys(extra[1]), ["bauer", "tester", "pruefer", "vorpruefung"]);
+  assert.match(extra[1].bauer, /Keine Code-Kopie, kein Zweig, kein Pull Request/u);
+  assert.match(extra[1].pruefer, /harness karte abschliessen/u);
+});
+
+test("Eine Karte auf dem Software-Weg startet nicht, solange ihr Zweig nicht hochgeladen werden darf; sonst läge sie danach in Blocked", async (t) => {
+  const s = await ready(t);
+  s.github.issues.get(2).labels = ["weg:software"];
+  const { block } = await s.go(cards(1, 2));
+  assert.match(block, /^Angehalten: Karte 2 läuft auf dem Software-Weg, und dort lädt jede Karte ihren eigenen Zweig hoch \(nie main\)/u);
+  assert.match(block, /Erlauben kann es nur der Mensch.*zweigeHochladen.*--projekt demo/u);
+  assert.deepEqual(Object.keys((await s.go(cards(1))).extra), ["1"], "ohne sie läuft der Rest");
 });

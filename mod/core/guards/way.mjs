@@ -67,6 +67,8 @@ async function whileWorking(files, ctx, level) {
   const folder = path.dirname(file);
   const card = cardRef(ctx, { folder });
   if (card) return gaps(ctx, level, card, folder);
+  // Ein Helfer im Lauf von super-board: Die Karten dazu sind beansprucht (software/launch.mjs).
+  if (ctx.agent && session(ctx)?.lauf?.projekt === projectOf(ctx.harness, folder)) return null;
   const named = promptCard(ctx);
   return withoutCard(ctx, level, projectOf(ctx.harness, folder), named ? `Diese Sitzung hat Karte ${named} noch nicht begonnen. Beginne sie mit „harness karte beginnen ${named}“ und führ den Schritt danach noch einmal aus.` : `${NO_CARD} ${HOW}`);
 }

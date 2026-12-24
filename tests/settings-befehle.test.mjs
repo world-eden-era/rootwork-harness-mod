@@ -67,7 +67,17 @@ test("Für ein Projekt oder eine Sitzung, die es nicht gibt, wird nichts gespeic
 });
 
 test("Ein Projektname in anderer Schreibweise meint das vorhandene Projekt", (t) => {
-  const h = setup(t);
+  const h = setup(t, { projekte: { alpha: {} } });
   assert.match(h.put("--feld", "agenten.bauer.aufwand", "--wert", "low", "--projekt", "Alpha").satz, /für das Projekt alpha/u);
+  assert.deepEqual(Object.keys(readOwn(h.harness).projekte), ["alpha"]);
+});
+
+test("Für ein ausgetragenes oder nie eingetragenes Projekt wird nichts gespeichert, sonst wäre es damit wieder eingetragen, ohne seine Sperren", async (t) => {
+  const h = setup(t, { projekte: { alpha: {} } });
+  const beta = path.join(h.harness, "user-projects", "beta");
+  for (const answer of [h.put("--feld", "agenten.tester.aufwand", "--wert", "high", "--projekt", "beta"), h.cli(["einstellung", "setzen", "--ebene", "projekt", "--feld", "agenten.tester.aufwand", "--wert", "high"], { cwd: beta })]) {
+    assert.deepEqual([answer.ok, answer.code], [false, "NICHT_EINGETRAGEN"], answer.satz);
+    assert.match(answer.satz, /harness projekt eintragen --projekt beta/u);
+  }
   assert.deepEqual(Object.keys(readOwn(h.harness).projekte), ["alpha"]);
 });

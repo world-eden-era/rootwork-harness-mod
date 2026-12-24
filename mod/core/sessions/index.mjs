@@ -47,6 +47,12 @@ export async function startCard(ctx, { card, type }) {
   // Aus dem Backlog beginnt ein Agent nur, was er auch nach Ready ziehen dürfte.
   if (builds && [null, "Backlog"].includes(found.spalte)) demandRelease(ctx, { projekt, card: found, column: found.spalte });
   if (builds && onBoard(found.danach)) roomFor(ctx, found);
+  // Im Lauf merkt sich der Harness nur, wer woran arbeitet; Spalten und Kommentare schreibt super-board selbst.
+  if (ctx.agent && store.inRun(store.read(ctx.harness, ctx.session), { projekt, nummer: found.nummer })) {
+    const repo = found.repo ?? (await repoOf(ctx, projekt));
+    await store.update(ctx.harness, ctx.session, (record) => store.openCard(record, { projekt, repo, nummer: found.nummer, titel: found.titel, agent: ctx.agent, typ, seit: Date.now() }));
+    return { nummer: found.nummer, titel: found.titel, spalte: found.spalte, typ, weg: found.weg, danach: found.danach, hinweise: [] };
+  }
   const me = await account(ctx, { projekt });
   if (found.zustaendige.length && !found.zustaendige.includes(me)) {
     throw new HarnessError(`An Karte ${found.nummer} ist schon ${found.zustaendige.join(", ")} zuständig. Stimm dich ab oder nimm eine andere Karte.`, "FREMDE_KARTE");
@@ -86,7 +92,7 @@ function demandPlan(ctx, projekt, card) {
 }
 
 /** Die Karten, an denen auf diesem Rechner gerade gebaut wird, als „repo#nummer“. */
-export const busyCards = (ctx) => new Set(store.all(ctx.harness).filter((record) => !record.ende).flatMap((record) => store.cardsOf(record)).filter((entry) => entry.typ === "bauer").map((entry) => `${entry.repo}#${entry.nummer}`.toLowerCase()));
+export const busyCards = (ctx) => new Set(store.all(ctx.harness).filter((record) => !record.ende).flatMap((record) => store.cardsOf(record)).filter((entry) => ["bauer", "tester", "pruefer"].includes(entry.typ)).map((entry) => `${entry.repo}#${entry.nummer}`.toLowerCase()));
 
 /** Auf den Wegen von super-board laufen höchstens `board.gleichzeitig` Karten zugleich; gezählt werden die Bauten der Sitzungen, die noch laufen. */
 function roomFor(ctx, card) {

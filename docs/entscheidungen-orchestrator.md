@@ -36,6 +36,8 @@ Schon von dir entschieden und darum nicht hier: die Karte in der Live-Anzeige ze
 
 ## 4. Wo stellst du ein, wer Karten nach „Ready“ ziehen darf?
 
+**Überholt am 24.12.2026:** Es gilt Änderung A am Ende dieser Datei; der Text hier bleibt als Verlauf stehen.
+
 **Frage:** Die Einstellung fehlt im Prototyp. Wo gehört sie hin? (offener Punkt 6)
 **Entscheidung:** In die Einstellungen, in einen eigenen Abschnitt „Board“, mit zwei Feldern. „Wer zieht nach Ready?“ hat die drei Stufen des alten Harness: „Nach Herkunft“ (voreingestellt), „Jeder Agent“ und „Nur du“, darunter der erklärende Satz der gewählten Stufe. „Aus welchen Spalten?“ ist mit Backlog, Ready und Blocked voreingestellt und warnt bei den anderen. Der Abschnitt gilt für Harness, Projekt und Sitzung wie der Arbeitsweg; das Lesen über die drei Ebenen wird dafür neu gebaut, weil der alte Harness nur eine Ebene kennt.
 **Warum:** Dein Wort vom 14.10.2026: „muss wählbar sein und erklärt.“ Namen, Erklärungen und beide Vorgaben stehen schon im alten Harness und werden übernommen. Der Abschnitt heißt „Board“, weil „Karte“ bei dir nur ist, was auf dem Board liegt. Von mir abgeleitet: der Ort und die drei Ebenen.
@@ -83,6 +85,8 @@ Schon von dir entschieden und darum nicht hier: die Karte in der Live-Anzeige ze
 **Prüfung:** Trägt, in der zweiten Fassung. Eingewandt wurde: In der Kachel steht nicht der ganze Satz, sondern nur „genug frei“ oder „zu wenig frei“. Berichtigt.
 
 ## 10. Was steht in der Leiste über dem Chat?
+
+**Überholt am 24.12.2026:** Es gilt Änderung D am Ende dieser Datei; der Text hier bleibt als Verlauf stehen.
 
 **Frage:** Bleiben Name mit Version, Sitzungstyp, Arbeitsweg, Modell mit Aufwand, Karte, Warnzeichen und der Knopf „Mod“? (offener Punkt 15)
 **Entscheidung:** Ja, vorläufig diese, in dieser Reihenfolge. Fällt dir ein, was du früher dafür festgelegt hattest, kommt es dazu.
@@ -383,6 +387,8 @@ Aus den 28 allgemeinen Regeln von heute wird so der Block:
 
 ## 41. Wie arbeitet der direkte Weg, und fragt noch ein Fenster?
 
+**Überholt am 24.12.2026:** Es gilt Änderung A am Ende dieser Datei; der Text hier bleibt als Verlauf stehen.
+
 **Frage:** Was tut eine Sitzung auf dem direkten Weg, und bleibt das Auswahlfenster „Arbeitsweg“?
 **Entscheidung:** Die Sitzung klärt mit dir, was unklar ist, legt eine Karte mit Plan an, arbeitet die Punkte ab, hakt sie einzeln ab und prüft am Ende jeden Punkt mit Beleg. Fragen beantworten, Planen, Karten anlegen und Git-Pflege brauchen keine Karte, wie heute. Ein Auswahlfenster gibt es nicht mehr: Welcher Weg gilt, steht immer in der Einstellung (Harness, Projekt, Sitzung), und dein Wort im Chat geht vor.
 - Ein neuer Harness beginnt mit dem allgemeinen Weg.
@@ -393,6 +399,8 @@ Aus den 28 allgemeinen Regeln von heute wird so der Block:
 
 ## 42. Wie arbeitet der allgemeine Weg?
 
+**Überholt am 24.12.2026:** Es gilt Änderung B am Ende dieser Datei; der Text hier bleibt als Verlauf stehen.
+
 **Frage:** Wer arbeitet das Board ab, wenn es nicht um Code geht?
 **Entscheidung:** Eine Orchestrator-Sitzung nimmt Karten, die in „Ready“ liegen, und schickt sie durch dieselben Spalten wie super-board: In Building arbeitet ein Bauer, in QA ein Tester, in Review ein Prüfer. Der Planer arbeitet davor: Er macht aus einem Auftrag oder einer alten Karte eine fertige Karte im Backlog, mit den vier Punkten und dem Plan. Jeder schreibt sein Ergebnis an die Karte oder verlinkt es dort. Findet der Tester oder der Prüfer einen Fehler an der Arbeit, geht die Karte mit dem Befund zurück nach Ready, und der Bauer nimmt sie wieder; findet der Prüfer einen Fehler am Test, geht sie zurück nach QA. Nach drei Runden kommt sie nach Blocked, und du wirst gefragt. Für die Rückgabe gibt es einen eigenen Befehl (`karte zurueck`), der einen Befund verlangt. Er zählt nicht als „nach Ready ziehen“ im Sinn von Frage 4: Dort stellst du ein, wer eine Karte zum ersten Mal freigibt und aus welchen Spalten. Es laufen höchstens drei Karten gleichzeitig und nur, wenn genug Arbeitsspeicher frei ist. Beide Zahlen stehen im Abschnitt „Board“ (Frage 49).
 **Warum:** Im Plan steht: „Agenten (Orchestrator, Planer, Bauer, Tester, Prüfer) arbeiten ein Board ab“ (Punkt 25) und „Jede Spalte nutzt den vorhandenen super-board-Skill“ (Punkt 24). Die Rückgabe ist die von super-board: Seine Anleitungen schieben eine Karte bei einem Fehler an der Arbeit nach Ready und bei einem Fehler am Test nach QA, ohne die Einstellung zu fragen. Die drei Skills bekommen Fassungen ohne Code, die du verlangt hast: „ich denke, wir sollten eine No-Code-Fassung unabhängig davon schreiben“. Von mir abgeleitet: drei Karten, drei Runden und der Platz des Planers.
@@ -400,6 +408,8 @@ Aus den 28 allgemeinen Regeln von heute wird so der Block:
 **Prüfung:** Trägt, in der vierten Fassung. Eingewandt wurde: Eine zurückgegebene Karte wäre nicht wieder nach Ready gekommen, und der Text widersprach Frage 4. Jetzt gibt es dafür einen eigenen Weg.
 
 ## 43. Was wird an den Prüfern repariert?
+
+**Überholt am 24.12.2026:** Es gilt Änderung B am Ende dieser Datei; der Text hier bleibt als Verlauf stehen.
 
 **Frage:** Du hast vermutet, dass die Prüfer kaputt sind. Stimmt das?
 **Entscheidung:** Nicht kaputt, aber an drei Stellen schwach. Darum gelten drei Regeln, für die Fassungen ohne Code und für den Software-Weg:
@@ -412,6 +422,8 @@ In den Fassungen ohne Code stehen die Regeln im Text. Im Software-Weg bleibt, wo
 **Prüfung:** Trägt, in der vierten Fassung. Eingewandt wurde: Die Regeln für Tester und Prüfer wären nur bei einer der zwei Arten angekommen, wie super-board läuft. Jetzt gibt es für beide einen Weg.
 
 ## 44. Geht das Planen ohne Code?
+
+**Überholt am 24.12.2026:** Es gilt Änderung B am Ende dieser Datei; der Text hier bleibt als Verlauf stehen.
 
 **Frage:** Kommt `/to-spec` ohne Code aus?
 **Entscheidung:** Nur zum Teil, darum bekommen `/to-spec` und `/to-tickets` Fassungen ohne Code, wie Bauen, Testen und Prüfen auch. Sie behalten Ablauf und Vorlage (Problem, Lösung, Nutzergeschichten, „Nicht dabei“, Karten im Ticketformat) und lassen weg, was Code braucht: das Durchsuchen des Repos, die Teststellen und die technischen Entscheidungen. Der Planer benutzt sie auf dem direkten und dem allgemeinen Weg; für Software bleiben die Originale. Wo die Karten eines Projekts liegen, weiß der Harness aus seinen Einstellungen; die Datei, in der super-board das nachliest, brauchen die beiden Fassungen nicht.
@@ -428,6 +440,8 @@ Von mir abgeleitet:
 **Prüfung:** Trägt, nach acht Einwänden. Eingewandt wurde vor allem: Der Harness hätte fehlende Repos auf GitHub angelegt, obwohl du das nie verlangt hast. Das ist gestrichen; das Board richtet er nur auf deinen Klick ein.
 
 ## 45. Wie kommt super-board in den neuen Harness?
+
+**Überholt am 24.12.2026:** Es gilt Änderung B am Ende dieser Datei; der Text hier bleibt als Verlauf stehen.
 
 **Frage:** Wird super-board Teil des Plugins, und was ist mit den Ergänzungen zu ponytail?
 **Entscheidung:** In zwei Teilen.
@@ -447,6 +461,8 @@ Von mir abgeleitet:
 **Prüfung:** Trägt, in der fünften Fassung. Eingewandt wurde: In der Liste der Korrekturen an super-board fehlte eine, und der Installer hätte deiner ersten Wahl vorgegriffen. Beides ist berichtigt.
 
 ## 46. Wann meldet sich die Arbeitsweg-Sperre?
+
+**Überholt am 24.12.2026:** Es gilt Änderung C am Ende dieser Datei; der Text hier bleibt als Verlauf stehen.
 
 **Frage:** Sie soll nur Abschließen und Ausliefern anhalten. Was tut sie beim normalen Arbeiten, und was genau hält sie an?
 **Entscheidung:** Beim Arbeiten hält sie nie etwas an, sie meldet nur Lücken: Ändert eine Sitzung Dateien ohne Karte, oder fehlen der Karte Plan, Problem, Intent, Goal oder Scope, steht das einmal je Sitzung als Hinweis bei Claude und in der Kachel „Hinweise“. Genauer prüft sie, wenn eine Karte fertig gesetzt oder geschlossen wird und wenn etwas ausgeliefert wird (Zusammenführen, Push auf `main`, Release, Veröffentlichen): Gibt es eine Karte, und ist jeder Planpunkt erledigt? Bei „Hinweis“ sagt sie, was fehlt, und lässt es durch; bei „Sperre“ hält sie an; bei „Aus“ sagt sie nichts.
@@ -491,3 +507,42 @@ Beim Zuständigen ist „wer die Karte anlegt“ voreingestellt, also das GitHub
 **Warum:** Dein Wort vom 26.11.2026: „und das halt alles immer so über die anderen machen lässt. Automatisch.“ Am alten Code nachgelesen: Der Befehl holt sich dort die Sperren aus den Arbeitspaketen, die nicht mitkommen; darum die Sperren des Plugins. Die Beobachtung hängender Läufe liegt auch bei den Arbeitspaketen, besteht aber nur aus zwei Dateien ohne Abhängigkeiten und zieht mit um; ihre Vorgabe von 30 Minuten Stille bleibt. Zu festen Zeitgrenzen sagtest du am 12.11.2026: „Diese komplette Zeitsperre ist kompletter Bullshit auch.“ Die Muster ziehen um: E-Mail, Telefon und IBAN aus der Ontologie-Prüfung (`ontologie/pruefen.mjs`), Schlüssel aus beiden Stellen, die der alte Befehl heute benutzt: der Schlüssel-Suche (`checks/credential-scan.mjs`) und dem Zugangsdaten-Wächter (`zugangsdaten-guard.js`). Von mir abgeleitet: dass dein Wort zur Zeitsperre auch für diesen Lauf gilt.
 **Zurücknehmen:** Die Datei mit den Quellen leeren.
 **Prüfung:** Trägt, nach sechs Einwänden. Eingewandt wurde unter anderem: Die Quelle der Muster für Schlüssel war falsch genannt, und eine feste Zeitgrenze von zehn Minuten widersprach deinem Wort zu Zeitsperren. Jetzt gibt es keine Gesamtdauer; nur ein Lauf, der wirklich hängt, wird beendet.
+
+# Teil 5: Was seit dem 24.12.2026 anders gilt
+
+Du hast die Arbeitswege, die Sperre und die Leiste neu festgelegt. Die Vorlage für die Wege ist die Grafik „Vier Arbeitswege“, die du am 24.12.2026 mit der anderen Sitzung durchgegangen bist.
+
+## Änderung A: Es gibt vier Wege, und ihr Etikett hängt an der Karte (ersetzt Frage 41, ergänzt Frage 4)
+
+- **Direkt** (`weg:direkt`): Arbeit an einer Karte, die es schon gibt und die freigegeben ist. Kein Nachfragen, keine neue Karte. Die Sitzung oder ein Bauer plant, arbeitet alle Unterpunkte selbst aus und hakt sie an dieser Karte ab. Test, Prüfung und Abschluss laufen so, wie es der Weg der Auftragskarte verlangt. „Direkt“ gibt es als Etikett und in der Startfrage, nicht als Vorgabe für ein Projekt oder den Harness.
+- **Einfach** (`weg:einfach`), bisher „direkt“ genannt: du und eine Sitzung, eine Karte mit Checkliste. Dein Auftrag im Chat ist die Freigabe. Die Sitzung testet und prüft selbst, mit Beleg je Punkt.
+- **Erweitert** (`weg:erweitert`), bisher „allgemein“ genannt, und **Software** (`weg:software`): Änderung B.
+- Das Etikett an der Karte geht vor. Ohne Etikett gilt die Einstellung der Sitzung, dann des Projekts, dann des Harness. Ein neuer Harness beginnt mit „erweitert“.
+- Am Anfang einer Sitzung fragt der Harness einmal, was für eine Sitzung es ist: neues Projekt, bestehendes Projekt, Recherche oder direkt an einer Karte. Danach fragt er nicht mehr nach dem Weg.
+
+**Warum:** Deine Worte vom 24.12.2026: „Der direkte Arbeitsweg ist nicht direkt, das ist der einfache Weg … Es muss ja einen Weg geben, mit dem die KI selber arbeiten kann und selber Unterpunkte bearbeitet.“, „das ist doch alles auch über lables steuerbar wenn der wegtyp an der karte hängt!!!!“, „es läuft an den vorhanden karten … ER IST DA UM ARBEIT AN DEN KARTEN SELBT ZU ERLEDIGEN“ und „er fragt mich auch nicht welche art von session das ist (neues projekt, bestehendes projekt, recherche, oder direkt)“.
+**Zurücknehmen:** Die Startfrage lässt sich in den Einstellungen abschalten; das Etikett an einer Karte änderst du jederzeit.
+
+## Änderung B: super-board ist die Grundlage aller Wege, mit seinen Originalen (ersetzt die Fragen 42 und 44, teilweise 43 und 45)
+
+- Eigene Fassungen ohne Code für Planen, Zerlegen, Bauen, Testen und Prüfen gibt es nicht mehr. Der erweiterte Weg läuft wie der Software-Weg mit `/super-board run` und den Skills von super-board.
+- Karten ohne Code bekommen je Agent einen kurzen Zusatz (`mod/core/software/zusatz/`): keine Code-Kopie, kein Zweig, kein Pull Request, das Ergebnis liegt in den Dateien des Projekts oder an der Karte. Was die Testläufe dazu gezeigt haben, steht in `docs/testlauf-ohne-code.md`.
+- Es bleiben die drei Regeln für Tester und Prüfer (Frage 43), die technischen Korrekturen an super-board und ponytail (Frage 45), und dass der Harness nie ein Repo und nur auf deinen Klick ein Board anlegt (Frage 44).
+- Eingerichtet wird super-board jetzt auch in Projekten auf dem erweiterten Weg.
+
+**Warum:** Die Festlegung in der Grafik: „super-board ist die Grundlage aller vier Wege. … Wir bauen keinen eigenen Prüfprozess, kein eigenes Kartenformat, keinen eigenen Ablauf. Angepasst wird nur, wo ein Testlauf zeigt, dass ein Skill bei Arbeit ohne Code scheitert, und dann als kurzer Zusatz zum Skill, nie als Neubau.“
+**Zurücknehmen:** Die Zusätze sind vier Textdateien; eine leere Datei schaltet ihren Zusatz ab.
+
+## Änderung C: Ohne Karte wird nicht gearbeitet (ersetzt Frage 46)
+
+Die Sperre steht bei einem neuen Harness auf „Sperre“ statt auf „Hinweis“ und hält auch beim Arbeiten an: wer Dateien ändert, ohne an einer Karte zu arbeiten, wer eine Karte an den Kartenbefehlen vorbei schließt und wer ausliefert, solange an der Karte etwas offen ist. Fragen beantworten, Planen, Karten pflegen und Aufräumen in Git bleiben frei. Helfer und Unterpunkte laufen auf der Karte der Sitzung weiter, daraus entsteht keine zweite Karte. Wo keine Karte möglich ist (kein Repo auf GitHub, GitHub nicht erreichbar), sagt die Sperre das und lässt weiterarbeiten.
+
+**Warum:** Deine Worte vom 24.12.2026: „wenn karten nicht erstellt oder gepflegt werden BRICHT DAS GANZE ROOTWORK SYSTEM ZUSAMMEN“ und „wir brauchen EINEN DIREKTEN WEG ZUM ERZWINGEN SONST WERDEN AKRTEN ZUR ARBEIT AN KARTEN ERSTELLT“. Dein älteres Wort „Ansonsten blockieren wir ja das komplette System“ (09.12.2026) gilt weiter: darum hält sie nur an, wo eine Karte möglich ist.
+**Zurücknehmen:** Die Stufe stellst du im Fenster um.
+
+## Änderung D: Die Leiste hat zwei Zeilen, rechts ausgerichtet (ersetzt Frage 10)
+
+Oben stehen „Harness“, daneben der Hinweis, daneben der Knopf „Mod“; darunter der Rest (Sitzungstyp, Weg, Modell, Karte), der sich bei wenig Platz kürzt statt umzubrechen.
+
+**Warum:** Dein Wort vom 24.12.2026: „die mod topleiste überm chat nimmt viel zu viel platz ein. ich will oben rechts harness daneben hinweis daneben mod darunter den rest“.
+**Zurücknehmen:** Jede Angabe lässt sich einzeln herausnehmen.

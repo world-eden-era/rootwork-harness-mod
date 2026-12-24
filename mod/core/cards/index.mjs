@@ -332,8 +332,8 @@ function findStep(steps, schritt) {
 }
 
 /** An einer Karte mit Zuständigen ändert nur er den Text (Frage 32). */
-function ownCard(raw, me, was) {
-  if (raw.zustaendige.length && !raw.zustaendige.includes(me)) {
+function ownCard(ctx, projekt, raw, me, was) {
+  if (raw.zustaendige.length && !raw.zustaendige.includes(me) && !(ctx.session && sessions.inRun(sessions.read(ctx.harness, ctx.session), { projekt, nummer: raw.nummer }))) {
     throw new HarnessError(`An Karte ${raw.nummer} ist ${raw.zustaendige.join(", ")} zuständig, und nur der Zuständige ${was}.`, "FREMDE_KARTE");
   }
 }
@@ -347,7 +347,7 @@ export async function tickStep(ctx, { projekt = ctx.project, nummer, schritt, ty
     let wanted = schritt;
     for (let attempt = 1; attempt <= 3; attempt += 1) {
       const raw = await gitHub.readIssue(ctx, repo, card, { projekt });
-      ownCard(raw, me, "hakt ab");
+      ownCard(ctx, projekt, raw, me, "hakt ab");
       const steps = checklist(raw.text);
       const index = findStep(steps, wanted);
       if (steps[index].done) return { steps, index, versuche: attempt };
@@ -381,7 +381,7 @@ export async function completeCard(ctx, { projekt = ctx.project, nummer, werte =
     let dazu = [];
     for (let attempt = 1; attempt <= 3; attempt += 1) {
       const raw = await gitHub.readIssue(ctx, repo, card, { projekt });
-      ownCard(raw, me, "ergänzt sie");
+      ownCard(ctx, projekt, raw, me, "ergänzt sie");
       const wanted = { werte, zitat, plan, labels: raw.labels, belegt, nach };
       const next = supplement(raw.text, wanted);
       if (!next.dazu.length) return { text: raw.text, dazu, versuche: attempt };
@@ -406,7 +406,7 @@ export async function addSubSteps(ctx, { projekt = ctx.project, nummer, unter = 
   const steps = await locked(ctx, repo, card, async () => {
     for (let attempt = 1; attempt <= 3; attempt += 1) {
       const raw = await gitHub.readIssue(ctx, repo, card, { projekt });
-      ownCard(raw, me, "ergänzt sie");
+      ownCard(ctx, projekt, raw, me, "ergänzt sie");
       const plan = checklist(raw.text);
       if (!plan.length) throw new HarnessError(`Karte ${card} hat noch keinen Plan. Trag ihn mit „harness karte ergaenzen ${card} -- <Schritt> <Schritt>“ ein.`, "KEIN_PLAN");
       const fresh = schritte.filter((step) => !plan.some((entry) => entry.text === step));

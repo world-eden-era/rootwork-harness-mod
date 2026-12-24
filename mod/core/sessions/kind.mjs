@@ -89,7 +89,7 @@ const entryOf = (own, id) => { const entry = ((own.sitzungen ??= {})[id] ??= {})
 
 /** Was nach der Wahl zu tun ist. */
 export const NEXT = {
-  neu: (projekt) => `Leg ${projekt ? `das Projekt ${projekt}` : "das Projekt"} jetzt an.`,
+  neu: (projekt) => `Leg ${projekt ? `das Projekt ${projekt}` : "das Projekt"} jetzt an, wie es der Skill „projekt-anlegen“ beschreibt.`,
   bestehend: () => "Seine Einstellungen gelten jetzt in dieser Sitzung.",
   recherche: () => "Hier wird gelesen und geantwortet; eine Karte braucht es erst, wenn sich Dateien ändern sollen.",
   direkt: (projekt, card) => (card ? `Erledige Karte ${card.nummer} mit allen Unterpunkten.` : "Es fehlt noch die Karte: Beginne sie mit „harness karte beginnen <Nummer>“."),

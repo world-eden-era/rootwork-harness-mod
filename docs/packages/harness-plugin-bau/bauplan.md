@@ -2,6 +2,8 @@
 
 Stand 21.12.2026. Quellen: die 35 Entscheidungen des Owners (`W/docs/packages/neubau-funktionsliste/entscheidungen.md`), der Beschluss zum Kartenmodell daneben, die Liste der Anzeigen und Knöpfe (`docs/liste-anzeigen-und-knoepfe.md`), die Entscheidungsliste (`docs/entscheidungen-orchestrator.md`, „Frage N“) und die Messungen (`messungen.md`). Widerspricht dieser Plan einer Entscheidung, gilt die Entscheidung.
 
+**Was hier nicht nachzulesen ist:** Die 35 Entscheidungen des Owners und der Beschluss zum Kartenmodell liegen nur auf dem anderen Rechner, in der Werkbank `rootwork-harness-live-1` unter `docs/packages/neubau-funktionsliste/`. Auf GitHub liegen sie nicht (nachgesehen am 24.12.2026 in allen Zweigen von `rootwork-harness` und `rootwork-harness-setup`). Wo es auf ihren Wortlaut ankommt, zitiert ihn `docs/entscheidungen-orchestrator.md` als „Im Plan steht: …“. Was seit dem 24.12.2026 anders gilt, steht dort in Teil 5 und geht diesem Bauplan vor.
+
 W = Werkbank `rootwork-harness-live-1`, M = dieses Repo, H = der Harness-Ordner einer Installation.
 
 ## 1. Regeln für jeden, der hier baut

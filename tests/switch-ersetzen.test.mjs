@@ -191,9 +191,12 @@ test("Entfernen nach dem Umstellen stellt den alten Harness ganz wieder her", (t
 test("Jeder neue Name, den die Umstellung nennt, gibt es wirklich", () => {
   const areas = { karte: cards, repo: repoCommands, sitzung: sessions };
   const plugin = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "mod");
+  // Was super-board selbst ins Projekt mitbringt, steht in der Liste, nach der der Harness es einrichtet.
+  const packed = JSON.parse(/PACK_SKILLS = (\[[^\]]+\])/u.exec(fs.readFileSync(path.join(plugin, "core", "software", "commands.mjs"), "utf8"))[1]);
   for (const target of Object.values(RENAMED).flatMap(Object.values)) {
-    const skill = /^der Skill (\S+)$/u.exec(target)?.[1];
-    if (skill) assert.ok(fs.existsSync(path.join(plugin, "skills", skill, "SKILL.md")), target);
+    const [, skill, foreign] = /^der Skill (\S+)( von super-board)?$/u.exec(target) ?? [];
+    if (foreign) assert.ok(packed.includes(skill), target);
+    else if (skill) assert.ok(fs.existsSync(path.join(plugin, "skills", skill, "SKILL.md")), target);
     else { const [, area, name] = target.split(" "); assert.ok(areas[area]?.[name], target); }
   }
 });

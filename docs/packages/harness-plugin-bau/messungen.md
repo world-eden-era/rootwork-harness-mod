@@ -84,7 +84,10 @@ Einstellungen des alten Harness, die seine Anleitungen nennen: `karten.ready`, `
   - `rootwork-harness:bauer`, bestellt ohne Modell und Aufwand, lief mit den eingestellten Werten (Haiku, niedrig) und bekam den Regelblock.
   - Die Sitzung war mit Haiku und Aufwand niedrig gestartet. Nach `modellEinsetzen: alle` und Orchestrator auf Sonnet und mittel nennt das Protokoll je Antwort `claude-sonnet-5-5` und `"effort":"medium"`. Der Fensterteil stellt also Modell und Aufwand einer Sitzung der App um.
   - `CLAUDE_ENV_FILE` im PowerShell-Werkzeug: Jeder Wert mit `/` oder `\` fehlt dort, in jeder Schreibweise (einfache, doppelte, keine Anführungszeichen, verdoppelte Schrägstriche); Werte ohne Schrägstrich kommen an (`a:b`, `a b`). In Bash kommen alle an. Gemessen mit kurzen Läufen von `claude -p`, eine Schreibweise je Lauf, und in der App. Darum setzt `core/profiles/pre-tool.mjs` die Pfade der Konten vor jeden PowerShell-Befehl; danach gaben beide Werkzeuge in der App denselben Ordner aus.
-  - Nicht gemessen: eine Untersitzung, die das Plugin selbst mit der Zeile „Agententyp“ startet. Die App lässt neue Sitzungen nur auf ein Wort des Owners zu.
+  - Nicht gemessen: eine eigene Sitzung (`start_session`), die mit der Zeile „Agententyp“ startet. Die App lässt neue Sitzungen nur auf ein Wort des Owners zu.
+- Gemessen am 24.12.2026 in der Desktop-App (Version 2.1.355) an den Mitschriften der Agenten (`message.model` und `effort` je Antwort):
+  - **Werkzeug `Agent`:** Ein Helfer, bestellt ohne Modell und Aufwand, lief auf `claude-sonnet-5-6` mit `xhigh`, den Werten des Bauers in diesem Harness.
+  - **super-board über das Werkzeug `Workflow`** (Testlauf 3, `docs/testlauf-ohne-code.md`): Bauer für leichte Karten `claude-haiku-5-5` mit `xhigh`, Tester `claude-haiku-5-5` mit `medium`, Prüfer `claude-haiku-5-5` mit `xhigh`; genau die eingestellten Werte. Vorprüfung (`claude-sonnet-5-6`) und Einstufung (`claude-haiku-5-5`), beide `medium`, behalten die Modelle von super-board.
 
 ## 6. Farben
 
