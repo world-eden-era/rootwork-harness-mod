@@ -1,7 +1,7 @@
 # Karte: Fenster des Prototyps modern gestalten, Schalter für automatisches Aktualisieren
 
 **Weg:** einfach
-**Status:** offen
+**Status:** geht seit dem 24.12.2026 in Karte 1 auf GitHub weiter (https://github.com/world-eden-era/rootwork-harness-mod/issues/1, Schritte „Leiste und Fenster“ und „in der App ansehen“); hier wird nichts mehr abgehakt
 
 **Problem:** Das Seitenfenster des Prototyps besteht fast nur aus Text und Aufklappzeilen und wirkt dem Owner unübersichtlich und grafisch beschränkt; dazu hat die Sitzung empfohlen, die Wahl „Automatisch“ beim Aktualisieren zu streichen, was der Owner nicht will.
 **Intent:** Der Owner soll auf einen Blick sehen, was der Harness gerade tut und wie es ihm geht, und alles Einstellbare an einem klaren Platz finden; die Wahl, ob automatisch aktualisiert wird, bleibt ein An/Aus-Schalter in seiner Hand.

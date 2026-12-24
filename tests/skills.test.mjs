@@ -20,7 +20,7 @@ test("Jeder Befehl und jeder Skill, den ein Text des Plugins nennt, ist da", asy
   let seen = 0;
   for (const file of files) {
     const text = read(file);
-    for (const [, area, command] of text.matchAll(/[`„"]harness ([a-z]+) ([a-z-]+)/gu)) {
+    for (const [, area, command] of text.matchAll(/[`„"]harness ([a-z]+) ([a-z][a-z-]*)/gu)) {
       seen += 1;
       assert.ok(commands[area]?.[command], `${file}: „harness ${area} ${command}“ gibt es nicht`);
     }

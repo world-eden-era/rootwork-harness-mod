@@ -1,7 +1,7 @@
 # Karte: Frontend-Prototyp des Harness-Plugins für Claude
 
 **Weg:** einfach
-**Status:** offen
+**Status:** geht seit dem 24.12.2026 in Karte 1 auf GitHub weiter (https://github.com/world-eden-era/rootwork-harness-mod/issues/1, Schritte „Leiste und Fenster“ und „in der App ansehen“); hier wird nichts mehr abgehakt
 
 **Problem:** Der Neubau des Harness als Plugin für Claude hat noch kein Gesicht: Die Backend-Sitzung auf dem anderen Rechner weiß nicht, welche Anzeigen und Knöpfe das Plugin hat und welcher Befehl hinter jedem Knopf laufen muss, und der Owner versteht das Backend nicht gut genug, um es ohne ein sichtbares Bild festzulegen.
 **Intent:** Der Owner legt zuerst optisch fest, was das Plugin anzeigt und was jeder Knopf tut; das Backend wird danach genau dafür gebaut, nichts anderes und nichts, was niemand gefordert hat.
