@@ -5,16 +5,33 @@ import { HarnessError } from "../lib/result.mjs";
 import { effective } from "../lib/settings.mjs";
 import { account, gh, repoOf } from "../cards/github.mjs";
 import { demandRelease, move, readCard, remember, setStatus, typeFor } from "../cards/index.mjs";
-import { onBoard } from "../cards/way.mjs";
+import { onBoard, wayOf } from "../cards/way.mjs";
 import { currentBranch } from "../guards/shell.mjs";
 import { projectOf } from "../lib/root.mjs";
+import { settle } from "./kind.mjs";
 import * as store from "./store.mjs";
 
 export { typeOf } from "./store.mjs";
 
+/**
+ * Der Weg einer Sitzung ({ wert, ebene, id }): Das Etikett ihrer Karte geht vor, sonst gilt, was eingestellt ist. Hat der Mensch sie auf „Direkt“ gestellt, erledigt sie die Karte selbst; das
+ * Etikett sagt dann nur noch, wie die Karte getestet und geprüft wird. Ohne `labels` zählt, was zuletzt an der Karte stand; ist auch das nicht bekannt, was der Sitzung zuletzt gesagt wurde.
+ */
+export function sessionWay(ctx, record, { projekt = ctx.project, labels = null } = {}) {
+  const id = record?.id ?? ctx.session;
+  const set = effective(ctx.settings, { sitzung: id, projekt }, "arbeitsweg");
+  const card = store.ownCard(record);
+  if (!card || (set.wert === "direkt" && set.ebene === "sitzung")) return set;
+  const known = labels ?? (record.stand?.nummer === card.nummer && record.stand.projekt === card.projekt ? record.stand.karte.labels : null);
+  const told = record.angesagt;
+  if (!known) return told?.wegVon === "karte" && told.karte === card.nummer ? { wert: told.weg, ebene: "karte", id: card.nummer } : set;
+  const found = wayOf(ctx, { labels: known, projekt: card.projekt, sitzung: id });
+  return found.etikett ? { wert: found.weg, ebene: "karte", id: card.nummer } : set;
+}
+
 /** Als was eine Sitzung arbeitet: ihr Agententyp; hat ein Mensch sie geöffnet, ist sie auf den Wegen von super-board der Orchestrator und sonst einfach die Sitzung. */
 export function roleOf(ctx, record, projekt = record?.projekt ?? ctx.project) {
-  return store.typeOf(record) ?? (onBoard(effective(ctx.settings, { sitzung: record?.id ?? ctx.session, projekt }, "arbeitsweg").wert) ? "orchestrator" : "sitzung");
+  return store.typeOf(record) ?? (onBoard(sessionWay(ctx, record, { projekt }).wert) ? "orchestrator" : "sitzung");
 }
 
 /** Eine Sitzung beginnt eine Karte: Zuständigkeit, Spalte, Statuskommentar, Merker. */
@@ -38,24 +55,24 @@ export async function startCard(ctx, { card, type }) {
   if (builds && [null, "Backlog", "Ready"].includes(spalte)) spalte = (await move(ctx, { projekt, nummer: found.nummer, spalte: "Building", intern: true })).spalte;
   const next = found.plan.findIndex((step) => step.stand !== "erledigt");
   if (ctx.session) {
-    await store.update(ctx.harness, ctx.session, (record) => {
+    const record = await store.update(ctx.harness, ctx.session, (record) => {
       store.openCard(record, { projekt, repo, nummer: found.nummer, titel: found.titel, agent: ctx.agent ?? null, typ, seit: Date.now() });
       // Der Typ eines Agenten gilt für ihn, nicht für die Sitzung, die ihn gestartet hat.
       if (!ctx.agent && typ !== "sitzung") record.typ = typ;
       record.projekt ??= projekt;
       record.ende = null;
     });
+    if (!ctx.agent) await settle(ctx, record);
     if (builds) await remember(ctx, `${repo}#${found.nummer}`);
   }
   await setStatus(ctx, { projekt, nummer: found.nummer, typ, stand: "laeuft", schritt: next < 0 ? null : next + 1, text: next < 0 ? "" : found.plan[next].text });
   return { nummer: found.nummer, titel: found.titel, spalte, typ, weg: found.weg, danach: found.danach };
 }
 
-/** Auf den Wegen von super-board laufen höchstens `board.gleichzeitig` Karten zugleich; gezählt werden Bauten dieses Harness, die sich in `live.stillMinuten` gemeldet haben. */
+/** Auf den Wegen von super-board laufen höchstens `board.gleichzeitig` Karten zugleich; gezählt werden die Bauten der Sitzungen, die noch laufen. */
 function roomFor(ctx, card) {
   const { settings } = ctx;
-  const since = Date.now() - settings.live.stillMinuten * 60000;
-  const busy = store.all(ctx.harness).filter((record) => !record.ende && record.benutzt >= since).flatMap((record) => store.cardsOf(record))
+  const busy = store.all(ctx.harness).filter((record) => !record.ende).flatMap((record) => store.cardsOf(record))
     .filter((entry) => entry.typ === "bauer" && !(entry.nummer === card.nummer && entry.repo?.toLowerCase() === card.repo?.toLowerCase())).map((entry) => `${entry.repo}#${entry.nummer}`);
   const count = new Set(busy).size;
   if (count >= settings.board.gleichzeitig) throw new HarnessError(`Es laufen schon ${count} Karten gleichzeitig, mehr sind nicht erlaubt (Einstellung „board.gleichzeitig“). Warte, bis eine davon weiter ist.`, "VOLL");
@@ -105,7 +122,7 @@ export async function current(ctx, session = ctx.session, agent = ctx.agent, fol
   return { ...card, typ, karte: { nummer: card.nummer, titel: card.titel } };
 }
 
-/** Die Sitzungen dieses Harness, die noch laufen. */
+/** Die Sitzungen dieses Harness, die noch laufen (store.all: eine abgestürzte zählt nicht). */
 export function list(ctx) {
   return store.all(ctx.harness).filter((record) => !record.ende).sort((a, b) => (b.benutzt ?? 0) - (a.benutzt ?? 0)).map((record) => {
     const card = store.cardOf(record);

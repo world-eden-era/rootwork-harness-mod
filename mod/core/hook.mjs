@@ -24,7 +24,7 @@ export const HANDLERS = {
     { file: "repo/session-start.mjs" },
     { file: "update/session-start.mjs", beside: true },
   ],
-  UserPromptSubmit: [{ file: "rules/prompt.mjs" }],
+  UserPromptSubmit: [{ file: "sessions/prompt.mjs", beside: true }, { file: "rules/prompt.mjs" }, { file: "rules/news.mjs" }],
   SubagentStart: [{ file: "rules/subagent-start.mjs" }],
   PreToolUse: [
     { file: "guards/github-delete.mjs", tools: OUTWARD, outward: true, beside: true },
@@ -37,7 +37,10 @@ export const HANDLERS = {
     // Was die Eingabe ändert, bekommt den Aufruf, wie er ist.
     { file: "models/pre-tool.mjs", tools: START, beside: true, raw: true },
     { file: "profiles/pre-tool.mjs", tools: /^PowerShell$/u, beside: true, raw: true },
+    { file: "sessions/alive.mjs", beside: true },
     { file: "sessions/pre-tool.mjs", tools: /^(Bash|PowerShell)$/u, beside: true, raw: true },
+    { file: "rules/pre-tool.mjs", tools: /^(Agent|Task)$/u, raw: true },
+    { file: "rules/agent-role.mjs" },
   ],
   Stop: [{ file: "guards/way-stop.mjs" }, { file: "repo/stop.mjs" }],
   SessionEnd: [{ file: "sessions/session-end.mjs", beside: true }],
@@ -55,10 +58,12 @@ export function logError(harness, where, error) {
 /** Führt die Module eines Ereignisses aus und fügt ihre Antworten zusammen. `load` ist für Tests ersetzbar. */
 export async function handle(input, { env = process.env, handlers = HANDLERS, load = (file) => import(pathToFileURL(file).href), root = pluginRoot } = {}) {
   const event = input.hook_event_name;
+  // Fasst Claude den Verlauf eines Unteragenten zusammen, kommt dafür ein Sitzungsstart mit dessen Kennung (gemessen am 24.12.2026): Er bekommt das eines Agenten, und die Sitzung bleibt unberührt.
+  const list = handlers[event === "SessionStart" && input.agent_id ? "SubagentStart" : event];
   const cwd = input.cwd || process.cwd();
   // Wechselt eine Sitzung des Harness in einen Ordner außerhalb, gelten ihre Sperren weiter; eine Sitzung, die außerhalb begonnen hat, geht ihn nichts an.
   const harness = findHarness({ cwd, env, root }) ?? (env.CLAUDE_PROJECT_DIR ? findHarness({ cwd: env.CLAUDE_PROJECT_DIR, env, root }) : null);
-  if (!harness || !handlers[event]) return null;
+  if (!harness || !list) return null;
   let settings;
   try { settings = readSettings(harness); }
   catch (error) { logError(harness, "Einstellungen", error); const { withDefaults } = await import("./lib/settings.mjs"); settings = withDefaults({}); }
@@ -68,7 +73,7 @@ export async function handle(input, { env = process.env, handlers = HANDLERS, lo
   const ctx = { harness, cwd, env, settings, pluginRoot: root, version: version(), session: input.session_id ?? null, agent: input.agent_id ?? null, agentType: input.agent_type ?? null, project: projectAt(cwd), oldHarness: old };
   const hints = []; const contexts = [];
   let updatedInput = null; let toolInput = input.tool_input;
-  for (const entry of handlers[event]) {
+  for (const entry of list) {
     const seen = entry.raw ? { name: input.tool_name, input: toolInput, cwd: null } : knownTool(input.tool_name, toolInput);
     if (entry.tools && !entry.tools.test(seen.name ?? "")) continue;
     if (old && !entry.beside) continue;
@@ -104,6 +109,7 @@ function deny(event, reason) {
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   try {
     const answer = await handle(JSON.parse(fs.readFileSync(0, "utf8")));
-    if (answer) process.stdout.write(JSON.stringify(answer));
+    // Ein Gang zu GitHub, auf den ein Modul nicht länger gewartet hat, hielte sonst den ganzen Hook auf.
+    process.stdout.write(answer ? JSON.stringify(answer) : "", () => process.exit(0));
   } catch { /* Eine unlesbare Eingabe stört die Sitzung nie. */ }
 }

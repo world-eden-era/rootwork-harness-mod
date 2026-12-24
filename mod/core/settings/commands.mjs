@@ -2,31 +2,40 @@
 import { AGENT_NAMES, HARNESS_FIELDS, LEVEL_FIELDS } from "../lib/defaults.mjs";
 import { done, HarnessError } from "../lib/result.mjs";
 import { terminalCommand } from "../lib/root.mjs";
-import { effective, fieldOf, setField, value } from "../lib/settings.mjs";
+import { effective, fieldOf, placeWords, setField, value } from "../lib/settings.mjs";
+import { demandProject, demandSession, projectOfSession } from "../sessions/kind.mjs";
 
-const LEVEL_NAMES = { harness: "für den ganzen Harness", projekt: "für das Projekt", sitzung: "für die Sitzung" };
+const LEVELS = ["harness", "projekt", "sitzung"];
 
-/** Ebene und Kennung aus den Schaltern: --ebene, sonst die genaueste genannte. */
+/** Ebene und Kennung aus den Schaltern: --ebene, sonst die genaueste genannte. Was es nicht gibt, ist ein Fehler: Ein Wert dafür gälte nie. */
 export function targetOf(ctx, args) {
   const ebene = typeof args.ebene === "string" ? args.ebene : typeof args.sitzung === "string" ? "sitzung" : typeof args.projekt === "string" ? "projekt" : "harness";
-  if (!LEVEL_NAMES[ebene]) throw new HarnessError(`Die Ebene „${ebene}“ gibt es nicht. Es gibt: harness, projekt, sitzung.`, "EBENE_UNBEKANNT");
-  const id = ebene === "sitzung" ? ctx.session : ebene === "projekt" ? ctx.project : null;
-  return { ebene, id };
+  if (!LEVELS.includes(ebene)) throw new HarnessError(`Die Ebene „${ebene}“ gibt es nicht. Es gibt: harness, projekt, sitzung.`, "EBENE_UNBEKANNT");
+  if (ebene === "sitzung") return { ebene, id: ctx.session && demandSession(ctx, ctx.session) };
+  if (ebene === "projekt") return { ebene, id: typeof args.projekt === "string" ? demandProject(ctx, args.projekt) : ctx.project };
+  return { ebene, id: null };
 }
-const inWords = (wert) => (wert === null || wert === undefined ? "leer" : Array.isArray(wert) ? wert.map((entry) => (typeof entry === "string" ? entry : entry.name ?? JSON.stringify(entry))).join(", ") || "leer" : typeof wert === "boolean" ? (wert ? "an" : "aus") : typeof wert === "object" ? JSON.stringify(wert) : String(wert));
+export const inWords = (wert) => (wert === null || wert === undefined ? "leer" : Array.isArray(wert) ? wert.map((entry) => (typeof entry === "string" ? entry : entry.name ?? JSON.stringify(entry))).join(", ") || "leer" : typeof wert === "boolean" ? (wert ? "an" : "aus") : typeof wert === "object" ? JSON.stringify(wert) : String(wert));
+
+/** Alle Einstellungen, die es je Ebene gibt, mit dem Wert, der für dieses Ziel gilt, und der Ebene, von der er kommt. */
+export function levelRows(settings, target) {
+  const names = Object.keys(LEVEL_FIELDS).flatMap((name) => (name.includes("<typ>") ? Object.keys(AGENT_NAMES).map((type) => name.replace("<typ>", type)) : [name]));
+  return names.map((name) => ({ feld: name, ...effective(settings, target, name) }));
+}
 
 export const commands = {
   zeigen: {
     hilfe: "[--feld <Name>] [--projekt <Name>|--sitzung <Kennung>]",
     run(ctx, args) {
-      const target = { sitzung: typeof args.sitzung === "string" ? args.sitzung : null, projekt: typeof args.projekt === "string" ? args.projekt : null };
-      const names = Object.keys(LEVEL_FIELDS).flatMap((name) => (name.includes("<typ>") ? Object.keys(AGENT_NAMES).map((type) => name.replace("<typ>", type)) : [name]));
+      // In einer Sitzung zählt immer, was für sie selbst gewählt ist, auch wenn sie nach einem anderen Projekt fragt: So rechnen auch die Karten und Sperren.
+      const target = { sitzung: typeof args.sitzung === "string" ? demandSession(ctx, args.sitzung) : ctx.session, projekt: typeof args.projekt === "string" ? demandProject(ctx, args.projekt) : projectOfSession(ctx) };
       const rows = [
-        ...names.map((name) => ({ feld: name, ...effective(ctx.settings, target, name) })),
+        ...levelRows(ctx.settings, target),
         ...Object.keys(HARNESS_FIELDS).map((name) => ({ feld: name, wert: value(ctx.settings, name), ebene: "harness", id: null })),
       ].filter((row) => !args.feld || row.feld === args.feld);
       if (!rows.length) throw new HarnessError(`Eine Einstellung „${args.feld}“ gibt es nicht. „harness einstellung erklaeren“ nennt alle.`, "FELD_UNBEKANNT");
-      return { ...done(rows.length === 1 ? `${rows[0].feld}: ${inWords(rows[0].wert)}` : `${rows.length} Einstellungen gelten.`, { einstellungen: rows }), text: rows.length === 1 ? undefined : rows.map((row) => `${row.feld}: ${inWords(row.wert)}`).join("\n") };
+      const line = (row) => `${row.feld}: ${inWords(row.wert)}${row.ebene ? ` (eingestellt ${placeWords(row, ctx.session)})` : ""}`;
+      return { ...done(rows.length === 1 ? line(rows[0]) : `${rows.length} Einstellungen gelten.`, { einstellungen: rows }), text: rows.length === 1 ? undefined : rows.map(line).join("\n") };
     },
   },
   setzen: {
@@ -43,8 +52,11 @@ export const commands = {
       const reset = Boolean(args["von-oben"]);
       if (!reset && args.wert === undefined) throw new HarnessError("Es fehlt der neue Wert (--wert) oder --von-oben.", "WERT_FEHLT");
       const settings = await setField(ctx.harness, { ebene, id, feld, wert: reset ? null : args.wert });
-      const now = HARNESS_FIELDS[feld] ? { wert: value(settings, feld) } : effective(settings, ebene === "harness" ? {} : { [ebene]: id }, feld);
-      return done(`Gespeichert ${LEVEL_NAMES[ebene]}${id && ebene === "projekt" ? ` ${id}` : ""}: ${feld} ist jetzt ${inWords(now.wert)}${reset && ebene !== "harness" ? " (von oben)" : ""}.`, { feld, ebene, id, ...now });
+      const own = { ebene, id };
+      const now = HARNESS_FIELDS[feld] ? { ...own, wert: value(settings, feld) } : effective(settings, ebene === "sitzung" ? { sitzung: id, projekt: projectOfSession(ctx, id) } : ebene === "projekt" ? { projekt: id } : {}, feld);
+      const mine = ctx.env.CLAUDE_CODE_SESSION_ID ?? null;
+      const what = reset && ebene !== "harness" ? `kommt jetzt von oben. Es gilt ${inWords(now.wert)}${now.ebene ? ` (eingestellt ${placeWords(now, mine)})` : ""}` : `ist jetzt ${inWords(now.wert)}`;
+      return done(`Gespeichert ${placeWords(own, mine)}: ${feld} ${what}.`, { feld, ...own, ...now });
     },
   },
   erklaeren: {

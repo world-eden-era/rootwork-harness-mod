@@ -22,59 +22,62 @@ test("Regelblock: höchstens 15 Regeln, je eine Zeile, ohne Zitate und ohne Fund
   for (const needed of [/super-board/u, /direkt .*einfach .*erweitert .*software/u, /Geprüft gegen:/u]) assert.match(block, needed);
 });
 
-test("Bei jeder Nachricht kommt der Block", (t) => {
-  const h = makeHarness(t);
+test("Bei jeder Nachricht kommt der Block; ist der Sitzung schon alles gesagt, kommt nichts dazu", (t) => {
+  const h = makeHarness(t, { settings: { startfrage: false } });
+  h.hook({ hook_event_name: "SessionStart", source: "startup" });
   assert.equal(context(h.hook({ hook_event_name: "UserPromptSubmit", prompt: "Hallo" })), rules("block.md"));
 });
 
-test("Agenten bekommen den Block; im Projekt mit Software-Weg dazu die Regeln für Tester und Prüfer, auch als Agent eines Workflows", async (t) => {
+test("Agenten bekommen den Block mit dem geltenden Weg; auf dem Software-Weg dazu die Regeln für Tester und Prüfer, auch als Agent eines Workflows", async (t) => {
   const h = makeHarness(t);
   const dir = project(h);
-  const start = (cwd) => context(h.hook({ hook_event_name: "SubagentStart", agent_type: "workflow-subagent" }, { cwd }));
-  assert.equal(start(dir), rules("block.md"));
+  const start = (cwd) => context(h.hook({ hook_event_name: "SubagentStart", agent_id: "a-1", agent_type: "workflow-subagent" }, { cwd }));
+  assert.equal(start(dir), `${rules("block.md")}\n\nHier gilt der erweiterte Weg (eingestellt für den ganzen Harness). Projekt: app.`);
   await software(h);
-  assert.equal(start(dir), `${rules("block.md")}\n\n${rules("checkers.md")}`);
-  assert.equal(start(h.harness), rules("block.md"), "der Harness selbst ist kein Projekt");
+  assert.equal(start(dir), `${rules("block.md")}\n\nHier gilt der Software-Weg (eingestellt für das Projekt app). Projekt: app.\n\n${rules("checkers.md")}`);
+  assert.doesNotMatch(start(h.harness), /testest oder prüfst/u, "der Harness selbst ist noch auf dem erweiterten Weg");
+  await setField(h.harness, { ebene: "harness", feld: "arbeitsweg", wert: "software" });
+  assert.ok(start(h.harness).endsWith(rules("checkers.md")), "steht der ganze Harness auf Software, gelten sie auch in seinem Ordner");
 });
 
 test("Start: der geltende Weg in einem Satz, mit seiner Herkunft", async (t) => {
   const h = makeHarness(t);
-  assert.match(sessionStart({}, session(h)).context, /^Hier gilt der erweiterte Weg \(eingestellt für den ganzen Harness\)/u);
+  assert.match((await sessionStart({}, session(h))).context, /^Hier gilt der erweiterte Weg \(eingestellt für den ganzen Harness\)/u);
   await software(h);
-  assert.match(sessionStart({}, session(h, { project: "app" })).context, /^Hier gilt der Software-Weg \(eingestellt für das Projekt app\)/u);
+  assert.match((await sessionStart({}, session(h, { project: "app" }))).context, /^Hier gilt der Software-Weg \(eingestellt für das Projekt app\)/u);
   await setField(h.harness, { ebene: "sitzung", id: "s-1", feld: "arbeitsweg", wert: "direkt" });
-  assert.match(sessionStart({}, session(h, { project: "app" })).context, /^Hier gilt der direkte Weg \(eingestellt für diese Sitzung\): du erledigst die Arbeit an einer Karte, die es schon gibt/u);
+  assert.match((await sessionStart({}, session(h, { project: "app" }))).context, /^Hier gilt der direkte Weg \(eingestellt für diese Sitzung\): du erledigst die Arbeit an einer Karte, die es schon gibt/u);
   await setField(h.harness, { ebene: "sitzung", id: "s-1", feld: "arbeitsweg", wert: "einfach" });
-  assert.match(sessionStart({}, session(h, { project: "app" })).context, /^Hier gilt der einfache Weg /u);
+  assert.match((await sessionStart({}, session(h, { project: "app" }))).context, /^Hier gilt der einfache Weg /u);
 });
 
-test("Start: die Rollentabelle des Harness, wenn es sie gibt", (t) => {
+test("Start: die Rollentabelle des Harness, wenn es sie gibt", async (t) => {
   const h = makeHarness(t);
-  assert.doesNotMatch(sessionStart({}, session(h)).context, /Rollen der Sitzungen/u);
+  assert.doesNotMatch((await sessionStart({}, session(h))).context, /Rollen der Sitzungen/u);
   write(path.join(h.harness, "docs", "08-sessions-rollen.md"), [
     "# Rollen", "", "| Session-Titel | Rolle | seit |", "|---|---|---|",
     "| **Orchestrator** (diese Sitzung) | `hält den Stand` | seit 01.12.2026 |", `| Bau | ${"baut sehr viel ".repeat(20)}| 02.12.2026 |`, "",
   ].join("\n"));
-  const text = sessionStart({}, session(h)).context;
+  const text = (await sessionStart({}, session(h))).context;
   assert.match(text, /\n- Orchestrator: hält den Stand \(seit 01\.12\.2026\)\n/u);
   assert.match(text, /- Bau: (baut sehr viel )+.* … \(seit 02\.12\.2026\)/u);
   assert.doesNotMatch(text, /Session-Titel/u);
 });
 
 test("Start: ein zu langer Block wird einmal beim Start gemeldet und nicht gekürzt", async (t) => {
-  const h = makeHarness(t);
-  assert.doesNotMatch(sessionStart({ source: "startup" }, session(h)).context, /Regelblock hat/u);
+  const h = makeHarness(t, { settings: { startfrage: false } });
+  assert.doesNotMatch((await sessionStart({ source: "startup" }, session(h))).context, /Regelblock hat/u);
   await setField(h.harness, { ebene: "harness", feld: "regeln.hoechstens", wert: "10" });
-  assert.match(sessionStart({ source: "startup" }, session(h)).context, /Der Regelblock hat 15 Regeln, eingestellt sind höchstens 10/u);
-  assert.doesNotMatch(sessionStart({ source: "compact" }, session(h)).context, /Regelblock hat/u);
-  assert.equal(context(h.hook({ hook_event_name: "UserPromptSubmit" })), rules("block.md"));
+  assert.match((await sessionStart({ source: "startup" }, session(h))).context, /Der Regelblock hat 15 Regeln, eingestellt sind höchstens 10/u);
+  assert.doesNotMatch((await sessionStart({ source: "compact" }, session(h))).context, /Regelblock hat/u);
+  assert.ok(context(h.hook({ hook_event_name: "UserPromptSubmit" })).startsWith(rules("block.md")));
 });
 
 test("Start: ein Lauf ohne Bedienung im Software-Weg bekommt die Prüfregeln, eine bediente Sitzung nicht", async (t) => {
   const h = makeHarness(t);
   await software(h);
-  const start = (attended, project) => sessionStart({}, session(h, { project, env: { ...h.env, CLAUDE_CODE_SESSION_ATTENDED: attended } })).context;
-  assert.ok(start("0", "app").includes(rules("checkers.md")));
-  assert.ok(!start("1", "app").includes(rules("checkers.md")));
-  assert.ok(!start("0", null).includes(rules("checkers.md")));
+  const start = async (attended, project) => (await sessionStart({}, session(h, { project, env: { ...h.env, CLAUDE_CODE_SESSION_ATTENDED: attended } }))).context;
+  assert.ok((await start("0", "app")).includes(rules("checkers.md")));
+  assert.ok(!(await start("1", "app")).includes(rules("checkers.md")));
+  assert.ok(!(await start("0", null)).includes(rules("checkers.md")));
 });
