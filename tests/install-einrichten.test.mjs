@@ -109,6 +109,27 @@ test("Zwei Harnesse nebeneinander laden je ihr eigenes Plugin, Entfernen des ein
   assert.deepEqual(other.filter((id) => ["plugin", "claude-eintrag", "eingeschaltet", "git-schutz"].includes(id)), [], "Dem anderen fehlt dadurch nichts");
 });
 
+test("Lehnt Claude das Plugin ab, gilt der Harness überall als nicht fertig eingerichtet, bis ein Lauf durchkommt; ein späterer Fehler nimmt das nicht zurück", (t) => {
+  const box = sandbox(t);
+  const mode = path.join(box.home, ".claude", "fake-modus.json");
+  const record = () => read(path.join(box.harness, ".rootwork-harness", "install.json"));
+  const finished = () => [installer(box, ["status"]).daten.eingerichtet, installer(box, ["doctor"]).daten.eingerichtet, !record().unfertig];
+  for (const lauf of ["erster", "zweiter"]) {
+    write(mode, { install: "Plugin-Speicher ist nicht beschreibbar" });
+    const failed = installer(box, ["install"]);
+    assert.equal(failed.ok, false, lauf);
+    assert.match(failed.satz, /Plugin-Speicher ist nicht beschreibbar.*noch nicht fertig/u);
+    assert.deepEqual(finished(), [false, false, false], lauf);
+    assert.ok(installer(box, ["doctor"]).daten.punkte.some((entry) => entry.id === "einrichtung" && entry.stufe === "fehler"));
+  }
+  fs.rmSync(mode);
+  assert.equal(installer(box, ["install"]).ok, true);
+  assert.deepEqual(finished(), [true, true, true]);
+  write(mode, { list: "Claude antwortet gerade nicht" });
+  assert.equal(installer(box, ["install"]).ok, false);
+  assert.equal(record().unfertig, undefined, "Eingerichtet war er schon");
+});
+
 test("Ohne claude wird nichts angelegt", (t) => {
   const box = sandbox(t);
   box.env.ROOTWORK_CLAUDE = path.join(box.base, "gibt-es-nicht.exe");

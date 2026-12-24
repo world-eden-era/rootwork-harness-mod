@@ -145,7 +145,8 @@ export async function install({ harness, env, projects = [], withProjects = true
   // Festgehalten wird jeder Schritt sofort: Bricht einer ab, macht ein zweiter Lauf dort weiter, und Entfernen findet alles wieder.
   const keep = (change) => remember(harness, change, { create: true });
   try {
-    await keep(() => {});
+    // Bis Claude das Plugin zum ersten Mal kennt, gilt der Harness überall als nicht eingerichtet, auch für den Installer und Rootwork.
+    await keep((record) => { if (!Object.keys(record).some((name) => name !== "schema")) record.unfertig = true; });
     fs.mkdirSync(projectsDir(harness), { recursive: true });
     const placed = placePlugin(harness, SOURCE);
     if (placed.changed) steps.push(placed.before ? `Plugin erneuert (Version ${placed.version})` : `Plugin eingerichtet (Version ${placed.version})`);
@@ -182,6 +183,7 @@ export async function install({ harness, env, projects = [], withProjects = true
     await enableFolder(harness, harness);
     const check = await state(harness, env, dirs[0]);
     if (!check.plugin || !check.eingeschaltet) throw new HarnessError(`Claude meldet das Plugin im Harness-Ordner nicht als eingeschaltet. Was fehlt, zeigt: ${ownCommand(harness, ["rechner", "pruefen"])}`, "NICHT_DA");
+    await keep((record) => { delete record.unfertig; });
     old = oldHarnessActive(harness) || isOldHarness(harness);
     points = await finish({ harness, env, given, steps, notes, extra: broken });
     forgetFailure(harness);
@@ -211,7 +213,7 @@ export async function refreshInstall({ harness, env, given = {}, allowOlder = fa
 
 export async function status({ harness, env }) {
   const record = readRecord(harness);
-  if (!record) return done(`In ${harness} ist der Harness nicht eingerichtet.`, { harness, eingerichtet: false });
+  if (!record || record.unfertig) return done(`In ${harness} ist der Harness nicht ${record ? "fertig " : ""}eingerichtet.`, { harness, eingerichtet: false });
   const claude = [];
   for (const dir of record.claude ?? []) claude.push(isDirectory(dir) ? await state(harness, env, dir) : { ordner: dir, marktplatz: false, plugin: false, eingeschaltet: false, version: null });
   const version = installedVersion(harness);
@@ -226,7 +228,7 @@ export async function doctor({ harness, env }) {
   }
   const points = await checkAfter({ harness, env });
   const errors = points.filter(isError);
-  const data = { harness, eingerichtet: true, version: installedVersion(harness), alterHarness: oldHarnessActive(harness) || isOldHarness(harness), probleme: errors.map((entry) => entry.satz), punkte: points };
+  const data = { harness, eingerichtet: !points.some((entry) => entry.id === "einrichtung"), version: installedVersion(harness), alterHarness: oldHarnessActive(harness) || isOldHarness(harness), probleme: errors.map((entry) => entry.satz), punkte: points };
   return errors.length ? { ok: false, satz: verdict(points), code: "PROBLEME", daten: data } : done(verdict(points), data);
 }
 

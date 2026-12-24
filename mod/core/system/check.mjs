@@ -32,7 +32,7 @@ function files({ harness }) {
   let record = null;
   try { record = readJson(installFile(harness)); }
   catch (error) { points.push(point("einrichtung", "fehler", `${installFile(harness)} lässt sich nicht lesen: ${error.message}.`, `Benenn die Datei um und richte noch einmal ein: ${repairCommand(harness)}`)); return points; }
-  if (!record) points.push(point("einrichtung", "fehler", "Der Harness ist in diesem Ordner nicht fertig eingerichtet.", repairCommand(harness)));
+  if (!record || record.unfertig) points.push(point("einrichtung", "fehler", "Der Harness ist in diesem Ordner nicht fertig eingerichtet.", repairCommand(harness)));
   return points;
 }
 
