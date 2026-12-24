@@ -4,18 +4,17 @@ import fs from "node:fs";
 import path from "node:path";
 import { liesKontenRegister } from "../accounts/einstellungen.mjs";
 import { ghBenutzerLesen } from "../accounts/env.mjs";
-import { COLUMNS, READY as READY_VALUES } from "../lib/defaults.mjs";
-import { comparable, isDirectory, isFile, readJson, readText } from "../lib/files.mjs";
+import { COLUMNS } from "../lib/defaults.mjs";
+import { comparable, damageOf, isDirectory, isFile, readJson, readText } from "../lib/files.mjs";
 import { HarnessError } from "../lib/result.mjs";
-import { OLD_FILES } from "../lib/root.mjs";
+import { OLD_FILES, terminalCommand } from "../lib/root.mjs";
 import { readOwn, settingsFile, value } from "../lib/settings.mjs";
 import { hooksDir } from "../update/repos.mjs";
-import { backupOf } from "./record.mjs";
+import { backupsOf } from "./record.mjs";
 
 const OLD_HOOKS = ["accounts-start", "arbeitsweg-sperre", "credential-scan-warn", "dashboard-ensure", "datenschutz-guard", "dod-guard", "freigabe-erfassen", "freigabe-sperre", "github-delete-guard",
   "onboarding-start", "ontologie-check", "owner-rules-start", "package-context", "pollution-warn", "pretool-regeln", "project-context", "prompt-form", "repo-status", "session-roles", "statusline", "uncommitted-warn", "unlazy-stop", "zugangsdaten-guard"];
 export const PRE_PUSH_MARK = "# rootwork-freigabe pre-push";
-export const SETTINGS_FILES = [path.join(".claude", "settings.json"), path.join(".claude", "settings.local.json")];
 
 const pattern = (settings) => new RegExp(`[\\\\/]\\.claude[\\\\/](${[...OLD_HOOKS, ...value(settings, "umstellung.alteHooks")].join("|")})\\.js(?![\\w-])`, "u");
 const isPlain = (own) => own !== null && typeof own === "object" && !Array.isArray(own);
@@ -23,7 +22,7 @@ const isPlain = (own) => own !== null && typeof own === "object" && !Array.isArr
 // Zwei Dateien (OLD_FILES) und ein Ordner, die es nur beim alten Harness gibt. Der Ordner .rootwork-harness zählt nicht: Den teilt er sich mit dem neuen.
 export const isOldHarness = (dir) => OLD_FILES.some((name) => isFile(path.join(dir, name))) || isDirectory(path.join(dir, "harness-core"));
 
-/** Der alte Harness zu diesem Ordner: { ordner, ort } mit ort „hier“, „sicherung“, „daneben“ oder „genannt“; null, wenn es keinen gibt. `from` ist ein genannter Ordner. */
+/** Der alte Harness zu diesem Ordner: { ordner, ort, weitere? } mit ort „hier“, „sicherung“, „daneben“ oder „genannt“; null, wenn es keinen gibt. `from` ist ein genannter Ordner, `weitere` sind die übrigen Sicherungen, wenn er in mehreren liegt. */
 export function findOld(harness, from = null) {
   if (from) {
     const dir = path.resolve(from);
@@ -32,18 +31,22 @@ export function findOld(harness, from = null) {
     if (comparable(dir) !== comparable(harness)) return { ordner: dir, ort: "genannt" };
   }
   if (isOldHarness(harness)) return { ordner: harness, ort: "hier" };
-  const backup = backupOf(harness);
-  if (backup) return { ordner: backup, ort: "sicherung" };
+  const backups = backupsOf(harness);
+  if (backups.length) {
+    const ordner = backups.find(isOldHarness) ?? backups.at(-1);
+    return { ordner, ort: "sicherung", ...(backups.length > 1 ? { weitere: backups.filter((dir) => dir !== ordner) } : {}) };
+  }
   const beside = `${path.resolve(harness)}-alt`;
   return isOldHarness(beside) ? { ordner: beside, ort: "daneben" } : null;
 }
 
+/** Alle Ordner, in denen dieser alte Harness liegt. */
+export const placesOf = ({ ordner, weitere = [] }) => [ordner, ...weitere];
+
 function parse(file) {
-  let own;
-  try { own = readJson(file); }
-  catch (error) { throw new HarnessError(`${file} lässt sich nicht lesen: ${error.message}. Repariere die Datei oder benenn sie um; bis dahin wird nichts aus ihr übernommen.`, "ALTE_EINSTELLUNG_KAPUTT"); }
-  if (own !== null && !isPlain(own)) throw new HarnessError(`${file} ist kein JSON-Objekt. Repariere die Datei oder benenn sie um; bis dahin wird nichts aus ihr übernommen.`, "ALTE_EINSTELLUNG_KAPUTT");
-  return own;
+  const damage = damageOf(file);
+  if (damage) throw new HarnessError(`${damage} Repariere die Datei oder benenn sie um; bis dahin wird nichts aus ihr übernommen.`, "ALTE_EINSTELLUNG_KAPUTT");
+  return readJson(file);
 }
 
 /** Die Datei ohne die alten Aufrufe: { next, removed: [{event, matcher, hook}], statusLine }. null, wenn nichts Altes drinsteht. `moved(command)` sagt, ob ein Aufruf etwas startet, das beim Umstellen wegzieht. */
@@ -86,7 +89,6 @@ export function restore(file, removed, statusLine) {
 }
 
 const COLUMN_OF_STATE = { geplant: "Backlog", aktiv: "Building", pruefung: "Review", fertig: "Done", blockiert: "Blocked" };
-const READY = { herkunft: "herkunft", agenten: "jeder", mensch: "person", ...Object.fromEntries(READY_VALUES.map((name) => [name, name])) };
 // „direkt“ hieß in der ersten Fassung der Weg, der jetzt „einfach“ heißt, „allgemein“ der erweiterte; „superboard“ ist der Name aus dem alten Harness.
 const WAY = { direkt: "einfach", einfach: "einfach", allgemein: "erweitert", superboard: "erweitert", erweitert: "erweitert", software: "software" };
 const ADDRESS = /^https?:\/\/[^\s/?#@]+(?:[/?#]\S*)?$/u;
@@ -99,12 +101,13 @@ const onOff = (entry) => (entry === undefined ? undefined : entry !== "aus" && e
 const text = (entry) => (typeof entry === "string" && entry.trim() !== "" ? entry.trim() : undefined);
 
 /**
- * Was im alten Harness eingestellt ist: { felder: [{ feld, wert }], rootwork, fremd: [Name] }. `felder` sind Einstellungen des neuen Harness, `rootwork` ist die Adresse für das Zugangs-Profil,
+ * Was im alten Harness eingestellt ist: { felder: [{ feld, wert }], ready, rootwork, fremd: [Name] }. `ready` wird nur genannt (readyWords), `felder` sind Einstellungen des neuen Harness, `rootwork` ist die Adresse für das Zugangs-Profil,
  * `fremd` nennt, was gesetzt ist und hier keinen Platz hat. Eine beschädigte Datei wirft mit ihrem Namen. `harness` ist der neue Harness: Liegt der alte in dessen Sicherung, sind seine Laufzeitdaten dort geblieben.
  */
-export function readOld({ ordner, ort }, harness = ordner) {
+export function readOld(old, harness = old.ordner) {
+  const { ordner, ort } = old;
   const runtime = ort === "sicherung" ? harness : ordner;
-  const read = (...parts) => parse(path.join(ordner, ...parts)) ?? {};
+  const read = (name) => parse(path.join(placesOf(old).find((dir) => isFile(path.join(dir, name))) ?? ordner, name)) ?? {};
   const shared = read(".rootwork-harness.json"); const local = read(".rootwork-harness.local.json");
   const both = (name) => ({ ...(isPlain(shared[name]) ? shared[name] : {}), ...(isPlain(local[name]) ? local[name] : {}) });
   const karten = both("karten"); const accounts = both("accounts"); const firm = both("firm"); const arbeitsweg = both("arbeitsweg");
@@ -119,7 +122,6 @@ export function readOld({ ordner, ort }, harness = ordner) {
   const way = plugin.harness?.arbeitsweg ?? arbeitsweg.standard ?? lastWay(ordner);
   const felder = [
     ["arbeitsweg", WAY[way]],
-    ["ready", READY[karten.ready]],
     ["readyAus", readyFrom.length ? readyFrom : undefined],
     ["board.spalten", Object.keys(columns).length ? columns : undefined],
     ["board.felder", karten.felder?.namen],
@@ -144,14 +146,15 @@ export function readOld({ ordner, ort }, harness = ordner) {
   ].filter(([, wert]) => wert !== undefined).map(([feld, wert]) => ({ feld, wert }));
   const dropped = [
     ...(way !== undefined && !WAY[way] ? [`der Arbeitsweg „${way}“`] : []),
-    ...(karten.ready !== undefined && !READY[karten.ready] ? [`karten.ready („${karten.ready}“)`] : []),
     ...(Array.isArray(karten.readyVon) ? karten.readyVon.filter((name) => !COLUMNS.includes(name)).map((name) => `karten.readyVon („${name}“)`) : []),
   ];
   const strange = [...new Set([shared, local].flatMap(keysOf))].filter((name) => !KNOWN.has(name) && !/^[$_]/u.test(name));
   // Diese Liste schützt Daten der Firma; sie wird nie still übergangen.
   const privacy = ["daneben", "genannt"].includes(ort) && isFile(path.join(ordner, ".rootwork-datenschutz.json")) ? ["die Liste der geschützten Daten (.rootwork-datenschutz.json)"] : [];
-  return { felder, rootwork: [text(firm.rootworkUrl), text(both("rootwork").adresse)].find((entry) => ADDRESS.test(entry ?? "")) ?? null, fremd: [...dropped, ...strange, ...privacy] };
+  return { felder, ready: karten.ready ?? null, rootwork: [text(firm.rootworkUrl), text(both("rootwork").adresse)].find((entry) => ADDRESS.test(entry ?? "")) ?? null, fremd: [...dropped, ...strange, ...privacy] };
 }
+/** Der Satz zu „ready“: Es stammt aus einer Zeit mit anderen Wegen und ließe Karten ohne den Menschen beginnen, darum kommt es nicht mit. "" ohne den alten Wert, oder wenn hier schon jemand gewählt hat. */
+export const readyWords = (harness, { ready }) => (ready === null || readOwn(harness).harness?.ready !== undefined ? "" : `Die Einstellung „ready“ des alten Harness (${ready}) wird nicht übernommen. Hier gilt: Nach Ready ziehst du die Karte selbst; nur auf dem einfachen Weg genügt dein Auftrag im Chat. Soll Claude Karten mit deinem Wortlaut selbst beginnen dürfen, stellst du es um mit: ${terminalCommand(["einstellung", "setzen", "--feld", "ready", "--wert", "herkunft"])}`);
 /** Nur die Einstellungen als Felder des neuen Harness. */
 export const oldSettings = (harness) => readOld({ ordner: harness, ort: "hier" }).felder;
 

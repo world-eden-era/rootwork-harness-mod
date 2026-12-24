@@ -127,6 +127,25 @@ test("Sind die Anmeldungen nur im alten Harness, übernimmt die Einrichtung sie 
   }
 });
 
+test("„ready“ aus einem alten Harness daneben kommt nicht mit; der Satz dazu steht einmal da, und was eine frühere Fassung übernommen hat, erklärt die Selbstprüfung", (t) => {
+  const { box, old } = complete(t);
+  const file = path.join(old, ".rootwork-harness.json");
+  write(file, { ...read(file), karten: { ready: "agenten" } });
+  const first = installer(box, ["install"]);
+  assert.equal(settingsOf(box).harness?.ready, undefined);
+  assert.equal(first.daten.hinweise.filter((note) => /„ready“ des alten Harness \(agenten\) wird nicht übernommen\. Hier gilt: Nach Ready ziehst du die Karte selbst/u.test(note)).length, 1, JSON.stringify(first.daten.hinweise));
+  assert.equal(installer(box, ["install"]).daten.hinweise.some((note) => note.includes("„ready“")), false);
+
+  // So hat es die vorige Fassung hinterlassen.
+  const settings = path.join(box.harness, ".rootwork-harness", "settings.json"); const memory = path.join(box.harness, "runtime", "harness", "anschluss.json");
+  write(settings, { ...read(settings), harness: { ...read(settings).harness, ready: "jeder" } });
+  write(memory, { ...read(memory), angeboten: [...read(memory).angeboten, "feld:ready"].sort() });
+  assert.equal(installer(box, ["install"]).ok, true);
+  assert.equal(settingsOf(box).harness.ready, "jeder", "Schon Übernommenes fasst niemand an");
+  const hint = installer(box, ["doctor"]).daten.punkte.find((entry) => entry.id === "ready-uebernommen");
+  assert.match(hint.satz, /^Jeder Agent darf jede Karte ohne dich nach Ready ziehen und beginnen\./u);
+});
+
 test("Ist im neuen Harness schon jemand angemeldet, holt die Einrichtung nichts; „konto uebernehmen“ ohne Angaben findet das Alte und ergänzt nur, was fehlt", (t) => {
   const { box, old, at } = onlyOld(t);
   logins(box.harness, "person", { gh: "neues-konto" });

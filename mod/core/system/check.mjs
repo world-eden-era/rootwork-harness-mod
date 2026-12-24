@@ -5,20 +5,20 @@ import { belegPruefen, kontoUmgebung } from "../accounts/env.mjs";
 import { cliOrdner } from "../accounts/paths.mjs";
 import { pruefen } from "../accounts/pruefen.mjs";
 import { BOARD_WAYS } from "../lib/defaults.mjs";
-import { missingFolders } from "../lib/enable.mjs";
+import { isEnabled, missingFolders } from "../lib/enable.mjs";
 import { comparable, isDirectory, isFile, readJson, writeJson } from "../lib/files.mjs";
 import { projectsDir, runtimeDir } from "../lib/root.mjs";
 import { readSettings, settingsFile, value, withDefaults } from "../lib/settings.mjs";
 import { newRepos } from "../projects/index.mjs";
 import { onlyHere, work } from "../switch/only-here.mjs";
 import { isOldHarness } from "../switch/old.mjs";
-import { readRecord } from "../switch/record.mjs";
+import { backupsOf, readRecord } from "../switch/record.mjs";
 import { steering, steeringWords } from "../switch/switch.mjs";
-import { configDirs, state } from "../update/claude.mjs";
+import { configDirs, outdated, state } from "../update/claude.mjs";
 import { checkPlugin, installFile, pluginDir } from "../update/place.mjs";
 import { guardState, reposOf } from "../update/repos.mjs";
 import { accountsOf, missingLogins } from "./accounts.mjs";
-import { gitPoint, loginPoint, missingIdentity, pendingOld } from "./connect.mjs";
+import { cameFromOld, gitPoint, loginPoint, missingIdentity, pendingOld } from "./connect.mjs";
 import { isError, ownCommand, point, repairCommand } from "./words.mjs";
 
 export const checkFile = (harness) => path.join(runtimeDir(harness), "selbstpruefung.json");
@@ -88,7 +88,7 @@ function previous({ harness, settings }) {
   const points = [];
   let record = null;
   try { record = readRecord(harness); }
-  catch (error) { points.push(point("umstellung-aufzeichnung", "fehler", error.message, "Hol die Datei aus einer Sicherung zurück oder repariere sie. Ohne sie weiß „umstellung zurueck“ nicht, was wohin gehört.")); }
+  catch (error) { points.push(point("umstellung-aufzeichnung", "fehler", error.message, "Repariere die Datei oder benenn sie um; ohne sie ordnet „umstellung zurueck“ die Sicherung neu zu.")); }
   const there = (name) => { const file = path.join(harness, ...name.split("/")); return isFile(file) || isDirectory(file); };
   try {
     const words = steeringWords(steering(harness, { settings, record }));
@@ -99,6 +99,25 @@ function previous({ harness, settings }) {
     if (left.length) points.push(point("umstellung-rest", "hinweis", `Beim Umstellen blieb stehen, was nicht zum alten Harness gehörte; Claude liest es weiter mit: ${left.join(", ")}.`, `Sieh es dir an und nimm heraus, was du nicht mehr brauchst: ${harness}`));
   } catch (error) { points.push(point("alter-harness", "fehler", error.message, "Repariere die genannte Datei.")); }
   return [...points, ...pendingOld(harness).punkte];
+}
+
+/** Fehlt die Aufzeichnung der Umstellung, weiß sonst niemand mehr, dass der alte Harness noch in der Sicherung liegt. */
+function lostRecord({ harness }) {
+  let backups = [];
+  try { backups = readRecord(harness) ? [] : backupsOf(harness, null); } catch { /* eine kaputte Aufzeichnung ist schon ein eigener Punkt */ }
+  return backups.length ? [point("umstellung-verloren", "hinweis", `Die Aufzeichnung der Umstellung fehlt. Der alte Harness ist noch da, er liegt in ${backups.join(" und ")}.`, `Neu anlegen lässt sie sich mit: ${ownCommand(harness, ["umstellung", "einschalten"])}`)] : [];
+}
+
+const READY_MEANS = {
+  herkunft: "Steht dein Wortlaut an einer Karte oder nennst du sie im Chat, darf Claude sie ohne dich nach Ready ziehen und beginnen, auch auf dem erweiterten und dem Software-Weg.",
+  jeder: "Jeder Agent darf jede Karte ohne dich nach Ready ziehen und beginnen.",
+  person: "Nach Ready ziehst nur du, auch auf dem einfachen Weg, auf dem sonst dein Auftrag im Chat genügt.",
+};
+/** „ready“ übernahm der Harness früher aus dem alten, ohne zu sagen, was es bewirkt. Der Wert bleibt, bis ein Mensch ihn ändert. */
+function takenReady({ harness, settings }) {
+  const words = READY_MEANS[settings.harness.ready];
+  try { if (!words || !cameFromOld(harness, "ready")) return []; } catch { return []; /* die kaputte Datei ist schon ein eigener Punkt */ }
+  return [point("ready-uebernommen", "hinweis", `${words} Diese Einstellung („ready“) kam ursprünglich aus dem alten Harness. Sonst gilt hier: Nach Ready ziehst du die Karte selbst, nur auf dem einfachen Weg genügt dein Auftrag im Chat.`, ownCommand(harness, ["einstellung", "setzen", "--feld", "ready", "--wert", "weg"]))];
 }
 
 /** Repos unter user-projects, die nicht eingetragen sind: Dort lädt keine Sitzung den Harness, und keine seiner Sperren gilt. */
@@ -117,10 +136,10 @@ export function quickCheck(ctx) {
   const broken = files(ctx);
   // Ohne lesbare Einstellungen wäre jeder weitere Punkt geraten.
   if (broken.some((entry) => entry.id === "einstellungen")) return broken;
-  return [...broken, ...access(ctx), ...(broken.some((entry) => entry.id === "einrichtung") ? [] : unregistered(ctx)), ...previous(ctx)];
+  return [...broken, ...access(ctx), ...(broken.some((entry) => entry.id === "einrichtung") ? [] : unregistered(ctx)), ...previous(ctx), ...lostRecord(ctx), ...takenReady(ctx)];
 }
 
-/** Bei Claude eingetragen, in der richtigen Fassung und in jedem Konfigurationsordner. */
+/** Bei Claude eingetragen, in jedem Konfigurationsordner und mit demselben Inhalt wie im Harness: Dieselbe Frage stellt das Aktualisieren. */
 async function claude({ harness, env }) {
   let record = null; let version = null;
   try { record = readJson(installFile(harness)); version = checkPlugin(pluginDir(harness)); } catch { /* schon als eigener Punkt gemeldet */ }
@@ -129,13 +148,14 @@ async function claude({ harness, env }) {
   const rows = await Promise.all(dirs.map((dir) => state(harness, env, dir).catch((error) => ({ ordner: dir, error }))));
   const missing = rows.find((row) => row.error?.code === "CLAUDE_FEHLT");
   if (missing) return [point("claude-fehlt", "fehler", missing.error.message, repairCommand(harness))];
-  const wrong = (row) => {
+  const wrong = async (row) => {
     if (row.error) return row.error.message;
     if (!row.marktplatz || !row.plugin) return `Claude kennt das Plugin im Ordner ${row.ordner} nicht.`;
     if (!row.eingeschaltet) return `Claude meldet das Plugin im Ordner ${row.ordner} als ausgeschaltet.`;
-    return version && row.version && row.version !== version ? `Claude benutzt im Ordner ${row.ordner} noch Version ${row.version} statt ${version}.` : null;
+    const old = version && await outdated(harness, row);
+    return old ? `Claude hat im Ordner ${row.ordner} nicht die Fassung des Harness. ${old}` : null;
   };
-  const found = [...new Set(rows.map(wrong).filter(Boolean))];
+  const found = [...new Set((await Promise.all(rows.map(wrong))).filter(Boolean))];
   return found.length ? [point("claude-eintrag", "fehler", found.join(" "), repairCommand(harness))] : [];
 }
 
@@ -143,7 +163,10 @@ async function projects(ctx) {
   const { harness, settings } = ctx;
   const points = [];
   const missing = await missingFolders(harness, settings);
-  if (missing.length) points.push(point("eingeschaltet", "fehler", `Das Plugin ist hier nicht eingeschaltet: ${missing.join(", ")}.`, ownCommand(harness, ["projekt", "nachziehen"])));
+  const off = missing.filter((dir) => !isEnabled(harness, dir));
+  if (off.length) points.push(point("eingeschaltet", "fehler", `Das Plugin ist hier nicht eingeschaltet: ${off.join(", ")}.`, ownCommand(harness, ["projekt", "nachziehen"])));
+  const loud = missing.filter((dir) => !off.includes(dir));
+  if (loud.length) points.push(point("anmeldefenster", "hinweis", `Fehlt eine Anmeldung, kann Git in Sitzungen hier noch ein Fenster öffnen: ${loud.join(", ")}.`, ownCommand(harness, ["projekt", "nachziehen"])));
   const guards = await Promise.all(reposOf(harness, settings).map(async (repo) => ({ repo, ...(await guardState(ctx, repo)) })));
   const open = guards.filter((entry) => entry.fehlt.length);
   if (open.length) points.push(point("git-schutz", "fehler", `Der Git-Schutz fehlt in: ${open.map((entry) => `${entry.repo} (${entry.fehlt.join(", ")})`).join("; ")}.`, repairCommand(harness)));

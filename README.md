@@ -31,7 +31,7 @@ Diese Angaben schließen vorhandene Anmeldungen gleich mit an:
 
 Anmeldungen kommen aus dem alten Harness als Kopie und nur, solange im neuen noch niemand angemeldet ist; der alte bleibt, wie er ist. Was später noch fehlt, holt `harness konto uebernehmen`. Arbeite danach nur noch im neuen: Claude und Vercel erneuern ihre Anmeldung laufend, und an zwei Orten benutzt kann sie an einem verloren gehen.
 
-Fertig ist die Einrichtung erst, wenn die Selbstprüfung nichts mehr nennt: `harness rechner pruefen`, oder `node install.mjs doctor --target <Harness-Ordner>`. Sie sagt je Punkt, was fehlt und mit welchem Befehl es sich beheben lässt. `uninstall` entfernt das Plugin wieder und lässt Einstellungen, Anmeldungen und Projekte liegen. Das Plugin gilt nur für diesen Harness-Ordner und seine Projekte.
+Fertig ist die Einrichtung erst, wenn die Selbstprüfung nichts mehr nennt: `harness rechner pruefen`, oder `node install.mjs doctor --target <Harness-Ordner>`. Sie sagt je Punkt, was fehlt und mit welchem Befehl es sich beheben lässt. `uninstall` entfernt das Plugin wieder und lässt Einstellungen, Anmeldungen und Projekte liegen; kommt dabei der alte Harness zurück, liegen die Einstellungen des neuen danach als Sicherung unter `runtime/`. Das Plugin gilt nur für diesen Harness-Ordner und seine Projekte.
 
 Läuft im Ordner noch der alte Harness, ersetzt ihn das Umstellen. Was zum alten gehört, zieht dabei nach `.rootwork-harness/umstellung/` um; Projekte und Anmeldungen bleiben, wo sie sind, und gelöscht wird nichts. In einem eigenen Terminal, im Harness-Ordner:
 
@@ -39,7 +39,7 @@ Läuft im Ordner noch der alte Harness, ersetzt ihn das Umstellen. Was zum alten
 node .rootwork-harness/plugin/rootwork-harness/core/cli.mjs umstellung einschalten
 ```
 
-`umstellung stand` zeigt vorher, was der alte Harness hatte und der neue nicht hat; `umstellung regeln` holt danach deine eigenen Regeldateien als Kopie, von allein kommen sie nicht mit; `umstellung zurueck` stellt ihn wieder her.
+`umstellung stand` zeigt vorher, was der alte Harness hatte und der neue nicht hat; `umstellung regeln` holt danach deine eigenen Regeldateien als Kopie, von allein kommen sie nicht mit; `umstellung zurueck` stellt ihn wieder her. Eigene Skills und Regeln, die nicht zum alten Harness gehören, bleiben liegen. Die alte Einstellung „ready“ kommt nicht mit: Nach Ready ziehst du die Karte selbst, bis du es anders einstellst.
 
 ## Auf einem Firmenrechner
 
@@ -69,6 +69,7 @@ npm run check
 ## Nachlesen
 
 - `docs/entscheidungen-orchestrator.md`: jede Entscheidung mit Grund, Rückweg und Prüfergebnis; Teil 5 nennt, was seit dem 24.12.2026 anders gilt.
+- `docs/grafik/vier-arbeitswege.html` (als Bild `docs/grafik/vier-arbeitswege.png`): die Grafik der vier Arbeitswege.
 - `docs/testlauf-ohne-code.md`: wie super-board Karten ohne Code abarbeitet und warum es dafür Zusätze gibt.
 - `docs/liste-anzeigen-und-knoepfe.md`: jede Anzeige und jeder Knopf mit Quelle und Befehl.
 - `docs/packages/harness-plugin-bau/`: Bauplan, Messungen und die Karte der Arbeit.

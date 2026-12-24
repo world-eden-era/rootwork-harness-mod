@@ -336,6 +336,8 @@ Ob das Repo später umbenannt wird, entscheidest du.
 
 ## 36. Was ändert sich am Installer?
 
+**Überholt am 24.12.2026:** Es gilt Änderung E am Ende dieser Datei; der Text hier bleibt als Verlauf stehen.
+
 **Frage:** Wie installiert er das Plugin, und was bleibt?
 **Entscheidung:** Seine Oberfläche und seine Fragen bleiben. Er richtet den alten Harness weiter ein und holt danach zusätzlich das neue Repo und ruft dessen Einrichtung auf. Der neue Harness ist damit da, hält sich aber zurück, bis die Person umstellt (Frage 37). Weg fällt der alte erst, wenn der Installer nichts mehr aus ihm braucht; das ist eine eigene Arbeit und gehört nicht zu diesem Bau. Scheitert der neue Schritt, bleibt alles andere eingerichtet, und das Ende nennt ihn. Die Einrichtung legt die Ordner an, macht das Plugin bei Claude bekannt, schaltet es nur für den Harness-Ordner und seine Projekte ein (Frage 35) und prüft am Ende, dass es wirklich da ist. Der Installer wird dafür einmal geändert, auf einem eigenen Zweig von Rootwork, und erst auf dein Wort ausgeliefert. Er holt das Plugin vom Hauptzweig des Repos `rootwork-harness-mod` auf GitHub; dort muss der fertige Stand also zuerst liegen, und auch dieses Hochladen braucht dein Wort. Danach braucht eine neue Fassung des Harness keinen neuen Installer mehr, weil er immer die neueste holt. Die Einrichtung läuft auch ohne Fenster, damit sie sich prüfen lässt.
 **Warum:** Dein Wort vom 16.12.2026: „dieser sollte dann aber regeln wie das plugin installiert wird und gleich alles mit einrichten“. Im Plan steht auch „Schlank“, ein Repo und eine Fassung (Punkt 2); dass das für den Harness selbst gilt und nicht für den Installer, der zu Rootwork gehört und mehr einrichtet, ist von mir abgeleitet. Gemessen: Eintragen, Aktualisieren und Entfernen eines Plugins gehen mit der Claude-Kommandozeile ohne Rückfrage, auch nur für einen Ordner. In der Fassung davor stand „statt des alten Harness“; das ging beim Bau nicht, weil der Installer selbst noch Befehle aus dem alten Harness aufruft, für Konten, Aktualisierung, Karten und den Runner (gelesen in `tools/installer` von Rootwork).
@@ -547,3 +549,10 @@ Oben stehen „Harness“, daneben der Hinweis, daneben der Knopf „Mod“; dar
 
 **Warum:** Dein Wort vom 24.12.2026: „die mod topleiste überm chat nimmt viel zu viel platz ein. ich will oben rechts harness daneben hinweis daneben mod darunter den rest“.
 **Zurücknehmen:** Jede Angabe lässt sich einzeln herausnehmen.
+
+## Änderung E: Der Installer richtet nur noch den neuen Harness ein (ersetzt Frage 36)
+
+Kein Schritt holt oder startet noch den alten Harness. Liegt er im gewählten Ordner, stellt der Installer gleich um: Alles, was zum alten gehört, zieht in eine Sicherung um, Projekte und Anmeldungen bleiben, gelöscht wird nichts. Lässt sich der neue Harness nicht einrichten, ist die Einrichtung nicht fertig, und das Ende sagt warum. Gebaut ist das auf einem eigenen Zweig von Rootwork; ausgeliefert wird es erst auf dein Wort.
+
+**Warum:** Dein Wort vom 23.12.2026 auf die Auskunft, dass der Installer zuerst wieder den alten Harness einrichtet: „BEHEBE DAS SOFORT“.
+**Zurücknehmen:** Den Zweig nicht ausliefern; der heutige Installer bleibt unberührt.

@@ -10,6 +10,8 @@ export const ownCommand = (harness, words) => terminalCommand(words).replace(sla
 /** Richtet diesen Harness noch einmal ein; was schon stimmt, bleibt. */
 export const repairCommand = (harness) => `node "${slashed(path.join(pluginDir(harness), "core", "update", "install.mjs"))}" install --target "${slashed(harness)}"`;
 
+export const uninstallCommand = (harness) => repairCommand(harness).replace(" install --target ", " uninstall --target ");
+
 /** Ein Punkt der Selbstprüfung (Typ Pruefpunkt): `tun` ist der fertige Befehl oder der nächste Schritt. */
 export const point = (id, stufe, satz, tun = null) => ({ id, stufe, satz, tun });
 export const isError = (entry) => entry.stufe === "fehler";

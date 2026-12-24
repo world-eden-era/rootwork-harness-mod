@@ -1,21 +1,22 @@
 // Vom alten Harness auf das Plugin umstellen und zurück (Frage 37). Umstellen heißt ersetzen: Liegt der alte Harness im selben Ordner, zieht alles, was zu ihm gehört, mit seinem Git-Repo in eine Sicherung
-// unter .rootwork-harness/umstellung/. Gelöscht wird nichts. Die Aufzeichnung daneben trägt das Zurück; sie steht vor dem ersten Schritt, damit auch ein abgebrochenes Umstellen sich zurücknehmen lässt.
-import crypto from "node:crypto";
+// unter .rootwork-harness/umstellung/. Gelöscht wird nichts. Die Aufzeichnung daneben trägt das Zurück; sie steht vor dem ersten Schritt, damit sich auch ein abgebrochenes Umstellen zurücknehmen oder zu
+// Ende bringen lässt.
 import fs from "node:fs";
 import path from "node:path";
-import { enableFolder, missingFolders } from "../lib/enable.mjs";
+import { enableFolder, localFile, missingFolders } from "../lib/enable.mjs";
 import { run } from "../lib/exec.mjs";
-import { isDirectory, isFile, replaceFileSync, writeJson } from "../lib/files.mjs";
+import { checkFiles, isDirectory, isFile, isInside, readText, replaceFileSync, writeJson } from "../lib/files.mjs";
 import { HarnessError } from "../lib/result.mjs";
 import { readOwn, readSettings, setField, stored } from "./fields.mjs";
 import { installFile } from "../update/place.mjs";
 import { gitHooks, reposOf } from "../update/repos.mjs";
-import { findOld, isOldHarness, moveFile, oldPrePush, readOld, restore, SETTINGS_FILES, strip } from "./old.mjs";
+import { findOld, isOldHarness, moveFile, oldPrePush, readOld, restore, strip } from "./old.mjs";
 import { materialOf, oldParts, startsOld } from "./parts.mjs";
-import { backupOf, baseDir, readRecord, recordFile } from "./record.mjs";
+import { backupsOf, baseDir, readRecord, recordFile, SETTINGS_FILES, sha } from "./record.mjs";
+import { rebuilt } from "./recover.mjs";
 
 export const NO_PLACE = "Dafür hat der neue Harness keine Einstellung.";
-const sha = (file) => (isFile(file) ? crypto.createHash("sha256").update(fs.readFileSync(file)).digest("hex") : null);
+const OWN_PRE_PUSH = "# rootwork-harness pre-push";
 const at = (dir, relative) => path.join(dir, ...relative.split("/"));
 
 export function status(harness) {
@@ -23,15 +24,18 @@ export function status(harness) {
   const calls = SETTINGS_FILES.flatMap((name) => strip(path.join(harness, name), settings)?.removed ?? []);
   const record = readRecord(harness);
   const here = isOldHarness(harness);
-  return { umgestellt: record?.aktiv === true && !here && !calls.length, alterHarnessAktiv: calls.length > 0 || here, alteAufrufe: calls.length, zeit: record?.aktiv ? record.zeit : null, sicherung: backupOf(harness, record) };
+  const backups = backupsOf(harness, record);
+  return {
+    umgestellt: record?.aktiv === true && !here && !calls.length, alterHarnessAktiv: calls.length > 0 || here, alteAufrufe: calls.length, zeit: record?.aktiv ? record.zeit : null,
+    sicherung: backups.at(-1) ?? null, sicherungen: backups, aufzeichnungFehlt: !record && backups.length > 0,
+  };
 }
 
-/** Was im Harness-Ordner vom alten Harness noch mitsteuert: { aufrufe, anweisungen, skills, befehle, agenten, regeln }. Nach dem Umstellen zählt nur, was auch in der Sicherung liegt, also zurückgekommen ist; Regeln, die der Mensch geholt hat, nicht. */
-export function steering(harness, { settings = readSettings(harness), record = readRecord(harness) } = {}) {
+/** Was im Harness-Ordner vom alten Harness noch mitsteuert: { aufrufe, anweisungen, skills, befehle, agenten, regeln }. Es zählt nur, was das Umstellen auch wegräumt: Liegt der alte nicht hier, gehört ein Skill dem Menschen, auch wenn er heißt wie früher. */
+export function steering(harness, { settings = readSettings(harness) } = {}) {
   const aufrufe = SETTINGS_FILES.flatMap((name) => strip(path.join(harness, name), settings)?.removed ?? []).length;
-  const backup = backupOf(harness, record);
-  const from = isOldHarness(harness) || aufrufe ? () => true : backup ? (name) => !record.uebernommen.includes(name) && fs.existsSync(at(backup, name)) : () => false;
-  return { aufrufe, ...Object.fromEntries(Object.entries(materialOf(harness)).map(([art, names]) => [art, names.filter(from)])) };
+  const here = isOldHarness(harness);
+  return { aufrufe, ...Object.fromEntries(Object.entries(materialOf(harness)).map(([art, names]) => [art, here ? names : []])) };
 }
 
 const WORDS = { aufrufe: ["Aufruf", "Aufrufe"], anweisungen: ["Anweisungsdatei", "Anweisungsdateien"], skills: ["Skill", "Skills"], befehle: ["Befehl", "Befehle"], agenten: ["Agent", "Agenten"], regeln: ["Regeldatei", "Regeldateien"] };
@@ -39,11 +43,11 @@ const WORDS = { aufrufe: ["Aufruf", "Aufrufe"], anweisungen: ["Anweisungsdatei",
 export const steeringWords = (found) => Object.entries(WORDS).flatMap(([art, [one, many]]) => { const number = art === "aufrufe" ? found.aufrufe : found[art].length; return number ? [`${number} ${number === 1 ? one : many}`] : []; }).join(", ");
 
 const stamp = (now) => now.toISOString().slice(0, 16).replace(/[-:]/gu, "").replace("T", "-");
-/** Ein kurzer Name: Tiefe Pfade im alten Harness dürfen unter Windows durch die Sicherung nicht zu lang werden. */
-function freshBackup(harness) {
-  const base = `alt-${stamp(new Date())}`;
+/** Ein neuer Ordner für eine Sicherung. Der Name ist kurz: Tiefe Pfade im alten Harness dürfen unter Windows dadurch nicht zu lang werden. */
+export function freshName(parent, prefix) {
+  const base = `${prefix}-${stamp(new Date())}`;
   let name = base;
-  for (let n = 2; fs.existsSync(path.join(baseDir(harness), name)); n += 1) name = `${base}-${n}`;
+  for (let n = 2; fs.existsSync(path.join(parent, name)); n += 1) name = `${base}-${n}`;
   return name;
 }
 
@@ -71,6 +75,10 @@ function putBack(from, to, aside, moved) {
   move(from, to);
 }
 
+const folderOf = (harness, { pfad, sicherung }) => at(path.join(baseDir(harness), sicherung), pfad);
+/** Was eingeplant ist und noch an seinem alten Platz liegt, weil das Umstellen abgebrochen ist. */
+const openMoves = (harness, record) => (record?.aktiv ? record.umzuege : []).filter((entry) => fs.existsSync(at(harness, entry.pfad)) && !fs.existsSync(folderOf(harness, entry)));
+
 /** Git merkt sich zwischen einem Repo und seinen Arbeitskopien volle Pfade; nach dem Umziehen stimmen sie nicht mehr. */
 async function repairWorktrees(repo, folders) {
   const there = folders.filter(isDirectory);
@@ -85,16 +93,17 @@ async function undo(ctx, record) {
   const aside = path.join(baseDir(harness), `neu-${stamp(new Date())}`);
   const moved = [];
   for (const entry of [...record.umzuege].reverse()) {
-    putBack(path.join(baseDir(harness), entry.sicherung, ...entry.pfad.split("/")), at(harness, entry.pfad), at(aside, entry.pfad), moved);
-    removeEmpty(path.dirname(path.join(baseDir(harness), entry.sicherung, ...entry.pfad.split("/"))), path.join(baseDir(harness), entry.sicherung));
+    putBack(folderOf(harness, entry), at(harness, entry.pfad), at(aside, entry.pfad), moved);
+    removeEmpty(path.dirname(folderOf(harness, entry)), path.join(baseDir(harness), entry.sicherung));
   }
   if (record.arbeitskopien.length) await repairWorktrees(harness, record.arbeitskopien);
   if (record.gitHooks.length) {
-    const repos = reposOf(harness, readSettings(harness));
-    await gitHooks(ctx, "remove", repos);
-    for (const file of record.gitHooks) moveFile(`${file}.alter-harness`, file);
+    for (const file of record.gitHooks) {
+      if (isFile(`${file}.alter-harness`) && readText(file)?.includes(OWN_PRE_PUSH)) fs.rmSync(file);
+      moveFile(`${file}.alter-harness`, file);
+    }
     // Der Hook für neue Arbeitskopien bleibt; der alte pre-push ist ein fremder Hook und wird nicht angefasst.
-    await gitHooks(ctx, "install", repos);
+    await gitHooks(ctx, "install", reposOf(harness, readSettings(harness)));
   }
   for (const entry of record.dateien) {
     const file = path.join(harness, entry.datei);
@@ -107,14 +116,14 @@ async function undo(ctx, record) {
 }
 
 /** Hier ist nichts mehr vom alten Harness; `done` gibt an, ob das schon vorher so war. */
-const nothing = { geaendert: false, aufrufe: 0, einstellungen: [], nichtUebernommen: [], umgezogen: 0, sicherung: null, geblieben: [] };
+const nothing = { geaendert: false, aufrufe: 0, einstellungen: [], nichtUebernommen: [], umgezogen: 0, sicherung: null, sicherungen: [], geblieben: [] };
 
 export async function switchOn(ctx) {
   const { harness } = ctx;
   if (!isFile(installFile(harness))) throw new HarnessError("Der neue Harness ist hier noch nicht eingerichtet. Richte ihn zuerst ein, dann lässt sich umstellen.", "NICHT_EINGERICHTET");
   // Zuerst alles lesen: Eine beschädigte Datei hält das Umstellen an, bevor etwas geändert ist.
   const settings = readSettings(harness);
-  const previous = readRecord(harness);
+  const previous = readRecord(harness) ?? await rebuilt(harness, settings);
   const old = findOld(harness);
   const values = old && ["hier", "sicherung"].includes(old.ort) ? readOld(old, harness) : { felder: [], fremd: [] };
   const repos = reposOf(harness, settings);
@@ -124,15 +133,21 @@ export async function switchOn(ctx) {
   const prePush = await oldPrePush(repos);
   const own = readOwn(harness);
   const wanted = values.felder.filter(({ feld }) => stored(own, feld) === undefined);
-  if (!files.length && !prePush.length && !wanted.length && !parts.moves.length) return nothing;
+  // Was ein abgebrochenes Umstellen noch schuldig ist, kommt in dieselbe Sicherung; den Rest kennt das Zurück schon.
+  const open = openMoves(harness, previous);
+  const fresh = parts.moves.filter((pfad) => !open.some((entry) => entry.pfad === pfad));
+  if (!files.length && !prePush.length && !wanted.length && !fresh.length && !open.length) {
+    if (previous?.neuGebaut) writeJson(recordFile(harness), previous);
+    return { ...nothing, aufzeichnung: previous?.neuGebaut === true };
+  }
 
   const record = previous?.aktiv ? structuredClone(previous) : { aktiv: true, zeit: new Date().toISOString(), dateien: [], aufrufe: [], statusZeilen: {}, einstellungen: [], gitHooks: [], umzuege: [], geblieben: [], arbeitskopien: [] };
-  const name = freshBackup(harness);
+  const name = freshName(baseDir(harness), "alt");
   const backup = path.join(baseDir(harness), name);
-  const mine = { ...record, dateien: [], aufrufe: [], statusZeilen: {}, gitHooks: [], umzuege: parts.moves.map((pfad) => ({ pfad, sicherung: name })), arbeitskopien: parts.worktrees };
+  const mine = { ...record, dateien: [], aufrufe: [], statusZeilen: {}, gitHooks: [], umzuege: [...open, ...fresh.map((pfad) => ({ pfad, sicherung: name }))], arbeitskopien: parts.worktrees };
   const notes = [];
-  if (parts.moves.length) record.sicherung = name;
-  record.umzuege.push(...mine.umzuege);
+  if (fresh.length) record.sicherung = name;
+  record.umzuege.push(...mine.umzuege.slice(open.length));
   record.arbeitskopien = [...new Set([...record.arbeitskopien, ...parts.worktrees])];
   try {
     for (const { name: datei, file, change } of files) {
@@ -158,14 +173,18 @@ export async function switchOn(ctx) {
     writeJson(recordFile(harness), record);
     for (const file of prePush) moveFile(file, `${file}.alter-harness`);
     await gitHooks(ctx, "install", repos);
-    for (const pfad of parts.moves) {
-      try { move(at(harness, pfad), at(backup, pfad)); }
+    for (const entry of mine.umzuege) {
+      const { pfad } = entry;
+      // Ein größerer Teil kann es eben schon mitgenommen haben.
+      if (!fs.existsSync(at(harness, pfad))) continue;
+      try { move(at(harness, pfad), folderOf(harness, entry)); }
       catch (error) { throw new HarnessError(`${at(harness, pfad)} lässt sich nicht verschieben (${error.code ?? error.message}). Meist hält ein offenes Programm, ein Terminal oder eine Sitzung den Ordner fest. Schließ es und stell noch einmal um.`, "BELEGT"); }
       removeEmpty(path.dirname(at(harness, pfad)), harness);
     }
-    if (parts.repo) {
-      const inBackup = parts.worktrees.map((dir) => (parts.owns(path.relative(harness, dir).split(path.sep).join("/")) ? path.join(backup, path.relative(harness, dir)) : dir));
-      const problem = await repairWorktrees(backup, inBackup);
+    const repo = mine.umzuege.find((entry) => entry.pfad === ".git");
+    if (repo) {
+      const moved = (dir) => (isInside(dir, harness) ? backupsOf(harness, record).map((folder) => path.join(folder, path.relative(harness, dir))).find(isDirectory) : null);
+      const problem = await repairWorktrees(path.dirname(folderOf(harness, repo)), record.arbeitskopien.map((dir) => moved(dir) ?? dir));
       if (problem) notes.push(problem);
     }
   } catch (error) {
@@ -174,7 +193,7 @@ export async function switchOn(ctx) {
       await undo(ctx, mine);
       if (previous) writeJson(recordFile(harness), previous); else fs.rmSync(recordFile(harness), { force: true });
     } catch (second) {
-      throw new HarnessError(`${error.message} Auch das Zurücknehmen ging nicht ganz (${second.message}). Was fehlt, liegt in ${backup}; „umstellung zurueck“ versucht es noch einmal.`, "UMSTELLUNG_HALB");
+      throw new HarnessError(`${error.message} Auch das Zurücknehmen ging nicht ganz (${second.message}). Was fehlt, liegt in ${baseDir(harness)}; „umstellung zurueck“ versucht es noch einmal.`, "UMSTELLUNG_HALB");
     }
     throw new HarnessError(`${error.message} Es ist alles wieder wie vorher.`, error.code ?? "UMSTELLUNG");
   }
@@ -191,17 +210,26 @@ export async function switchOn(ctx) {
   record.geblieben = Object.values(materialOf(harness)).flat();
   writeJson(recordFile(harness), record);
   const next = readSettings(harness);
-  for (const folder of await missingFolders(harness, next)) await enableFolder(harness, folder);
+  // Umgestellt ist schon: Eine kaputte Datei in einem Projekt wird genannt und hält den Rest nicht auf.
+  for (const folder of await missingFolders(harness, next)) try { await enableFolder(harness, folder); } catch (error) { notes.push(error.message); }
   await gitHooks(ctx, "install", reposOf(harness, next));
+  const backups = mine.umzuege.length ? backupsOf(harness, record) : [];
   return {
     geaendert: true, aufrufe: files.reduce((sum, entry) => sum + entry.change.removed.length, 0), einstellungen: taken.map((entry) => entry.feld), nichtUebernommen: skipped,
-    umgezogen: parts.moves.length, sicherung: parts.moves.length ? backup : null, geblieben: record.geblieben, hinweise: notes,
+    umgezogen: mine.umzuege.length, sicherung: backups.at(-1) ?? null, sicherungen: backups, geblieben: record.geblieben, hinweise: notes,
   };
+}
+
+/** Wirft, bevor etwas geändert ist, wenn eine Datei kaputt ist, die das Zurückstellen neu schreibt; `folders` sind Ordner, in denen danach auch das Plugin ausgehen soll. */
+export async function checkBack(harness, folders = []) {
+  const record = readRecord(harness) ?? await rebuilt(harness, readSettings(harness));
+  checkFiles([...new Set([...(record?.aktiv ? record.dateien.map((entry) => path.join(harness, entry.datei)) : []), ...folders.map(localFile)])]);
 }
 
 export async function switchBack(ctx) {
   const { harness } = ctx;
-  const record = readRecord(harness);
+  await checkBack(harness);
+  const record = readRecord(harness) ?? await rebuilt(harness, readSettings(harness));
   if (!record?.aktiv) return { geaendert: false, aufrufe: 0, einstellungen: [], beiseite: [] };
   let aside;
   try { aside = await undo(ctx, record); }
@@ -213,5 +241,5 @@ export async function switchBack(ctx) {
     removed.push(feld);
   }
   writeJson(recordFile(harness), { ...record, aktiv: false, zurueck: new Date().toISOString() });
-  return { geaendert: true, aufrufe: record.aufrufe.length, einstellungen: removed, umgezogen: record.umzuege.length, beiseite: aside };
+  return { geaendert: true, aufrufe: record.aufrufe.length, einstellungen: removed, umgezogen: record.umzuege.length, beiseite: aside, neuGebaut: record.neuGebaut === true };
 }

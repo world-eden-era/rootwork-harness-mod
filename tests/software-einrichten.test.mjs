@@ -176,6 +176,28 @@ test("Eine Board-Datei aus /super-board onboard bleibt; dieser Rechner bekommt s
   assert.match((await run("entfernen")).satz, /nichts angelegt/u);
 });
 
+test("Was Python neben den Skripten von super-board ablegt, ist keine ungesicherte Arbeit; ein früher eingerichtetes Projekt bekommt das beim Nachziehen, und Entfernen räumt es weg", async (t) => {
+  const { dir, run } = setUp(t);
+  const status = () => git(dir, "status", "--porcelain", "--untracked-files=all");
+  const exclude = path.join(dir, ".git/info/exclude");
+  const LINE = "/.claude/bin/__pycache__/";
+  const before = status(); const ignore = fs.existsSync(path.join(dir, ".gitignore")) && text(dir, ".gitignore");
+  await run("einrichten");
+  write(path.join(dir, ".claude/bin/__pycache__/super-board-github-read.cpython-312.pyc"), "kompiliert");
+  assert.doesNotMatch(status(), /__pycache__/u);
+  assert.doesNotMatch(ignore === false ? "" : text(dir, ".gitignore"), /__pycache__/u, "Die geteilte .gitignore bleibt, wie sie ist");
+
+  // So steht ein Projekt da, das eine frühere Fassung eingerichtet hat.
+  fs.writeFileSync(exclude, fs.readFileSync(exclude, "utf8").replace(`${LINE}\n`, ""));
+  assert.match(status(), /__pycache__/u);
+  assert.match((await run("einrichten")).satz, /es hat sich nichts geändert/u);
+  assert.doesNotMatch(status(), /__pycache__/u);
+
+  assert.doesNotMatch((await run("entfernen")).satz, /behalten/u);
+  assert.equal(status(), before);
+  assert.equal(fs.readFileSync(exclude, "utf8").includes(LINE), false);
+});
+
 test("Eine seit dem Einrichten geänderte Datei bleibt beim Entfernen stehen; ein eigener Zusatz-Skill wird nie ersetzt", async (t) => {
   const { dir, run } = setUp(t);
   write(path.join(dir, ".claude/skills/tdd/SKILL.md"), "eigener\n");

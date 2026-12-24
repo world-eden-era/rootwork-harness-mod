@@ -28,7 +28,7 @@ test("Einrichten legt alles an, ein zweiter Lauf ändert nichts, Entfernen nimmt
   assert.equal(read(path.join(harness, ".rootwork-harness", "plugin", ".claude-plugin", "marketplace.json")).name, key.split("@")[1]);
   const settings = read(path.join(harness, ".rootwork-harness", "settings.json"));
   assert.deepEqual(Object.keys(settings.projekte), ["alpha"]);
-  assert.deepEqual(read(local(harness)), { env: { A: "1" }, enabledPlugins: { "fremd@woanders": true, [key]: true } });
+  assert.deepEqual(read(local(harness)), { env: { GCM_INTERACTIVE: "never", GIT_TERMINAL_PROMPT: "0", GIT_ASKPASS: "", A: "1" }, enabledPlugins: { "fremd@woanders": true, [key]: true } });
   assert.equal(read(local(alpha)).enabledPlugins[key], true);
   assert.equal(git(harness, "status", "--porcelain"), "", "Im Harness-Repo taucht nichts Neues auf");
   assert.ok(ignored(alpha, ".claude/settings.local.json"));

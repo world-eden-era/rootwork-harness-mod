@@ -99,11 +99,13 @@ test("Ein Repo unter user-projects, das nicht eingetragen ist, ist ein Fehler mi
   assert.equal(command(box, ["rechner", "pruefen"]).ausgang, 0);
 });
 
-test("Ist Claude bei einer früheren Fassung stehen geblieben oder kennt es das Plugin nicht, ist das ein Fehler, und noch einmal Einrichten behebt ihn", (t) => {
+test("Ist Claude bei einer früheren Fassung oder einem alten Inhalt stehen geblieben oder kennt es das Plugin nicht, ist das ein Fehler, und noch einmal Einrichten behebt ihn", (t) => {
   const { box } = ready(t);
   const file = path.join(box.home, ".claude", "fake-claude.json");
   const state = read(file);
-  for (const change of [{ ...state, installed: state.installed.map((entry) => ({ ...entry, version: "0.0.1" })) }, { markets: {}, installed: [] }]) {
+  // Dieselbe Nummer, aber eine Datei in Claudes Kopie ist eine andere.
+  const stale = () => { write(path.join(state.installed[0].installPath, "hooks", "oeffnen.ts"), "alt\n"); return state; };
+  for (const change of [stale(), { ...state, installed: state.installed.map((entry) => ({ ...entry, version: "0.0.1" })) }, { markets: {}, installed: [] }]) {
     write(file, change);
     const found = byId(installer(box, ["doctor"]).daten.punkte)["claude-eintrag"];
     assert.equal(found?.stufe, "fehler");

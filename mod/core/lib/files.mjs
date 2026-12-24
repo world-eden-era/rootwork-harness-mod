@@ -2,6 +2,7 @@
 // Das Umbenennen mit Wiederholung ist übernommen aus dem alten Harness (harness-core/execution/atomic-file.mjs): Unter Windows halten Virenscanner und Suchdienst eine Datei kurz fest.
 import fs from "node:fs";
 import path from "node:path";
+import { HarnessError } from "./result.mjs";
 
 const TRANSIENT_RENAME = new Set(["EACCES", "EBUSY", "EPERM"]);
 const sleepCell = new Int32Array(new SharedArrayBuffer(4));
@@ -32,6 +33,18 @@ export function readText(file) {
 export function readJson(file) {
   const text = readText(file);
   return text === null ? null : JSON.parse(text);
+}
+
+/** Was an einer JSON-Datei kaputt ist, als Satz mit ihrem Namen; null, wenn sie heil ist oder fehlt. */
+export function damageOf(file) {
+  try { const own = readJson(file); return own === null || (typeof own === "object" && !Array.isArray(own)) ? null : `${file} ist kein JSON-Objekt.`; }
+  catch (error) { return `${file} lässt sich nicht lesen: ${error.message}.`; }
+}
+
+/** Wirft, wenn eine dieser Dateien kaputt ist. Wer mehrere ändert, fragt das vor der ersten Änderung: Sonst bliebe die Arbeit in der Mitte stehen. */
+export function checkFiles(files) {
+  const broken = files.map(damageOf).filter(Boolean);
+  if (broken.length) throw new HarnessError(`${broken.join(" ")} Repariere ${broken.length === 1 ? "die Datei" : "die Dateien"} oder benenn sie um, und ruf den Befehl dann noch einmal auf. Es wurde nichts geändert.`, "DATEI_KAPUTT");
 }
 
 export function writeText(file, text) {

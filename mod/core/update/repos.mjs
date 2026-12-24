@@ -2,6 +2,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
+import { checkFolders } from "../lib/enable.mjs";
 import { run } from "../lib/exec.mjs";
 import { comparable, isDirectory, isFile, isInside, readText } from "../lib/files.mjs";
 import { projectDir, projectsDir, repoRoot } from "../lib/root.mjs";
@@ -46,8 +47,9 @@ export async function guardState(ctx, repo) {
   return { fehlt: found.filter((hook) => hook.text === null || (hook.own && !pointsHere(hook.text))).map((hook) => hook.name), fremd: found.filter((hook) => hook.text !== null && !hook.own).map((hook) => hook.name), ausserhalb: null };
 }
 
-/** `action`: "install" oder "remove". Je Repo die Antwort des Moduls der Sperren ({ repo, installed, foreign, problem } oder { repo, removed }); ohne das Modul nichts. */
+/** `action`: "install" oder "remove" (nur, wenn auch das Plugin dort gehen kann). Je Repo die Antwort des Moduls der Sperren ({ repo, installed, foreign, problem } oder { repo, removed }); ohne das Modul nichts. */
 export async function gitHooks(ctx, action, repos) {
+  if (action === "remove") checkFolders(repos);
   const file = path.join(ctx.pluginRoot, "core", "guards", "git-hooks.mjs");
   if (!isFile(file)) return [];
   const module = await import(pathToFileURL(file).href);
