@@ -37,7 +37,8 @@ test("Jeder genannte harness-Befehl mit seinen Schaltern gibt es", async () => {
       const entry = (await loadArea(area))[command];
       assert.ok(entry, `${file}: ${call}`);
       const known = new Set([...entry.hilfe.matchAll(/--[a-z-]+/gu)].map((match) => match[0]).concat("--projekt", area === "karte" ? "--typ" : "--projekt"));
-      for (const word of rest.join(" ").match(/--[a-z-]+/gu) ?? []) assert.ok(known.has(word), `${file}: ${call} (${word})`);
+      // Hinter dem freistehenden „--“ steht ein fremdes Programm mit eigenen Schaltern.
+      for (const word of rest.join(" ").split(/(?:^|\s)--(?:\s|$)/u)[0].match(/--[a-z-]+/gu) ?? []) assert.ok(known.has(word), `${file}: ${call} (${word})`);
       checked += 1;
     }
   }
