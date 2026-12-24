@@ -1,4 +1,4 @@
-// Was ein Agent beim Start bekommt (und wieder, wenn Claude seinen Verlauf zusammenfasst). Wer arbeitet: den Regelblock, den geltenden Weg mit Projekt und Karte und auf dem Software-Weg die
+// Was ein Agent beim Start bekommt (und wieder, wenn Claude seinen Verlauf zusammenfasst). Wer arbeitet: den Regelblock, den geltenden Weg mit Projekt und Karte und auf den Wegen von super-board die
 // Regeln für Tester und Prüfer (Frage 43; das gilt auch für „workflow-subagent“: so startet super-board seine Tester und Prüfer im Normalfall). Wer nur liest: die Regeln fürs Lesen.
 // Seine Rolle hat ein Agent des Harness schon als Anweisung. Ein allgemeiner Agent mit der Zeile „Agententyp: …“ bekommt sie in seinem Auftrag (pre-tool.mjs), denn dieser Aufruf hier kennt den
 // Auftrag nicht (gemessen am 24.12.2026); nach dem Zusammenfassen steht er in seinem Protokoll.

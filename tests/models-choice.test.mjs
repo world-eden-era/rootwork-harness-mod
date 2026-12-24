@@ -109,3 +109,11 @@ test("Der Hook gibt die geänderte Eingabe an Claude zurück", (t) => {
   assert.deepEqual(answer.hookSpecificOutput.updatedInput, { subagent_type: "rootwork-harness:tester", prompt: "teste", model: "haiku", effort: "medium" });
   assert.equal(answer.hookSpecificOutput.permissionDecision, undefined, "der Harness genehmigt den Aufruf nicht mit");
 });
+
+test("Die Zeile „Projekt: …“ im Auftrag gibt einem Agenten aus dem Harness-Ordner die Werte seines Projekts", async () => {
+  const settings = defaults();
+  settings.projekte.Alpha = { agenten: { bauer: { modell: "claude-opus", aufwand: "low" } } };
+  const given = async (prompt) => (await agent({ prompt }, settings)).updatedInput;
+  assert.deepEqual((({ model, effort }) => [model, effort])(await given("Agententyp: Bauer\nProjekt: alpha\nBau die Seite.")), ["opus", "low"]);
+  assert.equal((await given("Agententyp: Bauer\nProjekt: gibtesnicht\nBau die Seite.")).model, "sonnet");
+});

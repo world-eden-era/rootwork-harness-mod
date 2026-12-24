@@ -5,7 +5,7 @@ import { ROLE_NAMES } from "../lib/defaults.mjs";
 import { PLUGIN_NAME, projectOf } from "../lib/root.mjs";
 import { choiceFor } from "./catalog.mjs";
 import { startLocalRun } from "./local.mjs";
-import { GENERAL, guessType, lineIsGuess, lineType, pluginType, typeLine } from "./types.mjs";
+import { GENERAL, guessType, lineIsGuess, lineProject, lineType, pluginType, typeLine } from "./types.mjs";
 
 export { lineIsGuess, lineType };
 
@@ -44,7 +44,7 @@ export function handle(input, ctx) {
   };
   if (type === "sitzung" || ctx.settings.modellEinsetzen === "aus" || (session && (given.context === "fork" || given.target === "cloud"))) return answer([]);
 
-  const choice = choiceFor(ctx, type, { projekt: session && given.cwd ? projectOf(ctx.harness, given.cwd) : ctx.project, schwere: line?.schwere ?? null });
+  const choice = choiceFor(ctx, type, { projekt: (session && given.cwd ? projectOf(ctx.harness, given.cwd) : null) ?? lineProject(given.prompt, ctx.settings) ?? ctx.project, schwere: line?.schwere ?? null });
   next.model = choice.model;
   next.effort = choice.effort;
   const hints = [];

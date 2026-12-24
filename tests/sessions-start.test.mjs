@@ -11,7 +11,7 @@ import { roleText, rules } from "../mod/core/rules/text.mjs";
 import { list } from "../mod/core/sessions/index.mjs";
 import { asks, kindOf, setKind } from "../mod/core/sessions/kind.mjs";
 import * as store from "../mod/core/sessions/store.mjs";
-import { setup as cards } from "./cards-helpers.mjs";
+import { setup as cards, superBoard } from "./cards-helpers.mjs";
 import { source, write } from "./helpers.mjs";
 
 const text = (answer) => answer?.hookSpecificOutput?.additionalContext ?? "";
@@ -91,6 +91,7 @@ test("Arbeitet die Sitzung schon an einer Karte, wird sie still auf „bestehend
 
 test("Eine Untersitzung im Ordner des Harness folgt dem Projekt der Karte, die sie beginnt", async (t) => {
   const s = setup(t, { settings: { projekte: { alpha: { arbeitsweg: "software" } } } });
+  superBoard(s.dir);
   await s.run(s.karte());
   await s.frei();
   s.say({ session_id: "s-unter", prompt: "Bau Karte 1 in alpha.\n\nAgententyp: Bauer" });
@@ -182,6 +183,7 @@ test("Hat der Harness „Bauer“ nur eingesetzt, sagt er dazu, dass der Auftrag
 
 test("Agenten erfahren Weg, Projekt und Karte; ein allgemeiner Agent wird zum Agenten seiner Rolle, einer, der nur liest, bekommt nur die Regeln dafür", async (t) => {
   const s = setup(t, { settings: { projekte: { alpha: { arbeitsweg: "software" } } } });
+  superBoard(s.dir);
   await s.run(s.karte());
   await s.frei();
   await s.run(["karte", "beginnen", "1", "--projekt", "alpha"], { cwd: s.harness });

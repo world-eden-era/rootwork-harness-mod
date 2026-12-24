@@ -23,8 +23,8 @@ export function boardFile(dir) {
 
 export const botIdentity = (config) => String(config?.notifications?.bot_identity ?? config?.bot_identity ?? "").trim();
 
-/** Trägt Dateien in .git/info/exclude ein und liefert die neuen Zeilen. */
-async function exclude(dir, files) {
+/** Trägt Dateien und Ordner in .git/info/exclude ein und liefert die neuen Zeilen. */
+export async function exclude(dir, files) {
   const git = async (argument) => (await run("git", ["-C", dir, "rev-parse", argument])).stdout.trim();
   const file = path.resolve(dir, await git("--git-common-dir"), "info", "exclude");
   const prefix = await git("--show-prefix");

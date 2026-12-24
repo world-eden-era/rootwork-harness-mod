@@ -49,16 +49,10 @@ async function wanted(input, ctx, models) {
   return largest;
 }
 
-const gb = (number) => `${number.toLocaleString("de-DE", { maximumFractionDigits: 1 })} GB`;
-
 export async function handle(input, ctx, { freeGb = null, installedModels = null } = {}) {
   const target = await wanted(input, ctx, installedModels);
   if (!target) return null;
-  const measure = freeGb ?? (await import("../system/memory.mjs")).freeGb;
-  const free = await measure();
-  const floor = ctx.settings.untergrenzeGb;
-  if (free - target.needGb >= floor) return null;
-  const missing = Math.ceil((floor + target.needGb - free) * 10 - 1e-6) / 10;
-  const need = target.needGb ? ` braucht etwa ${gb(target.needGb)} Arbeitsspeicher,` : " wartet:";
-  return { block: `Angehalten: ${target.name}${need} frei sind ${gb(free)} und ${gb(floor)} sollen frei bleiben, es fehlen ${gb(missing)}; warte kurz und versuche es noch einmal, ohne fremde Programme zu beenden.` };
+  const memory = await import("../system/memory.mjs");
+  const block = memory.shortage(ctx.settings, { ...target, free: await (freeGb ?? memory.freeGb)() });
+  return block ? { block } : null;
 }

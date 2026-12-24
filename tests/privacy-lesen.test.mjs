@@ -37,7 +37,14 @@ function fakeClaude({ answer = "Zwölf Einträge ohne Auffälligkeiten.", org = 
   };
   return { calls, run };
 }
-const start = (ctx, claude, sourceName = "datenbank") => order(ctx, { sourceName, task: "Zähle die Einträge.", run: claude.run, program: "claude" });
+const start = (ctx, claude, sourceName = "datenbank", free = 32) => order(ctx, { sourceName, task: "Zähle die Einträge.", run: claude.run, program: "claude", free });
+
+test("reicht der freie Arbeitsspeicher nicht, startet nichts, und der Satz sagt, wie viel fehlt", async (t) => {
+  const { ctx } = setup(t);
+  const claude = fakeClaude();
+  await assert.rejects(start(ctx, claude, "datenbank", 4), (error) => error.code === "SPEICHER" && /^Angehalten: Der Lese-Lauf braucht etwa 1 GB Arbeitsspeicher, frei sind 4 GB und 4 GB sollen frei bleiben, es fehlen 1 GB;/u.test(error.message));
+  assert.equal(claude.calls.length, 0);
+});
 
 test("der Lauf bekommt das Konto der Firma, die Sperren des Plugins und nur die Werkzeuge der Quelle", async (t) => {
   const { h, ctx } = setup(t);

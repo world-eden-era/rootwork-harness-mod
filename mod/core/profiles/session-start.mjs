@@ -13,8 +13,9 @@ async function exportAccounts(ctx, profile) {
   if (ctx.session) await update(ctx.harness, ctx.session, (entry) => { entry.konten = set; entry.ohne = unset; });
   const file = ctx.env.CLAUDE_ENV_FILE;
   if (!file) return;
-  const lines = [...(unset.length ? [`unset ${unset.join(" ")}\n`] : []), ...Object.entries(set).map(([name, value]) => `export ${name}=${quote(value)}\n`)];
-  if (lines.length) fs.appendFileSync(file, lines.join(""));
+  // Ohne PYTHONUTF8 lesen die Python-Skripte von super-board unter Windows Umlaute aus gh und git falsch (gemessen am 24.12.2026: cp1252).
+  const lines = ["export PYTHONUTF8=1\n", ...(unset.length ? [`unset ${unset.join(" ")}\n`] : []), ...Object.entries(set).map(([name, value]) => `export ${name}=${quote(value)}\n`)];
+  fs.appendFileSync(file, lines.join(""));
 }
 
 function overview(ctx, profile) {

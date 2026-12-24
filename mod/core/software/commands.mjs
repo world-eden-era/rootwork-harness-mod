@@ -9,9 +9,11 @@ import { projectDir, runtimeDir } from "../lib/root.mjs";
 import { effective, value } from "../lib/settings.mjs";
 import { environment, profileFor } from "../profiles/index.mjs";
 import { addPonytail, addShortcuts, correct } from "./apply.mjs";
-import { CONFLICTS, connect, installedVersion, verifyCommands } from "./config.mjs";
+import { CONFLICTS, connect, gap, installedVersion, verifyCommands } from "./config.mjs";
 import { addHelpers, helpersMissing } from "./helpers.mjs";
-import { applyLocal, boardFile, botIdentity, removeLocal, unexclude } from "./local.mjs";
+import { agentAccount, sharedAccount } from "./identity.mjs";
+import { applyLocal, boardFile, exclude, removeLocal, unexclude } from "./local.mjs";
+import { original } from "./originals.mjs";
 import { emptyRecord, note, snapshot, undo } from "./record.mjs";
 import { install, missingTools, pinOf } from "./super-board.mjs";
 
@@ -34,8 +36,6 @@ async function login(ctx, id) {
   try { return { login: (await gh(ctx, ["api", "user", "--jq", ".login"], { projekt: id })).trim() || null, problem: null }; }
   catch (error) { return { login: null, problem: error.message }; }
 }
-
-const agentAccount = (ctx, board) => String(value(ctx.settings, "board.agentenkonto") || botIdentity(board?.config) || "").trim();
 
 /** Die Prüfläufe auf GitHub, die ein Hochladen oder ein Pull Request von selbst startet. */
 function workflows(dir) {
@@ -62,15 +62,14 @@ function open(ctx, { id, dir, board, who, agent }) {
   return sentences;
 }
 
-/** Richtet super-board ein oder zieht es nach. Auch beim Umschalten auf den erweiterten oder den Software-Weg und nach einem Import; dann steht im Satz, was noch fehlt. */
-export async function setUp(ctx, args) {
+/** Richtet super-board ein oder zieht es nach; im Satz steht, was noch fehlt. */
+async function setUp(ctx, args) {
   const { id, dir } = await project(ctx, args);
   const board = boardFile(dir);
   const who = await login(ctx, id);
   const agent = agentAccount(ctx, board);
-  if (agent && who.login && agent.toLowerCase() === who.login.toLowerCase()) {
-    throw new HarnessError(`Das Agentenkonto ${agent} ist dein eigenes GitHub-Konto. super-board könnte dann deine Karten nicht von seinen unterscheiden. Trage als Agentenkonto ein zweites GitHub-Konto ein. Es wurde nichts eingerichtet.`, "AGENTENKONTO_GLEICH");
-  }
+  const shared = sharedAccount(ctx, who.login, agent);
+  if (shared) throw new HarnessError(`${shared} Es wurde nichts eingerichtet.`, "AGENTENKONTO_GLEICH");
   const record = readJson(recordFile(ctx, id)) ?? emptyRecord();
   const pin = pinOf(ctx);
   const notes = [];
@@ -96,7 +95,13 @@ export async function setUp(ctx, args) {
       throw error;
     }
     record.installed = version;
-  } else if (helpersMissing(ctx, dir).length) notes.push(`Nachgeholt sind die Zusatz-Skills ${(await addHelpers(ctx, dir)).join(", ")}.`);
+  } else if (helpersMissing(ctx, dir).length) {
+    const added = await addHelpers(ctx, dir);
+    // In einer fremden Einrichtung gelten sie nur auf diesem Rechner: Versioniertes ändert der Harness dort nicht, und mit neuen Dateien im Git begänne super-board keinen Lauf.
+    const own = record.installed === version;
+    if (!own) record.excluded = [...new Set([...record.excluded, ...await exclude(dir, [...added.map((name) => `.claude/skills/${name}/`), ".claude/super-board/lizenzen/"])])];
+    notes.push(`Nachgeholt sind die Zusatz-Skills ${added.join(", ")}${own ? "" : ", nur auf diesem Rechner"}.`);
+  }
 
   if (record.installed === version) {
     for (const step of correct(dir)) if (step.art === "abweichend" || step.art === "fehlt") notes.push(`Nicht korrigiert: ${step.name} (${step.file} sieht anders aus als erwartet).`);
@@ -114,6 +119,19 @@ export async function setUp(ctx, args) {
   const head = fresh ? `super-board ${version} ist im Projekt ${id} eingerichtet.` : changed ? `super-board ist im Projekt ${id} nachgezogen.` : `super-board ist im Projekt ${id} schon eingerichtet; es hat sich nichts geändert.`;
   const sentences = [head, ...notes, ...open(ctx, { id, dir, board: boardFile(dir), who, agent })];
   return { ...done(sentences.join(" "), { projekt: id, fassung: version, neu: fresh, geaendert: changed, agentenkonto: agent || null }), text: sentences.join("\n") };
+}
+
+/** Nach dem Umschalten auf einen Weg, der super-board braucht, und nach einem Import: eingerichtet wird, wenn etwas fehlt. { satz, fehlt }; ein Fehler hält den Aufrufer nicht an. */
+export async function ensure(ctx, id) {
+  const dir = projectDir(ctx.harness, ctx.settings, id);
+  if (!gap(dir, id)) return { satz: "super-board ist dafür eingerichtet.", fehlt: null };
+  try { return { satz: (await setUp(ctx, { projekt: id })).satz, fehlt: gap(dir, id) }; }
+  catch (error) { return { satz: `Dieser Weg braucht super-board, und es ist noch nicht eingerichtet: ${error.message} Danach: harness software einrichten --projekt ${id}`, fehlt: error.message }; }
+}
+
+async function manual(ctx, args) {
+  const found = await original(ctx, args._?.[0]);
+  return { ...done(`Lies diese Datei ganz und richte dich danach: ${found.datei}`, found), text: found.datei };
 }
 
 async function status(ctx, args) {
@@ -145,4 +163,5 @@ export const commands = {
   stand: { hilfe: "--projekt <Name>", run: status },
   einrichten: { hilfe: "--projekt <Name>  (richtet super-board im Projekt ein; eine vorhandene Einrichtung bleibt)", run: setUp },
   entfernen: { hilfe: "--projekt <Name>  (nimmt nur weg, was einrichten angelegt hat)", run: remove },
+  anleitung: { hilfe: "<Skill|ticketformat> [--projekt <Name>]  (nennt die Datei der Anleitung im Original, zum Beispiel grilling, to-spec, super-review)", run: manual },
 };

@@ -29,7 +29,7 @@ const PROBLEME = [
 /** Ein Aufruf von gh; liefert die Ausgabe. */
 export async function gh(ctx, args, { cwd, input, projekt } = {}) {
   if (ctx.gh) return ctx.gh(args, { cwd, input });
-  const result = await run("gh", args, { cwd: cwd ?? ctx.harness, env: await environment(ctx, projekt), input, timeoutMs: 120000 });
+  const result = await run("gh", args, { cwd: cwd ?? ctx.harness, env: await environment(ctx, projekt), input, timeoutMs: ctx.ghFristMs ?? 120000 });
   if (result.missing) throw new HarnessError("Auf diesem Rechner fehlt das Programm gh, mit dem der Harness mit GitHub spricht.", "GH_FEHLT");
   if (result.timedOut) throw new HarnessError("GitHub hat nicht rechtzeitig geantwortet.", "KEIN_NETZ");
   if (result.code !== 0) {
@@ -108,7 +108,8 @@ function chosenBoard(ctx, repo, projekt) {
   let files = [];
   try { files = fs.readdirSync(folder).filter((name) => name.endsWith(".json")); } catch { return null; }
   const numbers = files.map((name) => { try { return readJson(path.join(folder, name))?.project?.number; } catch { return null; } }).filter(Boolean);
-  return numbers.length === 1 ? Number(numbers[0]) : null;
+  // Die Kopie dieses Rechners und die geteilte Datei nennen dasselbe Board.
+  return new Set(numbers.map(Number)).size === 1 ? Number(numbers[0]) : null;
 }
 
 /**

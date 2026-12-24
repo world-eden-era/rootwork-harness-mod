@@ -12,6 +12,7 @@ import { isFile, writeJson } from "../lib/files.mjs";
 import { done, HarnessError } from "../lib/result.mjs";
 import { oldHarnessActive, runtimeDir } from "../lib/root.mjs";
 import { runWatched } from "../lib/watch/silence-watch.mjs";
+import { shortage } from "../system/memory.mjs";
 import { firmLogin, problemText, readList, sameDirectory, SWITCH_VARIABLE } from "./list.mjs";
 import { keyHits, personalData, secretKinds } from "./patterns.mjs";
 
@@ -137,8 +138,8 @@ function readAnswer(result) {
   return { answer: value.result, denied };
 }
 
-/** Führt einen Auftrag aus. `run` und `program` ersetzen in Tests den Stille-Wächter und claude. */
-export async function order(ctx, { sourceName, task, run = runWatched, program, platform = process.platform }) {
+/** Führt einen Auftrag aus. `run`, `program` und `free` ersetzen in Tests den Stille-Wächter, claude und die Messung des Arbeitsspeichers. */
+export async function order(ctx, { sourceName, task, run = runWatched, program, platform = process.platform, free }) {
   if (!String(sourceName ?? "").trim()) throw new HarnessError("Nenne die Quelle: --quelle <Name>.", "AUFRUF");
   if (!String(task ?? "").trim()) throw new HarnessError("Der Auftrag ist leer. Schreib ihn in eine Datei und nenne sie mit --auftrag-datei.", "AUFRUF");
   const { list, source } = sourceOf(ctx.harness, sourceName);
@@ -147,6 +148,8 @@ export async function order(ctx, { sourceName, task, run = runWatched, program, 
   const claude = program ?? claudeProgram(env, platform);
   const silenceMs = ctx.settings.datenschutz.stilleMinuten * 60_000;
   const call = (args, extra = {}) => run(claude, args, { cwd: login.harness, env, silenceMs, ...extra });
+  const short = shortage(ctx.settings, { name: "Der Lese-Lauf", free });
+  if (short) throw new HarnessError(short, "SPEICHER");
   await checkIdentity(login, call);
   const settingsFile = path.join(runtimeDir(login.harness), "tmp", `lese-auftrag-${randomUUID()}.json`);
   const hook = { type: "command", command: `node "${path.join(login.plugin, "core", "hook.mjs")}"`, timeout: 30 };

@@ -161,12 +161,16 @@ function umgebung(h) {
   return { ...h.env, ROOTWORK_HARNESS_DEV: "1", ROOTWORK_HARNESS_DIR: h.harness };
 }
 
+/** super-board wird hier nie wirklich geladen; ein Test, der es braucht, gibt es selbst mit. */
+const OHNE_NETZ = { download: async () => { throw new Error("kein Netz im Test"); } };
+
 /** Der Kontext eines Befehls mit dem ausgedachten GitHub. */
 export function mit(h, github, args = { projekt: "beispiel" }) {
   const ctx = context({ cwd: h.harness, env: umgebung(h), args });
   ctx.gh = github.gh;
+  ctx.superBoard = OHNE_NETZ;
   return ctx;
 }
 
 /** `harness import …` auf demselben Weg wie im Terminal, samt Auswertung der Schalter; nur gh ist ersetzt. Ein Fehler kommt als Ergebnis zurück wie auf der Befehlszeile. */
-export const harnessImport = (h, github, args, extra = {}) => execute(["import", ...args], { cwd: h.harness, env: umgebung(h), adapt: (ctx) => Object.assign(ctx, { gh: github.gh, ...extra }) }).catch(failed);
+export const harnessImport = (h, github, args, extra = {}) => execute(["import", ...args], { cwd: h.harness, env: umgebung(h), adapt: (ctx) => Object.assign(ctx, { gh: github.gh, superBoard: OHNE_NETZ, ...extra }) }).catch(failed);

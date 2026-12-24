@@ -222,15 +222,16 @@ test("Fehlt dem Board eine Spalte, hält der Import an, bevor die erste Karte en
   assert.match(answer.satz, /fehlt die Spalte Done/u);
 });
 
-test("Gilt der Software-Weg, sagt der fertige Import, was super-board fehlt, und richtet nichts ein", async (t) => {
+test("Gilt der Software-Weg und lässt sich super-board nicht laden, ist der Import trotzdem fertig und nennt den Befehl", async (t) => {
   const h = leererHarness(t, { harness: { arbeitsweg: "software" } });
   const dir = projekt(h, "shop");
   write(path.join(dir, "TODO.md"), "- [ ] Impressum\n");
   const github = fakeGitHub({ repo: "test/shop" });
   const answer = await anlegen(h, github, "shop");
   assert.equal(answer.ok, true, answer.satz);
-  assert.match(answer.satz, /Für shop gilt „Software-Weg“, und der braucht super-board\. Es fehlt noch: super-board im Projekt; .*Einrichten geht mit: harness software einrichten --projekt shop/u);
-  assert.deepEqual([answer.daten.softwareWeg.weg, answer.daten.softwareWeg.fassung, answer.daten.softwareWeg.befehl], ["software", null, "harness software einrichten --projekt shop"]);
+  assert.match(answer.satz, /Für shop gilt „Software-Weg“\. Dieser Weg braucht super-board, und es ist noch nicht eingerichtet: .*kein Netz im Test.*harness software einrichten --projekt shop/u);
+  assert.equal(answer.daten.softwareWeg.weg, "software");
+  assert.match(answer.daten.softwareWeg.fehlt, /kein Netz im Test/u);
   assert.equal(fs.existsSync(path.join(dir, ".claude", "super-board")), false);
 });
 

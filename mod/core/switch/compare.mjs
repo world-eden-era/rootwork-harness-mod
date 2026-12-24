@@ -9,7 +9,7 @@ export const RENAMED = {
   befehle: {
     "repo-status": "harness repo stand", "save-work": "harness repo sichern", "session-map": "harness sitzung liste",
     "package-create": "harness karte anlegen", "package-status": "harness karte zeigen", "package-close": "harness karte abschliessen",
-    "package-next": "harness karte liste", "package-dispatch": "der Skill board-abarbeiten", "package-verify": "der Skill pruefen",
+    "package-next": "harness karte liste", "package-dispatch": "der Skill board-abarbeiten", "package-verify": "der Skill super-review von super-board",
   },
   skills: { "package-standard": "harness karte anlegen", "package-execution": "der Skill board-abarbeiten" },
   agenten: {},

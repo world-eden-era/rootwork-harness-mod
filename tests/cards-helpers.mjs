@@ -6,7 +6,7 @@ import { COLUMNS } from "../mod/core/lib/defaults.mjs";
 import { HarnessError } from "../mod/core/lib/result.mjs";
 import * as store from "../mod/core/sessions/store.mjs";
 import { protocol, said } from "./guards-helpers.mjs";
-import { git, makeHarness, makeRepo } from "./helpers.mjs";
+import { git, makeHarness, makeRepo, write } from "./helpers.mjs";
 
 const pause = () => new Promise((resolve) => setTimeout(resolve, 5));
 
@@ -138,6 +138,12 @@ export function fakeGitHub({ repo = "acme/alpha", board = true, login = "ich", c
     throw new Error(`Unbekannter Aufruf: gh ${args.join(" ")}`);
   };
   return fake;
+}
+
+/** super-board, so weit eingerichtet, wie der Harness es ohne Netz nachsieht. */
+export function superBoard(dir) {
+  write(path.join(dir, ".claude", "skills", "super-board", "VERSION"), "3.3.0\n");
+  write(path.join(dir, ".claude", "super-board", "configs", "alpha.json"), { project: { number: 1 }, verify_commands: ["true"] });
 }
 
 /** Ein Harness mit dem Projekt alpha. `run(["karte","haken","1","1"])` führt den Befehl wie im Werkzeug aus. */

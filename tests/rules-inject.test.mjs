@@ -28,14 +28,15 @@ test("Bei jeder Nachricht kommt der Block; ist der Sitzung schon alles gesagt, k
   assert.equal(context(h.hook({ hook_event_name: "UserPromptSubmit", prompt: "Hallo" })), rules("block.md"));
 });
 
-test("Agenten bekommen den Block mit dem geltenden Weg; auf dem Software-Weg dazu die Regeln für Tester und Prüfer, auch als Agent eines Workflows", async (t) => {
+test("Agenten bekommen den Block mit dem geltenden Weg; wo super-board arbeitet, dazu die Regeln für Tester und Prüfer, auch als Agent eines Workflows", async (t) => {
   const h = makeHarness(t);
   const dir = project(h);
   const start = (cwd) => context(h.hook({ hook_event_name: "SubagentStart", agent_id: "a-1", agent_type: "workflow-subagent" }, { cwd }));
-  assert.equal(start(dir), `${rules("block.md")}\n\nHier gilt der erweiterte Weg (eingestellt für den ganzen Harness). Projekt: app.`);
+  assert.equal(start(dir), `${rules("block.md")}\n\nHier gilt der erweiterte Weg (eingestellt für den ganzen Harness). Projekt: app.\n\n${rules("checkers.md")}`);
+  await setField(h.harness, { ebene: "harness", feld: "arbeitsweg", wert: "einfach" });
   await software(h);
   assert.equal(start(dir), `${rules("block.md")}\n\nHier gilt der Software-Weg (eingestellt für das Projekt app). Projekt: app.\n\n${rules("checkers.md")}`);
-  assert.doesNotMatch(start(h.harness), /testest oder prüfst/u, "der Harness selbst ist noch auf dem erweiterten Weg");
+  assert.doesNotMatch(start(h.harness), /testest oder prüfst/u, "der Harness selbst ist auf dem einfachen Weg");
   await setField(h.harness, { ebene: "harness", feld: "arbeitsweg", wert: "software" });
   assert.ok(start(h.harness).endsWith(rules("checkers.md")), "steht der ganze Harness auf Software, gelten sie auch in seinem Ordner");
 });
@@ -75,6 +76,7 @@ test("Start: ein zu langer Block wird einmal beim Start gemeldet und nicht gekü
 
 test("Start: ein Lauf ohne Bedienung im Software-Weg bekommt die Prüfregeln, eine bediente Sitzung nicht", async (t) => {
   const h = makeHarness(t);
+  await setField(h.harness, { ebene: "harness", feld: "arbeitsweg", wert: "einfach" });
   await software(h);
   const start = async (attended, project) => (await sessionStart({}, session(h, { project, env: { ...h.env, CLAUDE_CODE_SESSION_ATTENDED: attended } }))).context;
   assert.ok((await start("0", "app")).includes(rules("checkers.md")));
