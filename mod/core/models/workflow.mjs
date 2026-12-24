@@ -42,7 +42,9 @@ function dress(agent, plan) {
     const start = (more) => {
       // Die erste Zeile liest sessions/alive.mjs aus dem Protokoll des Agenten.
       const folder = lane ? `${role ? `Karte #${card}, Rolle ${role}.\n` : ""}` + `Ordner des Projekts: ${plan.folder} (dort liegen .claude/ und das Git; wechsle vor dem ersten Befehl dorthin).\n` : "";
-      const extra = plan.extra[card]?.[role ?? lane] ?? "";
+      // Die Vorprüfung sieht mehrere Karten auf einmal; ihr Zusatz nennt, für welche er gilt.
+      const plain = lane === "preflight" ? [...options.label.matchAll(/#(\d+)/gu)].map((found) => found[1]).filter((number) => plan.extra[number]?.vorpruefung) : [];
+      const extra = plain.length ? `Die Karten ${plain.map((number) => `#${number}`).join(", ")} ${plan.extra[plain[0]].vorpruefung}` : plan.extra[card]?.[role] ?? "";
       return agent(folder || extra ? `${folder}${text}${extra ? `\n\n${extra}` : ""}` : prompt, { ...options, ...more });
     };
     const kind = options.agentType ?? "";

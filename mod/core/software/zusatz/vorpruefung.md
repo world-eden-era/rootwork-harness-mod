@@ -1,0 +1,1 @@
+sind Arbeit ohne Code. Sie laufen ohne Zweig und ohne Pull Request; das Ergebnis liegt in Dateien des Projekts oder als Text an der Karte. Halte keine davon an, weil ein Pull Request oder Code fehlt oder wegen ihres Etiketts „weg:…“: Den Weg hat der Harness vor dem Start geprüft. „Schon erledigt“ und „in Arbeit“ zeigen hier die Karten und ihre Berichte, nicht Pull Requests.

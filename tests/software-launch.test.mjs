@@ -184,7 +184,7 @@ test("Karten ohne Code: keine Code-Kopie und kein Pull Request; Karten mit Code 
   s.github.issues.get(2).labels = ["weg:software"];
   const { extra } = await s.go(cards(1, 2));
   assert.deepEqual(Object.keys(extra), ["1"]);
-  assert.deepEqual(Object.keys(extra[1]), ["bauer", "tester", "pruefer"]);
+  assert.deepEqual(Object.keys(extra[1]), ["bauer", "tester", "pruefer", "vorpruefung"]);
   assert.match(extra[1].bauer, /Keine Code-Kopie, kein Zweig, kein Pull Request/u);
   assert.match(extra[1].pruefer, /harness karte abschliessen/u);
 });

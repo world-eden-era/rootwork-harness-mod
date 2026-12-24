@@ -15,7 +15,7 @@ import { boardFile } from "./local.mjs";
 
 const de = (number) => number.toLocaleString("de-DE", { maximumFractionDigits: 1 });
 const names = (cards) => cards.map((card) => `#${card.number}`).join(", ");
-const LANES = ["bauer", "tester", "pruefer"];
+const LANES = ["bauer", "tester", "pruefer", "vorpruefung"];
 
 /** Wie viele Karten jetzt dazukommen dürfen, und warum nicht mehr. */
 function room(ctx, projekt, cards, free) {
@@ -44,8 +44,8 @@ function against(card, found) {
   return fehler.length ? `Nach ${nummer} kann noch niemand arbeiten: ${fehler.join(" ")}` : null;
 }
 
-/** Der kurze Zusatz zu den Skills von super-board für Karten ohne Code, je Agententyp; nur, was ein Testlauf als nötig gezeigt hat (docs/testlauf-ohne-code.md). */
-const addition = (type) => readText(path.join(import.meta.dirname, "zusatz", `${type}.md`))?.trim() || null;
+/** Der kurze Zusatz zu den Skills von super-board für Karten ohne Code, je Agententyp und für ihre Vorprüfung; nur, was ein Testlauf als nötig gezeigt hat (docs/testlauf-ohne-code.md). */
+const addition = (type) => readText(path.join(import.meta.dirname, "zusatz", `${type}.md`))?.replaceAll("\r", "").trim() || null;
 
 /** `{ block }`, wenn der Lauf nicht beginnen darf, sonst `{ hints, extra }`; `extra` nennt je Karte, was ihre Agenten zusätzlich gesagt bekommen. */
 export async function check(ctx, { args, dir }, { free = freeGb } = {}) {

@@ -8,7 +8,7 @@ description: Einen Menschen durch den Import eines Projekts auf GitHub begleiten
 1. **Ansehen:** `harness import quellen`, dann `harness import vorschau --projekt <Name>` (oder `--pfad <Ordner oder Datei>`). Die Vorschau legt nichts an. Nenne die Zahlen und **jeden Hinweis**: Dort steht, was nicht oder nicht sicher mitkommt, je Art mit Anzahl und Beispiel. Fragt der Mensch, ob alles mitkommt, antworte mit den Hinweisen, nie mit einem bloßen Ja.
 2. **Der Mensch startet den Import selbst,** im Fenster mit „Importieren“. Du startest ihn nicht.
 3. **Nachsehen:** `harness import stand --projekt <Name>`. Karten ohne Projektphase hängst du nach ihrem Inhalt ein: `harness import einsortieren --projekt <Name> --karte 12,13 --phase <Name der Phase>`.
-4. **super-board:** Gilt für das Projekt der erweiterte Weg oder der Software-Weg, braucht es super-board. Der Import sagt am Ende, was dafür fehlt; einrichten geht mit `harness software einrichten --projekt <Name>`. Sag dem Menschen vorher, was fehlt.
+4. **super-board:** Gilt für das Projekt der erweiterte Weg oder der Software-Weg, braucht es super-board. Der Import richtet es selbst ein und sagt am Ende, was noch fehlt (zum Beispiel ein Board). Ging es nicht, steht der Grund im Satz; nachholen: `harness software einrichten --projekt <Name>`.
 5. **Roadmap:** `harness roadmap bauen`; die gebaute Datei veröffentlichst du unter der Adresse aus der Einstellung (`harness einstellung zeigen --feld roadmap.adresse`).
 
 ## Wenn etwas nicht geht

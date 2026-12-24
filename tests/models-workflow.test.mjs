@@ -56,7 +56,7 @@ test("super-board: Bauer nach Schwere der Karte, Tester und Prüfer mit ihren We
   const cards = [1, 2, 3].map((number) => ({ number, status: "Ready", title: `Karte ${number}`, lane: "build", labels: [] }));
   const args = { configPath: ".claude/super-board/configs/alpha.json", cards };
   const answer = await handle({ tool_name: "Workflow", tool_input: { scriptPath: ".claude/workflows/super-board-wave.js", args } },
-    { harness: h.harness, cwd: dir, env: h.env, settings: readSettings(h.harness), session: "s-1", project: "alpha", pluginRoot: h.plugin }, { check: async () => null });
+    { harness: h.harness, cwd: dir, env: h.env, settings: readSettings(h.harness), session: "s-1", project: "alpha", pluginRoot: h.plugin }, { check: async () => ({ extra: { 1: { bauer: "Zusatz Bauer", vorpruefung: "sind ohne Code." }, 3: { vorpruefung: "sind ohne Code." } } }) });
   const given = answer.updatedInput;
   assert.equal(given.scriptPath, undefined);
   assert.deepEqual(given.args, args);
@@ -75,6 +75,10 @@ test("super-board: Bauer nach Schwere der Karte, Tester und Prüfer mit ihren We
   assert.deepEqual(of("classify:#1"), { model: "haiku", effort: undefined, agentType: undefined }, "die kurzen Helfer von super-board bleiben, wie sie sind");
   assert.ok(agenten.filter((entry) => /^(?:build|qa|review)/u.test(entry.label)).every((entry) => entry.prompt.includes(dir.replaceAll("\\", "/"))), "jeder erfährt den Ordner des Projekts");
   assert.match(agenten.find((entry) => entry.label === "qa:#2").prompt, /^Karte #2, Rolle tester\.$/mu, "daran erkennt der Harness, wer an welcher Karte arbeitet");
+  const told = (label) => agenten.find((entry) => entry.label.startsWith(label)).prompt;
+  assert.match(told("preflight"), /Die Karten #1, #3 sind ohne Code\.$/u, "die Vorprüfung erfährt, für welche Karten der Zusatz gilt");
+  assert.match(told("build:#1"), /Zusatz Bauer$/u);
+  assert.doesNotMatch(told("build:#2") + told("classify:#1"), /Zusatz|ohne Code/u);
   assert.equal(ergebnis.cards.length, 3);
   assert.equal(fs.readFileSync(file, "utf8"), original);
 });
