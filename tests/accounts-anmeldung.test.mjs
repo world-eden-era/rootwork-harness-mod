@@ -129,6 +129,36 @@ test("Der Grund einer gescheiterten Anmeldung bleibt beim Dienst stehen, bis ein
   assert.equal(profile(h, "firma").dienste.github.grund, null);
 });
 
+test("Der Grund steht nur bei dem Profil, für das die Anmeldung versucht wurde, nicht bei einem gesunden mit demselben Konto", async (t) => {
+  const h = makeHarness(t);
+  logins(h.harness, "person", { gh: "probe-konto" });
+  for (const name of ["Gesund", "Zweites"]) h.cli(["profil", "anlegen", name]);
+  h.cli(["profil", "dienst", "gesund", "github", "--konto", "person"]);
+  h.cli(["profil", "dienst", "zweites", "github"]);
+  const grund = (id) => profile(h, id).dienste.github.grund;
+  const refused = await fakeGithub(t, { interval: 1, answers: ["access_denied"] });
+  await cliAsync(h, ["konto", "login", "github", "--profil", "zweites", ...urls(refused)]);
+  assert.equal((await cliAsync(h, ["konto", "warten", "github", "--profil", "zweites"])).ok, false);
+  assert.match(grund("zweites"), /im Browser abgelehnt/u);
+  assert.equal(grund("gesund"), null);
+  assert.equal(h.cli(["profil", "liste"]).text.match(/letzte Anmeldung/gu).length, 1);
+  // Auch die nächste, noch wartende Anmeldung für das gesunde Profil macht aus dem alten Grund nicht seinen.
+  const slow = await fakeGithub(t, { interval: 1, answers: [PENDING, PENDING] });
+  await cliAsync(h, ["konto", "login", "github", "--profil", "gesund", "--ersetzen", ...urls(slow)]);
+  assert.equal(grund("gesund"), null);
+  await cliAsync(h, ["konto", "warten", "github", "--profil", "gesund"]);
+
+  // Ein Versuch ganz ohne Profil gehört dorthin, wo der Dienst fehlt.
+  h.cli(["profil", "dienst", "zweites", "github", "--konto", "firma"]);
+  for (const account of ["person", "firma"]) {
+    const again = await fakeGithub(t, { interval: 1, answers: ["access_denied"] });
+    await cliAsync(h, ["konto", "login", "github", "--konto", account, "--ersetzen", ...urls(again)]);
+    await cliAsync(h, ["konto", "warten", "github", "--konto", account]);
+  }
+  assert.equal(grund("gesund"), null);
+  assert.match(grund("zweites"), /im Browser abgelehnt/u);
+});
+
 test("Kommt eine Anmeldung nicht einmal bis zum Browser, bleibt auch dieser Grund stehen; eine spätere auf anderem Weg räumt ihn weg", async (t) => {
   const h = makeHarness(t);
   h.cli(["profil", "anlegen", "Firma"]);

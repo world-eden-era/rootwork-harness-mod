@@ -22,8 +22,8 @@ export const wartetNoch = (stand, nachlaufMs = 0) => stand?.stand === "wartet" &
 /** Der Fehlschlag, den ein Stand trägt: sein eigener, der einer abgebrochenen Anmeldung oder der von davor. */
 function fehlschlagAus(stand) {
   if (!stand || stand.stand === "fertig") return null;
-  if (stand.stand === "wartet" && !wartetNoch(stand, NACHLAUF_MS)) return { satz: NICHT_BESTAETIGT, zeit: stand.bis ?? stand.seit ?? null };
-  return stand.letzterFehler ?? (stand.stand === "fehler" ? { satz: stand.satz, zeit: stand.seit ?? null } : null);
+  if (stand.stand === "wartet" && !wartetNoch(stand, NACHLAUF_MS)) return { satz: NICHT_BESTAETIGT, zeit: stand.bis ?? stand.seit ?? null, profile: stand.profile };
+  return stand.letzterFehler ?? (stand.stand === "fehler" ? { satz: stand.satz, zeit: stand.seit ?? null, profile: stand.profile } : null);
 }
 
 /** Schreibt den neuen Stand und nimmt mit, was bleiben muss: den letzten Fehlschlag und die Profile, in die das Konto nach dem Erfolg kommt. */
@@ -31,9 +31,10 @@ export function standSchreiben(harness, { dienst, konto, ...neu }) {
   const vorher = standLesen(harness, dienst, konto);
   // Eine Anmeldung, die inzwischen von einer neueren abgelöst ist, überschreibt deren Stand nicht.
   if (vorher?.seit && neu.seit && vorher.seit > neu.seit) return;
-  const letzterFehler = neu.stand === "fertig" ? null : neu.stand === "fehler" ? { satz: neu.satz, zeit: new Date().toISOString() } : fehlschlagAus(vorher);
   const selberLauf = vorher?.seit === neu.seit;
   const profile = [...new Set([...(neu.profile ?? []), ...(selberLauf ? vorher?.profile ?? [] : [])])];
+  // Der Fehlschlag merkt sich, für welche Profile er war: Die nächste Anmeldung bei diesem Konto kann für ein anderes sein.
+  const letzterFehler = neu.stand === "fertig" ? null : neu.stand === "fehler" ? { satz: neu.satz, zeit: new Date().toISOString(), ...(profile.length ? { profile } : {}) } : fehlschlagAus(vorher);
   writeJson(standDatei(harness, dienst, konto), { dienst, konto, ...neu, ...(profile.length ? { profile } : {}), ...(letzterFehler ? { letzterFehler } : {}) });
 }
 
@@ -65,11 +66,12 @@ export const anmeldungFuerProfil = (harness, dienst, profil) => alle(harness).fi
 
 /**
  * Warum die letzte Anmeldung bei diesem Dienst gescheitert ist, als Satz, oder null. `ordner` sind die Ordner der Programme des Dienstes: Liegt dort eine jüngere Anmeldung
- * (auf anderem Weg entstanden, zum Beispiel übernommen), ist der alte Fehlschlag erledigt.
+ * (auf anderem Weg entstanden, zum Beispiel übernommen), ist der alte Fehlschlag erledigt. Der Grund gehört zu dem Profil, für das angemeldet wurde; war keines genannt, zu jedem mit
+ * diesem Konto, bei dem der Dienst nicht `gesund` ist.
  */
-export function grund(stand, ordner = [], register = undefined) {
+export function grund(stand, ordner = [], register = undefined, { profil = null, gesund = false } = {}) {
   const fehlschlag = fehlschlagAus(stand);
-  if (!fehlschlag) return null;
+  if (!fehlschlag || (fehlschlag.profile?.length ? !fehlschlag.profile.includes(profil) : gesund)) return null;
   const zeit = Date.parse(fehlschlag.zeit ?? "");
   const juenger = ordner.some(([cliId, dir]) => (belegZeit(cliId, dir, { register }) ?? 0) > zeit);
   return juenger ? null : fehlschlag.satz;

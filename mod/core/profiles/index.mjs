@@ -116,15 +116,15 @@ export function state(ctx) {
   const { main, all } = slugs(ctx, a);
   const serviceById = new Map(a.register.dienste.map((service) => [service.id, service]));
   // Warum die letzte Anmeldung gescheitert ist: die beim gewählten Konto oder, wenn das Profil noch keines nennt, die für dieses Profil gestartete.
-  const reason = (service, konto, profile) => grund(konto ? standLesen(ctx.harness, service.id, konto) : anmeldungFuerProfil(ctx.harness, service.id, profile),
-    konto ? loginClis(service).map((id) => [id, cliOrdner(a.folder(konto), a.register.clis[id])]) : [], a.register);
+  const reason = (service, konto, profile, zustand) => grund(konto ? standLesen(ctx.harness, service.id, konto) : anmeldungFuerProfil(ctx.harness, service.id, profile),
+    konto ? loginClis(service).map((id) => [id, cliOrdner(a.folder(konto), a.register.clis[id])]) : [], a.register, { profil: profile, gesund: zustand === "angemeldet" });
   const entry = (id, value = {}, profile) => {
     const service = serviceById.get(id);
     if (service?.anmelden === "adresse") return { konto: value.adresse ?? null, zustand: value.adresse ? "angemeldet" : "fehlt", anmelden: "adresse" };
     const konto = value.konto ?? null;
     if (!service) return { konto, zustand: "fehlt", anmelden: null, grund: null };
     const { zustand, tage } = konto ? serviceState(a, service, konto) : { zustand: "fehlt" };
-    return { konto, zustand, anmelden: service.anmelden, grund: reason(service, konto, profile), ...(tage === undefined ? {} : { tage }) };
+    return { konto, zustand, anmelden: service.anmelden, grund: reason(service, konto, profile, zustand), ...(tage === undefined ? {} : { tage }) };
   };
   const selectable = a.register.dienste.filter((service) => !service.grund);
   return {
