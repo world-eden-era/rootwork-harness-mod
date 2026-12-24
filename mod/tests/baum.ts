@@ -15,12 +15,15 @@ export const durchlaufe = (baum: unknown, f: (k: Knoten) => void): void => {
   if (c !== undefined) durchlaufe(c, f)
 }
 
+/** Ein Knopf nur mit Beschriftung: So zeichnet der Mod auf älteren Fassungen von Claude, die im Knopf kein Symbol annehmen. */
+const nurBeschriftet = (k: Knoten): boolean => k.type === 'Button' && textVon(k.children) === ''
+
 /** Aller Text unter einem Knoten, zusammengesetzt. */
 export const textVon = (k: unknown): string => {
   if (typeof k === 'string') return k
   if (Array.isArray(k)) return k.map(textVon).join('')
   if (typeof k !== 'object' || k === null) return ''
-  return textVon((k as Knoten).children)
+  return nurBeschriftet(k as Knoten) ? String((k as Knoten).props?.label ?? '') : textVon((k as Knoten).children)
 }
 
 /**
@@ -33,7 +36,7 @@ export const textZeilen = (baum: unknown): string[] => {
     if (Array.isArray(k)) return k.forEach(gehe)
     if (typeof k !== 'object' || k === null) return
     const knoten = k as Knoten
-    if (knoten.type === 'Text') {
+    if (knoten.type === 'Text' || nurBeschriftet(knoten)) {
       const t = textVon(knoten)
       if (t !== '') zeilen.push(t)
       return
@@ -61,13 +64,6 @@ export const mitSchluessel = (baum: unknown, key: string): Knoten => {
   return treffer[0] as Knoten
 }
 
-/** Der eine Link unter einem Knoten (ein Link trägt seinen `key` nicht im gezeichneten Baum, darum wird er nach dem Typ gesucht); sonst fällt der Test. */
-export const einzigerLink = (baum: unknown): Knoten => {
-  const treffer = alleKnoten(baum, k => k.type === 'Link')
-  if (treffer.length !== 1) throw new Error(`Links: ${treffer.length} statt 1 gefunden`)
-  return treffer[0] as Knoten
-}
-
 /** Die Zeilen eines Rasters (raster.tsx): je Zeile die Breiten der Plätze in Zellen, in der Reihenfolge, in der sie gezeichnet sind. */
 export const rasterZeilen = (baum: unknown, raster: string): number[][] => {
   const zeilen: number[][] = []
@@ -76,17 +72,6 @@ export const rasterZeilen = (baum: unknown, raster: string): number[][] => {
     const zeile = treffer[0]
     if (zeile === undefined) break
     zeilen.push(kinder(zeile).map(k => Number(k.props?.width)))
-  }
-  return zeilen
-}
-
-/** Die Schlüssel der Blöcke in den Zeilen eines Rasters (ohne das Anhängsel `-platz` des Platzes). */
-export const rasterBloecke = (baum: unknown, raster: string): string[][] => {
-  const zeilen: string[][] = []
-  for (let i = 0; ; i += 1) {
-    const zeile = alleKnoten(baum, k => schluessel(k) === `${raster}-zeile-${i}`)[0]
-    if (zeile === undefined) break
-    zeilen.push(kinder(zeile).map(k => schluessel(k).replace(/-platz$/, '')))
   }
   return zeilen
 }

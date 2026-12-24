@@ -3,6 +3,7 @@
 // Fehlt ein Teil oder geht er schief, steht an seiner Stelle ein Satz in `meldungen`, und alles andere kommt trotzdem.
 import { spawn } from "node:child_process";
 import path from "node:path";
+import { HARNESS_FIELDS } from "../lib/defaults.mjs";
 import { done, HarnessError } from "../lib/result.mjs";
 
 const load = (folder, file) => import(new URL(`../${folder}/${file}`, import.meta.url).href);
@@ -14,33 +15,55 @@ async function ask(ctx, folder, command) {
   return answer.daten;
 }
 
+/** Die Karte dieser Sitzung mit dem Weg, der hier gilt: Ein Weg nur für diese Sitzung steht nicht beim Projekt. */
+async function ownCard(ctx, sessions) {
+  const own = ctx.session ? await sessions.current(ctx, ctx.session) : null;
+  if (!own) return null;
+  const { wayOf } = await load("cards", "way.mjs");
+  return { ...own, weg: wayOf(ctx, { labels: own.labels, eltern: own.eltern?.labels, projekt: own.projekt, sitzung: ctx.session }).weg };
+}
+
+/** Der erlaubte Bereich jeder Zahl, die man im Fenster einstellt: { "hinweise.dateien": { von, bis } }. Er steht nur bei den Vorgaben. */
+const LIMITS = Object.fromEntries(Object.entries(HARNESS_FIELDS).filter(([, field]) => field.art === "zahl").map(([id, { min, max }]) => [id, { von: min, bis: max }]));
+
 /** Je Angabe ihr Name für den Satz, wenn sie nicht geht, und woher sie kommt. Die Tests setzen hier eigene Quellen ein. */
 export const PARTS = {
   fassung: ["Version", (ctx) => ask(ctx, "update", "stand")],
   speicher: ["Arbeitsspeicher", async () => { const memory = await load("system", "memory.mjs"); return { freeGb: await memory.freeGb(), totalGb: await memory.totalGb() }; }],
   repo: ["Git-Stand", (ctx) => ask(ctx, "repo", "stand")],
   hinweise: ["Hinweise", (ctx) => ask(ctx, "repo", "hinweise")],
-  profile: ["Zugangs-Profile", async (ctx) => (await load("profiles", "index.mjs")).state(ctx)],
+  profile: ["Zugangs-Profile", async (ctx) => { const profiles = await load("profiles", "index.mjs"); return { ...profiles.state(ctx), angemeldet: profiles.loggedIn(ctx) }; }],
   sitzungen: ["Sitzungen", async (ctx) => {
     const sessions = await load("sessions", "index.mjs");
     const store = await load("sessions", "store.mjs");
     const kind = await load("sessions", "kind.mjs");
+    const { describe } = await load("window", "names.mjs");
     const record = ctx.session ? store.read(ctx.harness, ctx.session) ?? { id: ctx.session } : null;
     return {
-      alle: await sessions.list(ctx), eigene: ctx.session ? await sessions.current(ctx, ctx.session) : null, hinweis: record?.hinweis ?? null,
-      rolle: record ? sessions.roleOf(ctx, record) : null, start: { fragen: Boolean(record) && kind.asks(ctx, record), ...kind.kindOf(ctx) },
+      alle: (await sessions.list(ctx)).map((row) => ({ ...row, ...describe(store.read(ctx.harness, row.id)) })), eigene: await ownCard(ctx, sessions), hinweis: record?.hinweis ?? null,
+      rolle: record ? sessions.roleOf(ctx, record) : null, start: { fragen: Boolean(record) && kind.asks(ctx, record), ...kind.kindOf(ctx), projekte: kind.projects(ctx) },
     };
   }],
+  ordner: ["Projektordner", (ctx) => ask(ctx, "projects", "liste")],
   modelle: ["Modelle", (ctx) => ask(ctx, "models", "liste")],
+  selbstpruefung: ["Selbstprüfung", async (ctx) => (await load("system", "check.mjs")).lastCheck(ctx.harness)],
   import: ["Import", (ctx) => ask(ctx, "importer", "quellen")],
   roadmap: ["Roadmap", (ctx) => ask(ctx, "roadmap", "stand")],
   umstellung: ["Umstellung vom alten Harness", (ctx) => ask(ctx, "switch", "stand")],
 };
 
+/** Eine andere Sitzung so, dass man sie in der Auswahl erkennt: ihr Titel, sonst ihre Karte; die Kennung nur, wenn es beides nicht gibt. */
 const sessionRow = (row) => {
   const id = row.id ?? row.sitzung;
-  return { id, name: row.name ?? `Sitzung ${String(id).slice(0, 8)}`, projekt: row.projekt ?? null, agententyp: row.typ ?? row.agententyp ?? "orchestrator" };
+  const name = row.titel ?? (row.karte ? `#${row.karte.nummer} ${row.karte.titel}` : `Sitzung ${String(id).slice(0, 8)}`);
+  return { id, name, projekt: row.projekt ?? null, agententyp: row.typ ?? row.agententyp ?? "orchestrator", karte: row.karte?.nummer ?? null, seit: row.seit ?? null };
 };
+
+/** Die vorhandenen Anmeldungen je Konto, auch die, die noch kein Profil benutzt: [{ konto, dienste: [{ id, text }] }]. */
+const logins = ({ angemeldet = [], zugaenge = [] } = {}) => angemeldet.map(({ slug, dienste }) => ({
+  konto: slug,
+  dienste: dienste.map((text) => ({ id: zugaenge.find(({ name }) => text === name || text.startsWith(`${name} (`))?.id ?? null, text })),
+}));
 
 export async function local(ctx, parts = PARTS) {
   const read = await Promise.all(Object.entries(parts).map(async ([key, [name, source]]) => {
@@ -61,16 +84,21 @@ export async function local(ctx, parts = PARTS) {
     projekt: ctx.project,
     sitzung: ctx.session,
     werte: settings,
+    grenzen: LIMITS,
     profile: got.profile?.profile ?? [],
     zugaenge: got.profile?.zugaenge ?? [],
     nichtWaehlbar: got.profile?.nichtWaehlbar ?? [],
+    anmeldungen: logins(got.profile),
     projekte: [...new Set([ctx.project, ...Object.keys(settings.projekte)].filter(Boolean))].map((id) => ({ id, name: id })),
+    // Ordner unter user-projects, die noch nicht zum Harness gehören.
+    nichtEingetragen: (got.ordner?.weitere ?? []).map(({ id, ordner }) => ({ id, ordner })),
     sitzungen: [...mine, ...others],
-    karte: own?.karte ?? null,
-    start: got.sitzungen?.start ?? { fragen: false, art: null, projekt: null },
+    karte: own?.karte ? { nummer: own.karte.nummer, titel: own.karte.titel, projekt: own.projekt ?? ctx.project, weg: own.weg ?? null, adresse: own.adresse ?? null } : null,
+    start: got.sitzungen?.start ?? { fragen: false, art: null, projekt: null, projekte: [] },
     // Arbeitet die Sitzung ohne Karte oder fehlt an ihrer Karte etwas, steht hier der Satz der Arbeitsweg-Sperre.
     kartenHinweis: got.sitzungen?.hinweis ?? null,
     fassung: got.fassung ?? null,
+    selbstpruefung: got.selbstpruefung ?? null,
     speicher: got.speicher ?? null,
     repo: got.repo ?? null,
     hinweise: got.hinweise?.hinweise ?? [],
@@ -86,10 +114,24 @@ export async function local(ctx, parts = PARTS) {
 
 const listInWork = async (ctx) => (await load("cards", "index.mjs")).listInWork(ctx);
 
+/** Arbeitet hier eine Sitzung an der Karte, gilt deren Weg: Eine Wahl nur für die Sitzung steht nicht beim Projekt. Ein Etikett an der Karte geht weiter vor. */
+async function withSessionWay(ctx, karten) {
+  const [{ all, cardsOf }, { cardRef }, { wayOf }] = [await load("sessions", "store.mjs"), await load("sessions", "index.mjs"), await load("cards", "way.mjs")];
+  const mine = ctx.session ? cardRef(ctx) : null;
+  const working = [...(mine ? [[ctx.session, mine]] : []), ...all(ctx.harness).filter((record) => !record.ende).flatMap((record) => cardsOf(record).map((entry) => [record.id, entry]))];
+  const same = (card, entry) => entry.nummer === card.nummer && (entry.repo && card.repo ? entry.repo.toLowerCase() === card.repo.toLowerCase() : entry.projekt === card.projekt);
+  return karten.map((card) => {
+    const sitzung = working.find(([, entry]) => same(card, entry))?.[0];
+    if (!sitzung) return card;
+    const { weg, danach } = wayOf(ctx, { labels: card.labels, eltern: card.eltern?.labels, projekt: card.projekt, sitzung });
+    return { ...card, weg, danach };
+  });
+}
+
 export async function cards(ctx, source = listInWork) {
   try {
-    const found = await source(ctx);
-    return Array.isArray(found) ? { karten: found, meldungen: [] } : { karten: found.karten, meldungen: found.meldungen ?? [] };
+    const { karten, meldungen } = await source(ctx);
+    return { karten: await withSessionWay(ctx, karten), meldungen };
   } catch (error) {
     if (missing(error)) throw new HarnessError("Die Karten lassen sich noch nicht lesen: Dieser Teil fehlt in dieser Fassung des Harness.", "BEREICH_FEHLT");
     throw error;

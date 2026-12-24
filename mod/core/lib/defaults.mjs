@@ -60,7 +60,7 @@ export const defaults = () => ({
   anmeldungWarnTage: 30,
   zugaengeUebersicht: true,
   board: { zustaendige: [], agentenkonto: "", gleichzeitig: 3, runden: 3, titelMax: 70, listeMax: 200, statuskommentar: true, gewaehlt: {}, spalten: {}, felder: {} },
-  live: { taktSekunden: 60, spalten: ["Building", "QA", "Review"], stillMinuten: 30 },
+  live: { taktSekunden: 60, spalten: ["Building", "QA", "Review"], stillMinuten: 30, hoechstens: 12 },
   speicher: {
     sitzungGb: 1,
     befehle: [
@@ -143,6 +143,7 @@ export const HARNESS_FIELDS = {
   "live.taktSekunden": { art: "zahl", min: 15, max: 3600, text: "Wie oft die Live-Anzeige die Karten neu liest, solange das Fenster offen ist." },
   "live.spalten": { art: "liste", werte: COLUMNS, text: "Welche Spalten in der Live-Anzeige als in Arbeit gelten." },
   "live.stillMinuten": { art: "zahl", min: 1, max: 1440, text: "Ab wann statt „läuft“ steht, dass eine Sitzung sich nicht mehr gemeldet hat." },
+  "live.hoechstens": { art: "zahl", min: 1, max: 200, text: "Wie viele Karten die Live-Anzeige auf einmal zeigt; die übrigen kommen auf Knopfdruck." },
   "speicher.befehle": { art: "daten", person: true, text: "Große Prozesse, vor deren Start der freie Arbeitsspeicher geprüft wird, mit ihrem Bedarf in GB („modell“ heißt: die Größe des Modells); eine leere Liste schaltet die Prüfung ab." },
   "speicher.sitzungGb": { art: "zahl", min: 0, max: 16, text: "So viel Arbeitsspeicher rechnet der Harness für jede Sitzung, die er selbst im Hintergrund startet." },
   "lokal.typen": { art: "liste", werte: TYPES, person: true, text: "Welche Agententypen ein lokales Modell (Ollama) bekommen dürfen." },

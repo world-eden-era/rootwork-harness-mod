@@ -16,9 +16,6 @@ import type { SymbolName } from './symbole-daten'
 /** Ein Zustandszeichen: das Symbol der Desktop-App mit seiner Strichfarbe, das Zeichen fürs Terminal und die Schriftfarbe des Zustands. */
 type Stil = { readonly symbol: string; readonly farbe: ThemeKey; readonly icon: SymbolName; readonly iconFarbe: string }
 
-/** Das Zeichen des Knopfes, der einen Satz schließt, auf dem Terminal; die Desktop-App zeichnet dafür das Symbol „x“. */
-export const KNOPF_SYMBOL = { schliessen: '✕' } as const
-
 /**
  * Die Symbole: Größe in CSS-Pixeln, Strichstärke und die Strichfarben. Ein Symbol ist ein Bild, es kann die Schriftfarbe der App nicht erben, und ob die Einstellung `theme` dem
  * entspricht, was die App zeigt, ist nicht geprüft; darum stehen die Farben fest. Grau und Grün sind etwas dunkler als die Nebentexte der App, damit sie auf hellem und dunklem Grund zu sehen sind;
@@ -58,6 +55,9 @@ export const SCHRIFT = {
   klein: 'caption',
 } as const
 
+/** So lange ruht das Tippen im Suchfeld, bevor gesucht wird. */
+export const SUCHE_WARTET_MS = 300
+
 /** Blinken von „läuft“: ein Wechsel je Sekunde (Auftrag E3b des alten Mods: höchstens ein Wechsel je Sekunde). */
 export const PULS = true
 export const PULS_MS = 1000
@@ -73,9 +73,9 @@ const GRAU = '#808080'
 export const mitDurchsicht = (farbe: string, prozent: number): string => `${farbe}${Math.round((prozent * 255) / 100).toString(16).padStart(2, '0')}`
 
 /**
- * Ein Abschnitt: eine graue Fläche ohne Umriss, mit Rand innen (zwei Zellen seitlich, eine oben und unten). Die Kacheln im Kopfstreifen und die Abschnitte in den Reitern sehen so gleich aus
- * (Owner 19.12.2026 auf die Frage, ob die Kacheln mit Umriss auch graue Flächen werden: „Ja, genau, mit den offiziellen, auch mit richtig schön mit diesem gleichen Claude-Grau“; vorher:
- * „nicht von diesen komischen anderen Kacheln mit den Umrissen“). Die Felder darin liegen heller darauf (`FELD_BOX`). Abgerundete Ecken gibt es für eine gefüllte Fläche nicht.
+ * Ein Abschnitt: eine graue Fläche ohne Umriss, mit Rand innen: zwei Zellen seitlich, eine oben und unten (Owner 19.12.2026 auf die Frage, ob die Kacheln mit Umriss, die es damals gab,
+ * auch graue Flächen werden: „Ja, genau, mit den offiziellen, auch mit richtig schön mit diesem gleichen Claude-Grau“; vorher: „nicht von diesen komischen anderen Kacheln mit den
+ * Umrissen“). Die Felder darin liegen heller darauf (`FELD_BOX`). Abgerundete Ecken gibt es für eine gefüllte Fläche nicht.
  */
 export const ABSCHNITT_BOX = { backgroundColor: mitDurchsicht(GRAU, 12), paddingX: 2, paddingY: 1 }
 /** Ein Abschnitt, der auf etwas hinweist (Warnung): dieselbe Fläche in Gelb. */
@@ -85,7 +85,7 @@ export const WARN_BOX = { backgroundColor: mitDurchsicht(SYMBOL.gelb, 16), paddi
  * Ein Feld in einem Abschnitt: heller grau hinterlegt, ohne Umriss (Owner 19.12.2026: „in so einem riesen Fenster wie Sperren, so eine lange Liste, vielleicht nochmal da drinne, das in eigene
  * grau hinterlegte Felder nochmal zu legen“). Der Abschnitt trägt den Titel, die Felder tragen je eine Einstellung oder einen Eintrag der Liste.
  * Abstand im grauen Feld: zwei Zellen links und rechts, eine oben und unten (Owner 19.12.2026: „Schrift ist sehr an den Rand geklatscht von den Karten. Also oben und unten auf jeden Fall.“;
- * gemeint sind die grauen Felder).
+ * gemeint sind die grauen Felder). In einem engen Fenster bleibt seitlich je eine Zelle (`setzeRand`), sonst nähme der Rand dem Inhalt ein Drittel der Breite.
  */
 export const FELD_BOX = { backgroundColor: mitDurchsicht(GRAU, 32), paddingX: 2, paddingY: 1 }
 
@@ -95,7 +95,7 @@ export const FELD_BOX = { backgroundColor: mitDurchsicht(GRAU, 32), paddingX: 2,
  * Einstellungen (`aussehen.mindestbreiten`).
  */
 export const MIN_BREITE = {
-  /** Eine Kachel im Kopfstreifen: drei Zeilen Text. */
+  /** Eine Angabe im Kopf des Fensters, Text und Knopf; daneben steht die nächste, solange beide in die Zeile passen. */
   kachel: 22,
   /** Ein Feld mit einem Wahlfeld, einem Zugang, einer Sperre oder einem Eintrag der Vorschau beim Importieren. */
   feld: 30,
@@ -114,6 +114,13 @@ export function setzeAussehen(a: Aussehen): void {
   Object.assign(MIN_BREITE, { kachel: a.mindestbreiten.kachel, feld: a.mindestbreiten.feld, karte: a.mindestbreiten.karte, leiste: a.mindestbreiten.umschalter })
 }
 
+/** Der seitliche Rand der Flächen und Felder: zwei Zellen, in einem Fenster unter `eng` Zellen eine. */
+const SEITENRAND = { weit: 2, schmal: 1, eng: 40 }
+export function setzeRand(bodyColumns: number): void {
+  const rand = bodyColumns < SEITENRAND.eng ? SEITENRAND.schmal : SEITENRAND.weit
+  for (const box of [ABSCHNITT_BOX, FELD_BOX, WARN_BOX]) box.paddingX = rand
+}
+
 export const RASTER = {
   /** Zellen zwischen zwei Blöcken einer Zeile; die Breite jedes Blocks rechnet damit. */
   luecke: 1,
@@ -122,32 +129,36 @@ export const RASTER = {
   /** Zellen, die das Fenster von seiner Breite für Rand und Rollbalken abzieht, damit keine Zeile über den Rand läuft. */
   rand: 2,
   /** Die kleinste Breite, mit der das Fenster rechnet, wenn es sehr schmal wird. */
-  kleinste: 24,
-  /** Was ein Abschnitt innen von seiner Breite nimmt: je zwei Zellen Rand links und rechts (`ABSCHNITT_BOX`). */
-  abschnittInnen: 4,
+  kleinste: 16,
 } as const
 
-/** Die Leiste über dem Eingabefeld: der Abstand zwischen ihren Angaben (Zellen) und die Breite der Angabe „Karte“, deren Titel danach abgeschnitten wird. */
-export const LEISTE = { abstand: 2, karteBreite: 30 } as const
+/** Was ein Knopf neben seinem Wort braucht (Zellen): sein eigener Rand („[ … ]“ auf dem Terminal) und auf der Desktop-App das Symbol mit seinem Abstand. */
+export const KNOPF = { rand: 4, symbol: 3 } as const
+
+/**
+ * Die Leiste über dem Eingabefeld: genau zwei Zeilen (Owner 24.12.2026: „die mod topleiste überm chat nimmt viel zu viel platz ein“). `abstand`: Zellen zwischen ihren Angaben, immer nur
+ * nebeneinander (`columnGap`): Ein `gap` gilt auch nach unten und machte aus jedem Umbruch zwei leere Zeilen. `rest`: So viele Zeichen bleiben von einem gekürzten Wort mindestens stehen.
+ */
+export const LEISTE = { abstand: 2, rest: 6 } as const
 
 export const ABSTAND: {
   readonly zeile: Space
   readonly fenster: number
-  readonly abschnitt: Space
   readonly knoepfe: number
-  readonly einzug: number
+  readonly angaben: number
+  readonly gruppen: number
   readonly block: Space
 } = {
   /** Zwischen zwei Zeilen einer Liste: kleiner Schritt der App. */
   zeile: 'sm',
   /** Zwischen den Abschnitten des Fensters: eine Zeile. */
   fenster: 1,
-  /** Zwischen der Kopfzeile eines Abschnitts und seinem Inhalt. */
-  abschnitt: 'sm',
   /** Zwischen Knöpfen und Feldern einer Reihe: eine Zelle. */
   knoepfe: 1,
-  /** Einzug unter einer aufgeklappten Zeile: zwei Zellen, so breit wie Zeiger und Leerzeichen. */
-  einzug: 2,
+  /** Zwischen einem Text und den Knöpfen dahinter. */
+  angaben: 2,
+  /** Zwischen zwei Angaben des Kopfes, je Text und Knopf. */
+  gruppen: 4,
   /** Zwischen den Blöcken innerhalb eines Abschnitts. */
   block: 'md',
 }

@@ -19,8 +19,8 @@ export type Rolle = Agententyp | 'sitzung'
 /** Wofür eine Sitzung da ist; das fragt der Harness einmal am Anfang. */
 export type Sitzungsart = 'neu' | 'bestehend' | 'recherche' | 'direkt'
 
-/** Die Frage am Anfang einer Sitzung. `fragen`: sie ist noch offen; `art` und `projekt`: die Antwort (`harness sitzung art <Art> --projekt <Name>`). */
-export type Start = { fragen: boolean; art: Sitzungsart | null; projekt: string | null }
+/** Die Frage am Anfang einer Sitzung. `fragen`: sie ist noch offen; `art` und `projekt`: die Antwort (`harness sitzung art <Art> --projekt <Name>`); `projekte`: was zur Wahl steht. */
+export type Start = { fragen: boolean; art: Sitzungsart | null; projekt: string | null; projekte: readonly string[] }
 
 export type Aufwand = 'low' | 'medium' | 'high' | 'xhigh' | 'max'
 
@@ -64,6 +64,8 @@ export type Karte = {
   weg: Weg
   /** Nach welchem Weg sie getestet, geprüft und abgeschlossen wird; beim direkten Weg der der Auftragskarte. */
   danach?: Weg
+  /** Die Spalte auf dem Board; fehlt: das Projekt hat keines. */
+  spalte?: Spalte | null
   /** Der Agententyp, der gerade daran arbeitet; null: die Sitzung selbst. */
   agententyp: Agententyp | null
   plan: Schritt[]
@@ -74,9 +76,14 @@ export type Karte = {
   adresse: { rootwork: string; roadmap: string }
 }
 
+export type EigeneKarte = { nummer: number; titel?: string; projekt?: string | null; weg?: Weg | null; adresse?: Karte['adresse'] | null }
+
 export type Projekt = { id: string; name: string }
-/** Eine Sitzung des Harness mit der Rolle, in der sie arbeitet. */
-export type Sitzung = { id: string; name: string; projekt: string | null; agententyp: Rolle }
+/** Eine Sitzung des Harness mit der Rolle, in der sie arbeitet. `name`: ihr Titel in der App, sonst ihre Karte; `karte`: deren Nummer; `seit`: ihr Beginn (Millisekunden seit 1970). */
+export type Sitzung = { id: string; name: string; projekt: string | null; agententyp: Rolle; karte?: number | null; seit?: number | null }
+
+/** Ein Konto, das irgendwo angemeldet ist, ob ein Profil es benutzt oder nicht; `text` ist der Dienst mit dem Namen dort, zum Beispiel „GitHub (beispiel)“. */
+export type Anmeldung = { konto: string; dienste: readonly { id: Dienst | null; text: string }[] }
 
 /** `grund`: ein Satz, warum die letzte Anmeldung nicht geklappt hat; fehlt: es gibt nichts zu sagen. */
 export type ProfilDienst = { konto: string | null; zustand: DienstZustand; anmelden?: Anmeldeweg | null; grund?: string | null }
@@ -84,6 +91,9 @@ export type Profil = { id: string; name: string; dienste: Record<Dienst, ProfilD
 
 /** `typen`: für welche Agententypen ein Modell wählbar ist; `grund`: warum es noch gar nicht wählbar ist. */
 export type Modell = { wert: string; name: string; mitAufwand: boolean; typen: readonly Agententyp[]; grund?: string }
+
+/** Wie schwer eine Karte ist, wenn es für die Wahl des Modells zählt; alle anderen sind gewöhnliche. */
+export type Schwere = 'leicht' | 'schwer'
 
 /** Modell und Aufwand eines Agententyps auf einer Ebene; null: von der Ebene darüber. `leicht` und `schwer` hat nur der Bauer: sein Modell für leichte und schwere Karten. */
 export type AgentenWahl = { modell: string | null; aufwand: Aufwand | null; leicht?: string | null; schwer?: string | null }
@@ -118,7 +128,7 @@ export type Werte = {
   hinweise: { dateien: number; minuten: number; namen: number }
   anmeldungWarnTage: number
   board: { zustaendige: string[]; gleichzeitig: number; runden: number }
-  live: { taktSekunden: number; stillMinuten: number }
+  live: { taktSekunden: number; stillMinuten: number; hoechstens: number }
   modellEinsetzen: ModellEinsetzen
   startfrage: boolean
   fristen: { befehlSek: number; langSek: number; softwareSek: number }
@@ -141,12 +151,18 @@ export type Lokal = {
   projekt: string | null
   sitzung: string | null
   werte: Werte
+  /** Der erlaubte Bereich jeder Zahl unter den Einstellungen, nach ihrem Feld („hinweise.dateien“). */
+  grenzen: Record<string, { von: number; bis: number }>
   profile: Profil[]
   zugaenge: Zugang[]
   nichtWaehlbar: NichtWaehlbar[]
+  anmeldungen: Anmeldung[]
   projekte: Projekt[]
+  /** Ordner unter user-projects, die noch nicht zum Harness gehören. */
+  nichtEingetragen: { id: string; ordner: string }[]
   sitzungen: Sitzung[]
-  karte: number | { nummer: number; titel?: string } | null
+  /** Die Karte, an der diese Sitzung arbeitet, mit dem Weg, der hier für sie gilt; null: sie hat keine. */
+  karte: EigeneKarte | null
   start: Start
   /** Der Satz der Arbeitsweg-Sperre, solange die Sitzung ohne Karte arbeitet oder an ihrer Karte etwas fehlt; null: nichts. */
   kartenHinweis?: string | null
@@ -180,11 +196,16 @@ export type Reiter = 'live' | 'einstellungen' | 'profile' | 'harness'
 /** Was im Reiter „Profile“ gerade bearbeitet wird. */
 export type ProfilArbeit = { modus: 'keiner' | 'aendern' | 'umbenennen' | 'loeschen'; id: string | null }
 
-/** Wo das Importieren steht: Quelle wählen oder Pfad nennen, die Vorschau ansehen, das Ergebnis lesen. */
+/** Was in der Live-Ansicht gesucht ist und wie viele Karten auf Knopfdruck zu denen der Einstellung dazukommen. */
+export type LiveAnsicht = { suche: string; mehr: number }
+
+/** Die Frage „Was für eine Sitzung?“ im Fenster: `offen`: wieder gestellt mit „Ändern“; `art`: schon gewählt, das Projekt (`projekt`, leer: keines) noch nicht bestätigt. */
+export type StartArbeit = { offen: boolean; art: Sitzungsart | null; projekt: string }
+
+/** Wo das Importieren steht: Quelle wählen oder Pfad nennen (was getippt ist, steht in hooks/eingaben.ts), die Vorschau ansehen, das Ergebnis lesen. */
 export type ImportArbeit = {
   schritt: 'wahl' | 'vorschau' | 'fertig'
   quelle: string
-  pfad: string
   vorschau: ImportQuelle | null
   /** `zeilen`: je Eintrag, der sich nicht anlegen ließ, Titel und Grund. */
   ergebnis: { projekt: string; satz: string; zeilen: string[]; unterbrochen?: boolean } | null
@@ -214,6 +235,14 @@ declare module 'claude-code' {
       zweigeSaetze: Record<string, string>
       sperreWartet: Shaped<SperreWartet>
       lauf: Shaped<Lauf>
+      /** Der Satz, warum der Stand sich zuletzt nicht lesen ließ; null: er ließ sich lesen. */
+      standFehler: Shaped<string | null>
+      liveAnsicht: Shaped<LiveAnsicht>
+      startArbeit: Shaped<StartArbeit>
+      /** Der Dienst, bei dem sich das weitere Konto anmelden soll; leer: der erste. */
+      kontoDienst: string
+      /** Der Ordner unter user-projects, der eingetragen werden soll; leer: keiner gewählt. */
+      eintragOrdner: string
     }
   }
 }

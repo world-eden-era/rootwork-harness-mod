@@ -5,10 +5,10 @@
 import type { EngineInterface } from 'claude-code'
 import { atom, read, update } from 'claude-code'
 
-import type { ImportArbeit, KartenStand, Lauf, Lokal, ProfilArbeit, Reiter, SperreWartet, Wahl } from '../types'
+import type { ImportArbeit, KartenStand, Lauf, LiveAnsicht, Lokal, ProfilArbeit, Reiter, SperreWartet, StartArbeit, Wahl } from '../types'
 
 // Ändert sich die Form eines Wertes, wird die Kennung hochgezählt: eine frühere Fassung gespeicherter Werte gilt dann als nicht vorhanden.
-const lokalAtom = atom({ plugin: 'rootwork-harness', key: 'lokal' } as const, null as Lokal | null, { shape: 'lokal-1' })
+const lokalAtom = atom({ plugin: 'rootwork-harness', key: 'lokal' } as const, null as Lokal | null, { shape: 'lokal-2' })
 const kartenAtom = atom({ plugin: 'rootwork-harness', key: 'karten' } as const, null as KartenStand | null, { shape: 'karten-1' })
 const wahlAtom = atom({ plugin: 'rootwork-harness', key: 'wahl' } as const, { ebene: 'harness', projekt: '', sitzung: '' } as Wahl, { shape: 'wahl-2' })
 // Je Projekt, ob es ein Board hat; ein Projekt ohne Eintrag ist noch nicht nachgesehen.
@@ -20,9 +20,14 @@ const pulsAtom = atom({ plugin: 'rootwork-harness', key: 'puls' } as const, true
 const reiterAtom = atom({ plugin: 'rootwork-harness', key: 'reiter' } as const, 'live' as Reiter)
 const meldungAtom = atom({ plugin: 'rootwork-harness', key: 'meldung' } as const, null as string | null, { shape: 'meldung-1' })
 const profilArbeitAtom = atom({ plugin: 'rootwork-harness', key: 'profilArbeit' } as const, { modus: 'keiner', id: null } as ProfilArbeit, { shape: 'profilarbeit-1' })
-const importArbeitAtom = atom({ plugin: 'rootwork-harness', key: 'importArbeit' } as const, { schritt: 'wahl', quelle: '', pfad: '', vorschau: null, ergebnis: null } as ImportArbeit, { shape: 'importarbeit-2' })
+const importArbeitAtom = atom({ plugin: 'rootwork-harness', key: 'importArbeit' } as const, { schritt: 'wahl', quelle: '', vorschau: null, ergebnis: null } as ImportArbeit, { shape: 'importarbeit-3' })
 const sperreWartetAtom = atom({ plugin: 'rootwork-harness', key: 'sperreWartet' } as const, null as SperreWartet, { shape: 'sperrewartet-1' })
 const laufAtom = atom({ plugin: 'rootwork-harness', key: 'lauf' } as const, null as Lauf, { shape: 'lauf-1' })
+const standFehlerAtom = atom({ plugin: 'rootwork-harness', key: 'standFehler' } as const, null as string | null, { shape: 'standfehler-1' })
+const liveAnsichtAtom = atom({ plugin: 'rootwork-harness', key: 'liveAnsicht' } as const, { suche: '', mehr: 0 } as LiveAnsicht, { shape: 'liveansicht-1' })
+const startArbeitAtom = atom({ plugin: 'rootwork-harness', key: 'startArbeit' } as const, { offen: false, art: null, projekt: '' } as StartArbeit, { shape: 'startarbeit-1' })
+const kontoDienstAtom = atom({ plugin: 'rootwork-harness', key: 'kontoDienst' } as const, '')
+const eintragOrdnerAtom = atom({ plugin: 'rootwork-harness', key: 'eintragOrdner' } as const, '')
 
 export function leseLokal($: EngineInterface): Promise<Lokal | null> {
   return read($, lokalAtom)
@@ -126,4 +131,44 @@ export function leseLauf($: EngineInterface): Promise<Lauf> {
 
 export function setzeLauf($: EngineInterface, lauf: Lauf): Promise<unknown> {
   return update($, laufAtom, () => lauf)
+}
+
+export function leseStandFehler($: EngineInterface): Promise<string | null> {
+  return read($, standFehlerAtom)
+}
+
+export function setzeStandFehler($: EngineInterface, satz: string | null): Promise<unknown> {
+  return update($, standFehlerAtom, () => satz)
+}
+
+export function leseLiveAnsicht($: EngineInterface): Promise<LiveAnsicht> {
+  return read($, liveAnsichtAtom)
+}
+
+export function aendereLiveAnsicht($: EngineInterface, teil: Partial<LiveAnsicht>): Promise<unknown> {
+  return update($, liveAnsichtAtom, alt => ({ ...alt, ...teil }))
+}
+
+export function leseStartArbeit($: EngineInterface): Promise<StartArbeit> {
+  return read($, startArbeitAtom)
+}
+
+export function aendereStartArbeit($: EngineInterface, teil: Partial<StartArbeit>): Promise<unknown> {
+  return update($, startArbeitAtom, alt => ({ ...alt, ...teil }))
+}
+
+export function leseKontoDienst($: EngineInterface): Promise<string> {
+  return read($, kontoDienstAtom)
+}
+
+export function setzeKontoDienst($: EngineInterface, dienst: string): Promise<unknown> {
+  return update($, kontoDienstAtom, () => dienst)
+}
+
+export function leseEintragOrdner($: EngineInterface): Promise<string> {
+  return read($, eintragOrdnerAtom)
+}
+
+export function setzeEintragOrdner($: EngineInterface, ordner: string): Promise<unknown> {
+  return update($, eintragOrdnerAtom, () => ordner)
 }

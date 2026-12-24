@@ -4,41 +4,52 @@
 // Die Karten der Vorschau stehen als graue Felder im Raster (raster.tsx): je nach Breite zu zweit nebeneinander, statt als lange Liste untereinander.
 import type { EngineInterface, RenderInput } from 'claude-code'
 
-import type { ImportKarte, Lokal } from '../types'
-import { rootworkVerbindung } from './erbe'
+import type { ImportArbeit, ImportKarte, Lokal } from '../types'
+import { fensterBreite, imAbschnitt } from './breite'
+import { getippterPfad, getippterText, tippe } from './eingaben'
+import { verbindungFuer } from './erbe'
 import { aendern, befehl, gibAuftrag } from './harness'
-import { oeffneRoadmap, oeffneRootwork, rootworkProjekt } from './oeffnen'
-import { type RasterEintrag, fensterBreite, zeichneRaster } from './raster'
-import { ABSCHNITT_BOX, ABSTAND, FEHLER_STIL, FELD_BOX, MIN_BREITE, RASTER, SCHRIFT } from './stil'
+import { oeffne } from './oeffnen'
+import { type RasterEintrag, zeichneRaster } from './raster'
+import { ABSCHNITT_BOX, ABSTAND, FEHLER_STIL, FELD_BOX, HINWEIS_STIL, MIN_BREITE, SCHRIFT } from './stil'
 import { knopf, symbolFuer, titel, zustandsZeile } from './symbole'
 import { W } from './woerter'
 import { aendereImportArbeit, leseImportArbeit, setzeMeldung } from './zustand'
 
 /** Der Wert der Auswahl „Projekt wählen …“, solange nichts gewählt ist. */
 const KEINES = '__keines__'
+const FELD = 'import-pfad'
 
 const zaehle = (karten: readonly ImportKarte[], status: ImportKarte['status']): number => karten.filter(k => k.status === status).length
 
-/** Worum es im Befehl geht: das gewählte Projekt und, falls genannt, der eigene Ordner oder die eigene Datei. */
-const ziel = (quelle: string, pfad: string): string[] => [...(quelle === '' ? [] : ['--projekt', quelle]), ...(pfad === '' ? [] : ['--pfad', pfad])]
+/** Worum es im Befehl geht: das gewählte Projekt und, falls genannt, der eigene Ordner oder die eigene Datei. Leer: nichts von beidem. */
+const ziel = ({ quelle }: ImportArbeit): string[] => {
+  const pfad = getippterPfad(FELD)
+  return [...(quelle === '' ? [] : ['--projekt', quelle]), ...(pfad === '' ? [] : ['--pfad', pfad])]
+}
 
 export async function zeigeVorschau($: EngineInterface): Promise<void> {
-  const arbeit = await leseImportArbeit($)
-  if (arbeit.quelle === '' && arbeit.pfad === '') {
+  const worum = ziel(await leseImportArbeit($))
+  if (worum.length === 0) {
     await setzeMeldung($, W.import.quelleFehlt)
     return
   }
   await setzeMeldung($, W.laeuft)
-  const antwort = await befehl($, ['import', 'vorschau', ...ziel(arbeit.quelle, arbeit.pfad)], 'langSek')
+  const antwort = await befehl($, ['import', 'vorschau', ...worum], 'langSek')
   await setzeMeldung($, antwort.satz)
-  if (antwort.ok) await aendereImportArbeit($, { schritt: 'vorschau', vorschau: antwort.daten as NonNullable<typeof arbeit.vorschau> })
+  if (antwort.ok) await aendereImportArbeit($, { schritt: 'vorschau', vorschau: antwort.daten as NonNullable<ImportArbeit['vorschau']> })
+}
+
+async function vorschauMit($: EngineInterface, pfad: string): Promise<void> {
+  tippe(FELD, pfad)
+  await zeigeVorschau($)
 }
 
 export async function importiere($: EngineInterface): Promise<void> {
   const arbeit = await leseImportArbeit($)
   const vorschau = arbeit.vorschau
   if (vorschau === null) return
-  const antwort = await aendern($, ['import', 'ausfuehren', ...ziel(arbeit.quelle, arbeit.pfad)], 'langSek')
+  const antwort = await aendern($, ['import', 'ausfuehren', ...ziel(arbeit)], 'langSek')
   if (!antwort.ok) return
   const daten = antwort.daten as { fehler?: { titel: string; grund: string }[]; ohnePhase?: unknown[]; unterbrochen?: string | null }
   const zeilen = (daten.fehler ?? []).map(f => W.import.fehlerZeile(f.titel, f.grund))
@@ -51,13 +62,13 @@ export async function zeichneImport($: EngineInterface, e: RenderInput<'Pane'>, 
   const { Box, Text, Select, Input } = $.ui.resolve(e)
   const arbeit = await leseImportArbeit($)
   const klein = { size: SCHRIFT.klein, dimColor: true } as const
-  const innen = fensterBreite(e) - RASTER.abschnittInnen
+  const innen = imAbschnitt(fensterBreite(e))
   const vonVorne = () => aendereImportArbeit($, { schritt: 'wahl', vorschau: null, ergebnis: null })
 
   const inhalt = () => {
     const { schritt, vorschau, ergebnis } = arbeit
     if (schritt === 'vorschau' && vorschau !== null) {
-      const verbindung = rootworkVerbindung(lokal, { ebene: 'projekt', projekt: vorschau.id, sitzung: '' })
+      const verbindung = verbindungFuer(lokal, vorschau.id)
       const karten: RasterEintrag[] = vorschau.karten.map((k, i) => ({
         key: `import-karte-${i}`,
         baue: () => (
@@ -76,36 +87,41 @@ export async function zeichneImport($: EngineInterface, e: RenderInput<'Pane'>, 
       }))
       return (
         <Box key="import-vorschau-inhalt" flexDirection="column" gap={ABSTAND.zeile}>
-          <Text weight={SCHRIFT.name}>{vorschau.name}</Text>
-          <Text {...klein}>{W.import.ziel(verbindung.adresse !== null ? W.import.zielRootwork(verbindung.adresse) : W.import.zielRoadmap)}</Text>
+          <Text weight={SCHRIFT.name} wrap="wrap">
+            {vorschau.name}
+          </Text>
+          {(vorschau.hinweise ?? []).map((satz, i) => zustandsZeile($, e, HINWEIS_STIL, satz, { schluessel: `import-hinweis-${i}`, umbrechen: true }))}
+          <Text {...klein} wrap="wrap">
+            {W.import.ziel(verbindung.adresse !== null ? W.import.zielRootwork(verbindung.adresse) : W.import.zielRoadmap)}
+          </Text>
           <Text {...klein} wrap="wrap">
             {W.import.phasen(vorschau.phasen.join(', '))}
           </Text>
           {zeichneRaster($, e, 'import-raster', innen, MIN_BREITE.feld, karten)}
-          <Text weight={SCHRIFT.name}>{W.import.zusammenfassung(vorschau.karten.length, zaehle(vorschau.karten, 'neu'), zaehle(vorschau.karten, 'schonDa'), zaehle(vorschau.karten, 'fehler'))}</Text>
-          <Box key="import-knoepfe" gap={ABSTAND.knoepfe}>
-            {knopf($, e, 'import-ja', 'import', W.import.importieren, () => importiere($), { variant: 'primary' })}
-            {knopf($, e, 'import-abbrechen', 'x', W.import.abbrechen, vonVorne)}
+          <Text weight={SCHRIFT.name} wrap="wrap">
+            {W.import.zusammenfassung(vorschau.karten.length, zaehle(vorschau.karten, 'neu'), zaehle(vorschau.karten, 'schonDa'), zaehle(vorschau.karten, 'fehler'))}
+          </Text>
+          <Box key="import-knoepfe" columnGap={ABSTAND.knoepfe} flexWrap="wrap">
+            {knopf($, e, 'import-ja', 'import', W.import.importieren, () => importiere($), { platz: innen, variant: 'primary' })}
+            {knopf($, e, 'import-abbrechen', 'x', W.import.abbrechen, vonVorne, { platz: innen })}
           </Box>
         </Box>
       )
     }
     if (schritt === 'fertig' && ergebnis !== null) {
-      const verbindung = rootworkVerbindung(lokal, { ebene: 'projekt', projekt: ergebnis.projekt, sitzung: '' })
-      const oeffnen = () => (verbindung.adresse !== null ? oeffneRootwork($, rootworkProjekt(verbindung.adresse, ergebnis.projekt)) : oeffneRoadmap($, lokal.roadmap, ergebnis.projekt))
       return (
         <Box key="import-ergebnis" flexDirection="column" gap={ABSTAND.zeile}>
-          <Text weight={SCHRIFT.name}>{`${W.import.ergebnisTitel}: ${ergebnis.projekt}`}</Text>
+          <Text weight={SCHRIFT.name} wrap="wrap">{`${W.import.ergebnisTitel}: ${ergebnis.projekt}`}</Text>
           <Text wrap="wrap">{ergebnis.satz}</Text>
           {ergebnis.zeilen.map((z, i) => (
             <Text key={`import-fehler-${i}`} {...klein} wrap="wrap">
               {z}
             </Text>
           ))}
-          <Box key="import-ende" gap={ABSTAND.knoepfe} alignItems="center" flexWrap="wrap">
-            {ergebnis.unterbrochen === true && knopf($, e, 'import-weiter', 'import', W.import.weitermachen, () => importiere($), { variant: 'primary' })}
-            {knopf($, e, 'import-oeffnen', 'external-link', verbindung.verbunden ? W.harness.roadmapOeffnenRootwork : W.harness.roadmapOeffnen, oeffnen, { variant: 'secondary' })}
-            {knopf($, e, 'import-nochmal', 'plus', W.import.nochEins, vonVorne)}
+          <Box key="import-ende" columnGap={ABSTAND.knoepfe} alignItems="center" flexWrap="wrap">
+            {ergebnis.unterbrochen === true && knopf($, e, 'import-weiter', 'import', W.import.weitermachen, () => importiere($), { platz: innen, variant: 'primary' })}
+            {knopf($, e, 'import-oeffnen', 'external-link', W.oeffnen.wo(verbindungFuer(lokal, ergebnis.projekt).verbunden), () => oeffne($, lokal, { projekt: ergebnis.projekt }), { platz: innen })}
+            {knopf($, e, 'import-nochmal', 'plus', W.import.nochEins, vonVorne, { platz: innen })}
           </Box>
         </Box>
       )
@@ -114,7 +130,9 @@ export async function zeichneImport($: EngineInterface, e: RenderInput<'Pane'>, 
     return (
       <Box key="import-wahl" flexDirection="column" gap={ABSTAND.zeile}>
         {lokal.quellen.length === 0 ? (
-          <Text dimColor>{W.import.keine}</Text>
+          <Text dimColor wrap="wrap">
+            {W.import.keine}
+          </Text>
         ) : (
           <Select
             key="import-quelle"
@@ -125,15 +143,16 @@ export async function zeichneImport($: EngineInterface, e: RenderInput<'Pane'>, 
           />
         )}
         <Input
-          key="import-pfad"
+          key={FELD}
           label={W.import.pfad}
           placeholder={W.import.pfadFeld}
-          value={arbeit.pfad}
-          submitLabel={W.import.pfadUebernehmen}
-          onSubmit={wert => aendereImportArbeit($, { pfad: wert.trim() })}
+          value={getippterText(FELD)}
+          submitLabel={W.import.vorschau}
+          onInput={text => tippe(FELD, text)}
+          onSubmit={text => vorschauMit($, text)}
         />
-        <Box key="import-vorschau-zeile" gap={ABSTAND.knoepfe}>
-          {knopf($, e, 'import-vorschau', 'eye', W.import.vorschau, () => zeigeVorschau($), { variant: 'primary' })}
+        <Box key="import-vorschau-reihe" columnGap={ABSTAND.knoepfe}>
+          {knopf($, e, 'import-vorschau', 'eye', W.import.vorschau, () => zeigeVorschau($), { platz: innen, variant: 'primary' })}
         </Box>
       </Box>
     )

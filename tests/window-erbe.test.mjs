@@ -1,0 +1,75 @@
+// Das Fenster zeigt, was gilt, und rechnet es selbst aus (mod/hooks/erbe.ts), weil jede Zeichnung sonst einen Befehl bräuchte. Hier gehen dieselben Fälle durch beide Rechnungen: durch die des
+// Fensters, gefüttert mit dem echten „fenster lokal“, und durch die des Kerns (lib/settings.mjs). Laufen sie auseinander, zeigt das Fenster Werte, die nicht gelten.
+import assert from "node:assert/strict";
+import test from "node:test";
+import { TYPES } from "../mod/core/lib/defaults.mjs";
+import { effective, effectiveAgent, withDefaults } from "../mod/core/lib/settings.mjs";
+import * as store from "../mod/core/sessions/store.mjs";
+import { makeHarness } from "./helpers.mjs";
+
+// Das Fenster ist TypeScript; Node liest es ab Fassung 22.18 ohne Übersetzung.
+const skip = process.features.typescript ? false : "Dieses Node liest kein TypeScript.";
+const fenster = skip ? null : await import("../mod/hooks/erbe.ts");
+
+const FIELDS = ["arbeitsweg", "profil", "ready", "readyAus", "zweigeHochladen"];
+const SETTINGS = {
+  version: 2,
+  harness: { arbeitsweg: "einfach", profil: "privat", agenten: { bauer: { leicht: "claude-sonnet" } } },
+  profile: [{ id: "privat", name: "Privat", dienste: {} }, { id: "firma", name: "Firma", dienste: {} }],
+  projekte: {
+    alpha: { arbeitsweg: "software", profil: "firma", ready: "jeder", readyAus: ["Backlog"], agenten: { bauer: { modell: "claude-opus", leicht: "claude-haiku" }, pruefer: { modell: "claude-opus" } } },
+    beta: { zweigeHochladen: true, agenten: { bauer: { aufwand: "low", schwer: "claude-haiku" } } },
+  },
+  sitzungen: {
+    "nur-weg": { arbeitsweg: "software" },
+    "in-beta": { projekt: "beta", agenten: { orchestrator: { modell: "claude-haiku" }, bauer: { schwer: "claude-sonnet" } } },
+    "in-alpha": { projekt: "alpha", profil: "privat" },
+  },
+};
+
+test("Fenster und Kern rechnen jeden geltenden Wert gleich: Harness, jedes Projekt, jede Sitzung, auch eine ohne Projekt", { skip }, async (t) => {
+  const { harness, cli } = makeHarness(t, { settings: SETTINGS });
+  for (const [id, projekt] of [["nur-weg", null], ["in-beta", "beta"], ["in-alpha", "alpha"], ["ohne-alles", null]]) await store.update(harness, id, (record) => { record.projekt = projekt; });
+  const settings = withDefaults(SETTINGS);
+  let cases = 0;
+  for (const own of ["neu", "nur-weg", "in-beta"]) {
+    const { daten: lokal, ok, satz } = cli(["fenster", "lokal", "--sitzung", own]);
+    assert.equal(ok, true, satz);
+    const targets = [
+      [{ ebene: "harness", projekt: "alpha", sitzung: "in-beta" }, {}],
+      ...["alpha", "beta", "gibt-es-nicht"].map((projekt) => [{ ebene: "projekt", projekt, sitzung: "in-beta" }, { projekt }]),
+      // Das Projekt, das im Fenster zuletzt gewählt war, zählt bei einer Sitzung nicht: Sie erbt von ihrem eigenen oder, ohne Projekt, vom Harness.
+      ...[own, "nur-weg", "in-beta", "in-alpha", "ohne-alles", "gibt-es-nicht"].map((sitzung) => [{ ebene: "sitzung", projekt: "alpha", sitzung }, { sitzung }]),
+    ];
+    for (const [ziel, target] of targets) {
+      const where = `${own}: ${ziel.ebene} ${target.sitzung ?? target.projekt ?? ""}`;
+      for (const field of FIELDS) {
+        const { wert, ebene } = effective(settings, target, field);
+        const seen = fenster.geltend(lokal, ziel, (level) => level[field]);
+        assert.deepEqual([seen.wert, seen.ebene], [wert, ebene], `${where}, ${field}`);
+        cases += 1;
+      }
+      for (const type of TYPES) {
+        for (const schwere of type === "bauer" ? [null, "leicht", "schwer"] : [null]) {
+          const seen = fenster.geltendAgent(lokal, ziel, type, schwere);
+          assert.deepEqual({ modell: seen.modell.wert, aufwand: seen.aufwand.wert }, effectiveAgent(settings, target, type, schwere), `${where}, ${type} ${schwere ?? ""}`);
+          cases += 1;
+        }
+      }
+      assert.equal(fenster.softwareWeg(lokal, ziel), effective(settings, target, "arbeitsweg").wert === "software", `${where}, Software-Weg`);
+    }
+  }
+  assert.ok(cases > 300);
+});
+
+test("ohne gewähltes Projekt nimmt das Fenster das der Sitzung und sonst keines, nie das erstbeste", { skip }, (t) => {
+  const { cli } = makeHarness(t, { settings: SETTINGS });
+  const lokal = (id) => cli(["fenster", "lokal", "--sitzung", id]).daten;
+  const wahl = (ebene, teil = {}) => ({ ebene, projekt: "", sitzung: "", ...teil });
+  assert.deepEqual(fenster.zielDerWahl(lokal("neu"), wahl("projekt")), { ebene: "projekt", projekt: "", sitzung: "neu" });
+  assert.equal(fenster.boardProjekt(lokal("neu"), fenster.zielDerWahl(lokal("neu"), wahl("projekt"))), null);
+  assert.equal(fenster.zielDerWahl(lokal("in-beta"), wahl("projekt")).projekt, "beta");
+  assert.equal(fenster.zielDerWahl(lokal("in-beta"), wahl("projekt", { projekt: "alpha" })).projekt, "alpha");
+  // Ein Projekt, das inzwischen ausgetragen ist, und eine Sitzung, die es nicht mehr gibt, sind keine Wahl mehr.
+  assert.deepEqual(fenster.zielDerWahl(lokal("in-beta"), wahl("sitzung", { projekt: "weg", sitzung: "weg" })), { ebene: "sitzung", projekt: "beta", sitzung: "in-beta" });
+});

@@ -5,7 +5,8 @@
 // ersetzt es je Angabe durch ein anderes aus der mitgelieferten Liste. Jeder Knopf trägt ein Symbol und sein Wort.
 import type { EngineInterface, RenderInput, ThemeKey } from 'claude-code'
 
-import { ABSTAND, SCHRIFT, SYMBOL } from './stil'
+import { kuerze } from './breite'
+import { ABSTAND, KNOPF, SCHRIFT, SYMBOL } from './stil'
 import { SYMBOL_DATEN, type SymbolName } from './symbole-daten'
 
 /** Die Angaben mit ihrem mitgelieferten Symbol. */
@@ -26,6 +27,9 @@ const ANGABEN = {
   roadmap: 'square-kanban',
   aktualisierung: 'refresh-cw',
   import: 'download',
+  start: 'circle-question-mark',
+  projekt: 'folder',
+  pruefung: 'shield-check',
 } as const
 
 export type Angabe = keyof typeof ANGABEN
@@ -82,7 +86,7 @@ export function zustandsZeile(
     )
   }
   return (
-    <Box key={optionen.schluessel} gap={ABSTAND.knoepfe} alignItems="center">
+    <Box key={optionen.schluessel} columnGap={ABSTAND.knoepfe} alignItems="center">
       {zeichen}
       <Text color={stil.farbe} size={groesse} wrap={umbruch}>
         {text}
@@ -91,7 +95,16 @@ export function zustandsZeile(
   )
 }
 
-/** Ein Knopf mit Symbol und Wort: auf der Desktop-App beides im Knopf, auf dem Terminal nur das Wort. */
+/** Was ein Symbol mit seinem Abstand hier braucht (Zellen); auf dem Terminal gibt es keines. */
+export const symbolRand = (e: Quelle): number => (e.surface === 'desktop' ? KNOPF.symbol : 0)
+/** Was ein Knopf hier neben seinem Wort braucht (Zellen). */
+export const knopfRand = (e: Quelle): number => KNOPF.rand + symbolRand(e)
+
+/**
+ * Ein Knopf mit Symbol und Wort: auf der Desktop-App beides im Knopf, auf dem Terminal nur das Wort; `zustand` färbt ihn wie das Zeichen dieses Zustands. Ein Knopf bricht nicht um; darum
+ * kürzt sich sein Wort auf `platz` (Zellen für den ganzen Knopf).
+ * Ältere Fassungen von Claude (gemessen: 2.1.332) nehmen im Knopf nur Text an und zeichneten sonst die ganze Leiste nicht. Dort steht das Symbol neben dem Knopf.
+ */
 export function knopf(
   $: EngineInterface,
   e: Quelle,
@@ -99,22 +112,36 @@ export function knopf(
   icon: SymbolName,
   wort: string,
   onPress: () => unknown,
-  optionen: { variant?: 'primary' | 'secondary'; dahinter?: boolean } = {},
+  { platz, variant, dahinter = false, zustand }: { platz: number; variant?: 'primary' | 'secondary'; dahinter?: boolean; zustand?: ZustandStil },
 ) {
   const { Box, Text, Button } = $.ui.resolve(e)
-  const zeichen = symbol($, e, icon, wort, { schluessel: `${schluessel}-symbol` })
-  if (zeichen === null) return <Button key={schluessel} label={wort} variant={optionen.variant} onPress={onPress} />
-  return (
-    <Button key={schluessel} variant={optionen.variant} onPress={onPress}>
-      <Box key={`${schluessel}-zeile`} gap={ABSTAND.knoepfe} alignItems="center">
-        {optionen.dahinter === true ? <Text>{wort}</Text> : zeichen}
-        {optionen.dahinter === true ? zeichen : <Text>{wort}</Text>}
-      </Box>
-    </Button>
+  const text = kuerze(wort, platz - knopfRand(e))
+  const zeichen = symbol($, e, icon, wort, { farbe: zustand?.iconFarbe, schluessel: `${schluessel}-symbol` })
+  if (zeichen === null) {
+    return (
+      <Button key={schluessel} variant={variant} onPress={onPress}>
+        <Text color={zustand?.farbe}>{text}</Text>
+      </Button>
+    )
+  }
+  const zeile = (inhalt: JSX.Element) => (
+    <Box key={`${schluessel}-zeile`} columnGap={ABSTAND.knoepfe} alignItems="center">
+      {dahinter ? inhalt : zeichen}
+      {dahinter ? zeichen : inhalt}
+    </Box>
   )
+  try {
+    return (
+      <Button key={schluessel} variant={variant} onPress={onPress}>
+        {zeile(<Text color={zustand?.farbe}>{text}</Text>)}
+      </Button>
+    )
+  } catch {
+    return zeile(<Button key={schluessel} label={text} variant={variant} onPress={onPress} />)
+  }
 }
 
-/** Ein Titel mit Symbol davor (Titel einer Karte, Überschrift einer Kachel); auf dem Terminal nur der Text, wie vorher. */
+/** Ein Titel mit Symbol davor (Titel einer Karte oder eines Abschnitts); auf dem Terminal nur der Text, wie vorher. */
 export function titel(
   $: EngineInterface,
   e: Quelle,
@@ -131,7 +158,7 @@ export function titel(
   )
   if (zeichen === null) return satz
   return (
-    <Box key={optionen.schluessel} gap={ABSTAND.knoepfe} alignItems="center">
+    <Box key={optionen.schluessel} columnGap={ABSTAND.knoepfe} alignItems="center">
       {zeichen}
       {satz}
     </Box>

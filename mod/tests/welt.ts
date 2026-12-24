@@ -2,10 +2,11 @@
 // beispiel.ts, und alles, was er nie tun darf, wird festgehalten.
 // Hooks eines Tests müssen vor dem ersten Aufruf von `$` angelegt sein (Stolperstein des alten Mods).
 import type { On } from 'claude-code'
-import { type Engine, mock } from 'claude-code/testing'
+import { type Engine, expect, mock } from 'claude-code/testing'
 
 import type { Karte, Lokal } from '../types'
-import { KARTEN, LOKAL, SITZUNG } from './beispiel'
+import { textZeilen } from './baum'
+import { ANSICHT, KARTEN, LOKAL, SITZUNG } from './beispiel'
 
 export const ZEIT = Date.UTC(2026, 11, 18, 12, 0, 0)
 
@@ -53,9 +54,8 @@ export type Protokoll = {
 export type Welt = {
   /** Lässt das Fenster sich nicht öffnen: die Antwort `{ isPlaced: false, reason }`. */
   ablehnen?: string
-  datenbankAus?: boolean
-  /** Eine App ohne die eingebauten Artefakt-Werkzeuge: `Artifact` und `ArtifactData` werden abgewiesen. */
-  artefaktAus?: boolean
+  /** Eine App ohne Browser-Fenster: `preview_start` wird abgewiesen; `'ohneReiter'`: eine, die ihre Reiter nicht nennt. */
+  browserAus?: boolean | 'ohneReiter'
   /** Was `fenster lokal` und `fenster karten` liefern; ohne Angabe die Beispieldaten. */
   lokal?: Lokal
   karten?: Karte[]
@@ -63,7 +63,8 @@ export type Welt = {
   antworten?: (args: string[]) => Antwort | 'stumm' | undefined
 }
 
-const kopie = <T>(wert: T): T => JSON.parse(JSON.stringify(wert)) as T
+/** Eine Kopie zum Ändern in einem Test. */
+export const kopie = <T>(wert: T): T => JSON.parse(JSON.stringify(wert)) as T
 
 export async function starte($: Engine, on: On, welt: Welt = {}) {
   const uhr = mock.clock(on, { now: ZEIT })
@@ -76,6 +77,8 @@ export async function starte($: Engine, on: On, welt: Welt = {}) {
   on('turn.complete', () => ({ text: '' }))
   on('session.end', (_, e) => ({ sessionId: e.sessionId }))
   on('session.id', () => ({ value: SITZUNG }))
+  on('session.model', () => ({ value: 'claude-sonnet-5-5' }))
+  on('session.version', () => ({ value: { version: '2.1.355', base: '2.1.355' } as never }))
   on('turn.step', async function* (_, e) {
     log.schritte.push({ model: e.model, effort: e.effort })
     return { turnId: e.turnId, index: e.index, answer: '', toolUses: [], stopReason: 'end_turn' as const, usage: null }
@@ -114,23 +117,35 @@ export async function starte($: Engine, on: On, welt: Welt = {}) {
     const eigene = welt.antworten?.(args)
     if (eigene === 'stumm') return { deny: 'läuft nicht' }
     if (eigene !== undefined) return antworte(eigene)
+    if (args[0] === 'roadmap' && args[1] === 'zeigen') return antworte({ ok: true, satz: 'Die Roadmap ist bereit.', daten: { adresse: ansicht(args), hinweis: null } })
     if (!lesen) return antworte({ ok: true, satz: `${args[0]} ${args[1]}: erledigt.` })
     if (args[1] === 'board') return antworte({ ok: true, satz: 'gelesen', daten: { hatBoard: true } })
     if (args[1] === 'zweige') return antworte({ ok: true, satz: 'Beim Hochladen startet in diesem Projekt auf GitHub nichts von selbst.' })
     if (args[1] === 'karten') return antworte({ ok: true, satz: 'gelesen', daten: { karten: stand.karten, meldungen: [] } })
     return antworte({ ok: true, satz: 'gelesen', daten: { ...stand.lokal, quellen: args.includes('--mit-import') ? stand.lokal.quellen : null } })
   })
-  // Die Werkzeuge der App, die ein Knopf zum Öffnen ruft. Die Datenbank der Roadmap-Seite verhält sich wie die echte: ein vorhandener Eintrag lässt sich nur mit seiner Nummer überschreiben.
-  let nummer = 0
+  // Die Werkzeuge der App, die ein Knopf zum Öffnen ruft. Die Reiter ihres Browser-Fensters verhalten sich wie gemessen: Eine neue Seite kommt hinter die, die vorne ist; dieselbe noch
+  // einmal lädt in ihrem Reiter neu und kommt nach vorne.
+  const reiter = [{ tabId: 'tab-1', origin: 'https://beispiel.test', isActive: true }]
   on('tool.call', (_, e) => {
     const ruf = e as unknown as Record<string, unknown>
+    const name = String(ruf.tool).replace('mcp__Claude_Browser__', '')
+    const vorne = (tab: (typeof reiter)[number]) => reiter.forEach(t => (t.isActive = t === tab))
+    if (name === 'tabs_context') {
+      return welt.browserAus === 'ohneReiter' ? { deny: 'Werkzeug fehlt' } : { result: {} as never, text: `${JSON.stringify({ browserOpen: true, tabs: reiter }, null, 2)}\nThe Browser pane is currently hidden.` }
+    }
+    if (name === 'tabs_select') {
+      vorne(reiter.find(t => t.tabId === ruf.tabId)!)
+      return { result: {} as never, text: `Fronted tab ${String(ruf.tabId)}.` }
+    }
     log.werkzeuge.push(ruf)
-    if (welt.artefaktAus && (ruf.tool === 'Artifact' || ruf.tool === 'ArtifactData')) return { deny: 'Werkzeug fehlt' }
-    if (ruf.tool === 'ArtifactData') {
-      if (welt.datenbankAus) return { deny: 'Datenbank aus' }
-      if (ruf.action === 'get') return { result: {} as never, text: nummer === 0 ? 'No document' : `{"id":"projektwahl","version":${nummer}}` }
-      if ((ruf.if_version ?? 0) !== nummer) return { deny: 'Nummer passt nicht' }
-      nummer += 1
+    if (name === 'preview_start') {
+      if (welt.browserAus === true) return { deny: 'Werkzeug fehlt' }
+      const adresse = String(ruf.url)
+      const origin = adresse.startsWith('file:') ? adresse.replace(/[?#].*$/, '') : new URL(adresse).origin
+      const schonOffen = reiter.find(t => t.origin === origin)
+      if (schonOffen === undefined) reiter.push({ tabId: `tab-${reiter.length + 1}`, origin, isActive: false })
+      else vorne(schonOffen)
     }
     return { result: {} as never, text: '' }
   })
@@ -166,19 +181,51 @@ export async function starte($: Engine, on: On, welt: Welt = {}) {
   }
   await $.session.start({ cwd: '/w', surface: 'desktop', isInteractive: true })
   await warte()
-  return { uhr, log, stand, warte }
+  return { uhr, log, stand, warte, vorne: () => reiter.filter(t => t.isActive).map(t => t.origin) }
 }
 
-export const mountLeiste = ($: Engine, surface: 'desktop' | 'terminal') => $.ui.mount({ plugin: 'rootwork-harness', surface, component: 'AbovePrompt', props: BAND })
+export type Flaeche = (typeof OBERFLAECHEN)[number]
 
-export const mountFenster = ($: Engine, surface: 'desktop' | 'terminal', placement: 'dock' | 'widget' = 'dock') =>
+export const mountLeiste = ($: Engine, surface: Flaeche, bodyColumns: number = BAND.bodyColumns) =>
+  $.ui.mount({ plugin: 'rootwork-harness', surface, component: 'AbovePrompt', props: { ...BAND, bodyColumns } })
+
+export const mountFenster = ($: Engine, surface: Flaeche, placement: 'dock' | 'widget' = 'dock') =>
   $.ui.mount({ plugin: 'rootwork-harness', surface, component: 'Pane', requestId: 'rootwork-harness', props: { ...FENSTER, placement } })
 
 /** Öffnet das Fenster wie die Person (Knopf in der Leiste) und zeichnet es; erst dann sind auch die Karten gelesen. */
-export async function oeffne($: Engine, w: Awaited<ReturnType<typeof starte>>, surface: 'desktop' | 'terminal' = 'desktop') {
+export async function oeffne($: Engine, w: Awaited<ReturnType<typeof starte>>, surface: Flaeche = 'desktop') {
   const leiste = await mountLeiste($, surface)
   await leiste.press({ key: 'leiste-fenster-knopf' })
   await leiste.unmount()
   await w.warte()
   return mountFenster($, surface)
 }
+
+export type Fenster = Awaited<ReturnType<typeof mountFenster>>
+
+/** Ein Befehl, wie der Mod ihn abschickt: mit der Sitzung, außer er nennt selbst eine. */
+export const mit = (befehl: string): string => (befehl.includes('--sitzung') ? befehl : `${befehl} --sitzung ${SITZUNG}`)
+/** Was seit dem letzten Aufruf an Befehlen und Werkzeugen gerufen wurde. */
+export const befehle = (log: Protokoll): string[] => log.aufrufe.splice(0)
+export const rufe = (log: Protokoll): Record<string, unknown>[] => log.werkzeuge.splice(0)
+
+/** Die Rufe, mit denen eine Seite rechts in der App aufgeht und nach vorne kommt. */
+export const browserRufe = (adresse: string) => [
+  expect.objectContaining({ tool: 'mcp__Claude_Browser__preview_start', url: adresse }),
+  expect.objectContaining({ tool: 'mcp__ccd_view__show_pane', pane: 'preview' }),
+]
+
+/** Die Adresse, die `roadmap zeigen` zu diesen Angaben nennt: das Projekt und die Karte stehen hinter dem #. */
+export function ansicht(args: readonly string[]): string {
+  const angabe = (name: string): string | undefined => (args.includes(name) ? args[args.indexOf(name) + 1] : undefined)
+  return `${ANSICHT}#${[angabe('--projekt'), angabe('--karte')].filter(Boolean).join('/')}`
+}
+
+/** Eine Anfrage der Sitzung (oder eines Unteragenten) an das Modell, wie die App sie stellt. */
+export async function strom($: Engine, agentId?: string): Promise<void> {
+  const s = $.turn.step({ turnId: 't', index: 0, model: 'claude-sonnet-5-5', effort: 'high', messageCount: 1, ...(agentId === undefined ? {} : { agentId }) })
+  for await (const _ of s) void _
+}
+
+export const zuReiter = (ui: Fenster, kennung: string) => ui.press({ key: `reiter-${kennung}` })
+export const text = async (ui: { drawn: Fenster['drawn'] }): Promise<string> => textZeilen(await ui.drawn()).join('\n')

@@ -2,16 +2,32 @@
 // das Fenster öffnet) und ein Seitenfenster (öffnet nur auf Wunsch) mit Kopfstreifen und den Reitern Live, Einstellungen, Profile und Harness. Alles, was er zeigt und ändert, geht über die
 // Befehle des Harness (core/cli.mjs, harness.ts); er selbst hält keine zweite Wahrheit.
 // Hooks: session.start (Befehl, Stand lesen), turn.step (Modell und Aufwand der Sitzung), turn.complete (Stand neu lesen), session.end (Takte anhalten), command.run für /rootwork-harness,
-// ui.render für Leiste und Fenster. Gebaut und geprüft für die Desktop-App und das Terminal.
-import type { Register } from 'claude-code'
+// ui.render für Leiste und Fenster. Gebaut und geprüft für die Desktop-App und das Terminal. Zeichnet eine ältere Fassung von Claude etwas nicht, steht dort ein Satz statt nichts (Fehler 93).
+import type { EngineInterface, Register, RenderInput } from 'claude-code'
 
 import { baueFenster } from './fenster'
 import { oeffneFenster } from './fensteroeffnen'
 import { ladeBeimStart, taktPruefen, taktStopp } from './harness'
 import { zeichneLeiste } from './leiste'
-import { merkeLauf, sitzungsEinsatz } from './modell'
+import { merkeLauf, merkeStartmodell, sitzungsEinsatz } from './modell'
 import { pulsPruefen, pulsStopp } from './puls'
 import { W } from './woerter'
+
+/** Was statt einer Fläche dasteht, die sich nicht zeichnen ließ: der Grund und was zu tun ist. */
+async function zeichneGrund($: EngineInterface, e: RenderInput<'AbovePrompt'> | RenderInput<'Pane'>, fehler: unknown) {
+  const { Text } = $.ui.resolve(e)
+  let fassung: string | null = null
+  try {
+    fassung = (await $.session.version()).version
+  } catch {
+    // Dann ohne die Fassung.
+  }
+  return (
+    <Text key="nicht-gezeichnet" color="warning" wrap="wrap">
+      {W.nichtGezeichnet(fehler instanceof Error ? fehler.message : String(fehler), fassung)}
+    </Text>
+  )
+}
 
 export const register: Register = (on, options) => {
   // Ausgeschaltet: keine Leiste, kein Fenster.
@@ -24,6 +40,11 @@ export const register: Register = (on, options) => {
       // Der Befehl fehlt dann; Leiste und Fenster laufen trotzdem.
     }
     ladeBeimStart($)
+    try {
+      await merkeStartmodell($)
+    } catch {
+      // Ohne Auskunft sagt die Leiste nach der ersten Antwort, womit die Sitzung läuft.
+    }
     await pulsPruefen($)
     return next(e)
   })
@@ -69,19 +90,17 @@ export const register: Register = (on, options) => {
   on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
     try {
       return await zeichneLeiste($, e)
-    } catch {
-      // Der Mod stört die Sitzung nie: dann zeichnet die Leiste nichts.
+    } catch (fehler) {
+      return zeichneGrund($, e, fehler).catch(() => next(e))
     }
-    return next(e)
   })
 
   // Die Kennung steht hier wörtlich, damit Prüfung und Leser sie sehen; kennung.ts trägt dieselbe (Test).
   on('ui.render', { component: 'Pane', requestId: 'rootwork-harness' }, async ($, e, next) => {
     try {
       return await baueFenster($, e)
-    } catch {
-      // Der Mod stört die Sitzung nie.
+    } catch (fehler) {
+      return zeichneGrund($, e, fehler).catch(() => next(e))
     }
-    return next(e)
   })
 }
