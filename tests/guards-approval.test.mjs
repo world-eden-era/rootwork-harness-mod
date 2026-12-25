@@ -106,6 +106,33 @@ test("ein Ja deckt nach einem Befehl, der erst noch sichert, genau dessen Stand"
   assert.equal(await allowed({ ...PUSH, commit: "c2", parents: ["c1"] }), true);
 });
 
+test("Hochladen und Zusammenführen teilen sich ein Ja, das beides meinen kann; beides genannt heißt je einmal", async (t) => {
+  const s = setup(t);
+  const [push, merge] = [{ kind: "push", target: "push github.com/a/b" }, { kind: "merge", target: "merge github.com/a/b 9" }];
+  const allowed = async (action) => { const { ok, why } = await permit(s.ctx, [action], { transcript: s.transcript }); return ok || why; };
+  s.say(claude("Soll ich auf main hochladen?"), said("ja"));
+  assert.equal(await allowed({ ...push, commit: "c1" }), true);
+  assert.equal(await allowed({ ...merge, head: "fremd" }), "spent", "ein anderer Pull Request");
+  assert.equal(await allowed(merge), "spent", "sein Stand ist unbekannt");
+  assert.equal(await allowed({ ...merge, head: "c1" }), true, "derselbe Commit auf dem anderen Weg");
+  assert.equal(await allowed({ ...push, commit: "c1" }), true, "das Hochladen bleibt gedeckt");
+  s.say(claude("Soll ich auf main hochladen?"), said("ja"));
+  assert.equal(await allowed({ ...merge, head: "h1" }), true);
+  assert.equal(await allowed({ ...merge, head: "h1" }), true);
+  assert.equal(await allowed({ ...push, commit: "c2" }), "spent", "erst zusammengeführt, dann etwas anderes hochgeladen");
+  assert.equal(await allowed({ ...push, commit: "h1" }), true);
+  s.say(said("push und merge"));
+  assert.equal(await allowed({ ...push, commit: "c3" }), true);
+  assert.equal(await allowed({ ...merge, head: "h3" }), true);
+  assert.equal(await allowed({ ...push, commit: "c4" }), "spent");
+});
+
+test("macht es doch jemand anderes, gilt auch das Ja davor nicht mehr", async (t) => {
+  const s = setup(t);
+  assert.equal(await granted(s, [said("Push das auf main."), claude("Gleich."), said("Den Push auf main macht Stefan.")]), false);
+  assert.equal(await granted(s, [said("Push das auf main."), claude("Gleich."), said("Mach danach den Upload schneller.")]), true, "ein Wunsch an die Funktion nimmt nichts zurück");
+});
+
 test("jede Handlung braucht ihr eigenes Wort", async (t) => {
   const s = setup(t);
   const table = [
@@ -114,6 +141,7 @@ test("jede Handlung braucht ihr eigenes Wort", async (t) => {
     ["database", "Spiel die Migration ein.", true], ["database", "Führ das SQL aus.", true], ["database", "Die Datenbank ist langsam.", false], ["database", "Push auf main.", false],
     ["release", "Mach das Release.", true], ["release", "Push auf main.", false], ["delete", "Der Zweig ist gelöscht.", false], ["delete", "Das kann weg.", true],
     ["branch", "Push den Zweig der Karte.", true], ["branch", "Push auf main.", true],
+    ["buy", "Kauf das.", true], ["buy", "ja bestell es", true], ["buy", "Bezahl das bitte.", true], ["buy", "Veröffentliche alles.", false], ["buy", "Lies das Buch.", false], ["push", "Kauf das.", false],
   ];
   for (const [kind, text, expected] of table) {
     write(path.join(s.harness, "runtime", "harness", "freigaben.json"), {});

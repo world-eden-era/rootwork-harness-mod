@@ -216,11 +216,11 @@ export async function projectOfRepo(ctx, repo) {
 /** Die Karte, die ein Zweig nennt (issue-12-… und loop/issue-12 bei super-board, karte-12), oder null. */
 const cardOfBranch = (branch) => Number(/(?:^|\/)(?:issue|karte)-(\d{1,6})(?:-|$)/u.exec(branch ?? "")?.[1]) || null;
 
-/** Ein Pull Request: { karten, ziel }. `karten` schließt er oder nennt sein Zweig (loop/issue-12), `ziel` ist der Zweig, in den er geht. Ohne Nummer gilt der ausgecheckte Zweig. */
+/** Ein Pull Request: { karten, ziel, stand }. `karten` schließt er oder nennt sein Zweig (loop/issue-12), `ziel` ist der Zweig, in den er geht, `stand` sein letzter Commit. Ohne Nummer gilt der ausgecheckte Zweig. */
 export async function readPull(ctx, repo, nummer, { cwd, ...options } = {}) {
-  const raw = JSON.parse(await gh(ctx, ["pr", "view", ...(nummer ? [String(nummer)] : []), ...(repo ? ["-R", repo] : []), "--json", "closingIssuesReferences,headRefName,baseRefName"], { ...options, cwd }));
+  const raw = JSON.parse(await gh(ctx, ["pr", "view", ...(nummer ? [String(nummer)] : []), ...(repo ? ["-R", repo] : []), "--json", "closingIssuesReferences,headRefName,baseRefName,headRefOid"], { ...options, cwd }));
   const named = cardOfBranch(raw.headRefName);
-  return { karten: [...new Set([...(raw.closingIssuesReferences ?? []).map((issue) => issue.number), ...(named ? [named] : [])])], ziel: raw.baseRefName ?? null };
+  return { karten: [...new Set([...(raw.closingIssuesReferences ?? []).map((issue) => issue.number), ...(named ? [named] : [])])], ziel: raw.baseRefName ?? null, stand: raw.headRefOid ?? null };
 }
 
 const PULLS = `query($o:String!,$n:String!,$i:Int!){repository(owner:$o,name:$n){

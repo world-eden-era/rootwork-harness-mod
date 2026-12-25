@@ -1,29 +1,31 @@
 // Löschschutz für GitHub: Lokal ist alles frei, auf GitHub wird nur gelöscht oder überschrieben, was die Person im Chat verlangt hat.
 // Kopiert aus .claude/github-delete-guard.js des alten Harness; die Erlaubnis kommt jetzt aus dem Chat statt aus einer Umgebungsvariable.
 // Angehalten werden: Zweige oder Tags löschen (--delete, :ref, --mirror, --prune), geteilte Zweige (freigabe.zweige) erzwungen überschreiben,
-// jedes `gh … delete` (Repo, Release, Karte, Board, Etikett …), `gh pr close --delete-branch`, `gh api -X DELETE` und die Löschbefehle über graphql. Verbindungen zu Diensten: Repos,
+// jedes `gh … delete` (Repo, Release und seine Dateien, Karte, Board, Etikett, Geheimnis …), `gh pr close --delete-branch`, `gh api -X DELETE` und die Löschbefehle über graphql. Verbindungen zu Diensten: Repos,
 // Dateien, Zweige und Projekte. Beim Zusammenführen den fertigen Zweig zu löschen gehört zum Zusammenführen (release.mjs). Grenze: Löschen in eigenen Skripten sieht die Sperre nicht.
 import { branchesOf, permit, refusal } from "./approval.mjs";
 import { gitOf } from "./release.mjs";
 import { answer, branchOf, commands, followBranches, readApi, readGh, readPush, withAliases } from "./shell.mjs";
 
-const GH_VALUE_FLAGS = ["-X", "--method", "-f", "-F", "--field", "--raw-field", "-H", "--header", "-q", "--jq", "--input", "-c", "--comment", "--owner", "--id"];
-// Zwischenspeicher und Protokolle von Abläufen sind keine Arbeit.
-const GH_TRASH = new Set(["cache", "run"]);
+const GH_VALUE_FLAGS = ["-X", "--method", "-f", "-F", "--field", "--raw-field", "-H", "--header", "-q", "--jq", "--input", "-c", "--comment", "--owner", "--id", "-e", "--env", "-o", "--org", "-a", "--app"];
+// Zwischenspeicher und Protokolle von Abläufen sind keine Arbeit, und Kurznamen für gh liegen auf diesem Rechner. Auch `gh issue transfer` bleibt frei: Die Karte zieht mit ihrem Text und ihren Kommentaren um.
+const GH_FREE = new Set(["cache", "run", "alias"]);
 const DELETING_TOOL = /__(?:delete_(branch|project|repository|repo|file|ref|issue|release|tag)|pause_(project))$/u;
 
 // Die Sachen, die sich löschen lassen: wie die Frage sie nennt und welche Wörter der Person sie meinen.
 const THINGS = {
   repo: ["das Repo", "repos?|repository|repositories"], branch: ["den Zweig", "\\p{L}*-?(?:zweige?n?|branch(?:es)?)"], tag: ["den Tag", "tags?|version(?:en)?"],
   release: ["das Release", "releases?|veröffentlichung(?:en)?|version(?:en)?"], issue: ["die Karte", "karten?|issues?|tickets?|aufgaben?"], board: ["das Board", "boards?"],
-  label: ["das Etikett", "etikett(?:en)?|labels?"], comment: ["den Kommentar", "kommentare?"], file: ["die Datei", "datei(?:en)?"], project: ["das Projekt", "projekte?|project"],
+  label: ["das Etikett", "etikett(?:en)?|labels?"], comment: ["den Kommentar", "kommentare?"], file: ["die Datei", "datei(?:en)?|assets?|anhang|anhänge"], project: ["das Projekt", "projekte?|project"],
+  secret: ["das Geheimnis", "geheimnis(?:se)?|secrets?"], variable: ["die Variable", "\\p{L}*variablen?"], key: ["den Schlüssel", "\\p{L}*-?(?:schlüssel|keys?)"], field: ["das Feld", "felder?n?|spalten?"],
 };
-const AREAS = { repo: "repo", release: "release", issue: "issue", label: "label", project: "board" };
-/** Eine Löschung: { kind, target, thing }. `names`: jeder Name, unter dem die Person die Sache nennen kann. */
+const PRONOUNS = { das: "es|das", den: "ihn|den", die: "sie|die" };
+const AREAS = { repo: "repo", release: "release", issue: "issue", label: "label", project: "board", "deploy-key": "key", "ssh-key": "key", "gpg-key": "key" };
+/** Eine Löschung: { kind, target, thing }. `names`: jeder Name, unter dem die Person die Sache nennen kann; `pronoun`: das Fürwort dafür („lösch ihn“). */
 function deletion(type, target, ...names) {
   const [article, words] = THINGS[type] ?? [`„${type}“`, literal(type)];
   const known = names.filter(Boolean).map(String);
-  return { kind: "delete", target, thing: { words: `(?:${words})`, names: known, question: `Soll ich ${[article, known[0]].filter(Boolean).join(" ")} auf GitHub löschen?` } };
+  return { kind: "delete", target, thing: { words: `(?:${words})`, names: known, pronoun: PRONOUNS[article.split(" ")[0]], question: `Soll ich ${[article, known[0]].filter(Boolean).join(" ")} auf GitHub löschen?` } };
 }
 const literal = (text) => text.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
 const bare = (ref) => ref.replace(/^\+?:?/u, "").replace(/^refs\/(?:heads|tags)\//u, "");
@@ -58,7 +60,7 @@ function atPath(address) {
   if (area === "git") return refDeletion(rest.join("/"), `api ${repo}`);
   const last = rest.at(-1);
   if (rest.includes("comments")) return deletion("comment", `api ${address}`, last);
-  return deletion({ releases: "release", issues: rest.includes("labels") ? "label" : "issue", labels: "label", contents: "file" }[area] ?? area, `api ${address}`, last);
+  return deletion({ assets: "file", secrets: "secret", variables: "variable" }[rest[0]] ?? { releases: "release", issues: rest.includes("labels") ? "label" : "issue", labels: "label", contents: "file", keys: "key" }[area] ?? area, `api ${address}`, last);
 }
 // deleteRef, deleteProjectV2Item …: Der Name steht dort nur als Kennung, darum zählt das Wort für die Sache.
 const IN_GRAPHQL = [["ref", "branch"], ["projectv2item", "issue"], ["project", "board"], ["issuecomment", "comment"], ["issue", "issue"], ["repository", "repo"], ["release", "release"], ["label", "label"]];
@@ -73,10 +75,12 @@ function ghDeletes(command) {
   }
   const call = readGh(command, GH_VALUE_FLAGS);
   if (!call) return [];
-  const [area, verb, name] = call.verbs;
-  if (/(?:^|-)delete$/u.test(verb ?? "") && !GH_TRASH.has(area)) {
+  // „gh repo deploy-key delete 5“ hat ein Wort mehr davor.
+  const [area, verb, name, asset] = /^(?:deploy-key|autolink)$/u.test(call.verbs[1] ?? "") ? call.verbs.slice(1) : call.verbs;
+  if (verb === "delete-asset") return [deletion("file", target, asset)];
+  if ((/(?:^|-)delete$/u.test(verb ?? "") && !GH_FREE.has(area)) || (verb === "remove" && /^(?:secret|variable)$/u.test(area))) {
     // Eine Karte vom Board zu nehmen nennt nur die Kennung des Eintrags.
-    if (verb !== "delete") return [deletion(area === "project" ? "issue" : area, target)];
+    if (verb.endsWith("-delete")) return [deletion(verb === "field-delete" ? "field" : area === "project" ? "issue" : area, target)];
     return [deletion(AREAS[area] ?? area, target, name?.split("/").at(-1).replace("#", ""), name)];
   }
   if (area === "pr" && verb === "close" && call.has("-d", "--delete-branch")) return [deletion("branch", target)];

@@ -1,5 +1,5 @@
 // Freigabe-Sperre: Was nach außen geht, geht nur mit dem Ja der Person (approval.mjs): auf einen geschützten Zweig (freigabe.zweige) hochladen oder zusammenführen, ein Release oder ein
-// Versionsstand, eine Seite live stellen, ein Paket veröffentlichen und eine Datenbank im Netz ändern. Dieselbe Prüfung nutzt für Pushes der Git-Hook pre-push. Den Zweig einer einzelnen
+// Versionsstand, eine Seite live stellen, ein Paket veröffentlichen, eine Datenbank im Netz ändern und etwas kaufen. Dieselbe Prüfung nutzt für Pushes der Git-Hook pre-push. Den Zweig einer einzelnen
 // Karte lädt nur hoch, wer es für das Projekt erlaubt hat (zweigeHochladen). Befehlserkennung nach harness-core/freigabe/sperre.mjs des alten Harness.
 // Ein Ziel, das nur ein Ordner auf diesem Rechner ist, geht nicht nach außen. Grenze: Was ein eigenes Skript hinausträgt, sieht sie nur an dessen Namen.
 import fs from "node:fs";
@@ -10,7 +10,7 @@ import { effective, value } from "../lib/settings.mjs";
 import { projectOf } from "../lib/root.mjs";
 import { pageId } from "../roadmap/address.mjs";
 import { branchesOf, permit, refusal, WHAT } from "./approval.mjs";
-import { answer, branchOf, commands, currentBranch, followBranches, gitCall, programName, readApi, readGh, readPush, withAliases } from "./shell.mjs";
+import { answer, branchOf, commands, currentBranch, followBranches, gitCall, nativePath, programName, readApi, readGh, readPush, withAliases } from "./shell.mjs";
 
 const DYNAMIC = /[$`%*?[\]]/u;
 const LOCAL_PATH = /^(?:\.|\/|~|[a-z]:[\\/]|file:)/iu;
@@ -188,12 +188,15 @@ function verbLines(words) {
   return lines.length ? lines : [[]];
 }
 const pair = (words, name, wanted) => words.some((word, i) => word === `--${name}=${wanted}` || (word === `--${name}` && words[i + 1] === wanted));
+const on = (words, name) => words.some((word) => word === `--${name}` || (word.startsWith(`--${name}=`) && !/=(?:false|0|no)$/iu.test(word)));
 const VERCEL_LOCAL = /^(?:build|pull|env|link|dev|logs|inspect|ls|list|whoami|login|logout|project|projects)$/u;
 // Programme, die etwas ins Netz stellen: (Wörter, Wörter ohne Schalter) → ob dieser Aufruf es tut.
 const PUBLISHERS = {
-  vercel: (words, verbs) => (!verbs.some((verb) => VERCEL_LOCAL.test(verb)) && (words.includes("--prod") || words.includes("--production") || pair(words, "target", "production")))
-    || verbs.some((verb) => /^(?:promote|rollback|redeploy|rolling-release)$/u.test(verb)) || (verbs.includes("alias") && verbs.includes("set")),
-  netlify: (words, verbs) => verbs[0] === "deploy" && (words.includes("--prod") || words.includes("-p")),
+  vercel: (words, verbs) => (!verbs.some((verb) => VERCEL_LOCAL.test(verb)) && (on(words, "prod") || on(words, "production") || pair(words, "target", "production")))
+    || verbs.some((verb) => /^(?:promote|rollback|redeploy|rolling-release)$/u.test(verb)) || (verbs.includes("alias") && verbs.includes("set"))
+    // Domain-Einträge und Variablen der Live-Seite wirken sofort.
+    || /^(?:dns (?:add|rm|remove|import)|env (?:add|rm|remove|update) .*production)\b/u.test(verbs.join(" ")),
+  netlify: (words, verbs) => verbs[0] === "deploy" && (on(words, "prod") || words.includes("-p")),
   "gh-pages": () => true,
   docker: (words, verbs) => verbs[0] === "push",
   twine: (words, verbs) => verbs[0] === "upload",
@@ -224,16 +227,49 @@ function migrationsIn(dir) {
   return isDirectory(folder) ? fs.readdirSync(folder).sort().map((name) => `${name}\n${/\.sql$/iu.test(name) ? readText(path.join(folder, name)) : ""}`).join("\n") : "";
 }
 
+/** Ein Kauf: Geld auszugeben verlangt immer ein Ja, das die Sache nennt (`thing` wie in github-delete.mjs); auch ein Testziel ist nicht frei. */
+const purchase = (target, dir, content, { domain, amount } = {}) => ({ kind: "buy", target: `buy ${target}`, dir, content, ...(domain ? { thing: { words: "domains?", names: [domain], pronoun: "sie|die", question: `Soll ich die Domain ${domain} kaufen?` } }
+  : amount ? { thing: { words: "(?:credits?|guthaben)", amount: Number(amount), question: `Soll ich für ${amount} Dollar Guthaben kaufen?` } } : {}) });
+
+const THIS_MACHINE = /^(?:localhost|127(?:\.\d+){3}|\[?::1\]?|0\.0\.0\.0|host\.docker\.internal|\/.*)?$/iu;
+/** Der Rechner, auf dem die Datenbank eines psql-Aufrufs steht; leer heißt dieser hier. Eine Adresse aus einer Variablen steht nicht da und gilt als draußen. */
+function databaseHost({ words, before }) {
+  for (const [i, word] of [...words, ...before].entries()) {
+    if (/^(?:-h|--host)$/u.test(words[i - 1] ?? "")) return word;
+    const address = /^(?:--dbname=|-d)?postgres(?:ql)?:\/\/(?:[^/]*@)?(\[[^\]]*\]|[^/:?,]*)/iu.exec(word);
+    const host = address ? address[1] || (/[?&]host=([^&]*)/iu.exec(word)?.[1] ?? "") : /(?:^|\s|--|PG)host(?:addr)?=(\S*)/iu.exec(word)?.[1];
+    if (host !== undefined) return host;
+    if (/^(?:--dbname=)?\$/u.test(word) && !/^-(?!d$|-dbname$)/u.test(words[i - 1] ?? "")) return word;
+  }
+  return "";
+}
+/** psql ändert eine Datenbank im Netz. Lesen ist frei; kommt das SQL von anderswo (Pipe, Datei) und ist nicht zu sehen, gilt es als Änderung. */
+function psqlActions(command, { settings, line }) {
+  const { words, cwd } = command;
+  const host = databaseHost(command);
+  if (THIS_MACHINE.test(host) || words.some((word) => /^(?:-l|--list|-V|--version|--help|-\?)$/u.test(word))) return [];
+  const values = (short, long) => words.flatMap((word, i) => (new RegExp(`^(?:-[A-Za-z0-9]*${short}|${long})$`, "u").test(word) ? [words[i + 1] ?? ""] : word.startsWith(`${long}=`) ? [word.slice(long.length + 1)] : []));
+  const read = (names) => names.map((name) => readText(path.resolve(cwd, nativePath(name))));
+  const files = read([...values("f", "--file"), ...values("(?!)", "<"), ...words.filter((word) => /^<[^<]/u.test(word)).map((word) => word.slice(1))]);
+  const given = [...values("c", "--command"), ...files];
+  const piped = given.length ? [] : [line, ...read(line.match(/[^\s'"|<>;&]+\.sql\b/giu) ?? [])];
+  const changes = given.some((sql) => sql === null || writesSql(sql) || /\\(?:ir?|gexec|!)(?!\w)/u.test(sql)) || (!given.length && (piped.includes(null) || WRITES.test(piped.join("\n")) || !/\bselect\b/iu.test(piped.join("\n"))));
+  return changes && !isTest(settings, words.flatMap((word) => word.split(/[\s=@:/.?&]+/u))) ? [{ kind: "database", target: `database psql ${host}`, dir: cwd, content: [...words, ...files, ...piped].join(" ") }] : [];
+}
+
 /** Seiten, Pakete, Funktionen und Datenbanken über ein Programm; auch über ein Skript aus package.json. */
 async function serviceActions(command, tools, depth) {
   const { program, words, cwd } = command;
   const { settings } = tools;
+  if (program === "psql") return psqlActions(command, tools); // vor den Schaltern zum Ausprobieren: „-h“ ist hier der Rechner
   if (words.some((word) => TRIAL.test(word))) return [];
   const lines = verbLines(words);
   const verbs = lines.at(-1);
   const content = lines[0].join(" ");
   const names = () => [...words.flatMap((word) => word.split("=")), ...linkedTo(cwd)];
   if (program === "super-board-merge-gate.sh" || (INTERPRETERS.has(program) && lines.some(([script]) => programName(script) === "super-board-merge-gate.sh"))) return gateActions(command);
+  const bought = program === "vercel" ? lines.find((line) => /^(?:domains )?buy\b/u.test(line.join(" "))) : null;
+  if (bought) return [purchase(bought.join(" "), cwd, content, { domain: bought[0] === "domains" ? bought[2] : null })];
   const kind = program === "supabase" ? supabaseKind(words, verbs) : lines.some((line) => PUBLISHERS[program]?.(words, line)) ? "live" : null;
   // Bei einer Datenbank gehören die Schalter und die Migrationen, die hinausgehen, zum Inhalt.
   if (kind) return isTest(settings, names()) ? [] : [{ kind, target: `${kind} ${program} ${linkedTo(cwd)[0] ?? cwd}`, dir: cwd, content: kind === "database" ? [...words, migrationsIn(cwd)].join(" ") : content }];
@@ -263,7 +299,7 @@ function gateActions({ words, cwd }) {
 async function actionsIn(line, cwd, tools, depth) {
   const list = followBranches(await withAliases(commands(line, cwd), tools.git.alias));
   // Ändert dieselbe Zeile erst den Stand, steht der Commit, der hochgeht, noch nicht fest.
-  const own = { ...tools, moving: list.some((command) => command.program === "git" && command.words.some((word) => CHANGES_HEAD.has(word))) };
+  const own = { ...tools, line, moving: list.some((command) => command.program === "git" && command.words.some((word) => CHANGES_HEAD.has(word))) };
   const actions = [];
   for (const command of list) actions.push(...await pushActions(command, own), ...await ghActions(command, own), ...localActions(command, own), ...await serviceActions(command, own, depth));
   return actions;
@@ -284,6 +320,14 @@ const SERVICE_TOOLS = [
   [/__(?:apply_migration|reset_branch|merge_branch)$/u, always("database")],
   [/__execute_sql$/u, (input) => (writesSql(input.query ?? input.sql) ? "database" : null)],
   [/__create_release$/u, always("release")],
+  // Einträge einer Domain wirken sofort; andere Dienste haben auch ein „create_record“, dort ist es eine Zeile in einer Tabelle.
+  [/__(?:replace_domain_dns_records|(?:create|update|remove)_record)$/u, (input) => (input.domain || input.recordId ? "live" : null)],
+  // Sagt der Aufruf nicht, für welche Umgebung die Variable gilt, kann es die der Live-Seite sein.
+  [/__(?:create|edit)_project_env$/u, (input) => {
+    const text = JSON.stringify(input.requestBody ?? input).replaceAll("\\", "");
+    return /"target"\s*:\s*(?:"production"|\[[^\]]*"production")/iu.test(text) || !/"(?:target|customEnvironmentIds)"\s*:/u.test(text) ? "live" : null;
+  }],
+  [/__(?:buy|purchase)_\w+$/u, always("buy")],
   // Die geteilte Roadmap sehen auch andere, und ein zweiter Harness kann an dieselbe Adresse schreiben. Andere Seiten auf claude.ai sind frei.
   [/^Artifact$|__(?:publish_files|publish_version|edit_version|import_project_file)$/u, (input, branches, settings) => {
     const page = pageId(settings?.roadmap?.adresse);
@@ -297,6 +341,7 @@ function toolActions(name, input, ctx) {
   if (/^mcp__ccd_pr__set_auto_merge$/u.test(name)) return input.enabled ? [mergeAction(pullOf(input.url), dir, JSON.stringify(input))] : [];
   if (/__merge_pull_request$/u.test(name)) return [mergeAction({ repo: input.owner && input.repo ? `${input.owner}/${input.repo}` : null, nummer: Number(input.pull_number ?? input.pullNumber) || null }, dir, JSON.stringify(input))];
   const kind = SERVICE_TOOLS.find(([pattern]) => pattern.test(name))?.[1](input, branchesOf(ctx.settings), ctx.settings);
+  if (kind === "buy") return [purchase(name, dir, JSON.stringify(input), input)];
   const named = [input.project_id, input.projectId, input.idOrName, input.name, input.project].filter((entry) => typeof entry === "string");
   return kind && !isTest(ctx.settings, named) ? [{ kind, target: `${kind} ${named[0] ?? name}`, dir, content: `${name} ${JSON.stringify(input)}` }] : [];
 }
@@ -310,17 +355,18 @@ export function readPullOf(ctx, { pull, dir }) {
   return known.get(key);
 }
 
-/** Was ein Werkzeugaufruf ausliefert, egal ob er eine Befehlszeile ist oder eine Verbindung zu einem Dienst; „local“ bleibt dabei auf diesem Rechner. `zweige`: auch Zweige einzelner Karten, wo das Projekt sie nicht erlaubt. */
-export async function deliveries(input, ctx, { zweige = false } = {}) {
+/** Was ein Werkzeugaufruf ausliefert, egal ob er eine Befehlszeile ist oder eine Verbindung zu einem Dienst; „local“ bleibt dabei auf diesem Rechner. `alle`: auch, was keine Karte ausliefert und nur das Ja braucht: Zweige einzelner Karten, wo das Projekt sie nicht erlaubt, und Käufe. */
+export async function deliveries(input, ctx, { alle = false } = {}) {
   const line = input.tool_input?.command;
   const all = typeof line === "string" ? await releaseActions(line, ctx.cwd, ctx.env, ctx.settings) : /^(?:mcp__|Artifact$)/u.test(input.tool_name ?? "") ? toolActions(input.tool_name, input.tool_input ?? {}, ctx) : [];
   const kept = [];
   for (const action of all) {
-    if (action.kind === "branch" && (!zweige || effective(ctx.settings, { projekt: projectOf(ctx.harness, action.dir), sitzung: ctx.session }, "zweigeHochladen").wert === true)) continue;
+    if (action.kind === "buy" && !alle) continue;
+    if (action.kind === "branch" && (!alle || effective(ctx.settings, { projekt: projectOf(ctx.harness, action.dir), sitzung: ctx.session }, "zweigeHochladen").wert === true)) continue;
     // In einen Zweig, der nicht geschützt ist, führt jeder zusammen. Sagt GitHub das Ziel nicht, gilt es als geschützt.
-    const target = action.pull ? (await readPullOf(ctx, action))?.ziel : null;
-    if (target && !branchesOf(ctx.settings).includes(target)) continue;
-    kept.push(action);
+    const pull = action.pull ? await readPullOf(ctx, action) : null;
+    if (pull?.ziel && !branchesOf(ctx.settings).includes(pull.ziel)) continue;
+    kept.push(pull?.stand ? { ...action, head: pull.stand } : action);
   }
   return kept;
 }
@@ -328,7 +374,7 @@ export async function deliveries(input, ctx, { zweige = false } = {}) {
 export async function handle(input, ctx) {
   const level = ctx.settings.sperren.freigabe;
   if (level === "aus") return null;
-  const actions = (await deliveries(input, ctx, { zweige: true })).filter((action) => action.kind !== "local");
+  const actions = (await deliveries(input, ctx, { alle: true })).filter((action) => action.kind !== "local");
   if (!actions.length) return null;
   if (level === "hinweis") return answer(level, `${WHAT[actions[0].kind](branchesOf(ctx.settings)).replace("Angehalten", "Hinweis")}.`);
   const result = await permit(ctx, actions, { transcript: input.transcript_path, call: input.tool_use_id });

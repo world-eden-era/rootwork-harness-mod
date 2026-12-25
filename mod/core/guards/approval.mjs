@@ -141,11 +141,14 @@ function covered(used, { target, commit = null, after = null, parents = [], cont
   return used.content === digest(content) && (last === null ? recent : last === "error");
 }
 
+/** Ob ein schon verwendetes Ja denselben Commit auf dem anderen Weg deckt: erst hochgeladen, dann als Pull Request zusammengeführt, oder umgekehrt. `head` ist der letzte Commit des Pull Requests. */
+const sameContent = (used, { commit = null, head = null }) => Boolean((head && used.commit?.split(" ").includes(head)) || (commit && commit === used.head));
+
 /**
- * Ob jede der Handlungen `{ kind, target, commit, after, parents, content, thing }` durch ein Wort der Person gedeckt ist; wenn ja, ist dieses Wort damit verbraucht. `kind` steht in
+ * Ob jede der Handlungen `{ kind, target, commit, after, parents, content, head, thing }` durch ein Wort der Person gedeckt ist; wenn ja, ist dieses Wort damit verbraucht. `kind` steht in
  * consent.mjs (KINDS), `commit` ist der Stand, der hinausgeht, `after` der Stand vor einem Befehl, der ihn erst macht, `content` der Inhalt, wenn `target` ihn nicht schon sagt (SQL, Befehl),
- * `thing` beim Löschen die Sache. `call` ist die Kennung des Werkzeugaufrufs. Dieselbe Handlung am selben Stand darf wiederholt werden, damit die Sperre vor dem Befehl und der Git-Hook (`git`)
- * sich nicht gegenseitig das Ja wegnehmen.
+ * `head` der letzte Commit eines Pull Requests, `thing` beim Löschen und Kaufen die Sache. `call` ist die Kennung des Werkzeugaufrufs. Dieselbe Handlung am selben Stand darf wiederholt werden,
+ * damit die Sperre vor dem Befehl und der Git-Hook (`git`) sich nicht gegenseitig das Ja wegnehmen.
  */
 export async function permit(ctx, actions, { transcript = null, session = ctx.session, call = null, git = false } = {}) {
   const file = transcript && isFile(transcript) ? transcript : findTranscript(ctx, session);
@@ -160,16 +163,17 @@ export async function permit(ctx, actions, { transcript = null, session = ctx.se
       // Was ein Aufruf auf einmal ändert, ist zusammen ein Inhalt.
       const alike = actions.filter((other) => other.kind === given.kind && other.target === given.target).map((other) => other.content ?? null);
       const action = { ...given, content: alike.includes(null) ? null : alike.join("\n") };
-      const { kind, target, commit = null, after = null, content } = action;
+      const { kind, target, commit = null, after = null, content, head = null } = action;
       let decision = null; let said = null;
       for (const event of events) if ((said = verdict(event, action)).word) { decision = event; break; }
       if (said?.word !== "yes") return { ok: false, why: "none", action: given };
-      // Nennt die Person jede Sache einzeln, gilt ihr Wort für jede einmal.
-      const key = `${decision.id} ${kind}${said.how === "each" ? ` ${target}` : ""}`;
+      // Nennt die Person jede Sache einzeln, gilt ihr Wort für jede einmal. Kann es das Hochladen und das Zusammenführen meinen, gilt es für einen Inhalt und nicht für jedes einmal.
+      const key = `${decision.id} ${said.both === false ? "push/merge" : kind}${said.how === "each" ? ` ${target}` : ""}`;
       const used = taken[key] ?? spent[key];
+      if (used && sameContent(used, action)) { taken[key] = used; continue; }
       if (used && !covered(used, action, { git, protocol })) return { ok: false, why: "spent", action: given };
       const settled = used?.commit ?? commit;
-      taken[key] = { target, commit: settled, after: settled ? null : after, at: used?.at ?? new Date().toISOString(),
+      taken[key] = { target, commit: settled, after: settled ? null : after, at: used?.at ?? new Date().toISOString(), ...(used?.head ?? head ? { head: used?.head ?? head } : {}),
         ...(content === null ? {} : git ? { ...used, git: digest(content) } : { ...used, content: digest(content), call }) };
     }
     const fresh = Object.fromEntries(Object.entries(spent).filter(([, value]) => Date.now() - Date.parse(value.at) < KEEP_MS));
@@ -188,11 +192,12 @@ export const WHAT = {
   database: () => "Angehalten: Eine Datenbank im Netz wird nur mit einem Ja im Chat geändert",
   delete: () => "Angehalten: Auf GitHub wird nur gelöscht oder überschrieben, wenn es im Chat verlangt ist",
   overwrite: () => "Angehalten: Auf GitHub wird nur gelöscht oder überschrieben, wenn es im Chat verlangt ist",
+  buy: () => "Angehalten: Gekauft wird nur mit einem Ja im Chat",
 };
-// Die Frage, auf die ein Ja reicht; beim Löschen sagt sie die Sache selbst (github-delete.mjs).
+// Die Frage, auf die ein Ja reicht; beim Löschen und Kaufen sagt sie die Sache selbst (github-delete.mjs, release.mjs).
 const QUESTION = {
   push: ([branch]) => `Soll ich auf ${branch} hochladen?`, branch: () => "Soll ich den Zweig der Karte hochladen?", merge: ([branch]) => `Soll ich in ${branch} zusammenführen?`,
-  release: () => "Soll ich das Release veröffentlichen?", live: () => "Soll ich das live stellen?", database: () => "Soll ich die Datenbank ändern?",
+  release: () => "Soll ich das Release veröffentlichen?", live: () => "Soll ich das live stellen?", database: () => "Soll ich die Datenbank ändern?", buy: () => "Soll ich das kaufen?",
 };
 const MISSING = {
   none: "und in den letzten Nachrichten steht keins",

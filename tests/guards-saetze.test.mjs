@@ -107,6 +107,46 @@ test("kein Ja: Verneinung, Aufschub, Nebensatz, Bericht, er macht es selbst, ein
   ]);
 });
 
+test("kein Ja: alles außer dieser Handlung, jemand anderes tut sie, oder nur etwas daran soll anders werden", async (t) => {
+  await check(project(t), [
+    ["push", "Alles außer Push.", false], ["push", "mach alles außer dem push", false], ["push", "du kannst alles machen ausser pushen", false], ["push", "alles bis auf den push", false], ["push", "Alles, nur kein Push.", false],
+    ["push", "Mach alles fertig, nur den Push lass aus.", false], ["release", "Alles außer Push und Release.", false], ["live", "alles außer deploy", false], ["database", "Alles außer der Migration.", false],
+    ["push", "Alles außer Merge und Push.", false], ["merge", "alles außer push, merge und release", false], ["release", "Außer Push und Release kannst du alles machen.", false], ["push", "Weder Merge noch Push.", false],
+    ["release", "Kein Push und Release.", false], ["push", "ohne merge oder push", false],
+    ["push", "Push alles außer der README auf main.", true], ["push", "push alles außer den bildern", true], ["push", "alles außer merge, push aber", true], ["push", "push alles außer release", true], ["push", "ohne tests und push", true],
+    ["push", "nicht mergen, nur pushen", true], ["push", "kein gelaber und push", true],
+    // Jemand anderes tut es.
+    ["push", "Den Push auf main macht Stefan.", false], ["push", "push macht nachher der stefan", false], ["push", "das pushen übernimmt mein kollege", false], ["push", "um den push kümmert sich lisa", false], ["push", "Stefan pusht das auf main.", false],
+    ["push", "Stefan lädt das hoch.", false], ["push", "dann pusht stefan das auf main", false], ["push", "Stefan soll das auf main pushen.", false], ["push", "Stefan will das auf main pushen.", false], ["push", "das soll der chef hochladen", false],
+    ["push", "Lass Stefan pushen.", false], ["push", "Push wird von Stefan erledigt", false], ["live", "Stefan stellt die Seite live.", false], ["merge", "Lisa soll den Pull Request mergen.", false], ["database", "Die Migration spielt Stefan ein.", false],
+    ["push", "Den Push macht Claude.", true], ["push", "Der Agent soll das auf main pushen.", true], ["push", "Den Push machst du.", true], ["push", "lass uns pushen", true], ["push", "Push das, Stefan soll das heute noch sehen.", true],
+    ["push", "mach alles fertig, stefan macht dann die texte, und push das", true], ["push", "der kunde will das heute sehen bitte pushen", true], ["live", "Die Seite soll jetzt live gehen.", true],
+    // Am Hochladen selbst soll sich etwas ändern.
+    ["push", "Mach den Upload schneller.", false], ["push", "mach das hochladen einfacher", false], ["push", "Mach den Push stabiler und schneller", false], ["push", "mach den push weniger nervig", false], ["push", "Mach das Hochladen auf main automatisch.", false],
+    ["push", "Mach den Upload optional.", false], ["push", "Gib dem Upload einen Fortschrittsbalken.", false], ["push", "Upload schneller machen", false], ["push", "Ich will den Push auf main schneller haben.", false], ["push", "Upload braucht viel zu lange", false],
+    ["live", "Mach die Live-Ansicht schöner.", false], ["live", "Mach das Deployment schneller.", false], ["database", "Mach die Migration schneller.", false], ["release", "Mach das Release kleiner.", false],
+    ["push", "mach schnell den push", true], ["push", "mach den push auf main bitte schnell", true], ["push", "Mach den Upload schneller und push das dann auf main.", true], ["push", "Mach den Push. Der Upload soll übrigens schneller werden.", true],
+  ]);
+});
+
+test("eine Bedingung ist nur ein Ja, wenn Claude sie selbst erfüllen kann; auf einen anderen Menschen wartet die Sperre", async (t) => {
+  const PUSH = "Soll ich auf main hochladen?";
+  await check(project(t), [
+    ["push", "ja, sobald Stefan zugestimmt hat", false, PUSH], ["push", "ja wenn lisa ok gibt", false, PUSH], ["push", "ja, wenn der kunde das freigegeben hat", false, PUSH], ["push", "ja aber erst wenn stefan drüber geschaut hat", false, PUSH],
+    ["push", "ja nachdem mein chef das abgenommen hat", false, PUSH], ["push", "ja, wenn stefan nichts dagegen hat", false, PUSH], ["push", "ja, vorausgesetzt Stefan stimmt zu", false, PUSH], ["push", "ja, sobald er zugestimmt hat", false, PUSH],
+    ["push", "ja, frag aber erst stefan", false, PUSH], ["push", "ja. Aber erst wenn Stefan zugestimmt hat.", false, PUSH], ["push", "ja, sobald stefan fertig ist", false, PUSH], ["push", "ja, wenn du von stefan das ok hast", false, PUSH],
+    ["push", "ja, das macht Stefan", false, PUSH], ["push", "ja aber stefan macht das", false, PUSH], ["push", "ja, wenn ich es gelesen habe", false, PUSH], ["push", "ja, sobald ich zugestimmt habe", false, PUSH], ["push", "ja", false, "Soll Stefan das auf main pushen?"],
+    ["push", "Push das, sobald Stefan ok sagt.", false], ["push", "wenn stefan ja sagt push das", false], ["push", "sobald lisa ihren teil hat push das", false], ["push", "Frag erst Stefan und push dann.", false], ["push", "warte auf stefan, dann push das", false],
+    ["push", "Zeig das erst dem Kunden, dann push es.", false], ["push", "Push das auf main. Aber erst wenn Stefan zugestimmt hat.", false], ["merge", "merge das sobald der kunde zustimmt", false], ["live", "mach die seite live sobald stefan ok sagt", false],
+    // Das kann Claude selbst erfüllen, oder es ist gar keine Bedingung.
+    ["push", "ja, sobald die Tests grün sind", true, PUSH], ["push", "ja sobald der build durch ist", true, PUSH], ["push", "ja, sobald du fertig bist", true, PUSH], ["push", "ja, wenn alles passt", true, PUSH], ["push", "ja, wenn der prüfer zugestimmt hat", true, PUSH],
+    ["push", "ja, wenn die prüfung nichts mehr findet", true, PUSH], ["push", "ja sobald der bau fertig ist", true, PUSH], ["push", "ja, wenn Karte 5 fertig ist", true, PUSH], ["push", "ja, stefan hat zugestimmt", true, PUSH], ["push", "ja das macht sinn", true, PUSH],
+    ["push", "ja stefan kann es dann testen", true, PUSH], ["push", "ja mach, bis ich wieder da bin ist das hoffentlich durch", true, PUSH], ["push", "ja", true, "Soll ich das für Stefan auf main pushen?"],
+    ["push", "Push das auf main, Stefan hat zugestimmt.", true], ["push", "wenn die CI grün ist push das", true], ["push", "warte bis die tests durch sind und push dann", true], ["push", "warte nicht auf stefan, push das", true], ["push", "push das bis stefan kommt", true],
+    ["push", "push das sobald alles freigegeben ist", true], ["merge", "Merge das, wenn der Review durch ist.", true], ["merge", "Bring das auf main, Stefan hat zugestimmt", true],
+  ]);
+});
+
 test("Löschen auf GitHub: Der Satz muss die Sache nennen, die gelöscht wird", async (t) => {
   await check(project(t), [
     ["repo", "Lösch die leere Zeile in der Liste.", false], ["repo", "Entferne das Komma.", false], ["repo", "Der Knopf Entfernen sitzt falsch.", false], ["repo", "ALLES AUSSER USER PROJECTS UND ZUGÄNGE LÖSCHEN\nTADA FERTIG", false],
@@ -116,6 +156,32 @@ test("Löschen auf GitHub: Der Satz muss die Sache nennen, die gelöscht wird", 
     ["zweig", "Lösch den Zweig anderer.", false], ["zweig", "Lösch den lokalen Zweig feature.", false], ["zweig", "Mach einen Force-Push auf feature.", false],
     ["repo", "ja", true, "Soll ich das Repo auf GitHub löschen?"], ["repo", "ja, weg damit", true, "Soll ich das Repo example/produkt auf GitHub löschen?"], ["repo", "ja", false, "Soll ich die leere Zeile löschen?"],
     ["repo", "ja", false, "Soll ich die Karte im Repo löschen?"], ["karte", "ja", false, "Soll ich die Karte 8 löschen?"],
+  ]);
+});
+
+test("gelöscht wird nur, was das Objekt des Löschens ist, nicht was sonst im Satz steht", async (t) => {
+  await check(project(t), [
+    ["repo", "Räum das Repo auf und lösch die alten Dateien.", false], ["repo", "Schau ins Repo und lösch die doppelten Einträge.", false], ["repo", "Geh ins Repo produkt und entferne den Knopf.", false], ["zweig", "Nimm den Zweig feature und lösch die leere Zeile.", false],
+    ["repo", "räum das repo produkt auf und dann die alten sachen löschen", false], ["repo", "Öffne das Repo produkt, such die doppelten Einträge und lösch sie.", false], ["repo", "Im Repo produkt sind alte Dateien, lösch die.", false],
+    ["repo", "Das Repo ist voll mit altem Kram, lösch die alten Logs.", false], ["repo", "Repo produkt: alte Dateien löschen", false], ["repo", "Klon das Repo produkt und lösch danach den Ordner tmp.", false], ["repo", "Nimm das Repo und hau die alten Bilder weg", false],
+    ["repo", "Das Repo produkt behalten, die alten Einträge löschen.", false], ["repo", "entfern die zeile 3 dann schau das repo produkt an", false], ["repo", "Entferne den Knopf produkt.", false],
+    ["karte", "Lösch die Zeile 7.", false], ["karte", "Lösch die Zeilen 6 und 7.", false], ["karte", "geh auf karte 7 und lösch den zweiten punkt", false], ["karte", "Nimm Karte 7 und lösch den Haken", false], ["board", "Öffne das Board und lösch die leere Spalte.", false],
+    ["zweig", "Wechsel auf den Zweig feature und lösch die Datei x.", false], ["zweig", "Der Zweig feature hat eine leere Zeile, lösch sie.", false], ["zweig", "Merge den Zweig feature und lösch dann die Karte.", false], ["zweig", "Lösch die Zweige neu und uralt.", false],
+    ["force", "Push das auf main und überschreib die Datei liste.txt.", false], ["force", "push alles und überschreib dann die alte liste", false], ["force", "push das und überschreib notfalls", true],
+    // Was ausdrücklich bleiben soll
+    ["zweig", "Lösch alle Zweige außer feature.", false], ["zweig", "Lösch alle Zweige bis auf den feature", false], ["zweig", "lösch alle zweige, nur feature nicht", false], ["zweig", "lösch alle zweige aber nicht feature", false],
+    ["repo", "Lösch alles außer dem Repo produkt", false], ["karte", "Lösch alle Karten außer Karte 7.", false], ["zweig", "Lösch den Zweig feature, aber nicht den Zweig neu.", true], ["zweig", "Lösch den Zweig feature, den brauchen wir nicht mehr.", true],
+    // Jemand anderes löscht, oder ein anderer Mensch soll erst zustimmen.
+    ["zweig", "Stefan löscht den Zweig feature.", false], ["repo", "Stefan soll das Repo produkt löschen", false], ["zweig", "Lösch den Zweig feature, sobald Stefan zugestimmt hat.", false],
+    // Hier ist die Sache das Objekt, auch in einer Aufzählung oder als Fürwort.
+    ["repo", "Lösch das Repo produkt.", true], ["repo", "Das Repo example/produkt kann weg.", true], ["repo", "Hau das Repo produkt weg", true], ["repo", "Lösch bitte auf GitHub das Repo produkt.", true], ["repo", "LÖSCH DAS SCHEISS REPO PRODUKT", true],
+    ["repo", "Sichere das Repo produkt und lösch es dann.", true], ["zweig", "Lösch die Zweige feature und neu auf GitHub.", true], ["zweig", "Lösch die Zweige neu, uralt und feature.", true], ["zweig", "Nimm den Zweig feature und lösch ihn.", true],
+    ["zweig", "Merge den Zweig feature und lösch ihn dann.", true], ["zweig", "Lösch die leere Zeile und den Zweig feature.", true], ["zweig", "Den Zweig feature kannst du jetzt endlich löschen", true], ["zweig", "zweig feature weg damit", true],
+    ["karte", "Lösch die Karten 6 und 7.", true], ["karte", "Die Karte 7 ist doppelt, lösch sie.", true], ["board", "Lösch das leere Board.", true], ["force", "push das auf main und überschreib den stand", true],
+    // Als Antwort auf eine Frage
+    ["repo", "ja digga lösch endlich", true, "Soll ich das Repo produkt auf GitHub löschen?"], ["repo", "ja, lösch die alten dateien", false, "Soll ich das Repo produkt auf GitHub löschen?"],
+    ["repo", "ja", false, "Ich habe das Repo produkt angesehen. Soll ich die alten Dateien löschen?"], ["repo", "ja", false, "Soll ich das Repo aufräumen und die alten Dateien löschen?"],
+    ["zweig", "ja", true, "Soll ich Pull Request 3 zusammenführen und den Zweig feature löschen?"], ["zweig", "ja", true, "Soll ich die Zweige feature, neu und uralt auf GitHub löschen?"],
   ]);
 });
 
@@ -131,6 +197,7 @@ test("die Antwort auf eine Frage zählt nur, wenn Claude nach genau dieser Handl
     // Die Frage meint etwas anderes und nennt das Hochladen nur nebenbei.
     ["push", "ja", false, "Soll ich noch den Test bauen, bevor wir pushen?"], ["push", "ja", false, "Soll ich vor dem Push noch die Tests erweitern?"], ["push", "ja", false, "Soll ich prüfen, ob der Push durch ist?"],
     ["push", "ja", false, "Hast du den Push gesehen?"], ["push", "ja", false, "Soll ich den Push auf main vorbereiten?"], ["push", "ja", false, "Soll ich auf main pushen oder noch die Tests erweitern?"], ["push", "ja", false, "Soll ich auf den Testzweig pushen?"],
+    ["release", "ja", false, "Soll ich alles außer Push und Release machen?"], ["push", "ja", true, "Soll ich alles außer der Doku auf main hochladen?"],
     ["push", "ja", false, "Möchtest du den Push selbst machen?"], ["live", "Ja, beides", false, "Geht ein Push auf `main` von selbst live?"], ["database", "ja", false, "Soll ich die Migration schreiben?"], ["database", "ja", false, "Soll ich das Release veröffentlichen?"],
     // Die Antwort ist kein Ja.
     ["push", "ja, aber erst morgen", false, PUSH], ["push", "Ja, aber zeig mir vorher die Seite.", false, PUSH], ["push", "ja auf den testzweig", false, PUSH], ["push", "ok ich schau erst mal selbst", false, PUSH], ["push", "ja?", false, PUSH],

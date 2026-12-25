@@ -1,6 +1,7 @@
 // Was ein Satz der Person erlaubt. Ein Ja entsteht auf genau zwei Wegen: Sie gibt die Handlung selbst in Auftrag, oder sie stimmt zu, nachdem Claude nach genau dieser Handlung gefragt hat.
 // Der Text wird in Satzteile zerlegt; über jeden Teil, der die Handlung nennt, entscheiden die Wortlisten hier. Im Zweifel ist es kein Ja.
-// Aufschub ist, was auf eine spätere Zeit oder auf die Person wartet; eine Bedingung, die Claude selbst erfüllt („wenn die Tests grün sind“), ist keiner.
+// Aufschub ist, was auf eine spätere Zeit, auf die Person oder auf einen anderen Menschen wartet („sobald Stefan zugestimmt hat“); eine Bedingung, die Claude selbst erfüllt („wenn die Tests
+// grün sind“), ist keiner. Tut es jemand anderes („den Push macht Stefan“), ist es auch kein Ja.
 import path from "node:path";
 import { value } from "../lib/settings.mjs";
 
@@ -23,14 +24,15 @@ export const WORDS = {
     `(?:änder|leg|trag|schreib|füg|lösch|setz)\\p{L}*${GAP}(?:in|aus)\\s(?:die|der)\\s${DATABASE}`, `${DATABASE}${GAP}(?:änder|geändert|aktualisier|leeren|bereinig|lösch|anpass|schreib)`],
   loeschen: ["lösch", "loesch", "gelösch", "geloesch", "entfern", "delete", "weg\\sdamit", "weg\\smit", "(?:kann|muss|soll)\\sweg(?!\\p{L})", `(?:mach|hau|nimm|schmeiß)\\p{L}*${GAP}weg(?!\\p{L})`],
   ueberschreiben: ["force", "erzwing", "erzwung", "überschreib", "ueberschreib"],
+  kaufen: ["kauf", "gekauft", "bestell", "buch(?:e|en|ung)?(?!\\p{L})", "gebucht", "bezahl"],
   ja: ["ja+", "jo", "jup", "jupp", "jep", "jap", "jawohl", "yes", "ok", "okay", "genau", "klar", "gerne", "natürlich", "passt", "einverstanden", "go", "(?:weiter|los|bitte)(?=\\W*$)", "los geht\\W?s", "mach(?=\\W*$|\\s(?:das|es|mal|einfach|so|weiter|jetzt)(?!\\p{L}))", "weg damit"],
-  nein: ["nicht", "nichts", "nie", "niemals", "niemand", "vergiss", "vergessen", "weglassen", "überspring\\p{L}*", "lass\\p{L}*\\s(?:[^.!?\\n]{0,40}\\s)?(?:weg|sein|bleiben)", ...LATER,
+  nein: ["nicht", "nichts", "nie", "niemals", "niemand", "vergiss", "vergessen", "weglassen", "überspring\\p{L}*", "lass\\p{L}*\\s(?:[^.!?\\n]{0,40}\\s)?(?:weg|sein|bleiben|aus(?=\\W*$))", ...LATER,
     "kein\\p{L}*", "nein", "nee", "nö", "stopp", "stop", "warte", "abbrechen", "erst (?:auf|nach) (?:mein|dein)\\p{L}*", "erst wenn ich", "bevor (?:du|ich)"],
 };
 // Welche Wörter eine Handlung nennen. Wer veröffentlichen sagt, meint das Hochladen mit; umgekehrt nicht. Eine Datenbank ändert nur, wer sie oder die Migration nennt.
 const KINDS = {
   push: ["hochladen", "veroeffentlichen"], branch: ["hochladen", "veroeffentlichen"], merge: ["zusammenfuehren", "hochladen", "veroeffentlichen"], release: ["veroeffentlichen"],
-  live: ["live", "veroeffentlichen"], database: ["datenbank"], delete: ["loeschen"], overwrite: ["ueberschreiben"],
+  live: ["live", "veroeffentlichen"], database: ["datenbank"], delete: ["loeschen"], overwrite: ["ueberschreiben"], buy: ["kaufen"],
 };
 // Diese Handlungen ändern einen geschützten Zweig: Ein Ja nur zum eigenen Zweig einer Karte deckt sie nicht.
 const ON_GUARDED = new Set(["push", "merge"]);
@@ -45,27 +47,37 @@ const HARMLESS = /(?<!\p{L})(?:(?:jetzt\s+)?kein\p{L}*\s+(?:rück)?(?:frage|ausr
 // Was vor einem Auftrag stehen kann, ohne ihn zu ändern: „Ok, dann jetzt bitte …“.
 const LEADING = /^(?:[\s"„“'*`,:–—-]|(?:und|oder|dann|danach|jetzt|nun|also|gut|so|anschließend|einfach|einmal|noch|auch|ja+|jo|ok|okay|genau|klar|gerne|passt|los|nein|bitte|das|den|die|es|alles|danke|super|perfekt|top|prima|erst(?:mal)?|sofort|endlich|nur|direkt|gleich|git|force|ich\s+hab\p{L}*\s+(?:doch\s+|dir\s+)*gesagt)(?!\p{L}))+/iu;
 // Verben, die eine Handlung starten, und was dazwischen stehen darf: „Mach jetzt endlich den Push“.
-const DOES = /^(?:(?!(?:ich|wir|du|er|sie)\s)\p{L}+\s+(?=\p{L}+[^t]\s))?(?:mach|führ|start|zieh|erledig|erstell|leg|schick|gib|versuch|wiederhol|leg\s+los\s+mit|fang\s+an\s+mit|weiter\s+mit)\p{L}*(?:\s+(?:neu\p{L}*|nächste\p{L}*|nochmal|bitte|jetzt|mal|doch|einfach|nun|also|endlich|sofort|den|dem|die|das|ein|eine|einen|noch|auch|gleich|direkt|ruhig|mir|uns|alles))*\s*$/iu;
+const DOES = /^(?:(?!(?:ich|wir|du|er|sie)\s)\p{L}+\s+(?=\p{L}+[^t]\s))?(?:mach|führ|start|zieh|erledig|erstell|leg|schick|gib|versuch|wiederhol|leg\s+los\s+mit|fang\s+an\s+mit|weiter\s+mit)\p{L}*(?:\s+(?:neu\p{L}*|nächste\p{L}*|nochmal|bitte|jetzt|mal|doch|einfach|nun|also|endlich|sofort|schnell|den|(?<=mit\s)dem|die|das|ein|eine|einen|noch|auch|gleich|direkt|ruhig|mir|uns|alles))*\s*$/iu;
+// „Mach den Upload schneller“ will etwas am Hochladen ändern und nicht hochladen.
+const CHANGED = words("\\p{L}*(?:ig|lich|isch|sam|los|iv|ell|il|al|ent|ant|fach|bar|hübsch|schön|klein|größ|sicher|leicht|kürz|läng|robust|klar|leis|schlank|hell|dunkl|breit|schmal|ruh|knapp|"
+  + "modern|sauber)er|besser|weniger|\\p{L}+bar|automatisch|optional|stabil|robust|hübsch|blau|grün|rot|gelb|grau|schwarz|weiß|bunt");
 // Steht das gleich hinter dem Wort, ist es das Verb und nicht das Hauptwort: „push das“.
 const OBJECT = /^\s*(?:$|[.!]|(?:es|das|den|die|alles|diese\p{L}*|mal|bitte|jetzt|endlich|einfach|sofort|doch|ruhig)(?!\p{L}))/iu;
 const MODAL = words("bitte|darfst|darf|dürfen|kannst|kann|können|sollst|soll|sollen|musst|muss|müssen|lass(?:t)? uns|wollen|möchtest|willst|magst");
 const ALLOWED = words("freigegeben|freigeb\\p{L}*|freigabe|frei|erlaub\\p{L}*|genehmig\\p{L}*|grünes licht|okay|in ordnung|einverstanden|recht|(?:kann|darf|soll) (?:jetzt )?(?:raus|los|kommen|laufen)");
 const WANTS = /(?<!\p{L})(?:ich\s+(?:will|möchte|erwarte|brauche)|(?:will|möchte)\s+ich|sorg\p{L}*\s+dafür)(?!\p{L})/iu;
-const REPORTS = words("(?:ge)?scheiter\\p{L}*|fehlgeschlagen|abgebrochen|schiefgegangen|misslungen|kaputt|geklappt|klappt\\p{L}*|fehl(?:t|en)|funktioniert\\p{L}*|gestern|vorhin|bisher|ist|sind|war|waren|hat|hast|habt|habe|hab|haben|hatte\\p{L}*|wurde\\p{L}*|wird|wirst|werde|konnt\\p{L}*|sollte\\p{L}*|gab|gibt|ging|geht|kam|kommt|wollte\\p{L}*|musste\\p{L}*|durfte\\p{L}*|wäre\\p{L}*|hätte\\p{L}*|würde\\p{L}*|lief|läuft|steht|dauert\\p{L}*|sitzt|scheint");
+const REPORTS = words("(?:ge)?scheiter\\p{L}*|fehlgeschlagen|abgebrochen|schiefgegangen|misslungen|kaputt|geklappt|klappt\\p{L}*|fehl(?:t|en)|funktioniert\\p{L}*|gestern|vorhin|bisher|ist|"
+  + "sind|war|waren|hat|hast|habt|habe|hab|haben|hatte\\p{L}*|wurde\\p{L}*|wird|wirst|werde|konnt\\p{L}*|sollte\\p{L}*|gab|gibt|ging|geht|kam|kommt|wollte\\p{L}*|musste\\p{L}*|durfte\\p{L}*|"
+  + "wäre\\p{L}*|hätte\\p{L}*|würde\\p{L}*|lief|läuft|steht|dauert\\p{L}*|sitzt|scheint|macht|braucht|nervt|spinnt|hängt|klemmt|bricht|sieht|zeigt|tut");
 const HAPPENED = /(?<!\p{L})(?:ist|war|hat|hast|habt|wurde\p{L}*)(?!\p{L}).*(?<!\p{L})(?:ge\p{L}+t|\p{L}+ge\p{L}+(?:en|t)|durch|angekommen|da|sichtbar)(?!\p{L})/iu;
 const ASKS = starts("warum|wieso|weshalb|wozu|wann|wie(?! besprochen| gesagt| immer)|was|wer|wo|welche\\p{L}*|hast|habt|hat|ist|sind|war|wurde\\p{L}*|bist|kriegst|(?:kannst|könntest|würdest|willst|magst) du");
-const SUBORDINATE = starts("bevor|ehe|nachdem|sobald|solange|wenn|falls|während|weil|denn|bis|damit|ob|obwohl");
-const CONDITION = starts("wenn|sobald|falls|nachdem|bis|solange");
+const SUBORDINATE = starts("bevor|ehe|nachdem|sobald|solange|wenn|falls|sofern|während|weil|denn|bis|damit|ob|obwohl");
+const CONDITION = starts("(?:erst )?(?:wenn|sobald|falls|sofern|nachdem|bis|solange|vorausgesetzt)|unter der (?:bedingung|voraussetzung)");
 const FULFILLED = /(?<!\p{L})(?:ist|sind|bist|läuft|passt|fertig|grün|durch)\s*$/iu; // „wenn alles grün ist push das“: hier endet der Nebensatz
 const PREPOSITION = /(?<!\p{L})(?:vor|nach|beim|bei|zum|zur|zu|vom|von|mit|für|fürs|seit|ab|ohne|statt|am|im|in|wegen|über|trotz|auf)\s+(?:(?:dem|den|der|des|die|das|einem|einer|jedem|nächsten|letzten|dein\p{L}*|mein\p{L}*)\s+)*$/iu;
-const WITHOUT = /(?<!\p{L})(?:ohne|(?:an)?statt)\s+(?:(?:zu|den|die|das|es|alles|einen|dabei)\s+)*$/iu;
+const WITHOUT = /(?<!\p{L})(?:ohne|(?:an)?statt|außer|ausser|ausgenommen|bis\s+auf|abgesehen\s+vo[nm]|mit\s+ausnahme\s+(?:von|vom|des))\s+(?:(?:zu|den|dem|die|das|es|alles|einen|dabei|beim?)\s+)*$/iu; // „ohne zu pushen“, „alles außer Push“
+// „Alles außer Push und Release“, „weder Merge noch Push“: Zählt der Satz danach nur noch auf, ist alles davon ausgenommen.
+// Bei „ohne“, „kein“ und „nicht“ nur, wenn vorn schon eine Handlung steht: „ohne Tests und push“ ist ein Auftrag.
+const EXCEPT = "(?:außer|ausser|ausgenommen|bis\\s+auf|abgesehen\\s+vo[nm]|mit\\s+ausnahme\\s+vo[nm]|weder)\\s+";
+const ITEM = "(?:(?:den|dem|die|das|der|kein\\p{L}*)\\s+)?[\\p{L}-]+";
+const MORE = `(?:(?:\\s*,\\s*(?:und\\s+|oder\\s+)?|\\s+(?:und|oder|sowie|noch)\\s+)${ITEM})+(?=\\W*$|\\s+(?:alles|kannst|sollst|darfst|machen|erledigen|bitte)(?!\\p{L}))`;
 // Hier ist die Handlung nur der Gegenstand: „Prüf den Push“, „den Push rückgängig machen“, „ohne Push-Rechte“.
 const ABOUT_IT = words("(?:(?:über)?prüf|test|check|schau|guck|seh|zeig|erklär|beschreib|plan|besprech|such|abbrech|verschieb|wart|schreib)(?:e|en|t|st)?|sieh|vorbereit\\p{L}*|bereite|rückgängig|zurück\\p{L}*");
 const ASIDE = /(?<!\p{L})(?:(?:ohne|statt)(?:\s+\p{L}+){0,2}?|zum|beim|nach\s+dem)\s+\p{L}+en(?!\p{L})/giu; // „Push das zum Testen auf main“
 const PARTICIPLE = /^(?:hoch|zusammen|aus|ein|weg|frei)?ge(?!hen$)\p{L}+(?:t|en)$|^(?:veröffentlicht|releas(?:e)?d|merged|pushed|deployed|published)$/iu;
 // Nach einem bloßen Hauptwort oder Verb am Satzende: „Alles auf main pushen sofort“.
 const ENDS = /^(?:\W|(?:bitte|jetzt|sofort|endlich|gleich|direkt|einfach|mal|danke)(?!\p{L}))*$/iu;
-const COMPOUND = /^\p{L}*(?:-?(?:datei|fehler|test|sperre|schutz|bereit|prüfung)|[-\s]?(?:recht|prozess|notes|notification|benachrichtigung|nachricht|konflikt|log(?!\p{L})|knopf|button|befehl))/iu;
+const COMPOUND = /^\p{L}*(?:-?(?:datei|fehler|test|sperre|schutz|bereit|prüfung|ansicht|maske|formular|anzeige|text|titel|dialog|feld|balken|funktion|modus|leiste)|[-\s]?(?:recht|prozess|notes|notification|benachrichtigung|nachricht|konflikt|log(?!\p{L})|knopf|button|befehl))/iu;
 const SELF = /(?<!\p{L})ich(?!\p{L}).*(?<!\p{L})selb(?:st|er)(?!\p{L})|(?<!\p{L})selb(?:st|er)(?!\p{L}).*(?<!\p{L})ich(?!\p{L})|(?<!\p{L})(?:mach|push|merg|lad|spiel|stell|lösch|führ|übernehm|erledig|deploy|veröffentlich|schau|guck)e?\s+ich(?!\p{L})|(?<!\p{L})ich\s+(?:mach|push|merg|lad|spiel|stell|lösch|führ|übernehm|erledig|deploy|veröffentlich|schau|guck)e?(?!\p{L})/iu;
 const DOES_IT_HERSELF = words("(?:kannst|könntest|würdest|hast) du|selb(?:st|er)"); // in einer Frage von Claude
 const FIRST_ME = /(?<!\p{L})(?:ich|mir|mich)(?!\p{L}).*(?<!\p{L})(?:vorher|davor|zuerst|erst|noch)(?!\p{L})|(?<!\p{L})(?:vorher|davor|zuerst|erst)(?!\p{L}).*(?<!\p{L})(?:ich|mir|mich)(?!\p{L})/iu;
@@ -74,6 +86,56 @@ const LIMITED = starts("(?:aber|jedoch|nur|allerdings|doch|bitte|noch|erst|mal|l
 const NOW = words("noch|jetzt|heute|sofort|gleich|schon");
 const TAKES_BACK = /^(?:\W*(?:ach|oh|ne|nee|nein|nö|halt|stopp?|moment|warte|mal|doch|lieber|aber|noch|erst|bitte|jetzt|sofort|vergiss|es|das|nicht|sorry)(?!\p{L}))+\W*$/iu;
 const SOMEONE = words("er|man|jemand|ihm|ihn"); // „er soll seinen Stand hochladen“ gilt nicht Claude
+
+// ---------- Jemand anderes ----------
+
+// Was zwischen den Teilen eines Auftrags stehen kann, ohne selbst jemanden oder etwas zu nennen.
+const FILL = "bitte|jetzt|mal|doch|aber|einfach|endlich|sofort|gleich|direkt|ruhig|auch|noch|nochmal|schon|dann|danach|nachher|nun|also|so|nur|erst|zuerst|vorher|wieder|heute|schnell|lieber|mir|uns|"
+  + "hier|da|dort|komplett|ganz|endgültig|alles|alle|beide|beides|es|ihn|sie|ja|ok|okay|klar|gerne|natürlich";
+const ARTICLE = "den|die|das|ein|eine|einen|diese[ns]?|(?:unser|mein|dein|sein|ihr)en?|alten?|neuen?";
+const TO = "(?:auf|nach|in|ins|zu|bei|von|vom|aus)";
+const SOFT = `(?:(?:${FILL}|${ARTICLE}|${TO}(?:\\s+(?:den|die|das|dem|der))?\\s+\\S+)\\s+)*`;
+// Claude und seine Helfer; wer sie nennt, meint keinen anderen Menschen.
+const OURS = words("du|ihr|wir|man|claude|codex|ki|bots?|ci|gates?|\\p{L}*-?agent\\p{L}*|bauer|prüfer|tester|planer|orchestrator|harness|\\p{L}*(?:tests?|builds?|prüfung|lauf|läufe|workflow|"
+  + "pipeline|review\\p{L}*)|super-\\p{L}+|github|vercel|supabase|actions");
+const NAME_NEXT = `(?!(?:${FILL}|${ARTICLE}|${TO}|der|dem|nicht|nie|mich|mir|dir|warum|ob|ab)(?!\\p{L}))\\p{L}`;
+const DUTY = "kann|soll|darf|muss|können|sollen|dürfen|müssen";
+const TAKES = "macht|übernimmt|erledigt|besorgt|startet|kümmert";
+// „Stefan soll das pushen“, „Stefan will das auf main pushen“, „das kann der Chef pushen“: davor steht, wer es tut, oder gleich dahinter.
+const SOMEONE_DUTY = new RegExp(`^(?:\\p{L}.*?\\s(?:${DUTY})(?!\\p{L})|\\p{L}.*?\\s(?:will|möchte|wollen)\\s+${SOFT}$`
+  + `|(?:${DUTY})\\s+(?!(?:${FILL}|${ARTICLE}|${TO}|ich|mit|ohne|für|los|raus)(?!\\p{L}))\\p{L}`
+  + `|(?:ich\\s+)?lass[et]?\\s+(?!uns(?!\\p{L}))${SOFT}${NAME_NEXT})`, "iu");
+const SOMEONE_TAKES = new RegExp(`^(?:\\p{L}.*?\\s(?:${TAKES})\\s+${SOFT}$|(?:${TAKES})\\s+(?!(?:${FILL}|${ARTICLE}|${TO})(?!\\p{L}))\\p{L})`, "iu"); // „Stefan macht den Push“
+const FEELS = "(?!\\s+(?:alles|es|das|uns|mir|mich|nichts|nix|kein\\p{L}*|viel|mehr|total|echt|(?:\\p{L}+\\s+)?(?:sinn|spaß|probleme?|ärger|stress|angst)))"; // „das macht Sinn“
+const HANDED_OVER = new RegExp(`^\\s+${SOFT}(?:${TAKES})(?!\\p{L})${FEELS}`, "iu"); // „den Push auf main macht Stefan“
+const THEN_SOMEONE = new RegExp(`^\\s+(?!(?:${FILL}|${ARTICLE}|${TO}|nicht|mit|für|ohne)(?!\\p{L}))\\p{L}`, "iu"); // „danach pusht Stefan“
+const ANSWERED_OVER = new RegExp(`(?<!\\p{L})(?:das|es)\\s+(?:${TAKES})(?!\\p{L})${FEELS}|(?<!\\p{L})(?!das|es)\\p{L}+\\s+(?:${TAKES})\\s+(?:das|es)(?!\\p{L})`, "iu"); // „ja, das macht Stefan“
+// Worauf Claude nicht selbst hinarbeiten kann: dass ein anderer Mensch zustimmt, schaut oder fertig ist („sobald Stefan fertig ist“).
+const PEOPLE = words("(?:chef|kolleg|kund|mandant|freund|steuerberater|grafiker|designer|vorgesetzt)\\p{L}*|anw[aä]lt\\p{L}*|jemand|keiner|niemand|meine? (?:frau|mann|partner\\p{L}*|bruder|"
+  + "schwester|team)|mein(?:em|en)? (?:mann|partner|bruder|team)");
+const CONSENTS = words("zustimm\\p{L}*|zugestimmt|stimmt\\s+(?:\\p{L}+\\s+)?zu|einverstanden|freigibt|gibt\\s+(?:\\p{L}+\\s+)*frei|abnimmt|absegnet|genehmigt|bestätigt|nickt|(?:freigegeben|"
+  + "abgenommen|abgesegnet)\\s+(?:hat|haben)|(?:etwas|was|nichts|nix)\\s+dagegen\\s+(?:hat|haben)|(?:an|drüber|drauf|rein)(?:ge)?schau?t|gelesen\\s+(?:hat|haben)|geantwortet|antwortet|gemeldet|"
+  + "meldet|bescheid|(?:ok|okay|ja|go|freigabe|zustimmung|segen|licht|recht)\\s+(?:sagt|gibt|gegeben|gesagt|hast|hat|haben|bekommst|kriegst|da\\s+ist|kommt)");
+const BY_NAME = new RegExp(`^\\W*(?:(?:und|aber|ja|ok|also|dann|erst)\\W+)*(?:wenn|sobald|falls|sofern|nachdem|vorausgesetzt)\\s+`
+  + `(?!(?:${FILL}|${ARTICLE}|${TO}|der|dies\\p{L}*|nichts|nix|kein\\p{L}*|etwas|was|wirklich`
+  + `|karten?|punkte?|schritte?|teile?|stufe|phase|tickets?|aufgaben?|pull|pr|fertig|grün|möglich|nötig|bereit|lint|typecheck|ich)(?!\\p{L}))`
+  + `\\p{L}+\\s+(?!\\d)(?:\\S+\\s+)*?(?:fertig|da|zurück|wach|so\\s?weit|dran|hat|haben|will|möchte|mag|kann|sagt|gibt|meint|findet|kommt|okay|ok)(?!\\p{L})`, "iu");
+const CONSULTS = words("frage?|sprich|besprich|kläre?|stimm|warte?|zeige?|schicke?");
+// „frag erst Stefan“, „warte auf Stefan“
+const ASKS_BY_NAME = new RegExp(`(?<!\\p{L})(?:frage?|(?:sprich|besprich|kläre?|stimm)\\s+(?:\\p{L}+\\s+)*?mit|warte?\\s+(?:${FILL}\\s+)*auf)\\s+`
+  + `(?:(?:${FILL}|das)\\s+)*${NAME_NEXT}(?!.*\\sab\\W*$)`, "iu");
+const UNTIL = /^\W*bis(?!\p{L})/iu;
+/** Ob ein Satzteil auf einen anderen Menschen wartet. Bei „bis“ sagt das erst ein „warte“ (`held`); sonst ist es nur eine Frist. */
+function waitsForSomeone(part, held) {
+  const asks = ASKS_BY_NAME.test(part) || (CONSULTS.test(part) && PEOPLE.test(part));
+  if (!asks && (!CONDITION.test(part) || (!held && UNTIL.test(part)))) return false;
+  return PEOPLE.test(part) || /(?<!\p{L})vo[nm]\s+\p{L}+\s+(?:\p{L}+\s+)*?(?:hast|bekommst|kriegst)/iu.test(part) || (!OURS.test(part) && (asks || CONSENTS.test(part) || BY_NAME.test(part)));
+}
+// Ob ein Satzteil auf die Person selbst wartet: „wenn ich es gelesen habe“, „frag mich erst“.
+const ASKS_ME = /(?<!\p{L})frage?\s+(?:mich|uns)\s+(?:\p{L}+\s+)*?(?:vorher|davor|zuerst|erst|noch)(?!\p{L})/iu;
+const MY_TURN = words("ich(?!\\p{L}).*(?<!\\p{L})(?:gelesen|gesehen|\\p{L}*geschaut|geprüft|getestet|zugestimmt|zustimme|zurück|wieder|da|wach|fertig|sage?|gesagt|gebe|bescheid)");
+const waitsForMe = (part) => ASKS_ME.test(part) || (CONDITION.test(part) && !UNTIL.test(part) && MY_TURN.test(part));
+
 const NONSENSE = /(?:^|[,;:]\s*)(?:(?:das|ist|auch|alles|nur|ein|so|totaler|kompletter|voll|der)\s+)*(?:quatsch|blödsinn|unsinn|schwachsinn)\W*$/iu;
 const QUOTES_SOMEONE = /(?<!\p{L})(?:hat|hatte)(?!\p{L})(?!\s+ich).*(?<!\p{L})(?:gesagt|geschrieben|gemeint)(?!\p{L})|(?<!\p{L})(?:sagst|sagtest|schreibst|meinst) du(?!\p{L})/iu;
 const OR_ELSE = /(?<!\p{L})oder(?!\p{L})(?!\s+(?:lieber\s+|doch\s+)?nicht)/iu;
@@ -113,6 +175,7 @@ const steps = (text) => cut(text, LISTED).reduce((parts, step) => {
   const inside = left !== undefined && /^\W*dann/iu.test(step) && !/(?:en|eln|ern)\W*$/iu.test(left) && (left.replace(LEADING, "").trim().split(/\s+/u).length < 2 || UNFINISHED.test(left));
   return inside ? [...parts.slice(0, -1), `${left} ${step}`] : [...parts, step];
 }, []);
+const all = (list) => list.flatMap(clauses).flatMap(steps);
 const sentences = (text) => cut(plain(text), SENTENCES);
 const QUOTE = /„[^“”"\n]*[“”"]|"[^"\n]*"/gu;
 const lineAround = (text, at) => text.slice(text.lastIndexOf("\n", at) + 1).split("\n")[0];
@@ -133,7 +196,7 @@ function dangles(part, whole, about) {
 
 // ---------- Beurteilen ----------
 
-/** Liest Sätze zu einer Handlung `{ kind, target, dir, thing }`; `thing` sagt beim Löschen, welche Sache der Satz nennen muss: { words, names }. */
+/** Liest Sätze zu einer Handlung `{ kind, target, dir, thing }`; `thing` sagt beim Löschen und Kaufen, welche Sache der Satz nennen muss: { words, names, pronoun, amount }. */
 export function reader(settings, branches) {
   const own = value(settings, "freigabe.woerter") ?? {};
   const list = (name) => (Array.isArray(own[name]) && own[name].length ? own[name] : WORDS[name]).join("|");
@@ -146,10 +209,12 @@ export function reader(settings, branches) {
   const joining = new RegExp(`(?<!\\p{L})(?:${list("zusammenfuehren")}|${list("veroeffentlichen")})`, "iu");
   const pushing = new RegExp(`(?<!\\p{L})(?:${list("hochladen")})`, "iu");
   const naming = (kind, lists) => new RegExp(`(?<!\\p{L})(?:${[...lists.map(list), ...(ON_GUARDED.has(kind) ? into : [])].join("|")})`, "iu");
-  const about = (kind) => naming(kind, KINDS[kind]);
+  const about = ({ kind, only }) => (only ? naming(null, [only]) : naming(kind, KINDS[kind]));
   // „Push es, aber release noch nicht“: Wer das Veröffentlichen ablehnt, lehnt das Hochladen nicht ab.
   const denied = (kind) => naming(kind, KINDS[kind].filter((name) => name !== "veroeffentlichen" || kind === "release" || kind === "live"));
   const actions = new RegExp(`(?<!\\p{L})(?:${[...new Set(Object.values(KINDS).flat())].map(list).join("|")})`, "iu");
+  const exception = new RegExp(`(?<!\\p{L})(?:${EXCEPT}${ITEM}|(?:ohne|statt|kein\\p{L}*|nicht)\\s+(?=${actions.source})${ITEM})${MORE}`, "iu");
+  const leftOut = (kind, sentence) => denied(kind).test(exception.exec(sentence)?.[0] ?? "");
 
   /** Ob ein Satzteil ein anderes Ziel oder eine andere Sache meint als die Handlung. */
   function elsewhere({ kind, target = "", dir = "" }, part, around = part) {
@@ -171,20 +236,80 @@ export function reader(settings, branches) {
     return kind === "push" && !guarded.test(part) && BRANCH.test(part);
   }
 
-  /** Ob ein Satz die Sache nennt, die gelöscht wird: „each“ mit Namen, „once“ nur mit ihrem Wort, sonst null. Was nur der Ort ist („im Board“, „der Karte“), zählt nicht. */
-  function names({ kind, thing }, sentence) {
+  /**
+   * Ob die Sache das Objekt des Verbs in `part` ist: „each“ mit Namen, „once“ nur mit ihrem Wort, „other“, wenn dort etwas anderes steht, null, wenn nichts dasteht. Was nur der Ort ist
+   * („im Board“, „der Karte“) oder zu einem anderen Verb gehört („Räum das Repo auf und lösch die alten Dateien“), zählt nicht.
+   */
+  function names(action, sentence, part) {
+    const { kind, thing } = action;
     if (!thing) return "once";
-    // Beim Überschreiben ist der Zweig das Ziel und darf hinter „auf“ stehen; ein anderes Ziel hält schon `elsewhere` an.
-    if (kind === "overwrite" && (pushing.test(sentence) || guarded.test(sentence))) return "once";
-    const kindOf = thing.words ? `(?<![\\p{L}\\p{N}_./-])${thing.words}(?![\\p{L}\\p{N}_/-])` : null;
+    if (thing.amount && (part.match(/\d+/gu) ?? []).some((number) => Number(number) !== thing.amount)) return "other"; // „Kauf Credits für 20 Dollar“ erlaubt keine 500
+    // Beim Überschreiben ist der Zweig das Ziel und darf hinter „auf“ stehen; ein anderes Ziel hält schon `elsewhere` an. „Push das und überschreib die Datei“ meint die Datei.
+    if (kind === "overwrite" && (pushing.test(part) || guarded.test(part) || (pushing.test(sentence) && (!phrases(part) || STATE.test(part))))) return "once";
+    const kindOf = thing.words ? `(?<![\\p{L}\\p{N}_./-])${thing.words}(?![\\p{L}\\p{N}_/-])` : "(?!)";
     const called = (thing.names ?? []).filter(Boolean).map(literal).join("|");
-    const direct = (pattern) => [...sentence.matchAll(new RegExp(pattern, "giu"))].filter((match) => !IS_PLACE.test(sentence.slice(0, match.index)) && !(/der\s+$/iu.test(sentence.slice(0, match.index)) && FEMININE.test(match[0])));
-    if (called && direct(`(?:${kindOf ? `${kindOf}\\s*(?:nummer|nr\\.?)?\\s*` : ""})?(?<![\\p{L}\\p{N}_./-])#?(?:${called})(?![\\p{L}\\p{N}_/-])`).length) return "each";
-    // Nennt der Satz dahinter einen anderen Namen, meint er eine andere Sache.
-    return kindOf && direct(kindOf).some((match) => !called || !OTHER_NAME.test(sentence.slice(match.index + match[0].length))) ? "once" : null;
+    const typed = (text) => new RegExp(kindOf, "iu").test(text);
+    /** Die erste Stelle in `text`, die die Sache nennt; mit Namen geht vor. */
+    const find = (text) => {
+      const direct = (pattern, how) => [...text.matchAll(new RegExp(pattern, "giu"))].map((match) => ({ how, word: match[0], from: match.index, to: match.index + match[0].length }))
+        .filter(({ from, word }) => !IS_PLACE.test(text.slice(0, from)) && !(/der\s+$/iu.test(text.slice(0, from)) && FEMININE.test(word)));
+      const name = `(?<![\\p{L}\\p{N}_./-])#?(?:${called || "(?!)"})(?![\\p{L}\\p{N}_/-])`;
+      return direct(`${kindOf}\\s*(?:nummer|nr\\.?)?\\s*${name}`, "each")[0]
+        // Ein bloßer Name zählt nur ohne fremdes Hauptwort davor: „Lösch die Zeile 7“ meint nicht Karte 7.
+        ?? direct(name, "each").find(({ from }) => {
+          const lead = text.slice(0, from);
+          return !new RegExp(`${kindOf}\\s*$`, "iu").test(lead) && !others(lead.replace(about(action), " ").replace(/^\s*\p{L}+(?=\s\s)/u, " ")).length;
+        })
+        // Nennt der Satz dahinter einen anderen Namen, meint er eine andere Sache.
+        ?? direct(kindOf, "once").find(({ to }) => !called || !OTHER_NAME.test(text.slice(to)));
+    };
+    if (find(SPARED.exec(sentence)?.[0] ?? "")) return "other";
+    const verb = new RegExp(`(?:${about(action).source})\\p{L}*`, "iu").exec(part);
+    const [from, to] = [verb.index, verb.index + verb[0].length];
+    const [before, inside, after] = [part.slice(0, from), verb[0].replace(/^\S+|\S+$/gu, " "), part.slice(to)]; // „hau … weg“ hat sein Objekt in der Mitte
+    const pronoun = /(?<!\p{L})(?:es|das|ihn|den|sie|die)(?=\W*$|\s+(?!\p{L}+e?n?\s+\p{L}))/iu.exec(`${after} `)?.[0].toLowerCase();
+    const fits = (word) => !pronoun || !thing.pronoun || thing.pronoun.split("|").includes(pronoun) || (/^(?:sie|die)$/u.test(pronoun) && /^\S*(?:e|en|s)(?!\p{L})/iu.test(word));
+    const at = find(part);
+    if (at) {
+      if (at.from >= to) { if (phrases(part.slice(to, at.to)) < 2) return at.how; }
+      else if (at.to > from) { if (!phrases(part.slice(at.to, to)) || /^\s*und\s/iu.test(part.slice(at.to))) return at.how; }
+      else if (!others(after).length && !phrases(part.slice(at.to, from)) && (!REPORTS.test(part.slice(at.to, from)) || (pronoun && fits(at.word)))) return at.how;
+    }
+    const list = all([sentence]); const index = list.indexOf(part);
+    const own = others(`${before} ${inside} ${after}`);
+    // „die Zweige alt, neu und uralt“: Was daneben nur aufzählt, gehört dazu; bei „Repo b: alte Dateien löschen“ steht dort nur das Thema.
+    if (index >= 0 && own.length && !/:\s|\s[–—-]+\s/u.test(sentence)) {
+      const first = !others(before).length;
+      const beside = first ? list.slice(index + 1) : typed(part) || /^\W*(?:und|oder|sowie)(?!\p{L})/iu.test(part) ? list.slice(0, index).reverse() : [];
+      const word = new RegExp(kindOf, "iu");
+      const stop = beside.findIndex((one) => others(one.replace(word, " ")).length > 1 || others(one.split(word)[0]).length > (typed(one) ? 0 : 1));
+      const near = stop < 0 ? beside : beside.slice(0, stop);
+      const hit = near.map(find).find((found) => found && (typed(found.word) || [part, ...near].some(typed) || (own.length === 1 && !phrases(part))));
+      if (hit) return hit.how;
+    }
+    if (own.length) return "other";
+    // „Nimm den Zweig alt und lösch ihn“: Ohne eigenes Objekt zählt das letzte davor, wenn das Fürwort dazu passt.
+    for (const one of list.slice(0, Math.max(index, 0)).reverse()) {
+      const last = find(one);
+      if (last && !phrases(one.slice(last.to)) && fits(last.word)) return last.how;
+      if (last || phrases(one)) return null;
+    }
+    return null;
   }
 
-  /** Über eine Stelle, an der ein Satzteil die Handlung nennt: „yes“, „no“ oder null; `asked` heißt, dass Claude damit fragt. */
+  /** Ob an dieser Stelle jemand anderes die Handlung tut als Claude. */
+  function bySomeone({ part, before, after, verb, asked }) {
+    if (OURS.test(part) || (asked && /(?<!\p{L})ich(?!\p{L})/iu.test(part))) return false;
+    const lead = before.replace(LEADING, "");
+    const last = verb.at(-1);
+    if ((HANDED_OVER.test(after) && !/(?<!\p{L})der\s+$/iu.test(before)) || SOMEONE_TAKES.test(lead)) return true;
+    if (/(?:en|ern|eln)$/iu.test(last)) return !/^(?:gehen|laufen|starten|kommen)$/iu.test(last) && (SOMEONE_DUTY.test(lead) || /^\s+lassen(?!\p{L})/iu.test(after));
+    // „Stefan pusht das“, „Stefan lädt es hoch“; „Upload“ und „Deployment“ sind keine Verben, „geht live“ ist ein Bericht.
+    if (verb.length > 1) return Boolean(lead) && /(?:[^hrs]t|führt|liefert)$/iu.test(verb[0]);
+    return /[^nrs]t$/iu.test(last) && !PARTICIPLE.test(last) && (Boolean(lead) || THEN_SOMEONE.test(after));
+  }
+
+  /** Über eine Stelle, an der ein Satzteil die Handlung nennt: „yes“, „no“, „other“ (jemand anderes tut es) oder null; `asked` heißt, dass Claude damit fragt. */
   function judge(action, part, found, asked, around) {
     const tail = /^\p{L}*/u.exec(part.slice(found.index + found[0].length))[0];
     const after = part.slice(found.index + found[0].length + tail.length);
@@ -193,12 +318,13 @@ export function reader(settings, branches) {
     if (COMPOUND.test(part.slice(found.index)) || (!asked && ASKS.test(part) && !/(?<!\p{L})bitte(?!\p{L})/iu.test(part))) return null;
     if (SUBORDINATE.test(part)) {
       if (asked ? /(?<!\p{L})wenn ich(?!\p{L})/iu.test(part) : FULFILLED.test(before) && OBJECT.test(after)) before = "";
-      else return no.test(part) || FIRST_ME.test(part) ? "no" : null;
+      else return no.test(part) || FIRST_ME.test(part) || WITHOUT.test(before) ? "no" : null;
     }
-    if (no.test(part) || WITHOUT.test(before)) return HAPPENED.test(part) || !denied(action.kind).test(part) ? null : "no";
+    if (no.test(part) || WITHOUT.test(before)) return HAPPENED.test(part) || !denied(action.kind).test(no.test(part) ? part : part.slice(found.index)) ? null : "no";
     if (!asked && SELF.test(part)) return "no";
     if (elsewhere(action, part, around)) return null;
-    if (intoGuarded.test(part) && ON_GUARDED.has(action.kind)) return "yes";
+    if (bySomeone({ part, before, after, verb, asked })) return "other";
+    if (intoGuarded.test(part) && ON_GUARDED.has(action.kind) && !action.only) return "yes";
     if (PREPOSITION.test(before) && !DOES.test(before.replace(LEADING, "")) && !(ALLOWED.test(part) && /(?:für|zum|mit)\s+(?:den\s+|dem\s+)?$/iu.test(before))) return null;
     if ((ABOUT_IT.test(after.replace(ASIDE, "")) && !OBJECT.test(after)) || (/(?<!\p{L})(?:den|der|die|das|dem|einen?)\s+$/iu.test(before) && ABOUT_IT.test(before))) return null;
     return requested({ part, before, after, verb, asked }) ? "yes" : null;
@@ -206,7 +332,7 @@ export function reader(settings, branches) {
 
   /** Was die Stellen eines Satzteils sagen, die die Handlung nennen. „Push das mit Force“: Dort trägt das Hochladen den Auftrag. */
   function judged(action, part, asked, around) {
-    const pattern = about(action.kind);
+    const pattern = about(action);
     if (!pattern.test(part)) return [];
     const carries = action.kind === "overwrite" && pushing.test(part) ? pushing : pattern;
     return [...part.matchAll(new RegExp(carries.source, "giu"))].map((found) => judge(action, part, found, asked, around));
@@ -224,6 +350,8 @@ export function reader(settings, branches) {
     if (/^\s+(?:werden|wird|haben)(?!\p{L})/iu.test(after)) return MODAL.test(part) || WANTS.test(part);
     if (ALLOWED.test(part)) return true;
     if (PARTICIPLE.test(last)) return false;
+    if (HANDED_OVER.test(after) && !SOMEONE.test(after)) return true; // „den Push macht Claude“; einen anderen hält schon `bySomeone` an
+    if (CHANGED.test(after.replace(PLACE, " ")) && (DOES.test(lead) || /^mach/iu.test(verb[0]) || /(?<!\p{L})machen(?!\p{L})/iu.test(after))) return false;
     if (!lead) return separate || OBJECT.test(after) || !(REPORTS.test(part) || (infinitive && SOMEONE.test(after)));
     if (DOES.test(lead)) return true;
     if (nominal || /ung(?:en)?$/iu.test(last) || (infinitive && !asked && SOMEONE.test(`${lead} ${after}`))) return false;
@@ -233,11 +361,10 @@ export function reader(settings, branches) {
     return MODAL.test(before) ? asked || !/(?<!\p{L})ich(?!\p{L})/iu.test(lead) : !REPORTS.test(part) && ENDS.test(after);
   }
 
-  /** Ob Claude in diesem Text nach genau dieser Handlung fragt. Bei „oder“ sagt ein bloßes Ja nicht, was gemeint ist. */
+  /** Wie Claude in diesem Text nach genau dieser Handlung fragt (`names`), sonst null. Bei „oder“ sagt ein bloßes Ja nicht, was gemeint ist. */
   function asksFor(action, text) {
-    const pattern = about(action.kind);
-    return sentences(text).some((sentence) => isQuestion(sentence) && !OR_ELSE.test(sentence) && names(action, sentence)
-      && partsNaming(sentence, pattern).some(({ part }) => !DOES_IT_HERSELF.test(part) && judged(action, part, true).includes("yes")));
+    return sentences(text).filter((sentence) => isQuestion(sentence) && !OR_ELSE.test(sentence) && !leftOut(action.kind, sentence)).flatMap((sentence) => partsNaming(sentence, about(action))
+      .filter(({ part }) => !DOES_IT_HERSELF.test(part) && judged(action, part, true).includes("yes")).map(({ part }) => names(action, sentence, part))).find((how) => how && how !== "other") ?? null;
   }
 
   /** Ob ein Teil nach dem Ja den Auftrag zurücknimmt, auf später legt oder an die Person bindet. */
@@ -248,29 +375,39 @@ export function reader(settings, branches) {
     if (FIRST_ME.test(part) || (later.test(part) && (LIMITS.test(part) || part.trim().split(/\s+/u).length < 4))) return true;
     return LIMITS.test(part) && no.test(part) && (own || NOW.test(part) || guarded.test(part));
   };
-  const all = (list) => list.flatMap(clauses).flatMap(steps);
+  /** Ob der erste Satz oder ein „aber erst, wenn …“ danach auf die Person oder einen anderen Menschen wartet. */
+  const waits = (list) => list.some((sentence, i) => {
+    if (i && !LIMITS.test(sentence)) return false;
+    if (!OURS.test(sentence) && ASKS_BY_NAME.test(sentence)) return true;
+    const held = /(?<!\p{L})warte?(?!\p{L})/iu.test(sentence);
+    return [...clauses(sentence), ...all([sentence])].some((part) => waitsForSomeone(part, held) || waitsForMe(part));
+  });
 
   /** Was die Person selbst verlangt: { word: „yes“ | „no“ | null, how } */
   function ordered(action, text) {
-    const pattern = about(action.kind);
+    const pattern = about(action);
     // Wer einen Text zitiert („Schreib „Push auf main“ auf den Knopf“), gibt ihn nicht in Auftrag.
     const list = sentences(text.replace(QUOTE, (quote, at) => (pattern.test(quote) && /\p{L}/u.test(lineAround(text, at).replace(quote, "")) ? " " : quote)));
-    let how = null; let at = -1;
+    let how = null; let at = -1; let other = false;
     for (const [index, sentence] of list.entries()) {
       const question = isQuestion(sentence) && !/(?<!\p{L})(?:kannst|könntest|würdest) du(?!\p{L})[^?]*(?<!\p{L})bitte(?!\p{L})/iu.test(sentence);
       if (question || QUOTES_SOMEONE.test(sentence)) continue;
+      if (leftOut(action.kind, sentence)) return { word: "no" };
       const around = list.slice(0, index + 1).join(" ");
       for (const { part, whole } of partsNaming(sentence, pattern)) {
         for (const word of judged(action, part, false, around)) {
           if (word === "no") return { word: "no" };
+          other ||= word === "other";
           if (word !== "yes" || NONSENSE.test(sentence) || (dangles(part, whole, pattern) && (REPORTS.test(whole) || ASKS.test(whole) || elsewhere(action, whole)))) continue;
-          if (clauses(sentence).some((other) => CONDITION.test(other) && /(?<!\p{L})(?:ich|mir|mich)(?!\p{L})/iu.test(other))) return { word: "no" };
-          how = names(action, sentence) ?? how ?? "unnamed";
+          if (clauses(sentence).some((other) => CONDITION.test(other) && /(?<!\p{L})(?:ich|mir|mich)(?!\p{L})/iu.test(other)) || waits(list.slice(index))) return { word: "no" };
+          const named = names(action, sentence, part);
+          how = named && named !== "other" ? named : how ?? named ?? "unnamed";
           at = index;
         }
       }
     }
-    if (!how) return { word: null };
+    // Tut es jemand anderes, gilt auch ein früheres Ja nicht mehr.
+    if (!how) return { word: other ? "no" : null };
     const rest = all([list[at].slice(list[at].search(pattern)), ...list.slice(at + 1)]).slice(1);
     return rest.some(withdraws(action.kind)) ? { word: "no" } : { word: "yes", how };
   }
@@ -285,22 +422,39 @@ export function reader(settings, branches) {
     const here = all([list[0]]);
     const limited = here.slice(1).some((part) => LIMITED.test(part) || (later.test(part) && !/(?<!\p{L})ich(?!\p{L})/iu.test(part)));
     const other = here.some((part) => part.split(/\s+/u).length < 6 && elsewhere(action, part));
-    return no.test(first) || limited || other || SELF.test(list[0]) || [first, ...rest].some(withdraws(action.kind)) ? "no" : "yes";
+    const given = !OURS.test(list[0]) && ANSWERED_OVER.test(list[0]);
+    return no.test(first) || limited || other || given || SELF.test(list[0]) || waits(list) || [first, ...rest].some(withdraws(action.kind)) ? "no" : "yes";
   }
 
-  /** Das Wort einer Äußerung (approval.mjs, ownerEvents) zu einer Handlung: { word, how }; `word` ist null, wenn sie nichts dazu sagt. */
-  return function verdict({ replies, window }, action) {
+  /** Das Wort einer Äußerung (approval.mjs, ownerEvents) zu einer Handlung: { word, how }; `word` ist null, wenn sie nichts dazu sagt, `both` steht bei push und merge. */
+  function verdict({ replies, window }, action) {
     const found = replies.map((reply) => {
       const [before, text] = [reply.before, reply.text].map((given) => String(given ?? "").replace(/[^\S\n]+/gu, " ")); // lange Lücken machen die Muster langsam
       const direct = ordered(action, text);
-      if (direct.word === "no" || (direct.word && direct.how !== "unnamed") || !asksFor(action, before)) return direct.how === "unnamed" ? { word: null } : direct;
-      return { word: direct.word ?? agreed(action, text) ?? (window ? "no" : null), how: names(action, before) };
+      if (direct.how === "other") return { word: null };
+      const how = direct.word === "no" || (direct.word && direct.how !== "unnamed") ? null : asksFor(action, before);
+      if (!how) return direct.how === "unnamed" ? { word: null } : direct;
+      return { word: direct.word ?? agreed(action, text) ?? (window ? "no" : null), how };
     });
     return found.find(({ word }) => word === "no") ?? found.find(({ word }) => word) ?? { word: null };
-  };
+  }
+  /** Ob das Wort das Hochladen und das Zusammenführen ausdrücklich nennt („push und merge“); „lade es auf main hoch“ kann beides meinen, gilt aber nur für eins. */
+  const both = (event, action) => [["push", "hochladen"], ["merge", "zusammenfuehren"]].every(([kind, only]) => verdict(event, { ...action, kind, only }).word === "yes");
+  return (event, action) => { const said = verdict(event, action); return said.word === "yes" && ON_GUARDED.has(action.kind) ? { ...said, both: both(event, action) } : said; };
 }
 
-// Beim Löschen: Ort statt Sache, Wörter mit „die“ (nach „der“ stehen sie im Genitiv) und ein Name gleich hinter der Sache.
+// Beim Löschen: was kein eigenes Objekt ist (Füllwörter, Fürwörter, Orte, Anreden), und wie viele Objekte mit Artikel ein Stück nennt.
+const PLACES = /(?<!\p{L})(?:auf|bei|von|vom|im|in|ins|aus|am|an|zu|zum|zur)\s+(?:(?:den|dem|die|das|der)\s+)?(?!und(?!\p{L}))[^\s,;!?]+/giu;
+const NOT_OBJECT = new RegExp(`(?<!\\p{L})(?:${FILL}|${ARTICLE}|der|dem|und|oder|sowie|ich|du|wir|man|damit|weg|kannst|könntest|sollst|darfst|musst|${DUTY}|gelöscht|werden|wird`
+  + `|wirklich|dauerhaft|unwiderruflich|digg\\p{L}+|bruder|bro|junge|mann|ey|dings?|teil|zeug|kram|mist|scheiß\\p{L}*|scheiss\\p{L}*)(?!\\p{L})`, "giu");
+const others = (text) => text.replace(PLACES, " ").replace(NOT_OBJECT, " ").match(/[\p{L}\p{N}][^\s,;!?]*/gu) ?? [];
+const WITH_ARTICLE = /(?<!\p{L})(?:den|die|das|alle|eine?n?|mein\p{L}*|dein\p{L}*)\s+(?:(?:alte|neue)\p{L}*\s+)*(?=(\p{L}+))/giu;
+const phrases = (text) => [...text.replace(PLACES, " ").matchAll(WITH_ARTICLE)].filter(([, word]) => others(word).length).length;
+const STATE = words("(?:stand|verlauf|version|history|remote)\\p{L}*|github"); // was ein Push überschreibt
+// „Lösch alle Zweige außer alt“, „…, nur alt nicht“: Das soll bleiben.
+const SPARED = new RegExp(`(?<=(?<!\\p{L})(?:${EXCEPT}|(?:nur|aber|bloß|doch)\\s+nicht\\s+)(?:(?:den|dem|die|das|der)\\s+)?)(?!(?:den|dem|die|das|der)\\s).*`
+  + "|,\\s*(?:(?:nur|aber|bloß|doch)\\s+(?:\\S+\\s+){1,4}|(?:\\S+\\s+){1,3}aber\\s+)nicht\\W*$", "iu");
+// Ort statt Sache, Wörter mit „die“ (nach „der“ stehen sie im Genitiv) und ein Name gleich hinter der Sache.
 const IS_PLACE = /(?<!\p{L})(?:im|vom|am|beim|zum|zur|dem|des|(?:in|aus|von|auf|an|bei|mit|für|zu|unter|neben|über|nach|vor)(?:\s+(?:den|die|das|der|dem|einem|einer|dein\p{L}*|mein\p{L}*|unser\p{L}*))?)\s+(?:\p{L}+e[nmrs]?\s+)?$/iu;
 const FEMININE = /^(?:karten?|aufgaben?|version|veröffentlichung|datei)/iu;
 const OTHER_NAME = /^\s+(?:nummer\s+|nr\.?\s+|namens\s+)?["„'#]?(?!(?:auf|bei|von|vom|im|in|aus|der|die|das|dem|den|mit|bitte|jetzt|wieder|komplett|ganz|einfach|auch|noch|und|oder|sofort|endlich|weg|raus|kann|können|muss|müssen|soll|darf|dort|da|online|lösch\p{L}*|entfern\p{L}*|gelöscht|überschreib\p{L}*|auch|direkt|gleich|mal|doch|hier)(?![\p{L}\p{N}_/-]))[\p{L}\p{N}_#]/iu;
