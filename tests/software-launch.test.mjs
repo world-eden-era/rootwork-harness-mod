@@ -100,9 +100,12 @@ test("Ist ein Lauf zu Ende oder abgebrochen, zählen seine Karten nicht für imm
   const change = (action) => store.update(s.h.harness, "s-1", action);
   await s.go(cards(1));
   await blocked("läuft");
-  // Die nächste Runde derselben Sitzung im selben Projekt löst die vorige ab.
+  // Auch die nächste Runde derselben Sitzung wartet; erst was auf dem Board vorbei ist, zählt nicht mehr.
+  assert.match((await s.go(cards(2))).block, /eine läuft schon \(acme\/demo#1\)/u);
+  s.github.issues.get(1).spalte = "Done";
   assert.equal((await s.go(cards(2))).block, undefined);
   await blocked("die nächste Runde");
+  s.github.issues.get(1).spalte = "Ready";
   await change((record) => store.closeCard(record, { projekt: "demo", repo: "acme/demo", nummer: 2, titel: "Karte 2" }));
   assert.equal((await other.go(cards(2))).block, undefined, "abgeschlossen");
   await store.update(s.h.harness, "s-2", (record) => { delete record.lauf; });
@@ -119,6 +122,31 @@ test("Ist ein Lauf zu Ende oder abgebrochen, zählen seine Karten nicht für imm
   await store.update(s.h.harness, "s-2", (record) => { delete record.lauf; });
   await change((record) => store.openCard(record, { projekt: "demo", repo: "acme/demo", nummer: 1, titel: "Karte 1", agent: "a-1", typ: "bauer", seit: 1 }));
   await blocked("ein Agent arbeitet noch daran");
+});
+
+test("Eine zweite Runde im selben Projekt: Was von der ersten noch läuft, zählt mit und gehört der Sitzung weiter", async (t) => {
+  const s = await ready(t, limit(2));
+  const one = s.github.issues.get(1);
+  assert.equal((await s.go(cards(1, 2))).block, undefined);
+  const second = () => s.go(cards(3));
+  assert.match((await second()).block, /2 laufen schon/u, "noch kein Agent war da");
+  for (const spalte of ["Building", "QA", "Review"]) { one.spalte = spalte; assert.match((await second()).block, /2 laufen schon/u, spalte); }
+  s.github.offline = true;
+  assert.match((await second()).block, /2 laufen schon/u, "nicht zu lesen heißt: läuft noch");
+  s.github.offline = false;
+
+  // Zurück in Ready ist sie erst, wenn ihr Agent schon da war; davor wartet sie noch auf ihn.
+  one.spalte = "Ready";
+  assert.match((await second()).block, /2 laufen schon/u);
+  await store.update(s.h.harness, "s-1", (record) => { record.lauf.begonnen = [1]; });
+  assert.equal((await second()).block, undefined);
+  const record = () => store.read(s.h.harness, "s-1");
+  assert.deepEqual([store.inRun(record(), { projekt: "demo", nummer: 2 }), store.inRun(record(), { projekt: "demo", nummer: 3 })].map(Boolean), [true, true], "ihre Agenten arbeiten weiter an Karte 2");
+
+  // Sind alle vorbei, bleibt nur die neue Runde.
+  for (const nummer of [2, 3]) s.github.issues.get(nummer).offen = false;
+  assert.equal((await s.go(cards(1))).block, undefined);
+  assert.deepEqual(store.runsOf(record()).map((lauf) => lauf.karten), [[1]]);
 });
 
 test("Startet dieselbe Sitzung in einem zweiten Projekt, zählt ihr erster Lauf weiter", async (t) => {
@@ -293,6 +321,7 @@ test("Im Lauf hat jeder Agent seine Karte von selbst, obwohl sie für das Agente
   const read = (id) => event("PreToolUse", id, { tool_name: "Read", tool_input: { file_path: path.join(s.dir, "README.md") } });
   for (const id of ["a-1", "a-2", "a-3"]) read(id);
   assert.deepEqual(all().sort(), [[1, "a-1", "bauer"], [2, "a-2", "tester"]]);
+  assert.deepEqual(store.read(s.h.harness, "s-1").lauf.begonnen?.toSorted(), [1, 2]);
 
   // Beginnen darf er trotzdem; Spalten und Kommentare schreibt im Lauf super-board selbst.
   const calls = s.github.calls.length;

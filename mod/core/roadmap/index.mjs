@@ -129,9 +129,16 @@ function seiteAus(ctx, gelesen, jetzt) {
   if (!projekte.some((p) => p.KARTEN.length || p.PROJEKTPHASEN.length)) {
     throw new HarnessError("Es gibt gerade nichts, was die Seite zeigen könnte; die alte Seite bleibt, wie sie ist.", "NICHTS_ZU_BAUEN", { bericht });
   }
+  // Zwei Boards dürfen gleich heißen; gewählt wird auf der Seite nach dem Namen (page.mjs, PROJEKT_WAHL).
+  const titles = projekte.map((p) => p.TITEL);
+  for (const p of projekte) if (titles.filter((title) => title === p.TITEL).length > 1) p.TITEL = `${p.TITEL} (${p.ID})`;
+  // Die Seite nennt nur Zuständige mit Namen, die in PERSONEN stehen, sonst „Frühere Person“. Von GitHub kommt der Anmeldename.
+  const besitzer = projekte.flatMap((p) => [...p.KARTEN, ...p.PROJEKTPHASEN.map((phase) => phase.abnahme ?? {})]).flatMap((entry) => entry.besitzer ?? []);
+  const bekannt = new Set(projekte.flatMap((p) => p.PERSONEN ?? []).map((person) => person.id));
+  const personen = [...new Set(besitzer)].filter((id) => !bekannt.has(id)).sort((x, y) => x.localeCompare(y, "de")).map((id) => ({ id, name: id, admin: false }));
   // Die Seite öffnet das erste Projekt: volle zuerst, leere zuletzt.
   projekte.sort((x, y) => y.KARTEN.length - x.KARTEN.length || String(x.TITEL).localeCompare(String(y.TITEL), "de"));
-  return { text: blockEinsetzen(readText(vorlageFinden(ctx)), { HARNESS: harnessKopf(ctx), GELESEN: alsZeit(jetzt), PERSONEN: [], PROJEKTE: projekte }, skripte), projekte, bericht };
+  return { text: blockEinsetzen(readText(vorlageFinden(ctx)), { HARNESS: harnessKopf(ctx), GELESEN: alsZeit(jetzt), PERSONEN: personen, PROJEKTE: projekte }, skripte), projekte, bericht };
 }
 
 export async function bauen(ctx, { jetzt = new Date() } = {}) {

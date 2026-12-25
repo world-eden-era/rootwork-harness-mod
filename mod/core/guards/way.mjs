@@ -6,6 +6,7 @@
 // Was ein eigenes Skript schreibt, sieht sie vorher nicht; das zeigt sich beim Commit und am Ende der Antwort (unseen.mjs).
 import path from "node:path";
 import { WAY_NAMES } from "../lib/defaults.mjs";
+import { run } from "../lib/exec.mjs";
 import { comparable, isDirectory, isInside } from "../lib/files.mjs";
 import { projectOf } from "../lib/root.mjs";
 import * as store from "../sessions/store.mjs";
@@ -93,12 +94,7 @@ async function whileWorking(files, ctx, level) {
   return withoutCard(ctx, level, projekt, named ? `Diese Sitzung hat Karte ${named} noch nicht begonnen. Beginne sie mit „harness karte beginnen ${named}“ und führ den Schritt danach noch einmal aus.${next}` : `${NO_CARD} ${HOW}${next}`);
 }
 
-/** Ob in dieser Sitzung der Mensch schreibt: kein Agent, kein eigener Lauf ohne Menschen davor und nicht als Bauer, Tester, Planer oder Helfer gestartet. Sich selbst so zu nennen zählt nicht. */
-function byHuman(ctx) {
-  const record = session(ctx);
-  const typ = store.pluginType(ctx.agentType) ?? store.startedAs(record) ?? store.givenType(record);
-  return !ctx.agent && record?.bedient !== false && [null, "orchestrator"].includes(typ);
-}
+const byHuman = (ctx) => store.byHuman(session(ctx), ctx);
 
 /** Der Weg von super-board, der hier gilt ({ weg, etikett }), sonst { weg: null }. `card`: die Karte mit ihren Etiketten. */
 async function wayFor(ctx, projekt, card = {}) {
@@ -129,6 +125,7 @@ async function atCommit(list, ctx, level) {
   for (const { dir, files } of await commits(list)) {
     const projekt = projectOf(ctx.harness, dir);
     if (!projekt || !ctx.settings.projekte[projekt] || files.every((file) => isFree(ctx, file))) continue;
+    if (await onlySetUp(ctx, projekt, files)) continue;
     const { cardRef } = await load("../sessions/index.mjs");
     const record = session(ctx);
     // Festgehalten wird oft erst nach dem Abschluss; und im Lauf von super-board stehen die Karten schon fest.
@@ -163,26 +160,50 @@ async function gaps(ctx, level, card, folder) {
 
 // ---------- Ausliefern ----------
 
+/** Ob das nur die Dateien sind, die das Einrichten von super-board im Projekt angelegt hat: Die gehören zu keiner Karte, und ohne sie beginnt kein Lauf. */
+const onlySetUp = async (ctx, projekt, files) => files.length > 0 && (await load("../software/commands.mjs")).areSetUp(ctx, projekt, files);
+
+/** Die Dateien aller Commits, die noch auf keinem Server liegen. */
+async function unsent(dir, commit) {
+  const ran = await run("git", ["--no-optional-locks", "-C", dir, "log", "--format=", "--name-only", "-z", ...commit, "--not", "--remotes"], { timeoutMs: 5000 });
+  const top = await run("git", ["-C", dir, "rev-parse", "--show-toplevel"], { timeoutMs: 5000 });
+  return ran.code === 0 && top.code === 0 ? [...new Set(ran.stdout.split("\0").map((name) => name.trim()).filter(Boolean))].map((name) => path.resolve(top.stdout.trim(), name)) : [];
+}
+
+/** Ob seit dem Beginn dieser Karte etwas eingecheckt wurde, das jetzt mit hinausgeht. Weiß niemand, wann sie begann, gilt es als ja. */
+async function workedSince(ctx, { projekt, nummer }, dir, commit) {
+  const { seit } = store.cardsOf(session(ctx)).find((entry) => entry.projekt === projekt && entry.nummer === nummer) ?? {};
+  const ran = await run("git", ["-C", dir, "log", "-1", "--format=%ct", commit[0]], { timeoutMs: 5000 });
+  return !seit || ran.code !== 0 || Number(ran.stdout) >= Math.floor(seit / 1000);
+}
+
 async function atDelivery(input, ctx, level) {
   const actions = await deliveries(input, ctx);
   if (!actions.length) return null;
   const folder = actions[0].dir ?? ctx.cwd;
   const projekt = projectOf(ctx.harness, folder);
+  const commit = (actions[0].commit ?? "HEAD").split(" ");
+  if (projekt && actions.every((action) => action.kind === "push") && await onlySetUp(ctx, projekt, await unsent(folder, commit))) return null;
   const { cardRef, current } = await load("../sessions/index.mjs");
   const pull = actions.find((action) => action.pull);
   const ref = (pull ? await cardOfPull(ctx, pull, projekt) : null) ?? cardRef(ctx, { folder });
   // Hochgeladen wird oft erst, nachdem die Karte zu ist.
-  const finished = (session(ctx)?.fertig ?? []).some((entry) => entry.projekt === projekt);
-  if (!ref) return finished ? null : withoutCard(ctx, level, projekt, `Zum Ausliefern gehört eine Karte. ${NO_CARD} ${HOW}`);
+  const finished = (session(ctx)?.fertig ?? []).filter((entry) => entry.projekt === projekt);
+  if (!ref) return finished.length ? null : withoutCard(ctx, level, projekt, `Zum Ausliefern gehört eine Karte. ${NO_CARD} ${HOW}`);
   let card;
   try { card = await current(ctx, ctx.session, ctx.agent, folder, ref); }
   catch (error) { return say(level, `Karte ${ref.nummer} lässt sich gerade nicht lesen, darum ist nicht klar, ob sie fertig ist: ${error.message} Versuch es danach noch einmal.`); }
   const open = card?.plan?.filter((step) => step.stand !== "erledigt").length ?? 0;
-  if (!card || finished) return null;
+  if (!card || finished.some((entry) => entry.nummer === ref.nummer)) return null;
+  // Läuft inzwischen schon die nächste Karte, geht der Stand der fertigen hinaus, solange von der neuen nichts dabei ist.
+  if (!pull && finished.length && !await workedSince(ctx, ref, folder, commit)) return null;
   // Auf dem Software-Weg stehen die Haken im Pull Request; darüber wacht das Prüfgate von super-board.
   if (pull && card.danach === "software") return null;
   if (!card.plan?.length && !card.unterkarten?.gesamt) return say(level, `Die Karte ${ref.nummer} hat keinen Plan: Trage ihn mit „harness karte ergaenzen ${ref.nummer} -- <Schritt> <Schritt>“ nach und führe den Befehl danach noch einmal aus.`);
-  return open ? say(level, `An der Karte ${ref.nummer} ${openSteps(open)} offen: Erledige und hake ab, dann führe den Befehl noch einmal aus.`) : null;
+  // Eine Änderung an der Datenbank ist Arbeit mitten in der Karte, oft selbst einer ihrer Schritte; das Ja des Menschen dazu verlangt release.mjs.
+  if (!open || actions.every((action) => action.kind === "database")) return null;
+  const earlier = !pull && finished.length ? ` Willst du nur die fertige Karte ${finished[0].nummer} hochladen, nenn im Befehl den letzten Commit davor („git push origin <Commit>:main“).` : "";
+  return say(level, `An der Karte ${ref.nummer} ${openSteps(open)} offen: Erledige und hake ab, dann führe den Befehl noch einmal aus.${earlier}`);
 }
 
 async function cardOfPull(ctx, action, projekt) {
@@ -196,7 +217,7 @@ export async function handle(input, ctx) {
   const { command, file_path: file, notebook_path: notebook } = input.tool_input ?? {};
   const list = typeof command === "string" ? commands(command, ctx.cwd) : [];
   // Auch wenn die Sperre aus ist: Wer einen Bericht schrieb, muss beim Abschließen noch feststehen.
-  const report = await wrongReport(command, list, ctx, level);
+  const report = await wrongReport(ctx, { line: command ?? "", list, tool: input.tool_name, input: input.tool_input, level });
   if (level === "aus") return null;
   const refused = report ?? await forgedMark(ctx, { line: command, list, tool: input.tool_name, input: input.tool_input }) ?? await boardRefusal(ctx, { line: command, list, input: input.tool_input });
   if (refused) return say(level, refused);

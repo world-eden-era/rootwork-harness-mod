@@ -155,7 +155,7 @@ export async function listColumn(ctx, { projekt = ctx.project, spalte }) {
     const { weg, danach } = wayFor(ctx, projekt, card);
     // Eine Auftragskarte wird nicht selbst gebaut; geprüft werden ihre Unterkarten.
     const guete = card.unterkarten.gesamt ? { fehler: [], hinweise: [] } : quality(card.text, { board: onBoard(danach) });
-    return { nummer: card.nummer, titel: card.titel, weg, zustaendige: card.zustaendige, fehlt: gaps.punkte, inSpec: gaps.inSpec, plan: checklist(card.text).length, guete, unterkarten: card.unterkarten, url: card.url };
+    return { nummer: card.nummer, titel: card.titel, weg, zustaendige: card.zustaendige, fehlt: gaps.punkte, inSpec: gaps.inSpec, beauftragt: Boolean(card.eltern) || fromOwner(card.text, card.labels), plan: checklist(card.text).length, guete, unterkarten: card.unterkarten, url: card.url };
   });
   return { spalte: column, karten, abgeschnitten: found.mehr, ...(board.unklar ? { hinweis: gitHub.unclearBoard(repo, board) } : {}) };
 }
@@ -273,7 +273,7 @@ async function mayProve(ctx, { raw, projekt, typ, art }) {
   const agents = onBoard(danach) && !ctx.person;
   const wanted = art === "test" ? "tester" : "pruefer";
   if (agents && !reported(ctx.session && sessions.read(ctx.harness, ctx.session))) throw new HarnessError(`${name} zählt nur aus einer Sitzung, die sich bei diesem Harness gemeldet hat, und diese hat es nicht: Starte dafür in deiner Sitzung einen Agenten vom Typ ${wanted}.`, "KEINE_SITZUNG");
-  if (agents && typ !== wanted) throw new HarnessError(`Auf diesem Weg ${art === "test" ? "testet ein eigener Tester" : "prüft ein eigener Prüfer"}: Starte dafür einen Agenten vom Typ ${wanted}.`, "FALSCHER_TYP");
+  if (agents && (typ !== wanted || sessions.byHuman(sessions.read(ctx.harness, ctx.session), ctx))) throw new HarnessError(`Auf diesem Weg ${art === "test" ? "testet ein eigener Tester" : "prüft ein eigener Prüfer"}: Starte dafür einen Agenten vom Typ ${wanted}.`, "FALSCHER_TYP");
   if (agents && builtHere(ctx, cardKey(raw.repo, raw.nummer)).includes(ctx.agent ?? "")) throw new HarnessError(`Wer an Karte ${raw.nummer} gearbeitet hat, testet und prüft sie nicht selbst: Starte dafür einen eigenen Agenten (${wanted}).`, "SELBST_GEPRUEFT");
   if (art === "test" || ctx.person) return;
   const { test } = valid(await proofs(ctx, raw, projekt), { geaendert: raw.geaendert, danach });
@@ -281,10 +281,12 @@ async function mayProve(ctx, { raw, projekt, typ, art }) {
   if (agents && test.wer === actor(ctx)) throw new HarnessError(`Karte ${raw.nummer} hast du selbst getestet; auf diesem Weg prüft sie ein zweiter Agent.`, "SELBST_GEPRUEFT");
 }
 
+const NOTHING = /^(?:(?:es ist |ist )?(?:nichts|nix|keine?s?|nein|none|nothing)(?: (?:mehr|weiter|offen|übrig|punkte?|left|open)){0,3}|alles (?:erledigt|fertig|getan)|[-–—/]+|n\/a)[.!]?$/iu;
 /** Ein Bericht im Format von super-board. Mit `getestet` gilt er als Test, mit `geprueft` als Prüfung der Karte; steht darin noch etwas Offenes, gilt er als keins von beiden. */
 export async function report(ctx, { projekt = ctx.project, nummer, getestet, geprueft, getan, offen, typ }) {
   const one = (text) => String(text ?? "").replace(/\s+/gu, " ").trim();
-  const [did, checked, tested, left] = [getan, geprueft, getestet, offen].map(one);
+  const [did, checked, tested, said] = [getan, geprueft, getestet, offen].map(one);
+  const left = NOTHING.test(said) ? "" : said;
   if (!did && !checked && !tested) throw new HarnessError("Es fehlt, was getan (--getan), getestet (--getestet) oder geprüft (--geprueft) wurde.", "TEXT_FEHLT");
   if (checked && tested) throw new HarnessError("Test und Prüfung sind zwei Berichte: erst --getestet, danach ein eigener mit --geprueft.", "ZWEI_BERICHTE");
   const { raw } = await readRaw(ctx, projekt, nummer);
@@ -347,10 +349,12 @@ export function findStep(plan, schritt) {
   const plain = (text) => String(text ?? "").replaceAll("\u2060", "").trim();
   const steps = plan.map((step) => ({ ...step, text: plain(step.text) }));
   const wanted = plain(schritt);
-  if (/^\d+$/u.test(wanted) && steps[Number(wanted) - 1]) return Number(wanted) - 1;
+  const byNumber = /^\d+$/u.test(wanted);
+  if (byNumber && steps[Number(wanted) - 1]) return Number(wanted) - 1;
   const exact = steps.findIndex((step) => step.text === wanted);
   if (exact >= 0) return exact;
-  const partial = steps.flatMap((step, index) => (wanted && step.text.toLowerCase().includes(wanted.toLowerCase()) ? [index] : []));
+  // Eine Nummer, die es nicht gibt, meint keinen Schritt, in dessen Text sie zufällig vorkommt.
+  const partial = byNumber ? [] : steps.flatMap((step, index) => (wanted && step.text.toLowerCase().includes(wanted.toLowerCase()) ? [index] : []));
   if (partial.length === 1) return partial[0];
   throw new HarnessError(`Diesen Schritt gibt es nicht eindeutig: „${wanted}“. Die Schritte: ${steps.map((step, index) => `${index + 1}. ${step.text}`).join(" | ")}`, "SCHRITT_UNBEKANNT");
 }

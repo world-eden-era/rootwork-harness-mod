@@ -2,7 +2,7 @@
 // prüfen darf. Sonst baut eine Sitzung und bescheinigt sich danach selbst, dass alles passt. Was `gh` an eine Karte schreibt, wird hier gelesen, und wer es war, merkt sich die Sitzung:
 // Beim Abschließen steht das sonst nirgends. Ein Agent, dessen Typ der Hook nicht kennt und der nicht gebaut hat, darf weiter; so schreiben die Agenten eines Laufs von super-board.
 // Ebenso liest der Harness seine eigenen Kommentare an versteckten Kennzeichen (cards/text.mjs, withMark). Die schreibt nur er selbst, sonst stünde dort ein Test, den es nie gab (forgedMark).
-// Grenze: Was ein eigenes Skript an GitHub schickt, sieht diese Sperre nicht; einen Bericht aus dem Werkzeug einer Verbindung auch nicht, er zählt weiter.
+// Grenze: Was ein eigenes Skript an GitHub schickt, sieht diese Sperre nicht. Kommt so ein Bericht von einem Konto dieses Rechners, zählt er beim Abschließen nicht (proof.mjs, `ungesehen`).
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -127,11 +127,20 @@ export async function placeOf(ctx, repo, cwd) {
   return projekt === undefined ? null : { repo: name, projekt };
 }
 
-/** Prüft jeden Kommentar, den ein Befehl schreibt, und merkt sich die Berichte, die durchgehen. Liefert den Satz, warum einer nicht geht, oder null. */
-export async function wrongReport(line, list, ctx, level) {
+const texts = (value) => (typeof value === "string" ? [value] : value && typeof value === "object" ? Object.values(value).flatMap(texts) : []);
+/** Dasselbe wie `posting` für das Werkzeug einer Verbindung zu GitHub. Wie es und seine Felder heißen, ist je Verbindung anders; darum zählt jeder Text, den es bekommt. */
+function toolPosting(tool, input) {
+  if (!/^mcp__/u.test(tool ?? "") || READS.test(tool) || !(input?.repo || typeof input?.query === "string")) return null;
+  const repo = !input.repo ? null : String(input.repo).includes("/") ? input.repo : input.owner ? `${input.owner}/${input.repo}` : null;
+  const nummer = Number(Object.entries(input).find(([name]) => /^(?:issue_?)?number$/iu.test(name))?.[1]) || null;
+  return { repo, nummer, spaeter: false, texte: [...texts(input), ...[...String(input.query ?? "").matchAll(QUOTED)].map((match) => match[1])], dateien: [] };
+}
+
+/** Prüft jeden Kommentar, den ein Befehl oder das Werkzeug einer Verbindung schreibt, und merkt sich die Berichte, die durchgehen. Liefert den Satz, warum einer nicht geht, oder null. */
+export async function wrongReport(ctx, { line, list, tool, input, level }) {
   let wrong = null;
-  for (const command of list) {
-    const post = posting(command);
+  const posts = list.length ? list.map((command) => ({ command, post: posting(command) })) : [{ command: { cwd: ctx.cwd }, post: toolPosting(tool, input) }];
+  for (const { command, post } of posts) {
     if (!post) continue;
     const [{ builtBy, reportRole }, { withoutMarks }] = await Promise.all([load("../cards/proof.mjs"), load("../cards/text.mjs")]);
     const reports = reportsIn(post, { line, list, cwd: command.cwd, env: ctx.env, head: reportRole, plain: withoutMarks });

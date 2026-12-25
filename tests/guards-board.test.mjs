@@ -99,11 +99,32 @@ test("nach Ready kommt eine Karte auch über gh project nur mit Freigabe; was su
   assert.match(await s.bash(move("Ready")) ?? "", NOT_RELEASED, "nach der letzten Runde entscheidet der Mensch");
 });
 
+test("nach Building, QA und Review kommt an der Freigabe vorbei nur, was schon in der Arbeit war", async (t) => {
+  const s = await card(t, { settings: { harness: { arbeitsweg: "erweitert" } } }, "Backlog");
+  const at = (spalte) => { s.github.issues.get(1).spalte = spalte; };
+  const ways = (name) => [s.edit(name), `gh api graphql -f query='mutation{${s.mutation(name)}}'`, `.claude/bin/super-board-card.sh --config .claude/super-board/configs/alpha.json move 1 ${name}`];
+  for (const name of ["Building", "QA", "Review"]) for (const command of ways(name)) assert.match(await s.bash(command) ?? "", NOT_RELEASED, command);
+  assert.match(await s.ask("mcp__github__update_project_item", { item_id: "IT_1", updated_field: { value: s.option("Building") } }) ?? "", NOT_RELEASED);
+  at("Blocked");
+  for (const name of ["Building", "QA", "Review"]) for (const command of ways(name)) assert.match(await s.bash(command) ?? "", /Karte 1 liegt in Blocked und wartet auf den Owner\. Ist die Frage geklärt, geht sie über Ready weiter\./u, command);
+  for (const name of ["Backlog", "Blocked"]) for (const command of ways(name)) assert.equal(await s.bash(command), null, command);
+  at("Ready");
+  for (const command of ways("Building")) assert.equal(await s.bash(command), null, command);
+  // Auf dem einfachen Weg ist der Auftrag im Chat die Freigabe.
+  s.github.issues.get(1).labels = ["weg:einfach"];
+  at("Backlog");
+  assert.match(await s.bash(ways("Building")[0]) ?? "", /noch nicht freigegeben/u);
+  await s.say("Bau Karte 1.");
+  assert.equal(await s.bash(ways("Building")[0]), null);
+});
+
 test("welche Spalte eine Kennung meint, liest die Sperre einmal; ein anderes Auswahlfeld geht sie nichts an", async (t) => {
   const s = await card(t, EINFACH);
   const reads = () => s.github.calls.filter((call) => call === "node").length;
-  for (const name of ["Building", "QA", "Building", "Review"]) assert.equal(await s.bash(s.edit(name)), null);
+  for (const name of ["Backlog", "Blocked", "Backlog"]) assert.equal(await s.bash(s.edit(name)), null);
   assert.equal(reads(), 1);
+  for (const name of ["Building", "QA", "Building", "Review"]) assert.equal(await s.bash(s.edit(name)), null);
+  assert.equal(reads(), 5, "nach vorn sieht sie dazu nach, welche Karte es ist");
   assert.equal(await s.bash("gh project item-edit --id IT_1 --project-id PVT_1 --field-id F_9 --single-select-option-id prio-hoch"), null);
   assert.equal(await s.bash("gh project item-edit --id IT_1 --project-id PVT_1 --field-id F_8 --number 3"), null);
   assert.equal(await s.bash("gh project item-edit --id PVTI_fremd --project-id PVT_9 --field-id F_8 --single-select-option-id fremd"), null, "ein fremdes Board");

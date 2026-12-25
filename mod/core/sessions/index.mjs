@@ -179,19 +179,19 @@ function demandPlan(ctx, projekt, card) {
 /**
  * Die Karten, die auf diesem Rechner nach dem erweiterten Weg oder dem Software-Weg gerade in Arbeit sind, als „repo#nummer“, gleich wer sie begonnen hat. Die Karten eines Laufs von
  * super-board zählen ab seinem Start (software/launch.mjs), nicht erst, wenn sich ihre Agenten melden. Sein Ende meldet niemand; darum zählt danach nur, woran noch ein Agent arbeitet: nach `live.stillMinuten` hat jede Karte ihren gehabt.
- * `abgeloest`: das Projekt, in dem diese Sitzung gerade die nächste Runde startet; ihre vorige dort ist vorbei.
+ * Was an einer früheren Runde schon vorbei war, als die nächste begann, steht in `vorbei`.
  */
-export function busyCards(ctx, { abgeloest = null } = {}) {
+export function busyCards(ctx) {
   const since = Date.now() - ctx.settings.live.stillMinuten * 60000;
   const same = (a, b) => a?.toLowerCase() === b?.toLowerCase();
-  const ofRun = (record, { repo, karten, zeit }) => karten.filter((nummer) => !(record.fertig ?? []).some((card) => card.nummer === nummer && same(card.repo, repo) && card.zeit >= zeit)).map((nummer) => ({ repo, nummer }));
+  const ofRun = (record, { repo, karten, zeit, vorbei = [] }) => karten.filter((nummer) => !vorbei.includes(nummer) && !(record.fertig ?? []).some((card) => card.nummer === nummer && same(card.repo, repo) && card.zeit >= zeit)).map((nummer) => ({ repo, nummer }));
   const records = store.all(ctx.harness);
   const finished = records.flatMap((record) => record.fertig ?? []);
   // Abgeschlossen hat sie vielleicht eine andere Sitzung. Was super-board in einem Lauf begonnen hat, trägt kein `zaehlt` (sessions/alive.mjs).
   const busy = (entry) => (entry.zaehlt ?? ["bauer", "tester", "pruefer"].includes(entry.typ)) && !finished.some((card) => card.nummer === entry.nummer && same(card.repo, entry.repo) && card.zeit >= (entry.seit ?? 0));
   const running = records.filter((record) => !record.ende).flatMap((record) => [
     ...store.cardsOf(record).filter(busy),
-    ...[record.lauf, ...(record.laeufe ?? [])].filter((lauf) => lauf?.zeit >= since && !(record.id === ctx.session && lauf.projekt === abgeloest)).flatMap((lauf) => ofRun(record, lauf)),
+    ...[record.lauf, ...(record.laeufe ?? [])].filter((lauf) => lauf?.zeit >= since).flatMap((lauf) => ofRun(record, lauf)),
   ]);
   return new Set(running.map(({ repo, nummer }) => `${repo}#${nummer}`.toLowerCase()));
 }

@@ -60,13 +60,61 @@ test("In einer Claude-Sitzung schreibt immer sie selbst: Ein anderes --sitzung m
   await fails(other(["sitzung", "art", "direkt", "--projekt", "alpha", "--karte", "1"], "s-2"), "SITZUNG_UNBEKANNT");
   await store.update(s.harness, "s-2", () => {});
   await fails(other(["sitzung", "art", "direkt", "--projekt", "alpha", "--karte", "1"], "s-2"), "ART_NICHT_GEWAEHLT");
-  await fails(s.run(["karte", "bericht", "1", "--typ", "tester", "--getestet", "Alles da."]), "SELBST_GEPRUEFT");
+  // Die Sitzung, in der der Mensch schreibt, wird auch nicht zum Tester, wenn sie sich so nennt; ihre Agenten sind es.
+  await fails(s.run(["karte", "bericht", "1", "--typ", "tester", "--getestet", "Alles da."]), "FALSCHER_TYP", /Starte dafür einen Agenten vom Typ tester/u);
   await fails(s.run(["karte", "abschliessen", "1"]), "KEIN_TEST");
   assert.equal(s.github.issues.get(1).offen, true);
   // Die eigene Kennung zu nennen, stört nicht; das Fenster und ein Mensch im Terminal nennen eine Sitzung weiter als Ziel.
   await other(["karte", "notiz", "1", "Notiz von mir"], "s-1");
   await s.run(["karte", "notiz", "1", "Notiz aus dem Fenster", "--sitzung", "s-2"], { mensch: true });
   assert.match([...s.github.comments.values()].at(-1).body, /^<!-- harness-notiz sitzung=s-2 .*von=mensch -->/u);
+});
+
+test("Auch eine Karte, an der sie nicht gebaut hat, testet und prüft die Sitzung des Menschen nicht selbst; eine als Tester gestartete Sitzung schon", async (t) => {
+  const s = setup(t);
+  await s.run(s.karte());
+  await s.frei();
+  await s.run(["karte", "beginnen", "1"], { sitzung: "s-bau" });
+  await s.run(["karte", "haken", "1", "1", "2"], { sitzung: "s-bau" });
+  await s.say("Teste und prüfe Karte 1.");
+  await fails(s.run(["karte", "bericht", "1", "--typ", "tester", "--getestet", "Alles da."]), "FALSCHER_TYP");
+  await fails(s.run(["karte", "bericht", "1", "--typ", "pruefer", "--geprueft", "Alles da."]), "FALSCHER_TYP");
+  await s.run(["karte", "bericht", "1", "--getestet", "Alles da."], { agent: "a-test", typ: "tester" });
+  await fails(s.run(["karte", "bericht", "1", "--typ", "pruefer", "--geprueft", "Alles da."]), "FALSCHER_TYP");
+  await s.run(["karte", "bericht", "1", "--geprueft", "Alles da."], { agent: "a-pruef", typ: "pruefer" });
+  await s.run(["karte", "abschliessen", "1"]);
+  assert.equal(s.github.issues.get(1).offen, false);
+});
+
+test("„--offen nichts“ heißt, dass nichts offen ist; ein Bericht mit etwas Offenem zählt nicht, und der Abschluss nennt den Grund", async (t) => {
+  const s = setup(t, { settings: { harness: { arbeitsweg: "einfach" } } });
+  await s.run(s.karte());
+  await s.frei();
+  await s.run(["karte", "beginnen", "1"]);
+  await s.run(["karte", "haken", "1", "1", "2"]);
+  await s.run(["karte", "bericht", "1", "--getestet", "Sortiert, gesehen im Browser.", "--offen", "Umlaute stehen hinten"]);
+  await fails(s.run(["karte", "abschliessen", "1"]), "KEIN_TEST", /Im letzten Bericht dazu steht noch etwas offen: „Umlaute stehen hinten“; darum zählt er nicht\./u);
+  for (const nothing of ["nichts", "Nichts.", "keine", "nichts mehr", "-", "nein"]) {
+    const { daten } = await s.run(["karte", "bericht", "1", "--getestet", "Sortiert, gesehen im Browser.", "--offen", nothing]);
+    assert.equal(daten.test, true, nothing);
+    assert.doesNotMatch([...s.github.comments.values()].at(-1).body, /Not done/u, nothing);
+  }
+  await s.run(["karte", "bericht", "1", "--geprueft", "Gegen den Auftrag gelesen.", "--offen", "keine offenen Punkte bei der Liste, aber die Suche fehlt"]);
+  await fails(s.run(["karte", "abschliessen", "1"]), "KEINE_PRUEFUNG", /etwas offen: „keine offenen Punkte bei der Liste, aber die Suche fehlt“/u);
+  await s.run(["karte", "bericht", "1", "--geprueft", "Gegen den Auftrag gelesen.", "--offen", "nichts"]);
+  await s.run(["karte", "abschliessen", "1"]);
+  assert.equal(s.github.issues.get(1).offen, false);
+});
+
+test("Eine Zahl meint immer die Nummer des Schritts, nie einen Schritt, in dessen Text sie vorkommt", async (t) => {
+  const s = setup(t, { settings: { harness: { arbeitsweg: "einfach" } } });
+  await s.run(s.karte([], ["Liste lesen", "Die 7 Farben prüfen"]));
+  await s.frei();
+  await s.run(["karte", "beginnen", "1"]);
+  await fails(s.run(["karte", "haken", "1", "7"]), "SCHRITT_UNBEKANNT", /1\. Liste lesen \| 2\. Die 7 Farben prüfen/u);
+  assert.doesNotMatch(s.github.issues.get(1).body, /- \[x\]/u);
+  await s.run(["karte", "haken", "1", "7 Farben"]);
+  assert.match(s.github.issues.get(1).body, /- \[x\] Die 7 Farben prüfen/u);
 });
 
 test("Eigene Kommentare in der Form von super-board bescheinigen nichts: Der Hook hält sie an, und auf GitHub zählen sie nicht", async (t) => {
@@ -230,14 +278,19 @@ const AUFTRAEGE = [
   "Kannst du die Liste sortieren?", "könntest du mal nach der Liste schauen", "Guten Morgen, mach bitte die Liste fertig", "Danke! Und jetzt noch die Suche", "wie ist der Stand? mach dann bitte weiter",
   "wie weit bist du, mach das endlich fertig", "Die Liste ist falsch sortiert, der Knopf fehlt, die Suche geht nicht", "Es wäre schön, wenn die Liste sortiert wäre", "Was ist mit der Liste?", "wo ist der Knopf hin?",
   "wieso ist die Liste leer", "Karte 5", "danke für nichts, mach es neu", "danke für die Liste kannst du sie noch sortieren", "Weiter so mit der Liste", "Okay", "mach",
+  // Ein „nicht“ ist noch keine Absage: ein Mangel, ein Wunsch, eine Berichtigung.
+  "Die Suche geht nicht", "das speichert nicht", "Der Knopf soll nicht rot sein", "mach die Schrift nicht so groß", "Bau das nicht hier, sondern oben ein", "lass den Knopf weg", "Stopp, nimm die andere Liste", "Nein, nimm lieber Blau",
+  "nein sortier sie nach Namen", "funktioniert nicht", "lass uns die Liste sortieren", "Ich will nicht, dass die Liste leer ist", "Bau das nicht. Mach stattdessen die Suche fertig.", "lass die Liste nach Namen sortieren", "der Import wird nicht gestartet, wenn ich drücke",
 ];
 const KEINE = [
   "Guten Morgen", "guten morgen!", "Hallo", "Hallo Claude, guten Tag!", "Moin", "Gute Nacht, bis morgen", "Schönen Feierabend!", "Danke", "Vielen Dank!", "danke dir", "Ok, danke", "Super, danke für die Hilfe!", "danke für Karte 3", "Danke schön, sehr gut gemacht",
   "wie ist der Stand im Projekt?", "Wie ist der Stand?", "Hallo, wie ist denn der aktuelle Stand", "wie sieht der stand aus", "was ist der stand", "Status?", "wie weit bist du?", "Guten Morgen! Wie weit seid ihr denn mit der Liste?", "Bist du fertig?",
   "wie viele Karten sind offen", "Was ist ein Worktree?", "was bedeutet Backlog", "wie spät ist es", "wo liegt die Datei", "wann ist das fertig?",
+  "Nein, lass die Quersumme erst einmal.", "Bau das bitte nicht.", "Stopp!", "Das brauchen wir nicht.", "Nein.", "Nein, danke", "lass das", "Lass die Liste bitte so, wie sie ist", "mach das erstmal nicht", "noch nicht", "Fass die Liste nicht an", "vergiss es",
+  "warte mal", "das ist nicht mehr nötig", "Karte 5 bitte noch nicht bauen", "Fang damit noch nicht an", "das will ich nicht", "das soll noch nicht gebaut werden", "nein lass das", "halt stopp", "Okay, nein",
 ];
 
-test("Der Wortlaut an einer Karte ist ein Auftrag: Gruß, Dank und reine Wissensfragen zählen nicht, alles andere schon", () => {
+test("Der Wortlaut an einer Karte ist ein Auftrag: Gruß, Dank, Absage und reine Wissensfragen zählen nicht, alles andere schon", () => {
   const card = (wort) => `## Auftrag\n\n**Problem:** x\n\n**Wortlaut:**\n\n${wort.split("\n").map((line) => `> ${line}`).join("\n")}\n\n## Acceptance Criteria\n- [ ] a\n`;
   assert.ok(AUFTRAEGE.length >= 30);
   assert.deepEqual(AUFTRAEGE.filter((wort) => !fromOwner(card(wort))), [], "das sind Aufträge");

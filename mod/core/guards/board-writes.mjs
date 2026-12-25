@@ -1,7 +1,7 @@
 // Jeder Weg, auf dem eine Karte geschlossen oder verschoben wird, ohne dass die Kartenbefehle es tun: `gh issue close`, `gh api` (REST und GraphQL), `gh project item-edit`, das Skript
 // super-board-card.sh und die Werkzeuge der Verbindungen zu GitHub. Schließen und Done gehen durch dieselbe Prüfung wie „harness karte abschliessen“, Ready durch dieselbe wie „harness karte
-// spalte … Ready“. Alle anderen Spalten sind frei; so arbeitet super-board weiter, wie seine Anleitungen es sagen.
-// Grenze: Was ein eigenes Skript an GitHub schickt, sieht diese Datei nicht.
+// spalte … Ready“. Nach Building, QA und Review kommt nur, was schon freigegeben war; so arbeitet super-board weiter, wie seine Anleitungen es sagen. Backlog und Blocked sind frei.
+// Grenze: Was ein eigenes Skript an GitHub schickt, sieht diese Datei nicht, und welche Karte erst beim Lauf feststeht ($ITEM), auch nicht.
 import path from "node:path";
 import { readJson } from "../lib/files.mjs";
 import { projectDir } from "../lib/root.mjs";
@@ -18,6 +18,7 @@ const CARD_SCRIPT = /(?:^|[\\/])super-board-card\.sh$/u;
 const WITHOUT_RESULT = /not.?planned|duplicate/iu;
 // Aus diesen Spalten zurück nach Ready: Freigegeben war die Karte schon. So geben Tester und Prüfer sie zurück.
 const RELEASED = ["Ready", "Building", "QA", "Review"];
+const FORWARD = RELEASED.slice(1);
 const OPEN_END = /[$`]|;\(/u;
 const known = (word) => (word && !OPEN_END.test(word) ? word : null);
 const isNode = (id) => /^[A-Za-z]/u.test(id ?? "");
@@ -193,14 +194,16 @@ async function freed(ctx, { repo, projekt }, raw) {
   return waits.length > 0;
 }
 
-/** Warum diese Karte nicht nach Ready kommt, oder null. */
-async function releasing(ctx, place, { nummer, karte }) {
+/** Warum diese Karte nicht nach Ready oder weiter nach vorn kommt, oder null. */
+async function releasing(ctx, place, { nummer, karte, column }) {
   const [github, cards] = await Promise.all([load("../cards/github.mjs"), load("../cards/index.mjs")]);
   try {
     const raw = await github.readIssue(ctx, place.repo, nummer, { projekt: place.projekt });
     const { spalte = null } = raw.felder.find((field) => field.id === karte) ?? raw.felder[0] ?? {};
     const at = cards.columnKey(ctx, spalte);
     if (raw.offen && (RELEASED.includes(at) || (at === "Blocked" && await freed(ctx, place, raw)))) return null;
+    // Derselbe Maßstab wie in „harness karte spalte“ (cards/index.mjs, move).
+    if (column !== "Ready" && at === "Blocked") return `Karte ${nummer} liegt in Blocked und wartet auf den Owner. Ist die Frage geklärt, geht sie über Ready weiter.`;
     cards.demandRelease(ctx, { projekt: place.projekt, card: raw, column: spalte });
     return null;
   } catch (error) { return error.message; }
@@ -219,7 +222,7 @@ async function refusal(ctx, write, cwd, gone) {
     if (write.art === "spalte") {
       if (write.spalte === undefined && !known(write.wahl)) return "Welche Spalte dieser Befehl setzt, ist vorher nicht zu erkennen, und nach Done und Ready kommt nicht jede Karte. Nimm „harness karte spalte <Nummer> <Spalte>“ oder schreib die Spalte im Befehl aus.";
       column = columnKey(ctx, write.spalte ?? await columnOf(ctx, write, place));
-      if (!["Done", "Ready"].includes(column)) return null;
+      if (!["Done", ...RELEASED].includes(column)) return null;
     }
     let { nummer = null } = write;
     if (!nummer && isNode(write.karte)) {
@@ -228,8 +231,9 @@ async function refusal(ctx, write, cwd, gone) {
       if (!place) return null;
       nummer = found.nummer;
     }
+    if (!nummer && FORWARD.includes(column)) return null;
     if (!nummer) return column === "Ready" ? "Welche Karte dieser Befehl freigibt, steht nicht da. Nimm „harness karte spalte <Nummer> Ready“; der Befehl sieht nach, ob sie freigegeben ist." : NO_NUMBER;
-    if (column === "Ready") return await releasing(ctx, place, { ...write, nummer });
+    if (RELEASED.includes(column)) return await releasing(ctx, place, { ...write, nummer, column });
     const key = `${place.repo}#${nummer}`.toLowerCase();
     const reason = gone.has(key) ? null : await finishing(ctx, place, { ...write, nummer });
     if (!reason) gone.add(key);

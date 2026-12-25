@@ -37,7 +37,7 @@ function karte(issue, phase, settings) {
   return {
     issue: issue.nummer, titel: issue.titel, url: issue.url, phase, spalte,
     stand: !issue.offen ? "Abgeschlossen" : liste.length ? `${erledigt} von ${liste.length} Punkten erledigt` : "Noch ohne Plan",
-    ...(issue.besitzer[0] ? { besitzer: issue.besitzer[0] } : {}),
+    ...(issue.besitzer.length ? { besitzer: issue.besitzer } : {}),
     ...(liste.length ? { checkliste: liste } : {}),
     ...(issue.labels.length ? { labels: issue.labels } : {}),
   };
@@ -63,7 +63,7 @@ export function projektAusGithub({ id, titel, daten, settings, heute = new Date(
     return {
       id: `p${issue.nummer}`, name: issue.titel, ...phasenDaten(issue, settings, heute),
       ...(abnahme?.meilenstein ? { meilenstein: abnahme.meilenstein } : {}),
-      ...(abnahme ? { abnahme: { spalte: spalteVon(abnahme, settings), ...(abnahme.besitzer[0] ? { besitzer: abnahme.besitzer[0] } : {}), issue: abnahme.nummer, url: abnahme.url } } : {}),
+      ...(abnahme ? { abnahme: { spalte: spalteVon(abnahme, settings), ...(abnahme.besitzer.length ? { besitzer: abnahme.besitzer } : {}), issue: abnahme.nummer, url: abnahme.url } } : {}),
     };
   }).sort((a, b) => a.beginn.localeCompare(b.beginn) || a.ende.localeCompare(b.ende));
 

@@ -4,6 +4,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { HarnessError } from "../lib/result.mjs";
 import * as store from "../sessions/store.mjs";
+import { localLogin } from "../software/identity.mjs";
+import { accountsOf } from "../system/accounts.mjs";
 import { markOf, withoutMarks } from "./text.mjs";
 import { onBoard } from "./way.mjs";
 
@@ -11,15 +13,16 @@ const BOARD_REPORT = /^\[(qa|reviewer)\] \[report\] (✅|❌|🛑)/u;
 /** Ob ein Kommentar ein Bericht von Tester (`qa`) oder Prüfer (`reviewer`) in der Form von super-board ist; sonst null. */
 export const reportRole = (body) => /^\[(qa|reviewer)\] \[report\]/u.exec(withoutMarks(body))?.[1] ?? null;
 
-/** Ein Kommentar als Beleg: { art: test|pruefung|rueckgabe, zeit, wer, typ, mensch, blockiert } oder null. `wer` ist null, wenn es nicht dabeisteht (super-board). */
+/** Ein Kommentar als Beleg: { art: test|pruefung|rueckgabe|offen, zeit, wer, typ, mensch, blockiert } oder null. `wer` ist null, wenn es nicht dabeisteht (super-board); „offen“ ist ein Test oder eine Prüfung (`fuer`), die selbst noch etwas offen nennt. */
 export function evidence(entry) {
   const mark = markOf(entry.body);
   const zeit = String(entry.createdAt);
   if (mark?.art === "rueckgabe") return { art: "rueckgabe", zeit, runde: Number(mark.runde), blockiert: mark.blockiert === "ja" };
   if (mark?.art === "bericht") {
-    if (mark.offen === "ja" || /^❌ Not done:/mu.test(entry.body)) return null;
     const test = mark.test === "ja" || (mark.typ === "tester" && mark.pruefung === "ja");
     if (!test && mark.pruefung !== "ja") return null;
+    const left = /^❌ Not done:\s*(.*)$/mu.exec(entry.body);
+    if (mark.offen === "ja" || left) return { art: "offen", fuer: test ? "test" : "pruefung", zeit, text: left?.[1].trim() ?? "" };
     return { art: test ? "test" : "pruefung", zeit, wer: `${mark.sitzung ?? ""}|${mark.agent ?? ""}`, sitzung: mark.sitzung ?? null, agent: mark.agent ?? null, typ: mark.typ ?? null, mensch: mark.von === "mensch" };
   }
   const board = mark ? null : BOARD_REPORT.exec(withoutMarks(entry.body));
@@ -44,9 +47,17 @@ function writerOf(ctx, card, { sitzung, agent }) {
   return { gebaut: builtBy(record, card, agent), unbekannt: !reported(record) || Boolean(agent && agents && fs.existsSync(agents) && !store.agentFile(record.transcript, agent)) };
 }
 
+/** Ob dieser Anmeldename auf GitHub zu einem Konto dieses Rechners gehört. */
+function isOurs(ctx, login) {
+  const names = [localLogin(ctx, ctx.project)];
+  try { names.push(...accountsOf(ctx.harness).konten.map((account) => account.github)); } catch { /* ein beschädigtes Konten-Register meldet die Selbstprüfung */ }
+  return names.some((name) => name && name.toLowerCase() === login?.toLowerCase());
+}
+
 /**
  * Die Belege aus den Kommentaren einer Karte. Wer einen Bericht von super-board schrieb, steht nicht im Kommentar; hat ihn dieser Rechner hinausgehen sehen (guards/board-reports.mjs), kommt es
- * hier dazu: `wer`, und `gebaut`, wenn der Schreiber die Karte selbst gebaut hat. Passen mehrere, gilt der genaueste Anfang, und im Zweifel für den Bericht.
+ * hier dazu: `wer`, und `gebaut`, wenn der Schreiber die Karte selbst gebaut hat. Passen mehrere, gilt der genaueste Anfang, und im Zweifel für den Bericht. Kommt er von einem Konto dieses Rechners,
+ * ohne dass ihn hier jemand hinausgehen sah (`ungesehen`), schrieb ihn ein eigenes Skript an der Sperre vorbei; von fremden Konten zählt er.
  */
 export function evidences(ctx, { repo, nummer }, comments) {
   const seen = store.all(ctx.harness).flatMap((record) => (record.berichte ?? []).filter((report) => report.repo === repo.toLowerCase() && [nummer, null].includes(report.nummer))
@@ -60,7 +71,8 @@ export function evidences(ctx, { repo, nummer }, comments) {
     const found = evidence(entry);
     if (found && "sitzung" in found) return found.mensch ? found : { ...found, ...writerOf(ctx, { repo, nummer }, found) };
     const by = found && !markOf(entry.body) ? writer(entry.body) : null;
-    return by ? { ...found, wer: by.wer, gebaut: by.gebaut } : found;
+    if (by) return { ...found, wer: by.wer, gebaut: by.gebaut };
+    return found && found.art !== "rueckgabe" && "wer" in found && isOurs(ctx, entry.author?.login) ? { ...found, ungesehen: true } : found;
   }).filter(Boolean);
 }
 
@@ -75,7 +87,7 @@ export function nextRound(entries, max) {
 export function valid(entries, { geaendert = null, danach }) {
   const since = entries.filter((entry) => entry.art === "rueckgabe").map((entry) => entry.zeit).concat(geaendert ?? "").sort().at(-1);
   const agents = onBoard(danach);
-  const fits = (entry, typ) => entry.mensch || !agents || (entry.typ === typ && !entry.gebaut && !entry.unbekannt);
+  const fits = (entry, typ) => entry.mensch || !agents || (entry.typ === typ && !entry.gebaut && !entry.unbekannt && !entry.ungesehen);
   const all = (art, typ) => entries.filter((entry) => entry.art === art && fits(entry, typ));
   const fresh = (art, typ) => all(art, typ).filter((entry) => entry.zeit >= since);
   const checks = fresh("pruefung", "pruefer");
@@ -92,9 +104,11 @@ export function demandProof(nummer, entries, { geaendert, danach }) {
   const found = valid(entries, { geaendert, danach });
   if (found.test && found.pruefung) return found;
   const agents = onBoard(danach);
-  const last = (art) => (agents && entries.findLast((entry) => entry.art === art && (entry.gebaut || entry.unbekannt))) || {};
+  const last = (art) => (agents && entries.findLast((entry) => entry.art === art && (entry.gebaut || entry.unbekannt || entry.ungesehen))) || {};
+  const left = (art) => { const open = entries.findLast((entry) => (entry.art === "offen" ? entry.fuer : entry.art) === art); return open?.art === "offen" ? ` Im letzten Bericht dazu steht noch etwas offen${open.text ? `: „${open.text}“` : ""}; darum zählt er nicht.` : ""; };
   const own = (art) => (last(art).gebaut ? " Den Bericht dazu hat jemand geschrieben, der selbst an der Karte gebaut hat; er zählt nicht."
-    : last(art).unbekannt ? " Der Bericht dazu nennt eine Sitzung oder einen Agenten, den dieser Harness nicht kennt; er zählt nicht." : "");
+    : last(art).unbekannt ? " Der Bericht dazu nennt eine Sitzung oder einen Agenten, den dieser Harness nicht kennt; er zählt nicht."
+      : last(art).ungesehen ? " Der Bericht dazu kommt von einem Konto dieses Rechners, aber keine Sitzung hier hat ihn geschrieben (zum Beispiel ein eigenes Skript); er zählt nicht." : "") + left(art);
   const old = (word) => `${word} ist älter als die letzte Änderung oder Rückgabe der Karte.`;
   if (!found.test) {
     throw new HarnessError(`An Karte ${nummer} steht kein gültiger Test${agents ? " eines Testers" : ""}.${own("test")}${found.altTest ? ` ${old("Der vorhandene")}` : ""} ${agents ? "Starte dafür einen eigenen Agenten (tester)." : `Geh die Kriterien durch und schreib „harness karte bericht ${nummer} --getestet <je Punkt: getan, gesehen>“.`}`, "KEIN_TEST");

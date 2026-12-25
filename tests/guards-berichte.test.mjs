@@ -7,6 +7,7 @@ import { demandProof, evidences } from "../mod/core/cards/proof.mjs";
 import { handle as way } from "../mod/core/guards/way.mjs";
 import { handle as hook } from "../mod/core/hook.mjs";
 import * as store from "../mod/core/sessions/store.mjs";
+import { logins } from "./accounts-helpers.mjs";
 import { setup, superBoard } from "./cards-helpers.mjs";
 import { source, write } from "./helpers.mjs";
 
@@ -162,7 +163,7 @@ test("Steht die Sperre auf Hinweis, landen die eigenen Berichte auf GitHub; die 
   assert.equal(s.github.issues.get(1).offen, false);
 });
 
-test("Weiß der Harness nicht, wer einen Bericht schrieb, zählt er weiter; auf dem einfachen Weg ändert sich nichts", async (t) => {
+test("Kommt ein Bericht von einem fremden Konto, zählt er weiter; auf dem einfachen Weg ändert sich nichts", async (t) => {
   const s = await built(t, { stufe: "aus" });
   const key = { repo: "acme/alpha", nummer: 1 };
   s.github.comment(1, QA);
@@ -172,6 +173,40 @@ test("Weiß der Harness nicht, wer einen Bericht schrieb, zählt er weiter; auf 
   await s.post(`gh issue comment 1 --body "${QA}"`);
   assert.throws(() => demandProof(1, list(), { geaendert: null, danach: "software" }), { code: "KEIN_TEST" });
   assert.ok(demandProof(1, list(), { geaendert: null, danach: "einfach" }).test);
+});
+
+test("Ein Bericht von einem Konto dieses Rechners, den hier niemand hinausgehen sah, zählt nicht: So umgeht kein eigenes Skript die Sperre", async (t) => {
+  const s = await built(t);
+  logins(s.harness, "person", { gh: "Ich-Selbst" });
+  logins(s.harness, "agent", { gh: "robo" });
+  const list = () => evidences(s.ctx(), { repo: "acme/alpha", nummer: 1 }, s.github.issues.get(1).comments.map((id) => s.github.comments.get(id)));
+  const proof = (danach = "erweitert") => demandProof(1, list(), { geaendert: null, danach });
+  for (const login of ["ich-selbst", "robo"]) for (const text of [QA, REVIEW]) s.github.comment(1, text, login);
+  assert.throws(proof, (error) => error.code === "KEIN_TEST" && /kommt von einem Konto dieses Rechners, aber keine Sitzung hier hat ihn geschrieben/u.test(error.message));
+  assert.ok(proof("einfach").pruefung, "auf dem einfachen Weg testet und prüft die Sitzung selbst");
+  // Derselbe Bericht aus einem Lauf hier: Der Hook hat ihn gesehen.
+  await s.post(`gh issue comment 1 --body "${QA}"`, agent("a-1"));
+  assert.ok(list().some((entry) => entry.art === "test" && !entry.ungesehen));
+  assert.throws(proof, { code: "KEINE_PRUEFUNG" });
+  s.github.comment(1, REVIEW, "kollege");
+  assert.ok(proof().pruefung, "der Prüfer auf einem anderen Rechner");
+});
+
+test("Auch über das Werkzeug einer Verbindung zu GitHub schreibt die Sitzung keinen Bericht; der eines eigenen Agenten geht durch und wird gemerkt", async (t) => {
+  const s = await built(t);
+  const send = (tool, input, who = {}) => way({ tool_name: tool, tool_input: input }, { ...s.ctx(), ...who });
+  const place = { owner: "acme", repo: "alpha", issue_number: 1 };
+  for (const [tool, input] of [
+    ["mcp__github__add_issue_comment", { ...place, body: QA }], ["mcp__9f2a__createComment", { repo: "acme/alpha", issueNumber: "1", body: `${REVIEW}\n\nMehr dazu.` }],
+    ["mcp__x__graphql", { query: `mutation{addComment(input:{subjectId:"I_1",body:"${QA}"}){clientMutationId}}` }], ["mcp__x__graphql", { query: "mutation($b:String!){addComment(input:{subjectId:\"I_1\",body:$b}){clientMutationId}}", variables: { b: QA } }],
+  ]) assert.match((await send(tool, input))?.block ?? "", /Diese Sitzung schreibt ihn nicht selbst/u, JSON.stringify(input));
+  for (const [tool, input] of [
+    ["mcp__github__add_issue_comment", { ...place, body: `Ab jetzt schreibt „${QA}“ nur der Tester.` }], ["mcp__github__add_issue_comment", { ...place, body: "" }], ["mcp__github__add_issue_comment", { owner: "fremd", repo: "repo", issue_number: 1, body: QA }],
+    ["mcp__github__search_issues", { ...place, query: QA }],
+  ]) assert.equal(await send(tool, input), null, JSON.stringify(input));
+  assert.deepEqual(s.seen(), []);
+  assert.equal(await send("mcp__github__add_issue_comment", { ...place, body: QA }, agent("a-t", "rootwork-harness:tester")), null);
+  assert.deepEqual(s.seen().map(({ repo, nummer, rolle, agent: who, zeile }) => ({ repo, nummer, rolle, who, zeile })), [{ repo: "acme/alpha", nummer: 1, rolle: "qa", who: "a-t", zeile: QA }]);
 });
 
 test("Über den echten Hook: Die Sitzung wird angehalten, ein Agent aus einem Lauf nicht", async (t) => {

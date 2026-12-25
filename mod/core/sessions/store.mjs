@@ -115,7 +115,7 @@ export function openCard(record, card) {
   record.fertig = (record.fertig ?? []).filter((entry) => !same(entry, card));
   delete record.karte; delete record.stand; delete record.hinweis; delete record.ohneKarte;
 }
-/** Die Läufe von super-board, die diese Sitzung gestartet hat, der jüngste zuerst: in jedem Projekt höchstens einer. */
+/** Die Läufe von super-board, die diese Sitzung gestartet hat und von denen noch etwas läuft, der jüngste zuerst. */
 export const runsOf = (record) => [record?.lauf, ...(record?.laeufe ?? [])].filter(Boolean);
 /** Ob die Karte in einem Lauf von super-board steckt, den diese Sitzung gestartet hat (software/launch.mjs): Dort ist sie für das Agentenkonto beansprucht, nicht für die eigene Anmeldung. */
 export const inRun = (record, { projekt, nummer }) => runsOf(record).some((lauf) => lauf.projekt === projekt && lauf.karten.includes(nummer));
@@ -150,5 +150,7 @@ const saidType = (record) => (record?.typ === "orchestrator" && givenType(record
 export const typeOf = (record) => startedAs(record) ?? saidType(record) ?? givenType(record);
 /** Ob dieser Typ nur die Vorgabe des Harness ist. */
 export const isGuess = (record) => givenType(record) !== null && saidType(record) === null;
+/** Ob in dieser Sitzung der Mensch schreibt: kein Agent, kein eigener Lauf ohne Menschen davor und nicht als Bauer, Tester, Planer oder Helfer gestartet. Sich selbst so zu nennen zählt nicht. */
+export const byHuman = (record, { agent, agentType }) => !agent && record?.bedient !== false && [null, "orchestrator"].includes(pluginType(agentType) ?? startedAs(record) ?? givenType(record));
 /** Ob eine andere Sitzung diese hier nur zum Lesen oder Recherchieren gestartet hat: Dann ist sie Helfer für genau diesen Auftrag, nicht die Sitzung des Menschen. */
 export const isHelper = (record) => isGuess(record) && givenType(record) === "sitzung";

@@ -65,6 +65,21 @@ test("Die Seite zeigt importierte Projekte aus GitHub und die übrigen aus ihrer
   assert.deepEqual(stand(mit(h, h.github, {})).karten, 5);
 });
 
+test("Zuständige stehen mit ihrem Namen auf der Seite, nicht als frühere Person; zwei Boards mit gleichem Namen bleiben zu unterscheiden", async (t) => {
+  const h = harness(t);
+  const [karte, abnahme] = ["✨ [feature] raum: Angebote holen", "Abnahme Projektphase: Räume"].map((titel) => [...h.github.issues.values()].find((issue) => issue.title === titel));
+  karte.assignees = ["zoe", "anna"];
+  abnahme.assignees = ["anna"];
+  h.github.boards[0].title = "Beispielprojekt (noch nicht importiert)";
+  const { PERSONEN, PROJEKTE } = block(fs.readFileSync((await bauen(mit(h, h.github, {}))).datei, "utf8"));
+  assert.deepEqual(PERSONEN, [{ id: "anna", name: "anna", admin: false }, { id: "zoe", name: "zoe", admin: false }]);
+  const zweit = PROJEKTE.find((p) => p.ID === "zweit");
+  assert.deepEqual(zweit.KARTEN.map((entry) => entry.besitzer).filter(Boolean), [["zoe", "anna"]]);
+  assert.deepEqual(zweit.PROJEKTPHASEN.map((phase) => phase.abnahme?.besitzer).filter(Boolean), [["anna"]]);
+  assert.deepEqual(projektFehler(zweit), []);
+  assert.deepEqual(PROJEKTE.map((p) => p.TITEL).toSorted(), ["Beispielprojekt (noch nicht importiert) (beispiel)", "Beispielprojekt (noch nicht importiert) (zweit)"]);
+});
+
 test("Auch ein Projekt mit mehr als tausend Karten steht ganz auf der Seite; bricht GitHub mittendrin ab, steht der Grund da", async (t) => {
   const h = harness(t);
   for (let n = h.github.issues.length; n < 1040; n += 1) h.github.add({ titel: `Karte ${n + 1}` });

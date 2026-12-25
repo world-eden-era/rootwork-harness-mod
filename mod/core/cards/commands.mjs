@@ -68,7 +68,7 @@ function before(value) {
 }
 
 /** Warum der Wortlaut an einer Karte sie nicht freigibt. */
-const noOrder = (belegt) => `Der Wortlaut ${belegt ? "ist kein Auftrag, nur ein Gruß, ein Dank oder eine Frage" : "steht in keiner Sitzung dieses Harness"}; darum gilt die Karte noch nicht als Auftrag des Menschen.`;
+const noOrder = (belegt) => `Der Wortlaut ${belegt ? "ist kein Auftrag, nur ein Gruß, ein Dank, eine Frage oder eine Absage" : "steht in keiner Sitzung dieses Harness"}; darum gilt die Karte noch nicht als Auftrag des Menschen.`;
 /** Damit hält „nach Ready“ nur an, weil dafür jemand anderes zuständig ist oder etwas nachkommt: Die Karte selbst ist in Ordnung. */
 const WAITS = ["NUR_PERSON", "HERKUNFT", "READY_AUS"];
 
@@ -78,7 +78,7 @@ const upper = (name) => name[0].toUpperCase() + name.slice(1);
 const worth = ({ fehler, hinweise }) => [...fehler, ...hinweise].filter((entry) => !/^(?:Der Auftrag fehlt|Im Auftrag fehlt|An der Karte steht kein Plan)/u.test(entry)).join(" ") || (fehler.length ? "reicht nicht" : "reicht");
 
 /** Eine Zeile der Spaltenliste: Nummer, Titel, Zuständige, ob Auftrag und Plan da sind und ob sie zum Arbeiten reichen. */
-const columnRow = (k) => k.unterkarten.gesamt ? `#${k.nummer} ${k.titel} · Auftragskarte: ${k.unterkarten.fertig} von ${k.unterkarten.gesamt} Unterkarten fertig` : `#${k.nummer} ${k.titel} · Weg: ${k.weg} · zuständig: ${k.zustaendige.join(", ") || "niemand"} · Auftrag: ${k.inSpec ? "in der Spec" : k.fehlt.length ? `es fehlt ${k.fehlt.map(upper).join(", ")}` : "da"} · Plan: ${k.plan ? `${k.plan} ${k.plan === 1 ? "Schritt" : "Schritte"}` : "fehlt"} · Güte: ${worth(k.guete)}`;
+const columnRow = (k) => k.unterkarten.gesamt ? `#${k.nummer} ${k.titel} · Auftragskarte: ${k.unterkarten.fertig} von ${k.unterkarten.gesamt} Unterkarten fertig` : `#${k.nummer} ${k.titel} · Weg: ${k.weg} · zuständig: ${k.zustaendige.join(", ") || "niemand"} · Auftrag: ${k.inSpec ? "in der Spec" : k.fehlt.length ? `es fehlt ${k.fehlt.map(upper).join(", ")}` : k.beauftragt ? "da" : "ohne Wortlaut des Menschen"} · Plan: ${k.plan ? `${k.plan} ${k.plan === 1 ? "Schritt" : "Schritte"}` : "fehlt"} · Güte: ${worth(k.guete)}`;
 
 async function inColumn(ctx, spalte) {
   if (!spalte) throw new HarnessError("Es fehlt die Spalte, zum Beispiel --spalte Ready.", "SPALTE_FEHLT");

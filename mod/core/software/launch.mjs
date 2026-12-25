@@ -9,7 +9,7 @@ import { withLock } from "../lib/lock.mjs";
 import { runtimeDir, terminalCommand } from "../lib/root.mjs";
 import { effective, value } from "../lib/settings.mjs";
 import { busyCards } from "../sessions/index.mjs";
-import { update } from "../sessions/store.mjs";
+import { read, runsOf, update } from "../sessions/store.mjs";
 import { freeGb } from "../system/memory.mjs";
 import { refresh } from "./commands.mjs";
 import { gap } from "./config.mjs";
@@ -21,10 +21,10 @@ const names = (cards) => cards.map((card) => `#${card.number}`).join(", ");
 const LANES = ["bauer", "tester", "pruefer", "vorpruefung"];
 
 /** Wie viele Karten jetzt dazukommen dürfen, und warum nicht mehr. */
-function room(ctx, { projekt, repo, cards }, free) {
+function room(ctx, { repo, cards }, free) {
   const gleichzeitig = value(ctx.settings, "board.gleichzeitig");
   const own = cards.map((card) => `${repo}#${card.number}`.toLowerCase());
-  const others = [...busyCards(ctx, { abgeloest: projekt })].filter((key) => !own.includes(key));
+  const others = [...busyCards(ctx)].filter((key) => !own.includes(key));
   const byNumber = Math.max(0, gleichzeitig - others.length);
   const perCard = value(ctx.settings, "speicher.sitzungGb");
   const floor = ctx.settings.untergrenzeGb;
@@ -51,16 +51,34 @@ function against(card, found) {
 /** Der kurze Zusatz zu den Skills von super-board, je Agententyp und für die Vorprüfung; nur, was ein Testlauf als nötig gezeigt hat (docs/testlauf-ohne-code.md). */
 const addition = (type) => readText(path.join(import.meta.dirname, "zusatz", `${type}.md`))?.replaceAll("\r", "").trim() || null;
 
+const WAITING = ["Done", "Blocked", "Backlog"];
+/**
+ * Merkt an den früheren Runden dieser Sitzung in diesem Projekt, welche ihrer Karten vorbei sind; die übrigen zählen weiter und gehören ihr weiter. Das Ende eines Laufs meldet niemand, aber das
+ * Board zeigt es: Die Karte ist zu, liegt, wo niemand arbeitet, oder ist wieder in Ready, nachdem ihr Agent schon da war. Lässt sie sich nicht lesen, läuft sie noch.
+ */
+async function settle(ctx, projekt) {
+  const mine = (record) => runsOf(record).filter((lauf) => lauf.projekt === projekt);
+  const running = [...new Set(mine(ctx.session ? read(ctx.harness, ctx.session) : null).flatMap((lauf) => lauf.karten.filter((nummer) => !lauf.vorbei?.includes(nummer))))];
+  const found = await Promise.all(running.map((nummer) => readCard(ctx, { projekt, nummer }).catch(() => null)));
+  if (!found.some(Boolean)) return;
+  await update(ctx.harness, ctx.session, (record) => {
+    for (const lauf of mine(record)) {
+      const over = (card) => card && lauf.karten.includes(card.nummer) && (!card.offen || WAITING.includes(card.spalte) || (card.spalte === "Ready" && lauf.begonnen?.includes(card.nummer)));
+      lauf.vorbei = [...new Set([...(lauf.vorbei ?? []), ...found.filter(over).map((card) => card.nummer)])];
+    }
+  });
+}
+
 /**
  * Ab hier gehören die Karten dieser Sitzung: Ihre Agenten dürfen sie beginnen und abhaken (sessions/store.mjs), und sie zählen für jeden weiteren Start mit. Gezählt und gemerkt wird in einem
  * Zug, sonst kämen zwei Läufe, die im selben Augenblick starten, beide durch. Liefert den Satz, warum es nicht geht, oder null.
  */
 const claim = (ctx, { projekt, repo, cards }, free) => withLock(path.join(runtimeDir(ctx.harness), "locks"), "laufstart", async () => {
-  const full = room(ctx, { projekt, repo, cards }, free);
+  const full = room(ctx, { repo, cards }, free);
   if (full || !ctx.session) return full;
   await update(ctx.harness, ctx.session, (record) => {
-    // Ein Lauf in einem anderen Projekt geht daneben weiter.
-    record.laeufe = [record.lauf, ...(record.laeufe ?? [])].filter((lauf) => lauf && lauf.projekt !== projekt).slice(0, 5);
+    // Ein Lauf in einem anderen Projekt geht daneben weiter, eine frühere Runde in diesem, solange noch eine ihrer Karten läuft.
+    record.laeufe = runsOf(record).filter((lauf) => lauf.projekt !== projekt || lauf.karten.some((nummer) => !lauf.vorbei?.includes(nummer))).slice(0, 5);
     record.lauf = { projekt, karten: cards.map(({ number }) => Number(number)), titel: Object.fromEntries(cards.map(({ number, title }) => [number, title])), repo, zeit: Date.now(), gesehen: [] };
   });
   return null;
@@ -92,6 +110,7 @@ export async function check(ctx, { args, dir }, { free = freeGb } = {}) {
   const cards = Array.isArray(input?.cards) ? input.cards.filter((card) => Number(card?.number)) : [];
   if (!cards.length) return null;
   const run = { projekt, repo: await githubRepo(dir), cards };
+  await settle(ctx, projekt);
 
   let found;
   try { found = await Promise.all(cards.map((card) => readCard(ctx, { projekt, nummer: card.number }))); }

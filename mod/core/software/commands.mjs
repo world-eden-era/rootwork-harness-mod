@@ -175,6 +175,14 @@ export async function ensure(ctx, id) {
 }
 
 /** Für die Selbstprüfung: die Projekte, in denen Dateien der Einrichtung noch nicht eingecheckt sind, als [{ id, dir, satz }]. */
+/** Ob jede dieser Dateien (ganze Pfade) vom Einrichten in diesem Projekt stammt. */
+export function areSetUp(ctx, id, files) {
+  const record = readJson(recordFile(ctx, id));
+  const dir = projectDir(ctx.harness, ctx.settings, id);
+  const own = new Set([...Object.keys(record?.created ?? {}), ...Object.keys(record?.changed ?? {})].map((rel) => comparable(path.join(dir, rel))));
+  return files.every((file) => own.has(comparable(file)));
+}
+
 export async function unsavedSetups(ctx) {
   let known = [];
   try { known = fs.readdirSync(recordDir(ctx)).filter((name) => name.endsWith(".json")).map((name) => name.slice(0, -5)).sort(); } catch { /* noch nirgends eingerichtet */ }

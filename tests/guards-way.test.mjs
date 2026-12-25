@@ -7,11 +7,12 @@ import { handle as hook } from "../mod/core/hook.mjs";
 import { handle as way } from "../mod/core/guards/way.mjs";
 import { claimsDone, handle as atStop } from "../mod/core/guards/way-stop.mjs";
 import { handle as identity } from "../mod/core/sessions/pre-tool.mjs";
+import { runtimeDir } from "../mod/core/lib/root.mjs";
 import { knownTool } from "../mod/core/lib/tools.mjs";
 import { cardRef } from "../mod/core/sessions/index.mjs";
 import * as store from "../mod/core/sessions/store.mjs";
 import { setup } from "./cards-helpers.mjs";
-import { git, makeRepo, source } from "./helpers.mjs";
+import { git, makeRepo, source, write } from "./helpers.mjs";
 
 const file = (name, tool = "Write") => ({ tool_name: tool, tool_input: { file_path: name } });
 const EINFACH = { settings: { harness: { arbeitsweg: "einfach" } } };
@@ -155,7 +156,10 @@ test("ausliefern: erst abhaken; mit der abgeschlossenen Karte geht es, ohne Kart
   assert.equal(await way(shell("git merge origin/main"), s.ctx()), null, "den Stand von GitHub nachziehen");
   assert.equal(await way(shell("git push origin neu"), s.ctx()), null, "ein anderer Zweig");
   assert.match((await way(shell("vercel --prod"), s.ctx())).block, /offen/u);
-  assert.match((await way({ tool_name: "mcp__a3__apply_migration", tool_input: { project_id: "p", query: "create table x()" } }, s.ctx())).block, /offen/u);
+  // Die Datenbank ändert man mitten in der Karte; das Ja des Menschen dazu verlangt eine andere Sperre.
+  const database = { tool_name: "mcp__a3__apply_migration", tool_input: { project_id: "p", query: "create table x()" } };
+  assert.equal(await way(database, s.ctx()), null);
+  assert.match((await way(database, s.ctx({ sitzung: "s-ohne" }))).block, /gehört eine Karte/u);
   await s.run(["karte", "haken", "1", "1", "2"]);
   assert.equal(await way(push, s.ctx()), null);
   await s.run(["karte", "bericht", "1", "--getestet", "Sortiert, gesehen im Browser."]);
@@ -163,6 +167,47 @@ test("ausliefern: erst abhaken; mit der abgeschlossenen Karte geht es, ohne Kart
   await s.run(["karte", "abschliessen", "1"]);
   assert.equal(await way(push, s.ctx()), null, "hochgeladen wird oft erst nach dem Abschluss");
   assert.match((await way(push, s.ctx({ sitzung: "s-ohne" }))).block, /Zum Ausliefern gehört eine Karte/u);
+});
+
+test("ausliefern, wenn schon die nächste Karte läuft: nur, solange von ihr nichts dabei ist", async (t) => {
+  const s = await working(t, EINFACH);
+  await s.run(["karte", "haken", "1", "1", "2"]);
+  await s.run(["karte", "bericht", "1", "--getestet", "Sortiert, gesehen im Browser."]);
+  await s.run(["karte", "bericht", "1", "--geprueft", "Gegen den Auftrag gelesen."]);
+  await s.run(["karte", "abschliessen", "1"]);
+  await s.run(s.karte());
+  await s.frei(2);
+  await s.run(["karte", "beginnen", "2"]);
+  const begun = (seit) => store.update(s.harness, "s-1", (record) => { for (const card of record.karten) card.seit = seit; });
+  const push = shell("git push origin main");
+  await begun(Date.now() + 60000);
+  assert.equal(await way(push, s.ctx()), null, "der letzte Commit gehört noch zur fertigen Karte");
+  const ready = git(s.dir, "rev-parse", "HEAD");
+  git(s.dir, "commit", "-q", "--allow-empty", "-m", "Neue Arbeit");
+  await begun(Date.now() - 60000);
+  const { block } = await way(push, s.ctx());
+  assert.match(block, /An der Karte 2 sind noch 2 Schritte offen.*Willst du nur die fertige Karte 1 hochladen, nenn im Befehl den letzten Commit davor \(„git push origin <Commit>:main“\)/u);
+  await begun(Date.now() + 60000);
+  assert.equal(await way(shell(`git push origin ${ready}:main`), s.ctx()), null);
+});
+
+test("Was das Einrichten von super-board angelegt hat, lässt sich ohne Karte einchecken und hochladen; mit etwas anderem dabei nicht", async (t) => {
+  // Commits hält die Sperre nur in eingetragenen Projekten an.
+  const s = setup(t, { settings: { ...EINFACH.settings, projekte: { alpha: {} } } });
+  git(s.dir, "update-ref", "refs/remotes/origin/main", "HEAD");
+  write(path.join(runtimeDir(s.harness), "software", "alpha.json"), { installed: true, created: { ".claude/bin/super-board-run.sh": "x" }, changed: { ".claude/settings.json": "y" }, excluded: [] });
+  for (const name of [".claude/bin/super-board-run.sh", ".claude/settings.json"]) write(path.join(s.dir, name), "{}\n");
+  const all = shell("git add -A && git commit -m Einrichtung");
+  assert.equal(await way(all, s.ctx()), null);
+  git(s.dir, "add", "-A");
+  git(s.dir, "commit", "-q", "-m", "Einrichtung");
+  const push = shell("git push origin main");
+  assert.equal(await way(push, s.ctx()), null, "sonst begänne in einem leeren Projekt nie ein Lauf");
+  write(path.join(s.dir, "seite.html"), "<p>neu</p>\n");
+  assert.match((await way(all, s.ctx()))?.block ?? "", /Karte/u);
+  git(s.dir, "add", "-A");
+  git(s.dir, "commit", "-q", "-m", "Mehr");
+  assert.match((await way(push, s.ctx()))?.block ?? "", /Zum Ausliefern gehört eine Karte/u);
 });
 
 test("ausliefern über einen Pull Request: es zählt die Karte, die er schließt", async (t) => {

@@ -122,11 +122,18 @@ test("liste --spalte zeigt die offenen Karten der Spalte mit Zuständigen, Auftr
   const found = await s.run(["karte", "liste", "--spalte", "ready", "--projekt", "alpha"]);
   assert.equal(found.satz, "3 offene Karten in Ready.");
   assert.equal(found.text, [
-    "#1 Liste sortieren · Weg: erweitert · zuständig: niemand · Auftrag: da · Plan: 2 Schritte · Güte: reicht",
+    "#1 Liste sortieren · Weg: erweitert · zuständig: niemand · Auftrag: ohne Wortlaut des Menschen · Plan: 2 Schritte · Güte: reicht",
     "#2 Alte Karte · Weg: erweitert · zuständig: niemand · Auftrag: es fehlt Intent, Goal, Scope · Plan: fehlt · Güte: reicht nicht",
     "#3 Ticket zur Spec · Weg: erweitert · zuständig: ich, du · Auftrag: in der Spec · Plan: fehlt · Güte: Der Abschnitt „## Blocked by“ fehlt oder ist nicht zu lesen: Es gehört „- None.“ hinein oder je Zeile „- #12 — warum“. Sonst beginnt super-board die Karte nie.",
   ].join("\n"));
   assert.equal(found.daten.abgeschnitten, false);
+  // „da“ heißt: Der Mensch hat sie beauftragt. Problem, Intent, Goal und Scope schreibt eine Sitzung auch selbst.
+  const own = s.github.issues.get(1);
+  const before = own.body;
+  own.body = before.replace("## Auftrag\n", "## Auftrag\n\n**Wortlaut:** Sortier die Liste nach Namen.\n");
+  assert.notEqual(own.body, before);
+  assert.match((await s.run(["karte", "liste", "--spalte", "ready", "--projekt", "alpha"])).text, /^#1 .* Auftrag: da · /u);
+  own.body = before;
   const spec = await s.run(["karte", "ergaenzen", "3", "--intent", "Egal.", "--", "Schritt"]);
   assert.equal(spec.satz, "Nachgetragen an Karte 3: 1 Schritt. Der Auftrag dieser Karte steht in der Spec, dort gehört er hin.");
   // Worauf eine Karte wartet, lässt sich nachtragen; was schon dasteht, bleibt.

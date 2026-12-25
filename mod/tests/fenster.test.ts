@@ -295,6 +295,9 @@ test('Symbole: auf der Desktop-App trägt jeder Knopf Symbol und Wort, das Termi
     for (const knopf of alleKnoten(b, k => k.type === 'Button' && !/^(ebene|board-spalte)/.test(String(k.props?.key)))) {
       expect(alleKnoten(mitSchluessel(b, `${String(knopf.props?.key)}-zeile`), k => k.type === 'Svg'), `${r.kennung} ${String(knopf.props?.key)} hat ein Symbol`).toHaveLength(1)
       expect(textVon(knopf), `${r.kennung} ${String(knopf.props?.key)} hat ein Wort`).not.toBe('')
+      // Ein Vorleseprogramm sagt das Wort einmal: Das Symbol trägt es nur, wenn es am Knopf gekürzt steht.
+      const symbol = alleKnoten(mitSchluessel(b, `${String(knopf.props?.key)}-zeile`), k => k.type === 'Svg')[0]
+      expect(String(symbol?.props?.alt).trim(), `${r.kennung} ${String(knopf.props?.key)} sagt sein Wort einmal`).not.toBe(textVon(knopf))
     }
   }
   await zuReiter(ui, 'live')

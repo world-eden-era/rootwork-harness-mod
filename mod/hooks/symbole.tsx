@@ -116,7 +116,8 @@ export function knopf(
 ) {
   const { Box, Text, Button } = $.ui.resolve(e)
   const text = kuerze(wort, platz - knopfRand(e))
-  const zeichen = symbol($, e, icon, wort, { farbe: zustand?.iconFarbe, schluessel: `${schluessel}-symbol` })
+  // Sein Wort steht daneben, und ein Vorleseprogramm soll es nicht zweimal sagen; nur ein gekürztes sagt das Symbol ganz.
+  const zeichen = symbol($, e, icon, text === wort ? ' ' : wort, { farbe: zustand?.iconFarbe, schluessel: `${schluessel}-symbol` })
   if (zeichen === null) {
     return (
       <Button key={schluessel} variant={variant} onPress={onPress}>
