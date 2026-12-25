@@ -4,7 +4,7 @@
 // Aufwand, mit denen die Sitzung wirklich läuft, und ihre Karte als Knopf, der sie öffnet: Dort steht der volle Titel. Ohne Karte steht dort nichts.
 // Symbole statt Schrift (Owner 19.12.2026: „Viel Schrift, keine Symboliken.“): auf der Desktop-App steht vor jedem Wert das Symbol seiner Art. Das Wort dazu steht nur davor, wenn es eingestellt
 // ist (`aussehen.beschriftungApp`, auf dem Terminal, das keine Bilder zeichnet, `aussehen.beschriftungTerminal`) und die Zeile dafür Platz hat. Umgebrochen wird nie. Wird es eng, fällt zuerst
-// die Version weg, dann kürzt sich die Karte bis auf ihre Nummer, dann fallen Name, Modell und Weg weg, ganz statt als Wortrest, zuletzt kürzt sich der Hinweis (breite.ts, `passeEin`);
+// die Version weg, dann kürzt sich die Karte bis auf ihre Nummer, dann fallen Modell, Weg und Name weg, ganz statt als Wortrest, zuletzt kürzt sich der Hinweis (breite.ts, `passeEin`);
 // „Mod“ und der Sitzungstyp bleiben immer stehen.
 // Die Knöpfe sind flach (symbole.tsx, `flach`), damit die Zeile nicht höher ist als ihr Text. Lässt sich der Stand nicht lesen, sagt die Leiste es und hat dafür den Knopf „Neu laden“.
 import type { EngineInterface, RenderInput } from 'claude-code'
@@ -25,8 +25,8 @@ import { leseKarten, leseLauf, leseLokal, leseStandFehler, setzeReiter } from '.
 
 type Angabe = { kennung: string; icon: SymbolName; was: string; wert: string; mindestens: number; rang: number; onPress?: () => unknown }
 
-/** Was zuerst weicht, wenn es eng wird: die kleinste Zahl zuerst. Der Hinweis sagt etwas, das man noch nicht weiß, und der Sitzungstyp soll immer dastehen. */
-const RANG = { version: 0, karte: 1, name: 2, modell: 3, weg: 4, hinweis: 5, typ: 6 } as const
+/** Was zuerst weicht, wenn es eng wird: die kleinste Zahl zuerst. Den Namen nennt der Owner vor dem Rest; der Hinweis sagt etwas, das man noch nicht weiß, und der Sitzungstyp soll immer dastehen. */
+const RANG = { version: 0, karte: 1, modell: 2, weg: 3, name: 4, hinweis: 5, typ: 6 } as const
 
 /** Der Hinweis führt dorthin, wo er im Wortlaut steht. */
 async function zeigeHinweis($: EngineInterface, reiter: Reiter | undefined): Promise<void> {

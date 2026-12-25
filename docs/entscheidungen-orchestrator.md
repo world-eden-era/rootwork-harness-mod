@@ -566,7 +566,7 @@ Laufen mehrere Karten zugleich, geht beim Hochladen nur hinaus, was fertig ist. 
 
 ## Änderung G: In der Live-Ansicht ist jedes Projekt ein Block zum Auf- und Zuklappen
 
-Das Projekt der Sitzung ist oben angeheftet, auch wenn dort gerade niemand arbeitet, und beginnt aufgeklappt. Die anderen folgen nach Namen, beginnen zugeklappt und nennen die Zahl ihrer Karten. Was du klappst, bleibt so, bis die Sitzung endet. Welches Projekt das der Sitzung ist, sagt zuerst deine Wahl am Anfang, dann ihre Karte, dann der Ordner, in dem sie steht.
+Das Projekt der Sitzung ist oben angeheftet, auch wenn dort gerade niemand arbeitet, und beginnt aufgeklappt. Die anderen folgen nach Namen, beginnen zugeklappt und nennen die Zahl ihrer Karten. Was du klappst, bleibt so, bis die Sitzung endet. Welches Projekt das der Sitzung ist, sagt zuerst die Karte, an der sie arbeitet, dann deine Wahl am Anfang, dann der Ordner, in dem sie steht. Oben heißt: als erstes in der Liste. Beim Rollen wandert es mit, denn auf der Desktop-App kann ein Mod nichts am Rand festhalten.
 
-**Warum:** Dein Wort vom 25.12.2026: „projekte in live ansicht nicht auf und zu klappbar, projekt der session muss immer oben angeheftet sein“. Dass die anderen zugeklappt beginnen, ist von mir: Bei dir hatte ein einziges anderes Projekt 29 Karten in Arbeit und schob alles nach unten.
+**Warum:** Dein Wort vom 25.12.2026: „projekte in live ansicht nicht auf und zu klappbar, projekt der session muss immer oben angeheftet sein“. Dass die anderen zugeklappt beginnen und die Karte vor der Wahl zählt, ist von mir: Sonst läge die Karte, an der gerade gearbeitet wird, in einem zugeklappten Block. Bei dir hatte ein einziges anderes Projekt 29 Karten in Arbeit und schob alles nach unten.
 **Zurücknehmen:** In `mod/hooks/abschnitt-live.tsx` die Vorgabe `offen` auf wahr stellen; dann beginnt alles aufgeklappt.

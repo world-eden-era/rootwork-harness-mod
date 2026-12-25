@@ -47,7 +47,7 @@ let getippt = 0
 function suche($: EngineInterface, text: string): void {
   getippt += 1
   const nummer = getippt
-  $.clock.after(SUCHE_WARTET_MS, () => (nummer === getippt ? aendereLiveAnsicht($, { suche: text.trim(), mehr: {}, klappSuche: {} }) : undefined))
+  $.clock.after(SUCHE_WARTET_MS, () => (nummer === getippt ? aendereLiveAnsicht($, () => ({ suche: text.trim(), mehr: {}, klappSuche: {} })) : undefined))
 }
 
 export async function zeichneLive($: EngineInterface, e: RenderInput<'Pane'>, lokal: Lokal) {
@@ -122,9 +122,9 @@ export async function zeichneLive($: EngineInterface, e: RenderInput<'Pane'>, lo
 
   const projekt = ([name, karten]: [string, Karte[]]) => {
     const schluessel = `live-projekt-${name}`
-    const offen = ansicht[geklappt][name] ?? (sucht || name === eigenes || projekte.length === 1)
+    const offen = ansicht[geklappt][name] ?? (sucht || name === eigenes)
     const gelesen = stand.fehler === null && !stand.unlesbar.includes(name)
-    const kopf = karten.length === 0 && !gelesen ? W.live.nichtGelesen(name) : W.live.projekt(name, karten.length)
+    const kopf = karten.length > 0 ? W.live.projekt(name, karten.length) : !gelesen ? W.live.nichtGelesen(name) : sucht ? W.live.keinePasst(name) : W.live.projekt(name, 0)
     const gezeigte = karten.slice(0, hoechstens + (ansicht.mehr[name] ?? 0))
     const uebrige = karten.length - gezeigte.length
     const spalten = [...new Set(gezeigte.map(k => k.spalte ?? null))]
@@ -137,8 +137,8 @@ export async function zeichneLive($: EngineInterface, e: RenderInput<'Pane'>, lo
             `${schluessel}-klappe`,
             offen ? 'chevron-down' : 'chevron-right',
             e.surface === 'desktop' ? kopf : `${offen ? KLAPPE.offen : KLAPPE.zu} ${kopf}`,
-            () => aendereLiveAnsicht($, { [geklappt]: { ...ansicht[geklappt], [name]: !offen } }),
-            { platz: breite, ganz: W.live.klapp(kopf, offen) },
+            () => aendereLiveAnsicht($, alt => ({ [geklappt]: { ...alt[geklappt], [name]: !offen } })),
+            { platz: breite, ganz: W.live.klapp(offen) },
           )}
           {name === eigenes && titel($, e, 'pin', W.live.diesesProjekt, { schluessel: `${schluessel}-angeheftet`, klein: true })}
         </Box>
@@ -167,7 +167,7 @@ export async function zeichneLive($: EngineInterface, e: RenderInput<'Pane'>, lo
               `${schluessel}-mehr-knopf`,
               'chevron-down',
               W.live.weitere(Math.min(uebrige, hoechstens)),
-              () => aendereLiveAnsicht($, { mehr: { ...ansicht.mehr, [name]: (ansicht.mehr[name] ?? 0) + hoechstens } }),
+              () => aendereLiveAnsicht($, alt => ({ mehr: { ...alt.mehr, [name]: (alt.mehr[name] ?? 0) + hoechstens } })),
               { platz: breite },
             )}
           </Box>

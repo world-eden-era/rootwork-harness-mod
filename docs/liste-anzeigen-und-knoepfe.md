@@ -12,7 +12,7 @@
 
 ## 2. Leiste über dem Eingabefeld
 
-Genau eine flache Zeile, rechts ausgerichtet, sie bricht nie um; die Knöpfe haben auf der Desktop-App keinen eigenen Rahmen. Wird es eng, fällt zuerst die Version weg, dann kürzt sich die Karte bis auf ihre Nummer, dann fallen Name, Modell und Weg weg, zuletzt kürzt sich der Hinweis. „Mod“ und der Sitzungstyp bleiben immer stehen.
+Genau eine flache Zeile, rechts ausgerichtet, sie bricht nie um; die Knöpfe haben auf der Desktop-App keinen eigenen Rahmen. Wird es eng, fällt zuerst die Version weg, dann kürzt sich die Karte bis auf ihre Nummer, dann fallen Modell, Weg und Name weg, zuletzt kürzt sich der Hinweis; was danach frei ist, füllt sich wieder. „Mod“ und der Sitzungstyp bleiben immer stehen.
 
 | Platz | Anzeige oder Knopf | Quelle (`fenster lokal`, wenn nicht anders genannt) | Beim Klick |
 | --- | --- | --- | --- |
@@ -51,7 +51,7 @@ Lässt sich der Stand nicht lesen, steht links der Grund und rechts der Knopf �
 | Anzeige oder Knopf | Quelle | Beim Klick |
 | --- | --- | --- |
 | Was der Sitzung zu ihrer Karte fehlt | `karte`, `hinweise` | „Karte öffnen“ |
-| Je Projekt ein Block mit seinem Namen und der Zahl seiner Karten in Arbeit. Das Projekt der Sitzung ist oben angeheftet, auch ohne Karte in Arbeit, und beginnt aufgeklappt; die anderen folgen nach Namen und beginnen zugeklappt | `fenster karten`; das Projekt der Sitzung: `start.projekt`, sonst `karte.projekt`, sonst `projekt` | klappt das Projekt auf oder zu; gilt, bis die Sitzung endet |
+| Je Projekt ein Block mit seinem Namen und der Zahl seiner Karten in Arbeit. Das Projekt der Sitzung ist oben angeheftet, auch ohne Karte in Arbeit, und beginnt aufgeklappt; die anderen folgen nach Namen und beginnen zugeklappt | `fenster karten`; das Projekt der Sitzung: `karte.projekt`, sonst `start.projekt`, sonst `projekt` | klappt das Projekt auf oder zu; gilt, bis die Sitzung endet |
 | Karten in Arbeit eines aufgeklappten Projekts, nach Spalte: Nummer, Titel, wer arbeitet, Weg, Plan als Kästchen, Zahl der Kommentare | `fenster karten` | nichts |
 | Lässt sich ein Projekt nicht lesen: oben der Grund, seine Karten bleiben die von vorher; gab es noch keine, steht „nicht gelesen“ an seinem Kopf | `meldungen` und `unlesbar` aus `fenster karten` | nichts |
 | „keine Meldung seit …“ | `zuletzt` der Karte älter als `live.stillMinuten` | nichts |

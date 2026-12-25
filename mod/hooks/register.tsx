@@ -1,4 +1,4 @@
-// Mod „rootwork-harness“: das Fenster des Rootwork Harness in der Claude-App. Eine schlanke Leiste über dem Eingabefeld (Name „Rootwork Harness“, Version, die Angaben der Sitzung, ein Knopf, der
+// Mod „rootwork-harness“: das Fenster des Rootwork Harness in der Claude-App. Eine schlanke Leiste über dem Eingabefeld (der Name „Harness“, Version, die Angaben der Sitzung, ein Knopf, der
 // das Fenster öffnet) und ein Seitenfenster (öffnet nur auf Wunsch) mit Kopfstreifen und den Reitern Live, Einstellungen, Profile und Harness. Alles, was er zeigt und ändert, geht über die
 // Befehle des Harness (core/cli.mjs, harness.ts); er selbst hält keine zweite Wahrheit.
 // Hooks: session.start (Befehl, Stand lesen), turn.step (Modell und Aufwand der Sitzung), turn.complete (Stand neu lesen), session.end (Takte anhalten), command.run für /rootwork-harness,

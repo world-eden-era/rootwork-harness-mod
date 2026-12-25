@@ -146,8 +146,9 @@ export function leseLiveAnsicht($: EngineInterface): Promise<LiveAnsicht> {
   return read($, liveAnsichtAtom)
 }
 
-export function aendereLiveAnsicht($: EngineInterface, teil: Partial<LiveAnsicht>): Promise<unknown> {
-  return update($, liveAnsichtAtom, alt => ({ ...alt, ...teil }))
+/** `teil` rechnet mit dem Stand beim Schreiben, nicht mit dem gezeichneten: Zwei schnelle Klicks zählen beide. */
+export function aendereLiveAnsicht($: EngineInterface, teil: (alt: LiveAnsicht) => Partial<LiveAnsicht>): Promise<unknown> {
+  return update($, liveAnsichtAtom, alt => ({ ...alt, ...teil(alt) }))
 }
 
 export function leseStartArbeit($: EngineInterface): Promise<StartArbeit> {

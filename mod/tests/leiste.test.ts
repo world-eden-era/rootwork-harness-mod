@@ -1,6 +1,7 @@
 // Tests der Leiste über dem Eingabefeld: genau eine flache Zeile, rechtsbündig, in jeder Breite (Owner 25.12.2026 zu den zwei Zeilen davor: „das nimmt immer noch zuviel platz ein“), der volle Kartentitel hinter einem Klick, und ein Satz mit Knopf, wenn sich der Stand nicht lesen lässt.
 import { expect } from 'claude-code/testing'
 
+import { passeEin, zellen } from '../hooks/breite'
 import { FENSTER_ID } from '../hooks/kennung'
 import { W } from '../hooks/woerter'
 import { lege, reihenBreite } from './auslegung'
@@ -55,7 +56,7 @@ test('Leiste: genau eine Zeile, die in jeder Breite in ihren Platz passt, mit fl
   }
 })
 
-test('Leiste: wird es eng, fällt zuerst die Version weg, dann kürzt sich die Karte, dann fallen Name, Modell und Weg ganz weg, nie bleibt ein Wortrest; ohne Karte steht dort nichts', async ($, on) => {
+test('Leiste: wird es eng, fällt zuerst die Version weg, dann kürzt sich die Karte, dann fallen Modell, Weg und Name ganz weg, nie bleibt ein Wortrest; ohne Karte steht dort nichts', async ($, on) => {
   const w = await starte($, on)
   await strom($)
   const unten = async (breite: number): Promise<string[]> => {
@@ -67,9 +68,10 @@ test('Leiste: wird es eng, fällt zuerst die Version weg, dann kürzt sich die K
   const kurz = 'Arbeitsspeicher knapp +1'
   expect(await unten(160)).toEqual(['Bauer', 'Einfacher Weg', 'Sonnet · Hoch', '#12 Frontend-Prototyp des Plugins', W.leisteName, '0.2.0', 'Arbeitsspeicher knapp · 2 Hinweise', 'Mod'])
   expect(await unten(120)).toEqual(['Bauer', 'Einfacher Weg', 'Sonnet · Hoch', expect.stringMatching(/^#12 F.*…$/), W.leisteName, 'Arbeitsspeicher knapp · 2 Hinweise', 'Mod'])
-  expect(await unten(100)).toEqual(['Bauer', 'Einfacher Weg', 'Sonnet · Hoch', '#12…', kurz, 'Mod'])
-  expect(await unten(80)).toEqual(['Bauer', 'Einfacher Weg', '#12…', kurz, 'Mod'])
-  expect(await unten(62)).toEqual(['Bauer', '#12…', kurz, 'Mod'])
+  const karte = expect.stringMatching(/^#12.*…$/)
+  expect(await unten(100)).toEqual(['Bauer', 'Einfacher Weg', karte, W.leisteName, kurz, 'Mod'])
+  expect(await unten(80)).toEqual(['Bauer', karte, W.leisteName, kurz, 'Mod'])
+  expect(await unten(60)).toEqual(['Bauer', karte, kurz, 'Mod'])
   w.stand.lokal.karte = null
   const fenster = await oeffne($, w)
   await fenster.unmount()
@@ -77,6 +79,30 @@ test('Leiste: wird es eng, fällt zuerst die Version weg, dann kürzt sich die K
   const ui = await mountLeiste($, 'desktop')
   expect(gibt(await ui.drawn(), 'leiste-karte')).toBe(false)
   await ui.unmount()
+})
+
+test('Leiste: bei keiner Breite ist sie zu breit, und nie fehlt etwas, das noch hineinpasste', () => {
+  const stuecke = [
+    { text: 'Bauer', rand: 3, rang: 6, mindestens: 4 },
+    { text: 'Einfacher Weg', rand: 3, rang: 3, mindestens: 0 },
+    { text: 'Sonnet · Hoch', rand: 3, rang: 2, mindestens: 0 },
+    { text: '#12 Frontend-Prototyp', rand: 5, rang: 1, mindestens: 4 },
+    { text: 'Harness', rand: 0, rang: 4, mindestens: 0 },
+    { text: '0.2.0', rand: 0, rang: 0, mindestens: 0 },
+    { text: '3 Hinweise', rand: 5, rang: 5, mindestens: 4 },
+  ]
+  for (let platz = 8; platz <= 110; platz++) {
+    const texte = passeEin(stuecke, platz, 2)
+    const da = texte.flatMap((t, i) => (t === null ? [] : [zellen(t) + stuecke[i]!.rand]))
+    const frei = platz - da.reduce((summe, b) => summe + b, 0) - 2 * (da.length - 1)
+    expect(frei, String(platz)).toBeGreaterThanOrEqual(0)
+    stuecke.forEach(({ text, rand, mindestens }, i) => {
+      const jetzt = texte[i] ?? null
+      if (jetzt === null) expect(frei - 2 - rand, `${platz}: ${text}`).toBeLessThan(mindestens || zellen(text))
+      // Ein Leerzeichen vor dem „…“ fällt weg, darum darf eine Zelle übrig sein.
+      else if (jetzt !== text) expect(frei, `${platz}: ${text}`).toBeLessThanOrEqual(1)
+    })
+  }
 })
 
 test('Leiste: steht das Wort eines Knopfs gekürzt da, sagt sein Symbol es einem Vorleseprogramm ganz', async ($, on) => {

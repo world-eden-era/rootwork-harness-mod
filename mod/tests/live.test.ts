@@ -48,10 +48,10 @@ test('Live: jedes Projekt lässt sich auf- und zuklappen; das der Sitzung beginn
       return surface === 'desktop' ? alleKnoten(mitSchluessel(baum, `${klappe(p)}-zeile`), k => k.type === 'Svg')[0]?.props?.alt : textVon(mitSchluessel(baum, klappe(p)))
     }
     expect(await offen(), surface).toEqual(['karte-rootwork-harness-mod-12'])
-    expect(await zeichen('rootwork'), surface).toBe(surface === 'desktop' ? 'rootwork · 1 Karte, zugeklappt' : '▸ rootwork · 1 Karte')
+    expect(await zeichen('rootwork'), surface).toBe(surface === 'desktop' ? 'zugeklappt' : '▸ rootwork · 1 Karte')
     await ui.press({ key: klappe('rootwork') })
     expect(await offen(), surface).toEqual(['karte-rootwork-harness-mod-12', 'karte-rootwork-66'])
-    expect(await zeichen('rootwork'), surface).toBe(surface === 'desktop' ? 'rootwork · 1 Karte, aufgeklappt' : '▾ rootwork · 1 Karte')
+    expect(await zeichen('rootwork'), surface).toBe(surface === 'desktop' ? 'aufgeklappt' : '▾ rootwork · 1 Karte')
     // Auch das eigene klappt zu; sein Kopf bleibt oben stehen.
     await ui.press({ key: klappe('rootwork-harness-mod') })
     await w.uhr.advance(60_000)
@@ -76,15 +76,16 @@ test('Live: das Projekt der Sitzung steht immer oben, auch ohne Karte in Arbeit,
   expect(await koepfe(ui)).toEqual(['zz-letztes · keine Karte', 'rootwork · 1 Karte', 'rootwork-harness-mod · 1 Karte'])
   expect(textZeilen(mitSchluessel(await ui.drawn(), 'live-projekt-zz-letztes'))).toEqual(['zz-letztes · keine Karte', W.live.diesesProjekt, W.live.hierKeine])
   expect((await text(ui)).split(W.live.diesesProjekt)).toHaveLength(2)
-  // Ist keines gewählt, zählt das Projekt ihrer Karte, sonst der Ordner.
+  // Arbeitet sie an einer Karte, zählt deren Projekt, sonst das gewählte, sonst der Ordner.
   const oben = async (aendere: (l: Lokal) => void) => {
     aendere(w.stand.lokal)
     await $.turn.complete({ turnId: 't', reason: 'end_turn', messages: [] } as never)
     await w.warte()
     return (await koepfe(ui))[0]
   }
-  expect(await oben(l => { l.start = { ...l.start, projekt: null }; l.karte = kopie(LOKAL.karte) })).toBe('rootwork-harness-mod · 1 Karte')
-  expect(await oben(l => { l.karte = null })).toBe('rootwork · 1 Karte')
+  expect(await oben(l => { l.karte = kopie(LOKAL.karte) })).toBe('rootwork-harness-mod · 1 Karte')
+  expect(await oben(l => { l.karte = null })).toBe('zz-letztes · keine Karte')
+  expect(await oben(l => { l.start = { ...l.start, projekt: null } })).toBe('rootwork · 1 Karte')
   // Gehört die Sitzung zu keinem Projekt, ist keines angeheftet.
   await oben(l => { l.projekt = null })
   expect(await text(ui)).not.toContain(W.live.diesesProjekt)
@@ -193,7 +194,8 @@ test('Live: bei vielen Karten zeigt jedes Projekt höchstens so viele wie einges
   await w.uhr.advance(SUCHE_WARTET_MS)
   await w.uhr.settle()
   expect(await text(ui)).toContain(W.live.nichtsGefunden('gibtsnicht'))
-  expect(await koepfe(ui)).toEqual(['rootwork-harness-mod · keine Karte'])
+  expect(await koepfe(ui)).toEqual(['rootwork-harness-mod · keine passt'])
+  expect(await text(ui)).not.toContain(W.live.hierKeine)
   // Ohne Suche gilt wieder, was vorher auf- und zugeklappt war.
   await ui.input({ key: 'live-suche', text: '' })
   await w.uhr.advance(SUCHE_WARTET_MS)

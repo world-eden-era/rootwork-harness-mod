@@ -30,7 +30,7 @@ export type Stueck = { text: string; rand: number; rang: number; mindestens: num
 
 /**
  * Passt eine Zeile in ihren Platz: Erst kürzt sich das Stück mit dem kleinsten Rang bis auf sein Mindestes, dann das nächste. Reicht das nicht, fallen sie in derselben Reihenfolge weg (null);
- * das letzte bleibt immer stehen, notfalls gekürzt.
+ * das letzte bleibt immer stehen, notfalls gekürzt. Was danach frei ist, bekommen die Stücke zurück, das mit dem größten Rang zuerst.
  */
 export function passeEin(stuecke: readonly Stueck[], platz: number, abstand: number): (string | null)[] {
   const texte: (string | null)[] = stuecke.map(s => s.text)
@@ -47,6 +47,12 @@ export function passeEin(stuecke: readonly Stueck[], platz: number, abstand: num
   for (const { i } of reihe.slice(0, -1)) if (zuviel() > 0) texte[i] = null
   const letztes = reihe.at(-1)
   if (letztes !== undefined) kuerzen(letztes.i, 1)
+  for (const { i, mindestens } of [...reihe].reverse()) {
+    const { text, rand } = stuecke[i]!
+    const jetzt = texte[i] ?? null
+    const platzDafuer = jetzt === null ? -zuviel() - abstand - rand : zellen(jetzt) - zuviel()
+    if (zellen(text) <= platzDafuer || (mindestens > 0 && platzDafuer >= mindestens)) texte[i] = kuerze(text, platzDafuer)
+  }
   return texte
 }
 

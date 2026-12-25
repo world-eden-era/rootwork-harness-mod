@@ -6,7 +6,7 @@ import type { Aufwand, DienstZustand, Ebene, ImportStatus, ModellEinsetzen, Prof
 export const W = {
   fensterTitel: 'Rootwork Harness',
   befehlBeschreibung: 'Öffnet das Fenster des Rootwork Harness',
-  /** Die Leiste über dem Eingabefeld: genau der Name (Owner 08.12.2026: „Mehr möchte ich da nicht.“). */
+  /** Der Name in der Leiste über dem Eingabefeld (Owner 24.12.2026: „oben rechts harness daneben hinweis daneben mod“). */
   leisteName: 'Harness',
   liest: 'Der Stand wird gelesen …',
   /** Statt einer Fläche, die sich nicht zeichnen ließ. */
@@ -118,12 +118,13 @@ export const W = {
     arbeitet: (typ: string): string => `${typ} arbeitet`,
     sitzungArbeitet: 'Die Sitzung arbeitet selbst',
     anzahl: (n: number): string => (n === 1 ? '1 Karte in Arbeit' : `${n} Karten in Arbeit`),
-    /** Der Kopf eines Projekts: sein Name und wie viele seiner Karten in Arbeit sind (beim Suchen: wie viele passen). */
+    /** Der Kopf eines Projekts: sein Name und wie viele seiner Karten in Arbeit sind; beim Suchen, wie viele passen. */
     projekt: (projekt: string, n: number): string => `${projekt} · ${n === 0 ? 'keine Karte' : n === 1 ? '1 Karte' : `${n} Karten`}`,
     /** Der Kopf eines Projekts, dessen Karten noch nie zu lesen waren; warum, steht darüber. */
     nichtGelesen: (projekt: string): string => `${projekt} · nicht gelesen`,
-    /** Was das Zeichen am Kopf eines Projekts bedeutet, für ein Vorleseprogramm. */
-    klapp: (projekt: string, offen: boolean): string => `${projekt}, ${offen ? 'aufgeklappt' : 'zugeklappt'}`,
+    keinePasst: (projekt: string): string => `${projekt} · keine passt`,
+    /** Was das Zeichen am Kopf eines Projekts bedeutet, für ein Vorleseprogramm; den Namen liest es daneben. */
+    klapp: (offen: boolean): string => (offen ? 'aufgeklappt' : 'zugeklappt'),
     diesesProjekt: 'Projekt dieser Sitzung',
     hierKeine: 'Hier arbeitet gerade niemand an einer Karte.',
     suche: 'Suchen',
