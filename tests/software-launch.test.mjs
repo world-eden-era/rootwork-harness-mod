@@ -149,6 +149,54 @@ test("Eine zweite Runde im selben Projekt: Was von der ersten noch läuft, zähl
   assert.deepEqual(store.runsOf(record()).map((lauf) => lauf.karten), [[1]]);
 });
 
+test("Nach einem Neustart gehört die Karte nur dem neuen Lauf; liegt sie danach wieder in Ready, ist der Platz frei", async (t) => {
+  const s = await ready(t, limit(1));
+  assert.equal((await s.go(cards(1))).block, undefined);
+  await store.update(s.h.harness, "s-1", (record) => { record.lauf.gesehen = ["a-alt"]; });
+  assert.equal((await s.go(cards(1))).block, undefined);
+  const runs = () => store.runsOf(store.read(s.h.harness, "s-1"));
+  assert.deepEqual(runs().map(({ karten, gesehen }) => [karten, gesehen]), [[[1], ["a-alt"]]], "die Agenten von davor zählen nicht als neue");
+  await store.update(s.h.harness, "s-1", (record) => { record.lauf.begonnen = [1]; });
+  assert.equal((await s.go(cards(2))).block, undefined, "Karte 1 ist zurück in Ready");
+});
+
+test("Viele kleine Runden und viele Neustarts verdrängen keine Karte, die noch läuft", async (t) => {
+  const s = await ready(t, { ...limit(8), bodies: Array.from({ length: 9 }, () => GOOD()) });
+  for (let nummer = 1; nummer <= 8; nummer += 1) assert.equal((await s.go(cards(nummer))).block, undefined);
+  for (let mal = 0; mal < 7; mal += 1) assert.equal((await s.go(cards(8))).block, undefined);
+  const record = store.read(s.h.harness, "s-1");
+  for (let nummer = 1; nummer <= 8; nummer += 1) assert.ok(store.inRun(record, { projekt: "demo", nummer }), `Karte ${nummer}`);
+  assert.match((await check({ ...s.ctx, session: "s-3" }, { args: { cards: cards(9) }, dir: s.dir }, ROOMY)).block, /8 laufen schon/u);
+});
+
+test("Eine fertige Karte hält niemanden auf, auch wenn an ihr noch ein Agent gemerkt ist: weder eine andere Sitzung noch einen einzelnen Agenten", async (t) => {
+  const s = await ready(t, limit(1));
+  assert.equal((await s.go(cards(1))).block, undefined);
+  await store.update(s.h.harness, "s-1", (record) => store.openCard(record, { projekt: "demo", repo: "acme/demo", nummer: 1, titel: "Karte 1", agent: "a-1", typ: "bauer", seit: Date.now() }));
+  const begin = () => startCard({ ...s.ctx, agent: "a-9", agentType: "rootwork-harness:bauer" }, { card: { projekt: "demo", nummer: 2 } });
+  const other = () => check({ ...s.ctx, session: "s-2" }, { args: { cards: cards(3) }, dir: s.dir }, ROOMY);
+  await assert.rejects(begin(), { code: "VOLL" });
+  assert.match((await other()).block, /eine läuft schon/u);
+  s.github.issues.get(1).offen = false;
+  assert.equal((await begin()).nummer, 2);
+  s.github.issues.get(2).spalte = "Blocked";
+  const seen = store.read(s.h.harness, "s-1").benutzt;
+  assert.equal((await other()).block, undefined);
+  assert.equal(store.read(s.h.harness, "s-1").benutzt, seen, "wer nur nachsieht, meldet die andere Sitzung nicht als benutzt");
+});
+
+test("Ein Agent, der seit „live.stillMinuten“ nichts mehr geschrieben hat, belegt keinen Platz", async (t) => {
+  const s = await ready(t, limit(1));
+  const transcript = path.join(s.h.base, "protokoll", "s-9.jsonl");
+  const log = path.join(transcript.replace(/\.jsonl$/u, ""), "subagents", "agent-a-1.jsonl");
+  write(log, "{}\n");
+  await store.update(s.h.harness, "s-9", (record) => { record.transcript = transcript; store.openCard(record, { projekt: "demo", repo: "acme/demo", nummer: 9, titel: "Andere", agent: "a-1", typ: "bauer", seit: 1 }); });
+  assert.match((await s.go(cards(1))).block, /eine läuft schon/u);
+  const old = Date.now() / 1000 - 31 * 60;
+  fs.utimesSync(log, old, old);
+  assert.equal((await s.go(cards(1))).block, undefined);
+});
+
 test("Startet dieselbe Sitzung in einem zweiten Projekt, zählt ihr erster Lauf weiter", async (t) => {
   const s = await ready(t, limit(2));
   const other = second(s, "s-1");

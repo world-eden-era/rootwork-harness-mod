@@ -218,9 +218,11 @@ const cardOfBranch = (branch) => Number(/(?:^|\/)(?:issue|karte)-(\d{1,6})(?:-|$
 
 /** Ein Pull Request: { karten, ziel, stand }. `karten` schließt er oder nennt sein Zweig (loop/issue-12), `ziel` ist der Zweig, in den er geht, `stand` sein letzter Commit. Ohne Nummer gilt der ausgecheckte Zweig. */
 export async function readPull(ctx, repo, nummer, { cwd, ...options } = {}) {
-  const raw = JSON.parse(await gh(ctx, ["pr", "view", ...(nummer ? [String(nummer)] : []), ...(repo ? ["-R", repo] : []), "--json", "closingIssuesReferences,headRefName,baseRefName,headRefOid"], { ...options, cwd }));
+  const raw = JSON.parse(await gh(ctx, ["pr", "view", ...(nummer ? [String(nummer)] : []), ...(repo ? ["-R", repo] : []), "--json", "closingIssuesReferences,headRefName,baseRefName,headRefOid,files"], { ...options, cwd }));
   const named = cardOfBranch(raw.headRefName);
-  return { karten: [...new Set([...(raw.closingIssuesReferences ?? []).map((issue) => issue.number), ...(named ? [named] : [])])], ziel: raw.baseRefName ?? null, stand: raw.headRefOid ?? null };
+  return { karten: [...new Set([...(raw.closingIssuesReferences ?? []).map((issue) => issue.number), ...(named ? [named] : [])])], ziel: raw.baseRefName ?? null, stand: raw.headRefOid ?? null,
+    // gh nennt höchstens hundert Dateien; bei so vielen ist offen, ob es alle sind.
+    dateien: Array.isArray(raw.files) && raw.files.length < 100 ? raw.files.map((file) => file.path) : null };
 }
 
 const PULLS = `query($o:String!,$n:String!,$i:Int!){repository(owner:$o,name:$n){

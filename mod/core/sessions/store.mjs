@@ -18,11 +18,11 @@ export function read(harness, id) {
   try { return readJson(fileOf(harness, id)); } catch { return null; }
 }
 
-export function update(harness, id, change) {
+export function update(harness, id, change, { selbst = true } = {}) {
   return withLock(path.join(runtimeDir(harness), "locks"), `sitzung:${id}`, () => {
     const record = read(harness, id) ?? { id };
     change(record);
-    record.benutzt = Date.now();
+    if (selbst) record.benutzt = Date.now();
     writeJson(fileOf(harness, id), record);
     return record;
   });
@@ -102,6 +102,7 @@ export function agentFile(transcript, agent) {
 }
 
 const LIMIT = 20;
+const placeOf = (card) => `${card.projekt ?? ""}#${card.nummer}`;
 const same = (a, b) => a.nummer === b.nummer && a.repo?.toLowerCase() === b.repo?.toLowerCase();
 
 /** Die Karten, an denen diese Sitzung und ihre Agenten arbeiten, die jüngste zuerst: [{ projekt, repo, nummer, titel, agent, typ }]. `agent` null ist die Sitzung selbst. */
@@ -113,7 +114,14 @@ export const cardOf = (record, agent = null) => { const all = cardsOf(record); r
 export function openCard(record, card) {
   record.karten = [card, ...cardsOf(record).filter((entry) => !(same(entry, card) && entry.agent === card.agent))].slice(0, LIMIT);
   record.fertig = (record.fertig ?? []).filter((entry) => !same(entry, card));
+  if (card.seit && !record.anfang?.[placeOf(card)]) record.anfang = Object.fromEntries(Object.entries({ ...record.anfang, [placeOf(card)]: card.seit }).slice(-50));
   delete record.karte; delete record.stand; delete record.hinweis; delete record.ohneKarte;
+}
+/** Wann in dieser Sitzung zuerst jemand an der Karte begann: Ein zweites Beginnen oder ein späterer Agent verschiebt das nicht. */
+export function begunAt(record, card) {
+  const mine = cardsOf(record).filter((entry) => entry.projekt === card.projekt && entry.nummer === card.nummer);
+  const known = [record?.anfang?.[placeOf(card)], ...mine.map((entry) => entry.seit)].filter(Boolean);
+  return known.length ? Math.min(...known) : null;
 }
 /** Die Läufe von super-board, die diese Sitzung gestartet hat und von denen noch etwas läuft, der jüngste zuerst. */
 export const runsOf = (record) => [record?.lauf, ...(record?.laeufe ?? [])].filter(Boolean);
@@ -125,6 +133,7 @@ export const leave = (record, agent) => { if (record.karten) record.karten = rec
 export function closeCard(record, card) {
   record.karten = cardsOf(record).filter((entry) => !same(entry, card));
   record.fertig = [{ ...card, zeit: Date.now() }, ...(record.fertig ?? []).filter((entry) => !same(entry, card))].slice(0, LIMIT);
+  if (record.anfang) delete record.anfang[placeOf(card)];
   delete record.karte; delete record.stand;
 }
 

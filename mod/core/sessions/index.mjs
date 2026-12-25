@@ -1,5 +1,6 @@
 // Welche Sitzung an welcher Karte arbeitet (Frage 21). Die Sitzung sagt es selbst, wenn sie eine Karte beginnt; hat sie es nicht, raten Zweig und Startauftrag
 // (Rückfall nach harness-core/kontext/aktive-karte.mjs). Der Stand selbst steht an der Karte; hier wird er nur für die Dauer eines Takts gemerkt.
+import fs from "node:fs";
 import path from "node:path";
 import { ROLE_NAMES } from "../lib/defaults.mjs";
 import { withLock } from "../lib/lock.mjs";
@@ -116,6 +117,8 @@ export async function startCard(ctx, { card, type }) {
   }
   // Eine Karte, die schon in Arbeit ist, läuft weiter.
   const hinweise = builds && [null, "Backlog", "Ready"].includes(found.spalte) ? demandPlan(ctx, projekt, found) : [];
+  // Sind alle Plätze belegt, zeigt erst das Board, ob sie es wirklich noch sind; gefragt wird vor der Sperre, die das Zählen schützt.
+  if (zaehlt && [...busyCards(ctx)].filter((key) => key !== `${repo}#${found.nummer}`.toLowerCase()).length >= ctx.settings.board.gleichzeitig) await clearDone(ctx);
   const place = zaehlt ? await takePlace(ctx, { repo, nummer: found.nummer }, open) : { hinweise: [], free: () => {} };
   let spalte = found.spalte;
   try {
@@ -190,10 +193,39 @@ export function busyCards(ctx) {
   // Abgeschlossen hat sie vielleicht eine andere Sitzung. Was super-board in einem Lauf begonnen hat, trägt kein `zaehlt` (sessions/alive.mjs).
   const busy = (entry) => (entry.zaehlt ?? ["bauer", "tester", "pruefer"].includes(entry.typ)) && !finished.some((card) => card.nummer === entry.nummer && same(card.repo, entry.repo) && card.zeit >= (entry.seit ?? 0));
   const running = records.filter((record) => !record.ende).flatMap((record) => [
-    ...store.cardsOf(record).filter(busy),
-    ...[record.lauf, ...(record.laeufe ?? [])].filter((lauf) => lauf?.zeit >= since).flatMap((lauf) => ofRun(record, lauf)),
+    ...store.cardsOf(record).filter((entry) => busy(entry) && !(entry.agent && quiet(record, entry.agent, since))),
+    ...store.runsOf(record).filter((lauf) => lauf?.zeit >= since).flatMap((lauf) => ofRun(record, lauf)),
   ]);
   return new Set(running.map(({ repo, nummer }) => `${repo}#${nummer}`.toLowerCase()));
+}
+
+/** Ob ein Agent schon so lange nichts mehr in sein Protokoll geschrieben hat, dass er nicht mehr arbeitet; sein Ende meldet bei einem Abbruch niemand. */
+function quiet(record, agent, since) {
+  const file = store.agentFile(record.transcript, agent);
+  try { return file ? fs.statSync(file).mtimeMs < since : false; } catch { return false; }
+}
+
+const WAITING = ["Done", "Blocked", "Backlog"];
+/**
+ * Sieht auf dem Board nach, welche der Karten, die hier als laufend gelten, vorbei sind: Sie ist zu, liegt, wo niemand arbeitet, oder ist wieder in Ready, nachdem ihr Agent schon da war. Das Ende eines
+ * Laufs meldet niemand. Lässt sie sich nicht lesen, läuft sie noch. `projekt`: Von den Läufen dieser Sitzung in diesem Projekt auch die, die schon lange her sind.
+ */
+export async function clearDone(ctx, projekt = null) {
+  const since = Date.now() - ctx.settings.live.stillMinuten * 60000;
+  const runs = (record) => store.runsOf(record).filter((lauf) => lauf.zeit >= since || (record.id === ctx.session && lauf.projekt === projekt));
+  const key = (place) => `${place.projekt}#${place.nummer}`;
+  const records = store.all(ctx.harness, (record) => !record.ende).filter((record) => !record.ende);
+  const places = new Map(records.flatMap((record) => [...store.cardsOf(record), ...runs(record).flatMap((lauf) => lauf.karten.filter((nummer) => !lauf.vorbei?.includes(nummer)).map((nummer) => ({ projekt: lauf.projekt, nummer })))])
+    .filter((place) => place.projekt && place.zaehlt !== false).map((place) => [key(place), place]));
+  const found = new Map(await Promise.all([...places].map(async ([name, { projekt: id, nummer }]) => [name, await readCard(ctx, { projekt: id, nummer }).catch(() => null)])));
+  const done = (place) => { const card = found.get(key(place)); return Boolean(card) && (!card.offen || WAITING.includes(card.spalte)); };
+  const over = (lauf) => lauf.karten.filter((nummer) => { const place = { projekt: lauf.projekt, nummer }; return done(place) || (found.get(key(place))?.spalte === "Ready" && lauf.begonnen?.includes(nummer)); });
+  for (const seen of records.filter((record) => store.cardsOf(record).some(done) || store.runsOf(record).some((lauf) => over(lauf).length))) {
+    await store.update(ctx.harness, seen.id, (record) => {
+      for (const entry of store.cardsOf(record)) if (done(entry)) entry.zaehlt = false;
+      for (const lauf of store.runsOf(record)) lauf.vorbei = [...new Set([...(lauf.vorbei ?? []), ...over(lauf)])];
+    }, { selbst: seen.id === ctx.session });
+  }
 }
 
 /** Ob hier ein Mensch schreibt: das Fenster, sein Terminal oder die Sitzung, die er selbst geöffnet hat, nicht ihre Agenten und keine, die eine andere Sitzung oder ein Lauf gestartet hat. */

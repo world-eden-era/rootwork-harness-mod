@@ -75,6 +75,27 @@ test('Leiste: wird es eng, kürzt sich zuerst die Karte, dann das Modell; ohne K
   await ui.unmount()
 })
 
+test('Leiste: steht das Wort eines Knopfs gekürzt da, sagt sein Symbol es einem Vorleseprogramm ganz', async ($, on) => {
+  const lokal = kopie(LOKAL)
+  lokal.karte = { ...lokal.karte!, titel: 'Der Import der Partner-Termine aus dem alten Kalender übernimmt auch Wiederholungen' }
+  const w = await starte($, on, { lokal })
+  const sagt = async (breite: number, knopf: string) => {
+    const ui = await mountLeiste($, 'desktop', breite)
+    const gezeichnet = mitSchluessel(await ui.drawn(), knopf)
+    await ui.unmount()
+    return [textVon(gezeichnet), alleKnoten(gezeichnet, k => k.type === 'Svg')[0]?.props?.alt]
+  }
+  const [karte, karteGanz] = await sagt(100, 'leiste-karte-knopf')
+  expect(karte).toContain('…')
+  expect(karteGanz).toBe(`#12 ${lokal.karte.titel}`)
+  const [hinweis, hinweisGanz] = await sagt(40, 'leiste-hinweis')
+  expect(hinweis).toContain('…')
+  expect(hinweisGanz).toContain('Arbeitsspeicher knapp')
+  // Ausgeschrieben sagt es nur das Wort.
+  expect((await sagt(140, 'leiste-hinweis'))[1]).toBe(' ')
+  expect(w.log.verboten).toEqual([])
+})
+
 test('Leiste: ein Klick auf die Karte öffnet sie mit ihrem vollen Titel, in der Roadmap oder in Rootwork', async ($, on) => {
   const w = await starte($, on)
   const ui = await mountLeiste($, 'desktop', 60)

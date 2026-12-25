@@ -1,6 +1,7 @@
 // Die Arbeitsweg-Sperre: Jede Änderung an Dateien steht auf einer Karte, geschlossen wird nur, was fertig ist, und ausgeliefert nur, was abgehakt ist. Dazu die Prüfung am Ende einer
 // Antwort und das Kennzeichen, mit dem der Harness die Agenten einer Sitzung auseinanderhält.
 import assert from "node:assert/strict";
+import fs from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 import { handle as hook } from "../mod/core/hook.mjs";
@@ -182,6 +183,13 @@ test("ausliefern, wenn schon die nächste Karte läuft: nur, solange von ihr nic
   const push = shell("git push origin main");
   await begun(Date.now() + 60000);
   assert.equal(await way(push, s.ctx()), null, "der letzte Commit gehört noch zur fertigen Karte");
+  // Was dieselbe Zeile erst eincheckt, gehört schon zur neuen Karte.
+  write(path.join(s.dir, "b.html"), "<p>halb</p>\n");
+  assert.match((await way(shell("git add -A && git commit -m 'Karte 2, halb' && git push origin main"), s.ctx()))?.block ?? "", /An der Karte 2 sind noch 2 Schritte offen/u);
+  // „vercel --prod“ lädt den Ordner hoch, wie er liegt.
+  assert.match((await way(shell("vercel --prod"), s.ctx()))?.block ?? "", /An der Karte 2.*Willst du nur die fertige Karte 1 live stellen, leg ihren Stand in einen eigenen Ordner/u);
+  fs.rmSync(path.join(s.dir, "b.html"));
+  assert.equal(await way(shell("vercel --prod"), s.ctx()), null, "ohne Angefangenes geht der Stand der fertigen Karte hinaus");
   const ready = git(s.dir, "rev-parse", "HEAD");
   git(s.dir, "commit", "-q", "--allow-empty", "-m", "Neue Arbeit");
   await begun(Date.now() - 60000);
@@ -189,6 +197,25 @@ test("ausliefern, wenn schon die nächste Karte läuft: nur, solange von ihr nic
   assert.match(block, /An der Karte 2 sind noch 2 Schritte offen.*Willst du nur die fertige Karte 1 hochladen, nenn im Befehl den letzten Commit davor \(„git push origin <Commit>:main“\)/u);
   await begun(Date.now() + 60000);
   assert.equal(await way(shell(`git push origin ${ready}:main`), s.ctx()), null);
+});
+
+test("Für die nächste Karte zählt, wann zuerst jemand an ihr begann: Ein zweites Beginnen oder ein später beginnender Agent verschiebt das nicht", async (t) => {
+  const s = await working(t, EINFACH);
+  await s.run(["karte", "haken", "1", "1", "2"]);
+  await s.run(["karte", "bericht", "1", "--getestet", "Sortiert, gesehen im Browser."]);
+  await s.run(["karte", "bericht", "1", "--geprueft", "Gegen den Auftrag gelesen."]);
+  await s.run(["karte", "abschliessen", "1"]);
+  await s.run(s.karte());
+  await s.frei(2);
+  await s.run(["karte", "beginnen", "2"]);
+  await store.update(s.harness, "s-1", (record) => { record.anfang["alpha#2"] -= 5000; for (const card of record.karten) card.seit -= 5000; });
+  git(s.dir, "commit", "-q", "--allow-empty", "-m", "Karte 2, halb");
+  const blocked = async (warum) => assert.match((await way(shell("git push origin main"), s.ctx()))?.block ?? "", /An der Karte 2/u, warum);
+  await blocked("gleich nach dem Commit");
+  await store.update(s.harness, "s-1", (record) => store.openCard(record, { projekt: "alpha", repo: record.karten[0].repo, nummer: 2, titel: "x", agent: null, seit: Date.now() + 60000 }));
+  await blocked("noch einmal begonnen");
+  await store.update(s.harness, "s-1", (record) => { record.karten = []; store.openCard(record, { projekt: "alpha", repo: "acme/alpha", nummer: 2, titel: "x", agent: "a-1", typ: "tester", seit: Date.now() + 60000 }); });
+  await blocked("ein Tester begann sie später");
 });
 
 test("Was das Einrichten von super-board angelegt hat, lässt sich ohne Karte einchecken und hochladen; mit etwas anderem dabei nicht", async (t) => {
@@ -208,6 +235,45 @@ test("Was das Einrichten von super-board angelegt hat, lässt sich ohne Karte ei
   git(s.dir, "add", "-A");
   git(s.dir, "commit", "-q", "-m", "Mehr");
   assert.match((await way(push, s.ctx()))?.block ?? "", /Zum Ausliefern gehört eine Karte/u);
+});
+
+test("Was die Einrichtung hinausträgt, wird am Zielzweig gemessen: Einchecken und Hochladen in einer Zeile gehen, fremde Arbeit geht nicht mit", async (t) => {
+  const s = setup(t, { settings: { ...EINFACH.settings, projekte: { alpha: {} } } });
+  write(path.join(runtimeDir(s.harness), "software", "alpha.json"), { installed: true, created: { ".claude/bin/super-board-run.sh": "x" }, changed: {}, excluded: [] });
+  git(s.dir, "update-ref", "refs/remotes/origin/main", "HEAD");
+  const script = path.join(s.dir, ".claude/bin/super-board-run.sh");
+  const passes = async (line, warum) => assert.equal(await way(shell(line), s.ctx()), null, warum ?? line);
+  const stops = async (line, warum) => assert.match((await way(shell(line), s.ctx()))?.block ?? "", /Zum Ausliefern gehört eine Karte/u, warum ?? line);
+  write(script, "echo\n");
+  await passes("git add -A && git commit -m Einrichtung && git push origin main");
+  write(path.join(s.dir, "seite.html"), "<p>neu</p>\n");
+  await stops("git add -A && git commit -m Einrichtung && git push origin main");
+  fs.rmSync(path.join(s.dir, "seite.html"));
+  // Der Zweig liegt schon auf GitHub, auf main fehlt er noch.
+  git(s.dir, "switch", "-q", "-c", "einrichtung");
+  git(s.dir, "add", "-A");
+  git(s.dir, "commit", "-q", "-m", "Einrichtung");
+  git(s.dir, "update-ref", "refs/remotes/origin/einrichtung", "HEAD");
+  await passes("git push origin einrichtung:main");
+  git(s.dir, "switch", "-q", "main");
+  await passes("git merge einrichtung");
+  s.github.pull = { closingIssuesReferences: [], headRefName: "einrichtung", baseRefName: "main", files: [{ path: ".claude/bin/super-board-run.sh" }] };
+  await passes("gh pr merge 5 --squash");
+  s.github.pull = { ...s.github.pull, headRefName: "neu", files: [...s.github.pull.files, { path: "seite.html" }] };
+  await stops("gh pr merge 6 --squash");
+  // Fremde Arbeit liegt schon auf einem Zweig bei GitHub, darauf ein Commit der Einrichtung.
+  git(s.dir, "switch", "-q", "-c", "fremd");
+  write(path.join(s.dir, "seite.html"), "<p>neu</p>\n");
+  git(s.dir, "add", "-A");
+  git(s.dir, "commit", "-q", "-m", "Seite");
+  git(s.dir, "update-ref", "refs/remotes/origin/fremd", "HEAD");
+  write(script, "echo 2\n");
+  git(s.dir, "add", "-A");
+  git(s.dir, "commit", "-q", "-m", "Einrichtung");
+  await stops("git push origin fremd:main");
+  git(s.dir, "switch", "-q", "main");
+  await stops("git merge fremd");
+  await stops("git cherry-pick fremd~1 && git push origin main");
 });
 
 test("ausliefern über einen Pull Request: es zählt die Karte, die er schließt", async (t) => {

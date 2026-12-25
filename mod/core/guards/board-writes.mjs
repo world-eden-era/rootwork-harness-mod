@@ -90,6 +90,12 @@ function viaApi({ address, body, loose }) {
   if (/(?:^|\/)graphql\/?$/u.test(address)) {
     return mutations(loose || String(body.query ?? ""), { ...body, ...body.variables, ...(loose ? parsed(/\{[\s\S]*\}/u.exec(loose)?.[0] ?? "")?.variables : {}) });
   }
+  // Der Platz einer Karte auf dem Board: „orgs/<Name>/projectsV2/<Nummer>/items/<Kennung>“ mit den Feldern und ihren neuen Werten.
+  const item = /(?:orgs|users)\/[^/\s]+\/projectsV2\/[^/\s]+\/items\/([^/\s?#]+)/iu.exec(address)?.[1];
+  if (item) {
+    const wahl = deep(body.fields ?? body, "value") ?? /\bvalue[\\"']*\s*[:=]\s*[\\"']*([\w-]+)/iu.exec(loose)?.[1] ?? (loose ? "$" : undefined);
+    return wahl === undefined || wahl === null ? [] : [{ art: "spalte", karte: known(item), wahl: String(wahl) }];
+  }
   const [, repo, nummer] = /repos\/([^/\s]+\/[^/\s]+)\/issues\/([^/\s?#]+)\/?(?:[?#].*)?$/u.exec(address) ?? [];
   // Steht der Zustand erst beim Lauf fest ($STATE), kann er „closed“ sein.
   const state = String(body.state ?? "");
@@ -119,7 +125,9 @@ export function boardWrites(command, where) {
   }
   if (area === "project" && verb === "item-edit") {
     const wahl = call.flag("--single-select-option-id");
-    return wahl ? [{ art: "spalte", karte: known(call.flag("--id")), wahl }] : [];
+    // „--id "$(super-board-card.sh item-id 5)"“: Die Nummer steht in der eingesetzten Abfrage; was in „`…`“ steht, zerfällt in mehrere Wörter.
+    const asked = /super-board-card\.sh\b[^;|&]*?\sitem-id\s+["']?#?(\d+)/u.exec(command.words.join(" "))?.[1];
+    return wahl ? [asked ? { art: "spalte", nummer: Number(asked), wahl } : { art: "spalte", karte: known(call.flag("--id")), wahl }] : [];
   }
   const sent = request(command, where);
   return sent ? viaApi(sent) : viaScript(command);
@@ -133,8 +141,11 @@ export function toolWrites(input) {
   const nummer = Number(first(input, /^(?:issue_?)?number$/iu)) || null;
   if (repo && nummer && /^closed$/iu.test(first(input, /^state$/iu) ?? "")) return [{ art: "schliessen", repo, nummer, ohneErgebnis: WITHOUT_RESULT.test(first(input, /^state_?reason$/iu) ?? "") }];
   const item = first(input, /^(?:project_?)?item_?id$/iu);
-  const wahl = item === undefined ? undefined : first(input, /^(?:value|(?:single_?select_?)?option_?id)$/iu);
-  return /^[\w-]+$/u.test(wahl ?? "") ? [{ art: "spalte", karte: String(item), wahl }] : [];
+  // Statt des Platzes auf dem Board nennt der Aufruf auch die Karte selbst (item_owner, item_repo, issue_number).
+  const named = item === undefined && nummer && Object.keys(input ?? {}).some((name) => /^updated_?field$/iu.test(name));
+  const wahl = item === undefined && !named ? undefined : String(first(input, /^(?:value|(?:single_?select_?)?option_?id)$/iu) ?? "");
+  if (!/^[\w-]+$/u.test(wahl ?? "")) return [];
+  return [{ art: "spalte", wahl, ...(named ? { nummer, repo: input.item_owner && input.item_repo ? `${input.item_owner}/${input.item_repo}` : repo } : { karte: String(item) }) }];
 }
 
 // ---------- Prüfen ----------
@@ -231,8 +242,9 @@ async function refusal(ctx, write, cwd, gone) {
       if (!place) return null;
       nummer = found.nummer;
     }
-    if (!nummer && FORWARD.includes(column)) return null;
-    if (!nummer) return column === "Ready" ? "Welche Karte dieser Befehl freigibt, steht nicht da. Nimm „harness karte spalte <Nummer> Ready“; der Befehl sieht nach, ob sie freigegeben ist." : NO_NUMBER;
+    // super-collect legt Karten in einer Schleife ab; welche es ist, steht dort erst beim Lauf fest. Eine Kennung, die dasteht und zu der sich keine Karte finden lässt, ist etwas anderes.
+    if (!nummer && !write.karte && FORWARD.includes(column)) return null;
+    if (!nummer) return column === "Done" ? NO_NUMBER : `Welche Karte dieser Befehl nach ${column} schiebt, ist nicht zu erkennen. Nimm „harness karte spalte <Nummer> ${column}“; der Befehl sieht nach, ob sie freigegeben ist.`;
     if (RELEASED.includes(column)) return await releasing(ctx, place, { ...write, nummer, column });
     const key = `${place.repo}#${nummer}`.toLowerCase();
     const reason = gone.has(key) ? null : await finishing(ctx, place, { ...write, nummer });

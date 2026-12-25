@@ -105,7 +105,7 @@ export function fakeGitHub({ repo = "acme/alpha", board = true, login = "ich", c
       return { repository: { issue: { closedByPullRequestsReferences: { nodes: fake.pulls.filter((entry) => entry.verbunden?.includes(v.i)).map(pull) } }, pullRequests: { nodes: fake.pulls.map(pull) } } };
     }
     if (query.includes("issue(number:$i)")) {
-      const issue = issues.get(v.i);
+      const issue = `${v.o}/${v.n}`.toLowerCase() === repo.toLowerCase() ? issues.get(v.i) : null;
       return { repository: { issue: issue ? { ...node(issue), projectItems: items(issue) } : null } };
     }
     throw new Error(`Unbekannte Abfrage: ${query.slice(0, 80)}`);

@@ -68,7 +68,9 @@ export async function until(box, check) {
     const names = (dir) => { try { return fs.readdirSync(dir); } catch { return []; } };
     return names(runtime).some((name) => name.startsWith("update-")) || names(path.join(runtime, "locks")).length > 0;
   };
-  for (const end = Date.now() + 40000; !check() || busy();) {
+  // Während die Fassung getauscht wird, fehlt ihr Ordner einen Augenblick lang.
+  const met = () => { try { return check(); } catch (error) { if (error.code !== "ENOENT") throw error; return false; } };
+  for (const end = Date.now() + 40000; !met() || busy();) {
     assert.ok(Date.now() < end, `Das Nachsehen im Hintergrund ist nicht fertig geworden: ${JSON.stringify(state(box))}`);
     await sleep(200);
   }

@@ -154,6 +154,19 @@ test("Die Adresse #Projekt/Nummer öffnet das Projekt und die Karte mit dieser N
   assert.deepEqual(klicks, ["Projekt", "Fokus", "Enter"]);
 });
 
+test("Unterscheiden sich zwei Projekte nur in Punkt und Bindestrich, öffnet die Adresse das genannte; sonst zählt die vereinfachte Kennung", () => {
+  const PROJEKTE = [{ ID: "wee-org", TITEL: "Mit Strich", KARTEN: [] }, { ID: "wee.org", TITEL: "Mit Punkt", KARTEN: [] }, { ID: "mein_projekt", TITEL: "Mein Projekt", KARTEN: [] }];
+  const opened = (hash) => {
+    const klicks = [];
+    const listeners = {};
+    const document = { getElementById: () => ({ textContent: JSON.stringify({ PROJEKTE }) }), querySelectorAll: () => PROJEKTE.map(({ TITEL }) => ({ querySelector: () => ({ textContent: TITEL }), click: () => klicks.push(TITEL) })), querySelector: () => null };
+    vm.runInNewContext(PROJEKT_WAHL.replace(/^<script[^>]*>|<\/script>$/gu, ""), { window: {}, document, location: { hash }, addEventListener: (name, run) => { listeners[name] = run; }, setTimeout, Date, decodeURIComponent });
+    listeners.DOMContentLoaded();
+    return klicks;
+  };
+  assert.deepEqual(["#wee.org", "#wee-org", "#WEE.org", "#Mein-Projekt", "#", "#gibtesnicht"].map(opened), [["Mit Punkt"], ["Mit Strich"], ["Mit Punkt"], ["Mein Projekt"], [], []]);
+});
+
 test("Nimmt die Seite den ersten Tastendruck noch nicht an, wird gedrückt, bis die Karte offen ist, und dann nie wieder", async () => {
   let tasten = 0;
   const feld = { focus: () => {}, dispatchEvent: () => { tasten += 1; } };

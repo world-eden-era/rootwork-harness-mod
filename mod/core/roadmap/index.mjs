@@ -10,7 +10,7 @@ import { projectDir, projectsDir, runtimeDir } from "../lib/root.mjs";
 import { value } from "../lib/settings.mjs";
 import { githubRepo, readIssues } from "./github.mjs";
 import { projektAusGithub, PUNKTE } from "./model.mjs";
-import { ansichtEinsetzen, ansichtenLesen, blockEinsetzen, blockLesen, projektdateiFinden, projektFehler } from "./page.mjs";
+import { ansichtEinsetzen, ansichtenLesen, blockEinsetzen, blockLesen, projektdateiFinden, projektFehler, seitenId } from "./page.mjs";
 
 export const HINWEIS_NICHT_IMPORTIERT = " (noch nicht importiert)";
 export const seitenDatei = (harness) => path.join(runtimeDir(harness), "roadmap", "roadmap.html");
@@ -26,9 +26,6 @@ export function vorlageFinden(ctx) {
   if (!isFile(file)) throw new HarnessError(`Die Vorlage der Roadmap-Seite fehlt (${file}). Trage unter roadmap.vorlage einen vorhandenen Pfad ein oder lass die Einstellung leer.`, "VORLAGE_FEHLT");
   return file;
 }
-
-/** Die ID eines Projekts auf der Seite: wie der Ordner, klein, nur Zeichen eines Repo-Namens. */
-export const seitenId = (id) => id.toLowerCase().replace(/[^a-z0-9._-]/gu, "-").replace(/^[^a-z0-9]+/u, "") || "projekt";
 
 /** Alle Projekte der Seite: die eingetragenen und die Ordner unter user-projects mit Projektdatei. */
 export function projektListe(ctx) {

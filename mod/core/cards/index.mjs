@@ -7,6 +7,7 @@ import { withLock } from "../lib/lock.mjs";
 import { HarnessError } from "../lib/result.mjs";
 import { runtimeDir } from "../lib/root.mjs";
 import { effective, value } from "../lib/settings.mjs";
+import { seitenId } from "../roadmap/page.mjs";
 import * as sessions from "../sessions/store.mjs";
 import * as gitHub from "./github.mjs";
 import { howToQuote, namesCard, saidByOwner } from "./owner.mjs";
@@ -99,7 +100,7 @@ const address = (ctx, projekt, repo, nummer) => {
   const roadmap = ctx.settings.roadmap.adresse;
   return {
     rootwork: rootwork ? `${String(rootwork).replace(/\/+$/u, "")}/#/projects?karte=${repo}/${nummer}` : "",
-    roadmap: roadmap ? `${roadmap}#${projekt ?? ""}/${nummer}` : "",
+    roadmap: roadmap ? `${roadmap}#${projekt ? seitenId(projekt) : ""}/${nummer}` : "",
   };
 };
 

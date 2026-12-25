@@ -1,11 +1,13 @@
 // Jeder Befehl des Bereichs „karte“ gegen das Ersatz-GitHub.
 import assert from "node:assert/strict";
+import path from "node:path";
 import { test } from "node:test";
 import { checklist, points, saysNothing } from "../mod/core/cards/text.mjs";
 import { switchesOf } from "../mod/core/lib/switches.mjs";
 import { current } from "../mod/core/sessions/index.mjs";
 import * as store from "../mod/core/sessions/store.mjs";
 import { setup } from "./cards-helpers.mjs";
+import { git, makeRepo } from "./helpers.mjs";
 
 const fails = (promise, code) => assert.rejects(promise, (error) => { assert.equal(error.code, code, error.message); return true; });
 const EINFACH = { settings: { harness: { arbeitsweg: "einfach" } } };
@@ -355,6 +357,16 @@ test("das Etikett an der Karte geht der Einstellung vor; einen Weg mit weniger P
   assert.deepEqual(s.github.issues.get(1).labels, ["weg:software", "weg:direkt"]);
   const card = (await s.run(["karte", "zeigen", "1"])).daten.karte;
   assert.deepEqual([card.weg, card.danach], ["direkt", "software"]);
+});
+
+test("Der Link auf die geteilte Roadmap nennt das Projekt so, wie die Seite es kennt, auch wenn es mit einem Umlaut beginnt", async (t) => {
+  const s = setup(t, { settings: { roadmap: { adresse: "https://claude.ai/artifact/ausgedacht" } } });
+  const dir = path.join(s.harness, "user-projects", "Übung");
+  makeRepo(dir);
+  git(dir, "remote", "add", "origin", "https://github.com/acme/alpha.git");
+  const { daten } = await s.run(s.karte(), { cwd: dir });
+  const card = (await s.run(["karte", "zeigen", String(daten.karte?.nummer ?? 1)], { cwd: dir })).daten.karte;
+  assert.equal(card.adresse.roadmap, "https://claude.ai/artifact/ausgedacht#bung/1");
 });
 
 test("Unterkarten: jede mit eigenem Weg; getestet und geprüft wird nach der Auftragskarte, die sich zuletzt schließt", async (t) => {

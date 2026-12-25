@@ -102,7 +102,7 @@ export const knopfRand = (e: Quelle): number => KNOPF.rand + symbolRand(e)
 
 /**
  * Ein Knopf mit Symbol und Wort: auf der Desktop-App beides im Knopf, auf dem Terminal nur das Wort; `zustand` färbt ihn wie das Zeichen dieses Zustands. Ein Knopf bricht nicht um; darum
- * kürzt sich sein Wort auf `platz` (Zellen für den ganzen Knopf).
+ * kürzt sich sein Wort auf `platz` (Zellen für den ganzen Knopf). Hat der Aufrufer schon gekürzt, nennt `ganz` das volle Wort.
  * Ältere Fassungen von Claude (gemessen: 2.1.332) nehmen im Knopf nur Text an und zeichneten sonst die ganze Leiste nicht. Dort steht das Symbol neben dem Knopf.
  */
 export function knopf(
@@ -112,12 +112,12 @@ export function knopf(
   icon: SymbolName,
   wort: string,
   onPress: () => unknown,
-  { platz, variant, dahinter = false, zustand }: { platz: number; variant?: 'primary' | 'secondary'; dahinter?: boolean; zustand?: ZustandStil },
+  { platz, variant, dahinter = false, zustand, ganz = wort }: { platz: number; variant?: 'primary' | 'secondary'; dahinter?: boolean; zustand?: ZustandStil; ganz?: string },
 ) {
   const { Box, Text, Button } = $.ui.resolve(e)
   const text = kuerze(wort, platz - knopfRand(e))
   // Sein Wort steht daneben, und ein Vorleseprogramm soll es nicht zweimal sagen; nur ein gekürztes sagt das Symbol ganz.
-  const zeichen = symbol($, e, icon, text === wort ? ' ' : wort, { farbe: zustand?.iconFarbe, schluessel: `${schluessel}-symbol` })
+  const zeichen = symbol($, e, icon, text === ganz ? ' ' : ganz, { farbe: zustand?.iconFarbe, schluessel: `${schluessel}-symbol` })
   if (zeichen === null) {
     return (
       <Button key={schluessel} variant={variant} onPress={onPress}>

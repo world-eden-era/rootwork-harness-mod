@@ -73,7 +73,7 @@ test("auch die Werkzeuge der Verbindungen zu GitHub schließen und verschieben n
   assert.match(await s.ask("mcp__github__update_project_item", { owner: "acme", project_number: 1, item_id: 123456, updated_field: { id: 7, value: s.option("Ready") } }) ?? "", /harness karte spalte <Nummer> Ready/u);
   for (const [tool, input] of [
     ["mcp__github__update_issue", { ...place, issue_number: 1, title: "Neu" }], ["mcp__github__list_issues", { ...place, state: "closed" }], ["mcp__github__update_pull_request", { ...place, pullNumber: 1, state: "closed" }],
-    ["mcp__github__update_issue", { owner: "fremd", repo: "repo", issue_number: 1, state: "closed" }], ["mcp__github__update_project_item", { owner: "acme", project_number: 1, item_id: 5, updated_field: { id: 7, value: s.option("Building") } }],
+    ["mcp__github__update_issue", { owner: "fremd", repo: "repo", issue_number: 1, state: "closed" }], ["mcp__github__update_project_item", { owner: "acme", project_number: 1, item_id: 5, updated_field: { id: 7, value: s.option("Backlog") } }],
   ]) assert.equal(await s.ask(tool, input), null, JSON.stringify(input));
 });
 
@@ -117,6 +117,26 @@ test("nach Building, QA und Review kommt an der Freigabe vorbei nur, was schon i
   assert.match(await s.bash(ways("Building")[0]) ?? "", /noch nicht freigegeben/u);
   await s.say("Bau Karte 1.");
   assert.equal(await s.bash(ways("Building")[0]), null);
+});
+
+test("Auch eine Zahl als Kennung, die Schnittstelle für Boards und die eingesetzte Abfrage von super-board verschieben an der Freigabe nicht vorbei", async (t) => {
+  const s = await card(t, EINFACH, "Backlog");
+  const patch = (name, more = "") => `gh api -X PATCH orgs/acme/projectsV2/1/items/123456 -F 'fields[][id]=7' -f 'fields[][value]=${s.option(name)}'${more}`;
+  const tool = (name, more) => ["mcp__github__projects_write", { method: "update_project_item", owner: "acme", project_number: 1, updated_field: { id: 7, value: s.option(name) }, ...more }];
+  for (const column of ["Building", "QA", "Review"]) {
+    assert.match(await s.ask(...tool(column, { item_id: 123456 })) ?? "", new RegExp(`harness karte spalte <Nummer> ${column}`, "u"), column);
+    assert.match(await s.ask(...tool(column, { item_owner: "acme", item_repo: "alpha", issue_number: 1 })) ?? "", /Karte 1 ist noch nicht freigegeben/u, column);
+    assert.match(await s.bash(patch(column)) ?? "", new RegExp(`harness karte spalte <Nummer> ${column}`, "u"), column);
+    for (const id of ['"$(bash .claude/bin/super-board-card.sh item-id 1)"', "`super-board-card.sh item-id 1`"]) assert.match(await s.bash(s.edit(column, id)) ?? "", /Karte 1 ist noch nicht freigegeben/u, id);
+  }
+  assert.match(await s.bash(patch("Done")) ?? "", /harness karte abschliessen <Nummer>/u);
+  write(path.join(s.dir, "feld.json"), { fields: [{ id: 7, value: s.option("Done") }] });
+  assert.match(await s.bash("gh api -X PATCH /users/acme/projectsV2/1/items/123456 --input feld.json") ?? "", /harness karte abschliessen <Nummer>/u);
+  assert.equal(await s.bash(patch("Blocked")), null);
+  assert.equal(await s.bash("gh api orgs/acme/projectsV2/1/items/123456"), null, "nur lesen");
+  assert.equal(await s.bash("gh api -X PATCH orgs/acme/projectsV2/1/items/123456 -F 'fields[][id]=9' -F 'fields[][value]=3'"), null, "ein anderes Feld");
+  // super-collect legt seine neuen Karten so ab.
+  assert.equal(await s.bash(`gh project item-edit --id "$item_id" --project-id P --field-id F --single-select-option-id ${s.option("Building")}`), null);
 });
 
 test("welche Spalte eine Kennung meint, liest die Sperre einmal; ein anderes Auswahlfeld geht sie nichts an", async (t) => {

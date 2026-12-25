@@ -49,8 +49,8 @@ export function gitOf(env) {
 export const stateOf = (commits) => (commits.length && commits.every(Boolean) ? [...new Set(commits)].join(" ") : null);
 
 /**
- * Was ein Push hinausträgt: { sources, tags, cards }. `sources` sind die lokalen Refs, die auf einem geschützten Zweig landen würden (null: keiner; leer: der Push zählt, aber welcher Stand
- * hochgeht, steht nicht fest), `tags` heißt: er trägt einen Versionsstand, `cards` nennt die Zweige einzelner Karten.
+ * Was ein Push hinausträgt: { sources, targets, tags, cards }. `sources` sind die lokalen Refs, die auf einem geschützten Zweig landen würden (null: keiner; leer: der Push zählt, aber welcher Stand
+ * hochgeht, steht nicht fest), `targets` an derselben Stelle der Zweig, auf dem jeder landet, `tags` heißt: er trägt einen Versionsstand, `cards` nennt die Zweige einzelner Karten.
  */
 async function carries(push, branch, git, branches) {
   const guarded = (name) => name === null || branches.includes(name.replace(/^(?:refs\/)?heads\//u, ""));
@@ -59,15 +59,15 @@ async function carries(push, branch, git, branches) {
   if (push.all || (!push.refspecs.length && mode === "matching" && !push.tagsOnly && !push.deletesAll)) {
     const found = [];
     for (const name of branches) if (await git.commit(push.dir, name)) found.push(name);
-    return { sources: found, tags, cards: [] };
+    return { sources: found, targets: found, tags, cards: [] };
   }
   if (!push.refspecs.length) {
     if (push.tagsOnly || push.deletesAll) return { sources: null, tags, cards: [] };
     const target = mode === "upstream" || mode === "tracking" ? (branch && await git.config(push.dir, `branch.${branch}.merge`))?.replace(/^refs\/heads\//u, "") : branch;
-    return { sources: !target || guarded(target) ? ["HEAD"] : null, tags, cards: target && CARD_BRANCH.test(target) ? [target] : [] };
+    return { sources: !target || guarded(target) ? ["HEAD"] : null, targets: [target], tags, cards: target && CARD_BRANCH.test(target) ? [target] : [] };
   }
   if (push.deletesAll) return { sources: null, tags: false, cards: [] };
-  const sources = []; const cards = [];
+  const sources = []; const targets = []; const cards = [];
   let version = tags;
   for (const raw of push.refspecs) {
     const spec = raw.replace(/^\+/u, "");
@@ -77,17 +77,17 @@ async function carries(push, branch, git, branches) {
     if (!source) continue; // Löschen gehört dem Löschschutz
     let target = at < 0 ? spec : spec.slice(at + 1);
     if (target === "HEAD" || target === "") target = branch;
-    if (guarded(target)) sources.push(source);
+    if (guarded(target)) { sources.push(source); targets.push(target); }
     else if (/^refs\/tags\/|^v?\d+(?:\.\d+)+/u.test(target) || await git.commit(push.dir, `refs/tags/${target}`)) version = true;
     else if (CARD_BRANCH.test(target)) cards.push(target.replace(/^refs\/heads\//u, ""));
   }
-  return { sources: sources.length ? sources : null, tags: version, cards };
+  return { sources: sources.length ? sources : null, targets, tags: version, cards };
 }
 
 async function pushActions(command, { git, branches, moving }) {
   const push = readPush(command);
   if (!push || push.dryRun) return [];
-  const { sources, tags, cards } = await carries(push, branchOf(command), git, branches);
+  const { sources, targets, tags, cards } = await carries(push, branchOf(command), git, branches);
   if (!sources && !tags && !cards.length) return [];
   const urls = await git.urls(push.dir, push.remote && DYNAMIC.test(push.remote) ? null : push.remote);
   if (urls.length && !urls.some(isOutward)) return [];
@@ -96,7 +96,8 @@ async function pushActions(command, { git, branches, moving }) {
   if (sources) {
     const commit = moving ? null : stateOf(await Promise.all(sources.map((source) => git.commit(push.dir, source))));
     actions.push({ kind: "push", target: `push ${remote}`, dir: push.dir, commit, after: moving ? await git.commit(push.dir, "HEAD") ?? "leer" : null,
-      parents: commit ? (await Promise.all(sources.map((source) => git.commit(push.dir, `${source}^`)))).filter(Boolean) : [], content: command.words.join(" ") });
+      parents: commit ? (await Promise.all(sources.map((source) => git.commit(push.dir, `${source}^`)))).filter(Boolean) : [], content: command.words.join(" "),
+      wege: sources.map((source, i) => ({ von: source, nach: targets?.[i]?.replace(/^(?:refs\/)?heads\//u, "") ?? null })), fern: push.remote && !/[:/\\]/u.test(push.remote) ? push.remote : push.remote ? null : "origin" });
   }
   if (tags) actions.push({ kind: "release", target: `release ${remote} tags`, dir: push.dir, content: command.words.join(" ") });
   if (cards.length) actions.push({ kind: "branch", target: `branch ${remote} ${[...cards].sort().join(" ")}`, dir: push.dir });
@@ -172,7 +173,7 @@ function localActions(command, { branches }) {
   const found = (verb === "merge" && here && others(plain))
     || (verb === "pull" && plain[0] === "." && here && others(plain.slice(1)))
     || (sets && guarded(plain[0]) && others(plain.length > 1 ? plain.slice(1) : ["HEAD"]));
-  return found ? [{ kind: "local", target: `local ${dir}`, dir }] : [];
+  return found ? [{ kind: "local", target: `local ${dir}`, dir, ...(verb === "merge" ? { holt: plain, auf: on } : {}) }] : [];
 }
 
 // ---------- Dienste ----------
@@ -305,7 +306,10 @@ async function actionsIn(line, cwd, tools, depth) {
   return actions;
 }
 
-/** Was eine Befehlszeile ausliefert: [{ kind, target, dir, commit, after, parents, content, pull }]; `kind` steht in consent.mjs, dazu „local“ (localActions). */
+/**
+ * Was eine Befehlszeile ausliefert: [{ kind, target, dir, commit, after, parents, content, pull }]; `kind` steht in consent.mjs, dazu „local“ (localActions). Für den Vergleich mit dem Ziel (way.mjs)
+ * nennt ein Push `wege` ([{ von, nach }]) und `fern`, ein Zusammenführen auf diesem Rechner `holt` und `auf`.
+ */
 export const releaseActions = (line, cwd, env = process.env, settings = null) => actionsIn(line, cwd, { git: gitOf(env), branches: branchesOf(settings), settings }, 0);
 
 const WRITES = /\b(?:insert|update|delete|drop|alter|create|truncate|grant|revoke|merge|call|do|copy|refresh|reindex|vacuum|comment|set)\b/iu;

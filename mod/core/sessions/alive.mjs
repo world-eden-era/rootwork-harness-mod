@@ -21,7 +21,8 @@ export async function handle(input, ctx) {
     const lauf = mine.find((run) => run.projekt === ctx.project) ?? mine[0] ?? entry.lauf;
     lauf.gesehen = [...new Set([...lauf.gesehen, ctx.agent])];
     const { projekt, repo, titel } = lauf;
-    if (mine.length) lauf.begonnen = [...new Set([...(lauf.begonnen ?? []), nummer])];
+    // Nach einem Neustart steht die Karte vielleicht noch an der früheren Runde: Begonnen ist sie für beide.
+    for (const run of mine.filter((one) => one.projekt === lauf.projekt)) run.begonnen = [...new Set([...(run.begonnen ?? []), nummer])];
     if (mine.length) store.openCard(entry, { projekt, repo, nummer, titel: titel[nummer], agent: ctx.agent, typ: lane[2], seit: Date.now() });
   });
   return null;

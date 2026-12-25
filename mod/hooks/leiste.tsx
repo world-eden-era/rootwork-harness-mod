@@ -90,7 +90,7 @@ export async function zeichneLeiste($: EngineInterface, e: RenderInput<'AbovePro
         {hinweisText !== null &&
           (fehler !== null
             ? knopf($, e, 'leiste-neu-laden', 'refresh-cw', hinweisText, () => neuLaden($), { platz })
-            : knopf($, e, 'leiste-hinweis', HINWEIS_STIL.icon, hinweisText, () => zeigeHinweis($, lokal === null ? undefined : kurzeHinweise(lokal)[0]?.reiter), { platz, zustand: HINWEIS_STIL }))}
+            : knopf($, e, 'leiste-hinweis', HINWEIS_STIL.icon, hinweisText, () => zeigeHinweis($, lokal === null ? undefined : kurzeHinweise(lokal)[0]?.reiter), { platz, zustand: HINWEIS_STIL, ganz: hinweis }))}
         {knopf($, e, 'leiste-fenster-knopf', 'panel-right-close', W.leiste.fensterOeffnen, () => oeffneFenster($), { dahinter: true, platz })}
       </Box>
       <Box key="leiste-unten" columnGap={LEISTE.abstand} alignItems="center" justifyContent="flex-end">
@@ -115,7 +115,7 @@ export async function zeichneLeiste($: EngineInterface, e: RenderInput<'AbovePro
                   {wert}
                 </Text>
               ) : (
-                knopf($, e, `${a.kennung}-knopf`, a.icon, wert, a.onPress, { platz })
+                knopf($, e, `${a.kennung}-knopf`, a.icon, wert, a.onPress, { platz, ganz: a.wert })
               )}
             </Box>
           )

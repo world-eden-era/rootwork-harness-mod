@@ -60,6 +60,9 @@ export function ansichtenLesen(p, datei) {
   return { ansichten, skripte, bericht };
 }
 
+/** Die ID eines Projekts auf der Seite: wie der Ordner, klein, nur Zeichen eines Repo-Namens. */
+export const seitenId = (id) => id.toLowerCase().replace(/[^a-z0-9._-]/gu, "-").replace(/^[^a-z0-9]+/u, "") || "projekt";
+
 /**
  * Die Seite öffnet gleich beim gewünschten Projekt und, wenn genannt, bei der Karte; der Wunsch steht in der Adresse: „…#<Projekt-ID>“ oder „…#<Projekt-ID>/<Nummer der Karte auf GitHub>“.
  * Gewählt wird mit einem Klick auf den Projektknopf; die Karte öffnet die Eingabetaste auf ihrem Feld im Board. Das Board zählt seine Karten durch: Ihr Feld heißt nach dem Platz in KARTEN, nicht
@@ -85,10 +88,11 @@ export const PROJEKT_WAHL = `<script data-projekt-wahl>
     })();
   };
   var waehle = function (name, karte) {
-    var wunsch = norm(name);
-    if (!wunsch) return;
+    if (!name) return;
     var daten = JSON.parse(document.getElementById("projekt-daten").textContent);
-    var projekt = daten.PROJEKTE.filter(function (p) { return norm(p.ID) === wunsch; })[0];
+    // Erst die genaue Kennung: „wee.org“ und „wee-org“ sind zwei Projekte.
+    var gleich = function (form) { return daten.PROJEKTE.filter(function (p) { return form(p.ID) === form(name); })[0]; };
+    var projekt = gleich(String) || gleich(function (s) { return String(s).toLowerCase(); }) || gleich(norm);
     if (!projekt) return;
     var ende = Date.now() + 15000;
     (function versuch() {
