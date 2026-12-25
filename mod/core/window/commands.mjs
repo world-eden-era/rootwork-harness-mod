@@ -22,14 +22,19 @@ async function ownCard(ctx, sessions) {
   return { ...own, weg: sessions.cardWay(ctx, { labels: own.labels, eltern: own.eltern?.labels, projekt: own.projekt }).weg };
 }
 
-/** Die Karten, an denen diese Sitzung und ihre Agenten gearbeitet haben, je mit Titel und Adresse, ohne Netz. Wo nur das Repo bekannt ist, gehört die Karte zum Projekt mit seinem Namen. */
+/**
+ * Die Karten, an denen diese Sitzung und ihre Agenten gearbeitet haben, je mit Titel und Adresse, ohne Netz. Wo nur das Repo bekannt ist, gehört die Karte zu dem Projekt, das so heißt oder dessen
+ * Board dort liegt; gibt es keins, fehlt sie: Die Roadmap kann sie nicht öffnen, und unter einem anderen Projekt ginge eine fremde Karte mit derselben Nummer auf.
+ */
 async function workedCards(ctx, record) {
-  const [{ workedOn }, { bekannteTitel }, { address }] = [await load("sessions", "store.mjs"), await load("roadmap", "index.mjs"), await load("cards", "index.mjs")];
-  const named = (repo) => Object.keys(ctx.settings.projekte).find((id) => id.toLowerCase() === repo?.split("/")[1]?.toLowerCase());
+  const [{ workedOn }, { bekannteTitel }, { address }, { projectWith }] = [await load("sessions", "store.mjs"), await load("roadmap", "index.mjs"), await load("cards", "index.mjs"), await load("cards", "cache.mjs")];
+  const cards = workedOn(record);
+  const projects = [...new Set([...Object.keys(ctx.settings.projekte), record?.projekt, ctx.project, ...cards.map((card) => card.projekt)].filter(Boolean))];
+  const named = (repo) => projects.find((id) => id.toLowerCase() === repo?.split("/")[1]?.toLowerCase());
   const titles = new Map();
-  return workedOn(record).map((card) => {
-    const projekt = card.projekt ?? named(card.repo) ?? record.projekt ?? null;
-    if (!card.titel && projekt && !titles.has(projekt)) titles.set(projekt, bekannteTitel(ctx.harness, projekt));
+  return cards.map((card) => ({ ...card, projekt: card.projekt ?? named(card.repo) ?? projectWith(ctx.harness, projects, card.repo) })).filter((card) => card.projekt).map((card) => {
+    const { projekt } = card;
+    if (!card.titel && !titles.has(projekt)) titles.set(projekt, bekannteTitel(ctx.harness, projekt));
     return { nummer: card.nummer, titel: card.titel ?? titles.get(projekt)?.get(card.nummer) ?? null, projekt, laeuft: card.laeuft, adresse: address(ctx, projekt, card.repo, card.nummer) };
   });
 }

@@ -1,8 +1,7 @@
 // Welcher Eintrag der Quelle welche Karte auf GitHub ist, und was an einer vorhandenen Karte noch fehlt. Jede Karte gehört höchstens einem Eintrag: Zwei gleichnamige Aufgaben
 // teilen sich nie eine. Darum läuft die Suche in Durchgängen, die sicheren zuerst: Kennung, Kennung einer früheren Fassung, ausdrückliche Nummer, Titel.
 import crypto from "node:crypto";
-import { titelNormal } from "./sources.mjs";
-import { standLesen, titelBauen } from "./text.mjs";
+import { standLesen, titelDort, titelNormal } from "./text.mjs";
 
 /** Woher eine Kennung stammt; am Titel wird eine Karte des Imports nur in derselben Quelle wiedererkannt. Karten aus Trello haben feste Kennungen, die genügen. */
 const gruppe = (kennung) => /^aufgabe:[^:]+(?=:)/u.exec(kennung)?.[0] ?? (/^(?:issue|roadmap):/u.test(kennung) ? "roadmap" : kennung.startsWith("trello:") ? kennung : "paket");
@@ -36,7 +35,7 @@ export function zuordnen(karten, issues, { id, stand, format }) {
   // Nennt die Quelle eine Nummer, gilt sie, auch wenn zwei Einträge dieselbe nennen.
   durchgang("nummer", (karte) => arbeit.find((issue) => issue.nummer === karte.issue || issue.url === karte.url));
   durchgang("titel", (karte) => {
-    const titel = new Set([titelNormal(karte.titel), titelNormal(titelBauen(karte.titel, format))]);
+    const titel = titelDort(karte.titel, format);
     const passend = [...frei].filter((issue) => titel.has(titelNormal(issue.titel)) && (!issue.marker || (gruppe(issue.marker.kennung) === gruppe(karte.kennung) && (issue.offen || karte.erledigt))));
     return passend.find((issue) => issue.marker) ?? passend.find((issue) => issue.offen) ?? passend[0];
   });

@@ -1,6 +1,7 @@
 // Titel und Text der Karten, die der Import anlegt: das Ticketformat von super-board mit dem Abschnitt „Auftrag“ davor. Am Ende steht ein Marker, an dem ein
 // zweiter Import die Karte wiedererkennt. Übernommen aus dem alten Harness (harness-core/importer/karte.mjs: titelBauen, markerFuer, auftragSchuetzen).
 
+import { value } from "../lib/settings.mjs";
 import { zeilenMitZaun } from "../roadmap/markdown.mjs";
 
 const einzeilig = (text) => String(text ?? "").replace(/!\[[^\]]*\]\([^)]*\)/gu, "").replace(/\s+/gu, " ").trim();
@@ -17,6 +18,8 @@ const titelTeile = (was, { vorsatz = "✨ [feature] import: ", max = 70 } = {}) 
   const head = FORM.test(text) ? "" : vorsatz;
   return { text, head, max, passt: [...head + text].length <= max };
 };
+/** Wie ein Titel hier auf eine Karte kommt: mit welchem Vorsatz und wie lang höchstens. */
+export const titelForm = (settings) => ({ vorsatz: value(settings, "import.titelVorsatz") ?? "✨ [feature] import: ", max: value(settings, "board.titelMax") ?? 70 });
 /** `<Vorsatz><Was>`, höchstens `max` Zeichen; ein Titel, der schon im Ticketformat steht, bleibt ohne Vorsatz. */
 export function titelBauen(was, format) {
   const { text, head, max, passt } = titelTeile(was, format);
@@ -24,6 +27,11 @@ export function titelBauen(was, format) {
 }
 /** Ob der Titel nicht ganz auf die Karte passt; dann steht er voll in ihrem Text, und die Vorschau sagt es. */
 export const titelZuLang = (was, format) => !titelTeile(was, format).passt;
+
+/** Titel zum Vergleichen: ohne Zeichen und Vorsatz des Ticketformats, klein, nur Buchstaben und Ziffern. */
+export const titelNormal = (titel) => String(titel ?? "").replace(/^[^\p{L}\p{N}[]*\[[^\]]*\]\s*(?:[^:]{1,30}:\s)?/u, "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+/** Wie der Titel `was` auf GitHub heißen kann, wenn es die Karte dort schon gibt: so wie er ist oder so, wie der Import ihn baut (mit Vorsatz, vielleicht gekürzt). */
+export const titelDort = (was, format) => new Set([titelNormal(was), titelNormal(titelBauen(was, format))].filter(Boolean));
 
 export const markerFuer = (kennung, herkunft) => `<!-- rootwork-importer:quelle=${einzeilig(kennung).replaceAll("-->", "")} herkunft=${einzeilig(herkunft)} -->`;
 

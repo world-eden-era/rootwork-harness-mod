@@ -5,6 +5,7 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { run } from "../lib/exec.mjs";
 import { isFile, readJson } from "../lib/files.mjs";
+import { gate } from "../lib/pool.mjs";
 import { HarnessError } from "../lib/result.mjs";
 import { pluginRoot, projectDir } from "../lib/root.mjs";
 import { value } from "../lib/settings.mjs";
@@ -30,10 +31,13 @@ const PROBLEME = [
 /** Ob ein Aufruf an Karten oder Board etwas ändert. */
 const writes = (args, input) => (args[1] === "graphql" ? /^\{"query":"mutation/u.test(input ?? "") : ["issue", "project", "pr"].includes(args[0]) && !["view", "list"].includes(args[1]));
 
+/** Mehr Aufrufe laufen nie zugleich, egal wie viele Projekte, Karten und Seiten gerade gelesen werden (gemessen am 25.12.2026: sonst 43 bei zwölf Projekten). */
+const amTor = gate(8);
+
 /** Ein Aufruf von gh; liefert die Ausgabe. Nach einer Änderung gilt der gemerkte Stand des Boards nicht mehr (cache.mjs). */
 export async function gh(ctx, args, options = {}) {
-  if (!writes(args, options.input)) return call(ctx, args, options);
-  try { return await call(ctx, args, options); }
+  if (!writes(args, options.input)) return amTor(() => call(ctx, args, options));
+  try { return await amTor(() => call(ctx, args, options)); }
   finally { const projekt = options.projekt ?? ctx.project; if (projekt) outdated(ctx.harness, projekt); }
 }
 

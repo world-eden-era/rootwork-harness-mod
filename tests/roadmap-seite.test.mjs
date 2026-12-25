@@ -3,6 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 import vm from "node:vm";
+import { titelBauen } from "../mod/core/importer/text.mjs";
 import { HarnessError } from "../mod/core/lib/result.mjs";
 import { bauen, seitenDatei, stand } from "../mod/core/roadmap/index.mjs";
 import { BLOCK_ANFANG, BLOCK_ENDE, blockEinsetzen, PROJEKT_WAHL, projektFehler } from "../mod/core/roadmap/page.mjs";
@@ -100,11 +101,30 @@ test("Stehen die Karten eines Projekts schon auf GitHub, kommen sie von dort, au
   assert.deepEqual([projekt.FRAGEN.length, projekt.BELEGE.length, projekt.ANSICHTEN.length], [1, 1, 1]);
   assert.match(seite, /__RW_ANSICHTEN__/u);
 
+  // Ist GitHub nicht zu erreichen, steht das im Bericht, auch wenn die Projektdatei einspringt; sie kennt weniger Karten.
+  const ohneNetz = mit(h, h.github, {});
+  ohneNetz.gh = async () => { throw new HarnessError("GitHub nimmt gerade keine weiteren Anfragen an.", "GRENZE"); };
+  assert.deepEqual((await bauen(ohneNetz)).bericht.find((z) => z.projekt === "beispiel"),
+    { projekt: "beispiel", stand: "nicht erreichbar", quelle: "Projektdatei", grund: "GitHub nimmt gerade keine weiteren Anfragen an.", karten: 5 });
+
   // Ohne Übergangszeit steht nur da, was GitHub weiß.
   const nur = harness(t, { roadmap: { uebergang: false } });
   nur.beispielGitHub.add({ titel: "Wände" });
   const allein = block(fs.readFileSync((await bauen(mit(nur, nur.github, {}))).datei, "utf8")).PROJEKTE.find((p) => p.ID === "beispiel");
   assert.deepEqual([allein.KARTEN.length, allein.PROJEKTPHASEN.map((p) => p.id)], [1, ["ohne-phase"]]);
+});
+
+test("Eine Karte der Projektdatei fehlt nur, wenn sie unter ihrem Titel schon auf GitHub steht, nicht wenn er in einem anderen steckt", async (t) => {
+  const h = harness(t);
+  const lang = "Ein sehr langer Titel, den der Import kürzt, weil er sonst nicht auf eine Karte passt";
+  const karte = (titel) => ({ titel, phase: "a", spalte: "Backlog", stand: "offen" });
+  write(path.join(h.dir, "docs", "roadmap", "projekt.json"), { ...PROJEKTDATEI, KARTEN: ["Dach", "Test", "Zaun", "Zaun", "Keller", lang].map(karte) });
+  h.beispielGitHub.board({});
+  for (const titel of ["Dachrinne reinigen", "Testlauf der Pumpe", "Zaun", "✨ [feature] import: Keller", titelBauen(lang)]) h.beispielGitHub.add({ titel });
+  const projekt = block(fs.readFileSync((await bauen(mit(h, h.github, {}))).datei, "utf8")).PROJEKTE.find((p) => p.ID === "beispiel");
+  // Zwei gleichnamige sind zwei Karten: Eine steht schon dort, die andere noch nicht.
+  assert.deepEqual(projekt.KARTEN.filter((k) => !k.issue).map((k) => k.titel), ["Dach", "Test", "Zaun"]);
+  assert.equal(projekt.KARTEN.length, 8);
 });
 
 test("Zuständige stehen mit ihrem Namen auf der Seite, nicht als frühere Person; zwei Boards mit gleichem Namen bleiben zu unterscheiden", async (t) => {

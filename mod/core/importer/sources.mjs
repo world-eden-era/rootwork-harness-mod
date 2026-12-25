@@ -11,13 +11,12 @@ import { merken } from "./hints.mjs";
 import { dateiLesen, istPaketDatei, istPaketOrdner, ordnerLesen } from "./packages.mjs";
 import { istUnterbrochen } from "./target.mjs";
 import { listeLesen } from "./tasks.mjs";
+import { titelNormal } from "./text.mjs";
 import { trelloLesen } from "./trello.mjs";
 
 const AUFGABENLISTEN = ["TODO.md", "AUFGABEN.md", "docs/TODO.md", "docs/AUFGABEN.md"];
 const listen = (ctx) => value(ctx.settings, "import.aufgabenlisten") ?? AUFGABENLISTEN;
 
-/** Titel zum Vergleichen: ohne Zeichen und Vorsatz des Ticketformats, klein, nur Buchstaben und Ziffern. */
-export const titelNormal = (titel) => String(titel ?? "").replace(/^[^\p{L}\p{N}[]*\[[^\]]*\]\s*(?:[^:]{1,30}:\s)?/u, "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
 // Für Kennungen zählt der ganze Titel: Zwei Einträge, die sich nur im Vorsatz unterscheiden, sind zwei.
 const schluessel = (text) => String(text ?? "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
 

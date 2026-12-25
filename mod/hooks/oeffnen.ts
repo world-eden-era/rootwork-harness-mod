@@ -21,7 +21,7 @@ export type Wunsch = { projekt: string | null; nummer?: number; adresse?: string
 
 type Reiter = NonNullable<Oeffnung>['reiter']
 
-/** Der Knopf in der Leiste über dem Chat: Was er zu sagen hat, steht oben im Fenster, sonst als kurze Meldung. */
+/** Der Knopf in der Leiste über dem Chat. Dort ist für eine Antwort kein Platz: Sie steht oben im Fenster, sonst als kurze Meldung. */
 export const LEISTE_KNOPF = 'leiste'
 
 /** So viele Reiter lässt die App im Browser-Fenster einer Sitzung zu; jede weitere Seite lehnt sie ab (gemessen am 25.12.2026 in der App 2.1.358). */
@@ -91,11 +91,11 @@ function reiterName(origin: string, platz: number): string {
   return W.oeffnen.reiter(platz, name)
 }
 
-/** Die offenen Reiter, wenn kein weiterer mehr aufgeht; sonst keine. Wirft nie. */
-async function belegteReiter($: EngineInterface): Promise<Reiter> {
+/** Die offenen Reiter, wenn kein weiterer mehr aufgeht; sonst keine. `voll`: Die App hat es selbst gesagt; dann zählen auch gemerkte Reiter mit, die sie nicht nennt. Wirft nie. */
+async function belegteReiter($: EngineInterface, voll: boolean): Promise<Reiter> {
   try {
     const offen = await leseBrowserReiter($)
-    return offen.length < REITER_GRENZE ? [] : offen.map((t, i) => ({ id: t.tabId, name: reiterName(t.origin, i + 1) }))
+    return offen.length < REITER_GRENZE && !voll ? [] : offen.map((t, i) => ({ id: t.tabId, name: reiterName(t.origin, i + 1) }))
   } catch {
     return []
   }
@@ -106,8 +106,11 @@ async function belegteReiter($: EngineInterface): Promise<Reiter> {
  * keinen (Owner 28.11.2026: „Ich möchte nicht, dass du die Tabs schließt.“). `hinweis`: was die Seite nicht zeigen kann. Wirft nie.
  */
 export async function oeffneSeite($: EngineInterface, adresse: string, bei: string, hinweis: string | null = null): Promise<void> {
+  let voll = false
   try {
-    if (!abgelehnt(await $.tool.call({ tool: 'mcp__Claude_Browser__preview_start', url: adresse }))) {
+    const antwort = await $.tool.call({ tool: 'mcp__Claude_Browser__preview_start', url: adresse })
+    voll = /\btab cap\b/iu.test(antwort.text ?? '')
+    if (!abgelehnt(antwort)) {
       await nachVorne($, adresse)
       if (hinweis !== null) $.ui.toast(hinweis)
       return
@@ -115,9 +118,9 @@ export async function oeffneSeite($: EngineInterface, adresse: string, bei: stri
   } catch {
     // Die App hat hier kein Browser-Fenster, zum Beispiel auf dem Terminal.
   }
-  const reiter = await belegteReiter($)
+  const reiter = await belegteReiter($, voll)
   if (reiter.length === 0) return sage($, bei, W.oeffnen.nicht(adresse))
-  const satz = W.oeffnen.voll(reiter.length)
+  const satz = W.oeffnen.voll(Math.max(reiter.length, REITER_GRENZE))
   try {
     // Die Wahl braucht das Fenster; aus der Leiste geklickt, ist es vielleicht noch zu.
     if (!(await $.ui.panes()).some(p => p.id === FENSTER_ID) && !(await oeffneFenster($))) return
@@ -137,24 +140,37 @@ export async function machePlatz($: EngineInterface, { bei, adresse, hinweis }: 
   await sage($, bei, W.oeffnen.reiterBleibt(reiter.name))
 }
 
-let laedt = false
+/** Der Klick, dessen Seite gerade lädt. */
+let klick: { wunsch: Wunsch; bei: string } | null = null
+export const laedtGerade = (): boolean => klick !== null
 
-/** Baut die Ansicht der Roadmap frisch und öffnet sie; jeder Klick lädt neu. Ein zweiter Klick, während sie noch lädt, tut nichts. Wirft nie. */
-async function zeigeRoadmap($: EngineInterface, { projekt, nummer }: Wunsch, bei: string): Promise<void> {
-  if (laedt) return
-  laedt = true
+/**
+ * Baut die Ansicht der Roadmap frisch und öffnet sie; jeder Klick lädt neu. Ein zweiter Klick auf denselben Knopf, während sie noch lädt, tut nichts; einer auf einen anderen löst den ersten
+ * ab: Dort steht dann, dass sie lädt, und geöffnet wird, worauf der Mensch zuletzt geklickt hat. Wirft nie.
+ */
+async function zeigeRoadmap($: EngineInterface, wunsch: Wunsch, bei: string): Promise<void> {
+  if (klick?.bei === bei) return
+  const laeuft = klick !== null
+  let dran = { wunsch, bei }
+  klick = dran
+  await sage($, bei, W.oeffnen.laedt, true)
+  if (laeuft) return
   try {
-    await sage($, bei, W.oeffnen.laedt, true)
-    const antwort = await befehl($, ['roadmap', 'zeigen', ...(projekt === null ? [] : ['--projekt', projekt]), ...(nummer === undefined ? [] : ['--karte', String(nummer)])], 'langSek')
-    if (!antwort.ok) {
-      await sage($, bei, antwort.satz)
-      return
-    }
-    // `hinweis`: was die Seite nicht zeigen kann, zum Beispiel weil GitHub nicht erreichbar ist oder die Karte dort noch nicht steht.
-    const { adresse, hinweis } = antwort.daten as { adresse: string; hinweis?: string | null }
-    await oeffneSeite($, adresse, bei, hinweis ?? null)
+    do {
+      dran = klick
+      const { projekt, nummer } = dran.wunsch
+      const antwort = await befehl($, ['roadmap', 'zeigen', ...(projekt === null ? [] : ['--projekt', projekt]), ...(nummer === undefined ? [] : ['--karte', String(nummer)])], 'langSek')
+      if (klick !== dran) continue
+      if (!antwort.ok) {
+        await sage($, dran.bei, antwort.satz)
+        continue
+      }
+      // `hinweis`: was die Seite nicht zeigen kann, zum Beispiel weil GitHub nicht erreichbar ist oder die Karte dort noch nicht steht.
+      const { adresse, hinweis } = antwort.daten as { adresse: string; hinweis?: string | null }
+      await oeffneSeite($, adresse, dran.bei, hinweis ?? null)
+    } while (klick !== dran)
   } finally {
-    laedt = false
+    klick = null
   }
 }
 

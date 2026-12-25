@@ -13,8 +13,7 @@ import { fensterBreite } from './breite'
 import { neuLaden } from './harness'
 import { speicherKnapp } from './hinweise'
 import { zeichneKopfstreifen } from './kopfstreifen'
-import { LEISTE_KNOPF } from './oeffnen'
-import { zeichneOeffnung } from './oeffnung'
+import { beginneZeichnung, zeichneOhneKnopf } from './oeffnung'
 import { ABSTAND, FEHLER_STIL, HINWEIS_STIL, OK_STIL, SCHRIFT, setzeAussehen, setzeRand } from './stil'
 import { knopf, setzeSymbole, symbol, symbolFuer, titel, zustandsZeichen } from './symbole'
 import { W } from './woerter'
@@ -58,13 +57,14 @@ export async function baueFenster($: EngineInterface, e: RenderInput<'Pane'>) {
         {knopf($, e, 'meldung-zu-knopf', 'x', W.schliessen, () => setzeMeldung($, null), { platz })}
       </Box>
     ),
-    // Aus der Leiste über dem Chat geöffnet: Dort ist für die Antwort kein Platz.
-    zeichneOeffnung($, e, await leseOeffnung($), LEISTE_KNOPF, platz),
   ]
+  const oeffnung = await leseOeffnung($)
+  beginneZeichnung(e)
   if (lokal === null) {
     return (
       <Box flexDirection="column" gap={ABSTAND.fenster}>
         {oben}
+        {zeichneOhneKnopf($, e, oeffnung, platz)}
         {standFehler === null && <Text dimColor>{W.liest}</Text>}
       </Box>
     )
@@ -76,6 +76,7 @@ export async function baueFenster($: EngineInterface, e: RenderInput<'Pane'>) {
   return (
     <Box flexDirection="column" gap={ABSTAND.fenster}>
       {oben}
+      {zeichneOhneKnopf($, e, oeffnung, platz)}
       {frage}
       {zeichneKopfstreifen($, e, lokal)}
       {lokal.meldungen.length > 0 && (

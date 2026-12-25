@@ -10,6 +10,7 @@ import { zeichneHarness } from './abschnitt-harness'
 import { zeichneLive } from './abschnitt-live'
 import { zeichneProfile } from './abschnitt-profile'
 import { ladeLokal, pruefeBoard } from './harness'
+import { laedtGerade } from './oeffnen'
 import type { Angabe } from './symbole'
 import { W } from './woerter'
 import { setzeOeffnung, setzeReiter } from './zustand'
@@ -24,7 +25,8 @@ export const REITER: readonly { kennung: Reiter; name: string; angabe: Angabe }[
 /** Wechselt den Reiter. Was nur ein Reiter braucht (die Import-Liste, ob es ein Board gibt), wird beim Wechsel dorthin gelesen. */
 export async function waehleReiter($: EngineInterface, reiter: Reiter): Promise<void> {
   await setzeReiter($, reiter)
-  await setzeOeffnung($, null)
+  // Was zum letzten Klick auf „öffnen“ dastand, ist gelesen; lädt die Seite noch, kommt die Antwort erst.
+  if (!laedtGerade()) await setzeOeffnung($, null)
   if (reiter === 'harness') $.clock.after(0, () => ladeLokal($))
   if (reiter === 'einstellungen') $.clock.after(0, () => pruefeBoard($))
 }

@@ -95,12 +95,13 @@ function gemerkt(ctx, eintrag) {
 function mitDatei(ctx, eintrag, ergebnis) {
   if (!eintrag.datei || eintrag.importiert) return ergebnis;
   const datei = { quelle: "Projektdatei", gelesen: ergebnis.gelesen, ...ausDatei(ctx, eintrag) };
+  const zaehlt = value(ctx.settings, "roadmap.uebergang");
   if (ergebnis.stand === "gelesen") {
     if (!datei.projekt) return { ...ergebnis, meldungen: [`Die Projektdatei fehlt auf der Seite: ${datei.grund}`] };
-    if (!value(ctx.settings, "roadmap.uebergang")) return ergebnis;
-    return { ...ergebnis, projekt: mitProjektdatei(ergebnis.projekt, datei.projekt, ergebnis.repo), skripte: datei.skripte, meldungen: datei.meldungen };
+    if (!zaehlt) return ergebnis;
+    return { ...ergebnis, projekt: mitProjektdatei(ergebnis.projekt, datei.projekt, ergebnis.repo, ctx.settings), skripte: datei.skripte, meldungen: datei.meldungen };
   }
-  if (ergebnis.stand === "nicht erreichbar") return datei.projekt ? { ...datei, veraltet: ergebnis.grund } : ergebnis;
+  if (ergebnis.stand === "nicht erreichbar") return datei.projekt && zaehlt ? { ...datei, stand: ergebnis.stand, grund: ergebnis.grund, veraltet: ergebnis.grund } : ergebnis;
   return datei.projekt ? { ...datei, projekt: { ...datei.projekt, TITEL: `${datei.projekt.TITEL}${HINWEIS_NICHT_IMPORTIERT}` } } : datei;
 }
 
@@ -203,7 +204,7 @@ export async function zeigen(ctx, { projekt = null, karte = null, jetzt = new Da
     return [eintrag, mitDatei(ctx, eintrag, ergebnis)];
   });
   const [, eigenes] = wunsch ? gelesen[0] : [];
-  if (eigenes?.stand === "nicht erreichbar") throw new HarnessError(`${eigenes.grund} Von „${wunsch.id}“ gibt es noch keine ältere Ansicht. Versuch es gleich noch einmal.`, "NICHT_ERREICHBAR");
+  if (eigenes?.stand === "nicht erreichbar" && !eigenes.veraltet) throw new HarnessError(`${eigenes.grund} Von „${wunsch.id}“ gibt es noch keine ältere Ansicht. Versuch es gleich noch einmal.`, "NICHT_ERREICHBAR");
   if (eigenes && !eigenes.projekt) throw new HarnessError(`Von „${wunsch.id}“ gibt es nichts zu zeigen: ${eigenes.grund}.`, "NICHTS_ZU_ZEIGEN");
   const ergebnis = eigenes ?? { quelle: "GitHub", gelesen: gelesen.map(([, e]) => e.gelesen).sort()[0] ?? jetzt.toISOString(), veraltet: gelesen.map(([, e]) => e.veraltet).find(Boolean) };
   const gefunden = nummer === null ? { nummer: null, satz: "" } : wunschKarte(wunsch.id, ergebnis, nummer);

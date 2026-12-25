@@ -1,5 +1,6 @@
 // Aus den Karten eines Repos die Daten eines Projekts für die Roadmap-Seite, in der Form der Projektdatei (docs/roadmap/projekt.json).
 // Projektphasen sind eigene Karten, ihre Karten hängen als Unterkarten daran; die Abnahme ist eine Unterkarte mit Meilenstein (Konzept 4b).
+import { titelDort, titelForm, titelNormal } from "../importer/text.mjs";
 import { COLUMNS } from "../lib/defaults.mjs";
 import { value } from "../lib/settings.mjs";
 import { ABNAHME_VORSILBE, artVon } from "./github.mjs";
@@ -86,20 +87,28 @@ export function projektAusGithub({ id, titel, daten, settings, heute = new Date(
  * Projektphasen, Fragen, Belege, eigene Ansichten und Karten, die es nur dort gibt (Owner 25.12.2026: „das projekt wird doch auch bei dir deutlich in der roadmap als noch nicht importiert
  * angezeigt. blödsinn“; die Datei kannte 67 Karten, GitHub 108).
  */
-export function mitProjektdatei(github, datei, repo) {
+export function mitProjektdatei(github, datei, repo, settings) {
   const dort = (karte) => Boolean(karte.issue) && (!karte.url || karte.url.toLowerCase().includes(`/${repo.toLowerCase()}/`));
   const alte = new Map(datei.KARTEN.filter(dort).map((karte) => [karte.issue, karte]));
   const phasen = github.PROJEKTPHASEN.filter((phase) => phase.id !== OHNE_PHASE);
   // Eine Phase, die auf GitHub schon eine Karte ist, steht nur einmal da.
   const neueId = new Map(datei.PROJEKTPHASEN.map((phase) => [phase.id, phasen.find((other) => other.name === phase.name)?.id ?? (phasen.some((other) => other.id === phase.id) ? `datei-${phase.id}` : phase.id)]));
   phasen.push(...datei.PROJEKTPHASEN.filter((phase) => !phasen.some((other) => other.name === phase.name)).map((phase) => ({ ...phase, id: neueId.get(phase.id) })));
+  // Ein Import legt die Karten der Datei nach und nach an: Was er dort an seinem Titel wiedererkennt, steht hier nicht noch einmal. Jede Karte auf GitHub steht für höchstens eine der Datei.
+  const form = titelForm(settings);
+  const titelOhneDatei = github.KARTEN.filter((karte) => !alte.has(karte.issue)).map((karte) => titelNormal(karte.titel));
+  const schonDort = (karte) => {
+    const namen = titelDort(karte.titel, form);
+    const platz = titelOhneDatei.findIndex((titel) => namen.has(titel));
+    if (platz >= 0) titelOhneDatei.splice(platz, 1);
+    return platz >= 0;
+  };
   const karten = [
     ...github.KARTEN.map((karte) => {
       const alt = alte.get(karte.issue);
       return alt ? { ...karte, ...(karte.phase === OHNE_PHASE ? { phase: neueId.get(alt.phase) } : {}), ...(alt.fragen ? { fragen: alt.fragen } : {}) } : karte;
     }),
-    // Ein Import legt die Karten der Datei nach und nach an: Was mit seinem Titel schon auf GitHub steht, steht hier nicht noch einmal.
-    ...datei.KARTEN.filter((karte) => !dort(karte) && !github.KARTEN.some((other) => other.titel.includes(karte.titel))).map((karte) => ({ ...karte, phase: neueId.get(karte.phase) })),
+    ...datei.KARTEN.filter((karte) => !dort(karte) && !schonDort(karte)).map((karte) => ({ ...karte, phase: neueId.get(karte.phase) })),
   ];
   if (karten.some((karte) => karte.phase === OHNE_PHASE)) phasen.push(github.PROJEKTPHASEN.find((phase) => phase.id === OHNE_PHASE));
   const meilensteine = [...(datei.MEILENSTEINE ?? [])];

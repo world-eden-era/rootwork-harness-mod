@@ -58,11 +58,13 @@ export type Welt = {
   browserAus?: boolean | 'ohneReiter' | 'schliesstNicht'
   /** Was im Browser-Fenster der Sitzung schon offen ist; ohne Angabe eine Seite. */
   reiter?: string[]
+  /** So viele Reiter hat die App sich gemerkt und noch nicht geöffnet: Sie nennt sie nicht, zählt sie aber mit. */
+  gemerkteReiter?: number
   /** Was `fenster lokal` und `fenster karten` liefern; ohne Angabe die Beispieldaten. */
   lokal?: Lokal
   karten?: Karte[]
   /** Die Antwort auf andere Befehle; ohne Angabe „erledigt“. `'stumm'`: der Befehl läuft nicht. */
-  antworten?: (args: string[]) => Antwort | 'stumm' | undefined
+  antworten?: (args: string[]) => Antwort | 'stumm' | undefined | Promise<Antwort>
 }
 
 /** Eine Kopie zum Ändern in einem Test. */
@@ -105,7 +107,7 @@ export async function starte($: Engine, on: On, welt: Welt = {}) {
     log.status.push(JSON.stringify(e))
     return { value: undefined }
   })
-  on('process.run', (_, e) => {
+  on('process.run', async (_, e) => {
     const [programm, skript, ...rest] = e.argv
     if (programm !== 'node' || !String(skript).endsWith('/core/cli.mjs') || rest.at(-1) !== '--json' || e.init?.env?.ROOTWORK_HARNESS_FENSTER !== '1') log.verboten.push(`process.run ${e.argv.join(' ')}`)
     const args = rest.slice(0, -1)
@@ -116,7 +118,7 @@ export async function starte($: Engine, on: On, welt: Welt = {}) {
       log.aufrufe.push(args.join(' '))
       log.zeiten.push(e.init?.timeoutMs)
     }
-    const eigene = welt.antworten?.(args)
+    const eigene = await welt.antworten?.(args)
     if (eigene === 'stumm') return { deny: 'läuft nicht' }
     if (eigene !== undefined) return antworte(eigene)
     if (args[0] === 'roadmap' && args[1] === 'zeigen') return antworte({ ok: true, satz: 'Die Roadmap ist bereit.', daten: { adresse: ansicht(args), hinweis: null } })
@@ -151,7 +153,7 @@ export async function starte($: Engine, on: On, welt: Welt = {}) {
       const origin = adresse.startsWith('file:') ? adresse.replace(/[?#].*$/, '') : new URL(adresse).origin
       const schonOffen = reiter.find(t => t.origin === origin)
       // Der zehnte Reiter geht nicht mehr auf (gemessen am 25.12.2026 in der App 2.1.358).
-      if (schonOffen === undefined && reiter.length >= 9) return { result: {} as never, isError: true, text: `${adresse} was not opened: the Browser pane is at its tab cap.` }
+      if (schonOffen === undefined && reiter.length + (welt.gemerkteReiter ?? 0) >= 9) return { result: {} as never, isError: true, text: `${adresse} was not opened: the Browser pane is at its tab cap.` }
       if (schonOffen === undefined) reiter.push({ tabId: `tab-neu-${reiter.length + 1}`, origin, isActive: false })
       else vorne(schonOffen)
     }

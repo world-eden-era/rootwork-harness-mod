@@ -122,7 +122,7 @@ Owner 21.12.2026: „lieber intern“, „es soll immer DIREKT das passende proj
 | Karte mit Rootwork | `<Rootwork>#/projects?karte=<id>` |
 | Projekt mit Rootwork | `<Rootwork>#/projects?projekt=<Name>` |
 
-Nach dem Öffnen schließt der Mod sein Fenster und holt die Seite nach vorne; der Knopf „Mod“ bringt es zurück. Schlägt das Öffnen fehl, bleibt das Fenster stehen, und der Satz steht direkt unter dem gedrückten Knopf (`mod/hooks/oeffnung.tsx`); solange die Ansicht entsteht, steht dort, dass sie lädt.
+Nach dem Öffnen schließt der Mod sein Fenster und holt die Seite nach vorne; der Knopf „Mod“ bringt es zurück. Schlägt das Öffnen fehl, bleibt das Fenster stehen, und der Satz steht direkt unter dem gedrückten Knopf (`mod/hooks/oeffnung.tsx`); solange die Ansicht entsteht, steht dort, dass sie lädt. Gibt es den Knopf dann nicht mehr (die Karte ist fertig, oder ein anderer Reiter ist vorne), steht die Antwort oben im Fenster. Klickt der Mensch währenddessen auf eine andere Karte, geht die auf.
 
 Die App lässt je Sitzung neun Reiter im Browser-Fenster zu. Sind alle belegt, fragt der Mod unter dem Knopf, welcher zugehen soll, und öffnet danach die Karte. Von selbst schließt er nie einen. Aus der Leiste über dem Eingabefeld geht dafür das Fenster auf, und die Frage steht ganz oben.
 
@@ -137,5 +137,5 @@ Mit hundert Projekten, Profilen, Sitzungen oder Meldungen bleibt jeder Reiter ku
 | Listen | die ersten Einträge, darunter „… gezeigt“ und „weitere zeigen“ |
 | Wahlfelder mit mehr als 60 Möglichkeiten | darüber eine Suche; das Gewählte steht immer da. Die App nimmt höchstens 64, vorher blieb das Fenster dann leer |
 | Profile | zugeklappt, bis auf das geltende und das, an dem gerade etwas geändert wird; fehlt darin eine Anmeldung, steht das schon am zugeklappten Kopf |
-| Karten von GitHub | höchstens acht Abfragen zugleich; das eigene Projekt bei jedem Takt, die anderen einmal je Takt für alle Fenster zusammen, ab zwölf Projekten seltener (fünf Sekunden je Projekt). Schreibt der Harness an einem Projekt, liest das nächste Fenster es neu |
+| Karten von GitHub | höchstens acht Abfragen zugleich; das eigene Projekt bei jedem Takt, die anderen einmal je Takt für alle Fenster zusammen, ab zwölf Projekten seltener (fünf Sekunden je Projekt). Schreibt der Harness an einem Projekt, liest das nächste Fenster es neu; war ein Projekt nicht zu lesen, ist es nach einem Takt wieder dran, und ist der Grund bei einem behoben, werden alle mit demselben gleich gelesen |
 | Texte der Roadmap | nur die, die sich auf GitHub geändert haben |

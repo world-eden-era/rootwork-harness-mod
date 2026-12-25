@@ -115,15 +115,19 @@ export async function zeichneLive($: EngineInterface, e: RenderInput<'Pane'>, lo
     </Box>
   )
 
-  /** Die Karten, an denen die Sitzung und ihre Agenten gearbeitet haben, soweit sie nicht schon dastehen: als Karte in Arbeit oder mit dem Knopf am Hinweis. */
-  const sitzungsKarten = (gezeigt: readonly Karte[], gesucht: string) => {
-    const uebrige = (lokal.kartenDerSitzung ?? []).filter(
-      k => !gezeigt.some(x => x.nummer === k.nummer && x.projekt === k.projekt) && !(eigene !== false && k.nummer === karte?.nummer && k.projekt === karte.projekt) && passtZu(kartenText(k), gesucht),
-    )
-    if (uebrige.length === 0) return null
-    const { gezeigte, mehr } = listen.anfang('live-sitzung', uebrige, innen, { schritt: LISTE.sitzungsKarten, von: W.live.gezeigt })
+  const zeilenName = (k: SitzungsKarte): string => `live-sitzung-${k.projekt ?? 'ohne'}-${k.nummer}`
+
+  /** Alle Karten, an denen die Sitzung und ihre Agenten gearbeitet haben. Der Block fehlt nur, wenn jede davon schon mit ihrem Knopf dasteht: als Karte in Arbeit (`sichtbar`) oder am Hinweis. */
+  const sitzungsKarten = (sichtbar: readonly Karte[], gesucht: string) => {
+    const meine = lokal.kartenDerSitzung ?? []
+    const stehtDa = (k: SitzungsKarte): boolean =>
+      sichtbar.some(x => x.nummer === k.nummer && x.projekt === k.projekt) || (eigene !== false && k.nummer === karte?.nummer && k.projekt === karte.projekt)
+    const passende = meine.filter(k => passtZu(kartenText(k), gesucht))
+    // Steht hier gerade die Antwort auf einen Klick, bleibt der Block stehen, auch wenn die Karte inzwischen als „in Arbeit“ gelesen ist.
+    if ((meine.every(stehtDa) && !meine.some(k => oeffnung?.bei === `${zeilenName(k)}-oeffnen`)) || passende.length === 0) return null
+    const { gezeigte, mehr } = listen.anfang('live-sitzung', passende, innen, { schritt: LISTE.sitzungsKarten, von: W.live.gezeigt })
     const zeile = (k: SitzungsKarte) => {
-      const schluessel = `live-sitzung-${k.projekt ?? 'ohne'}-${k.nummer}`
+      const schluessel = zeilenName(k)
       return (
         <Box key={schluessel} flexDirection="column" gap={ABSTAND.zeile}>
           <Box key={`${schluessel}-zeile`}>
@@ -182,6 +186,7 @@ export async function zeichneLive($: EngineInterface, e: RenderInput<'Pane'>, lo
           {kopf}
           {name === eigenes && titel($, e, 'pin', W.live.diesesProjekt, { schluessel: `${schluessel}-angeheftet`, klein: true })}
         </Box>
+        {name === eigenes && sitzungsKarten(gezeigte, gesucht)}
         {offen && karten.length === 0 && !sucht && gelesen && (
           <Text key={`${schluessel}-leer`} dimColor wrap="wrap">
             {W.live.hierKeine}
@@ -236,9 +241,11 @@ export async function zeichneLive($: EngineInterface, e: RenderInput<'Pane'>, lo
       {saetze.mehr}
       {(stand.liste.length > hoechstens || sucht) && listen.suchfeld('live-suche', W.listen.suche, W.live.sucheFeld)}
       {eigenes === null && stand.liste.length === 0 && stand.fehler === null && <Text>{W.live.keine}</Text>}
-      {stand.liste.length > 0 && passende.length === 0 && <Text wrap="wrap">{W.live.nichtsGefunden(gesucht)}</Text>}
+      {stand.liste.length > 0 && passende.length === 0 && !(lokal.kartenDerSitzung ?? []).some(k => passtZu(kartenText(k), gesucht)) && (
+        <Text wrap="wrap">{W.live.nichtsGefunden(gesucht)}</Text>
+      )}
       {projekte.filter(([name]) => name === eigenes).map(p => projekt(p, breite, false))}
-      {sitzungsKarten(stand.liste, gesucht)}
+      {!projekte.some(([name]) => name === eigenes) && sitzungsKarten([], gesucht)}
       {weitere()}
     </Box>
   )

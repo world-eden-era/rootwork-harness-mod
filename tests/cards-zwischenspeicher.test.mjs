@@ -3,10 +3,10 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
-import { due, outdated, remember, remembered } from "../mod/core/cards/cache.mjs";
+import { due, outdated, projectWith, remember, remembered } from "../mod/core/cards/cache.mjs";
 import { listInWork } from "../mod/core/cards/index.mjs";
 import { someOf } from "../mod/core/lib/names.mjs";
-import { pool } from "../mod/core/lib/pool.mjs";
+import { gate, pool } from "../mod/core/lib/pool.mjs";
 import { cards } from "../mod/core/window/commands.mjs";
 import { HarnessError } from "../mod/core/lib/result.mjs";
 import { setup } from "./cards-helpers.mjs";
@@ -86,6 +86,62 @@ test("Lassen sich viele Projekte aus demselben Grund nicht lesen, steht es einma
   assert.ok(versuche <= 8, `${versuche} Versuche`);
 });
 
+test("Schreibt der Harness an einem Projekt, während das Fenster andere liest, fehlen dessen Karten nicht", async (t) => {
+  const s = viele(t, 12);
+  const ctx = s.ctx();
+  await listInWork(ctx, { gemerkt: true });
+  // Acht sind neu zu lesen; bis sie da sind, schreibt ein Agent an den vier, die gemerkt waren.
+  for (let i = 0; i < 8; i += 1) outdated(s.harness, `p${i}`);
+  const { gh } = ctx;
+  let aufrufe = 0;
+  ctx.gh = async (args, options) => { if (!aufrufe) for (let i = 8; i < 12; i += 1) outdated(s.harness, `p${i}`); aufrufe += 1; return gh(args, options); };
+  assert.deepEqual((await listInWork(ctx, { gemerkt: true })).unlesbar, []);
+  assert.equal(aufrufe, 26, "alle dreizehn Projekte, je Board und Karten");
+});
+
+test("Ein älteres Lesen ersetzt kein späteres; nach dem Schreiben bleibt bekannt, welches Repo zu welchem Projekt gehört", (t) => {
+  const s = viele(t, 1);
+  const ctx = s.ctx();
+  const jetzt = Date.now();
+  const stand = (name) => ({ stand: { repo: "acme/anders", karten: [name], meldungen: [] } });
+  outdated(s.harness, "p0");
+  remember(ctx, "p0", "f", jetzt + 2000, stand("neu"));
+  remember(ctx, "p0", "f", jetzt - 1000, stand("alt, vor dem Schreiben"));
+  remember(ctx, "p0", "f", jetzt + 1000, stand("alt, aber nach dem Schreiben"));
+  assert.deepEqual(remembered(ctx, "p0", "f").stand.karten, ["neu"]);
+  outdated(s.harness, "p0");
+  assert.equal(projectWith(s.harness, ["alpha", "p0"], "Acme/Anders"), "p0");
+  assert.equal(projectWith(s.harness, ["alpha", "p0"], "acme/fremd"), null);
+});
+
+test("Ist ein Grund behoben, stehen beim nächsten Blick alle Projekte wieder da, auch bei vierzig", async (t) => {
+  const s = viele(t, 40);
+  const ctx = s.ctx();
+  const { gh } = ctx;
+  let jetzt = Date.now();
+  t.mock.method(Date, "now", () => jetzt);
+  ctx.gh = async () => { throw new HarnessError("GitHub ist nicht angemeldet. Melde dein Konto an.", "NICHT_ANGEMELDET"); };
+  assert.equal((await listInWork(ctx, { gemerkt: true })).unlesbar.length, 41);
+  ctx.gh = gh;
+  jetzt += 60 * SEKUNDE;
+  assert.deepEqual((await listInWork(ctx, { gemerkt: true })).unlesbar, []);
+  // Auch ohne ein eigenes Projekt, an dem es sich zeigt, ist jeder Fehler nach einem Takt wieder dran.
+  remember(ctx, "p0", "f", jetzt, { fehler: "Weg." });
+  remember(ctx, "p1", "f", jetzt, { stand: { karten: [], meldungen: [] } });
+  const alle = ["alpha", ...Array.from({ length: 40 }, (_, i) => `p${i}`)];
+  const dran = due(ctx, alle, "f", jetzt + 60 * SEKUNDE);
+  assert.deepEqual([dran.has("p0"), dran.has("p1")], [true, false]);
+});
+
+test("Lässt sich der Merker nicht schreiben, gelingt die Karte trotzdem", async (t) => {
+  const s = viele(t, 0);
+  fs.mkdirSync(path.join(s.harness, "runtime", "harness"), { recursive: true });
+  fs.writeFileSync(path.join(s.harness, "runtime", "harness", "karten"), "kein Ordner");
+  const antwort = await s.run([...s.karte()]);
+  assert.equal(antwort.ok, true, antwort.satz);
+  assert.deepEqual((await listInWork(s.ctx(), { gemerkt: true })).unlesbar, []);
+});
+
 test("Das Fenster bekommt von einer Karte nur, was es zeigt: die Zahl der Kommentare, nicht ihre Texte und nicht den Text der Auftragskarte", async (t) => {
   const s = viele(t, 0);
   const eltern = s.github.add({ titel: "Auftrag", body: "x".repeat(5000) });
@@ -108,6 +164,18 @@ test("Helfer: höchstens so viele zugleich, das Ergebnis in der Reihenfolge der 
   assert.deepEqual(ergebnis, [50, 10, 40, 20, 30]);
   assert.equal(hoechstens, 2);
   assert.deepEqual(await pool([], 2, () => 1), []);
+  // Das Tor zählt über alle Aufrufer hinweg, auch wenn eine Arbeit scheitert.
+  const tor = gate(2);
+  hoechstens = 0;
+  const arbeit = (n) => tor(async () => {
+    hoechstens = Math.max(hoechstens, (jetzt += 1));
+    await new Promise((resolve) => setTimeout(resolve, 2));
+    jetzt -= 1;
+    if (n === 1) throw new Error("kaputt");
+    return n;
+  });
+  assert.deepEqual((await Promise.allSettled([0, 1, 2, 3, 4].map(arbeit))).map((r) => r.value ?? r.reason.message), [0, "kaputt", 2, 3, 4]);
+  assert.equal(hoechstens, 2);
   assert.equal(someOf(["a", "b"]), "a, b");
   assert.equal(someOf(["a", "b", "c"], 2), "a, b, c");
   assert.equal(someOf(["a", "b", "c", "d"], 2), "a, b und 2 weitere");

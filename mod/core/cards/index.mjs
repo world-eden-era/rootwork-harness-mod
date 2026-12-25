@@ -199,6 +199,7 @@ export async function listInWork(ctx, { gemerkt = false } = {}) {
   const projects = [...new Set([ctx.project, ...Object.keys(ctx.settings.projekte), ...working.map((entry) => entry.projekt)].filter(Boolean))];
   const filter = statusFilter(ctx, ctx.settings.live.spalten);
   const fresh = gemerkt ? cache.due(ctx, projects, filter) : new Set(projects);
+  const before = new Map(gemerkt ? projects.map((projekt) => [projekt, cache.remembered(ctx, projekt, filter)?.fehler]) : []);
   const errors = [];
   let offline = null;
   const look = async (projekt) => {
@@ -215,7 +216,11 @@ export async function listInWork(ctx, { gemerkt = false } = {}) {
     cache.remember(ctx, projekt, filter, zeit, result);
     return result;
   };
-  const boards = await pool(projects, cache.AT_ONCE, async (projekt) => ({ projekt, ...(fresh.has(projekt) ? await look(projekt) : cache.remembered(ctx, projekt, filter)) }));
+  // Hat der Harness dort geschrieben, während die anderen gelesen wurden, ist nichts mehr gemerkt: Dann wird auch dieses Projekt gelesen.
+  const boards = await pool(projects, cache.AT_ONCE, async (projekt) => ({ projekt, ...((!fresh.has(projekt) && cache.remembered(ctx, projekt, filter)) || (await look(projekt))) }));
+  // Ein Grund, der bei einem Projekt weg ist (das Konto ist wieder angemeldet), ist es meist überall: Die übrigen mit demselben Satz werden gleich mitgelesen.
+  const solved = new Set(boards.filter(({ stand }) => stand).map(({ projekt }) => before.get(projekt)).filter(Boolean));
+  await pool(boards.filter(({ projekt, fehler }) => !fresh.has(projekt) && solved.has(fehler)), cache.AT_ONCE, async (board) => { delete board.fehler; Object.assign(board, await look(board.projekt)); });
   for (const { projekt, fehler } of boards) if (fehler) errors.push({ projekt, nummer: null, satz: fehler });
   const lists = await Promise.all(boards.flatMap(({ projekt, stand }) => (stand?.karten ?? []).map((item) => toCard(ctx, projekt, item.karte, item.spalte, records, item.aeltere))));
   const karten = [...new Map(lists.map((card) => [card.url, card])).values()];

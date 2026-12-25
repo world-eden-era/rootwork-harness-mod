@@ -13,8 +13,8 @@ import { ensure } from "../software/commands.mjs";
 import * as github from "./cards.mjs";
 import { fuer, hinweiseVon, planen } from "./index.mjs";
 import { textSumme } from "./match.mjs";
-import { titelNormal } from "./sources.mjs";
 import { folder, stateFile } from "./target.mjs";
+import { titelNormal } from "./text.mjs";
 
 // Bei diesen Fehlern hat Weitermachen keinen Sinn; der nächste Lauf macht dort weiter.
 const STOPP = new Set(["GRENZE", "NICHT_ANGEMELDET", "KEIN_RECHT", "KEIN_NETZ", "GH_FEHLT", "ZEIT"]);

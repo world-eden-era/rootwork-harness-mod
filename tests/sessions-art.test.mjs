@@ -123,6 +123,10 @@ test("Wer nur steuert, behält die Karten seiner Agenten: Das Fenster nennt sie,
   const alt = await local(s.ctx(), { sitzungen: PARTS.sitzungen });
   assert.deepEqual(alt.kartenDerSitzung.map((k) => [k.projekt, k.nummer, k.titel, k.laeuft]), [["alpha", 71, "Roadmap-Ansicht", false], ["alpha", 70, null, false]]);
   assert.notEqual(alt.sitzungen[0].agententyp, "pruefer");
+  // Heißt das Repo anders als sein Projekt, sagt das gelesene Board, wohin die Karte gehört. Kennt es niemand, steht sie nicht da: Sonst ginge die gleiche Nummer eines anderen Projekts auf.
+  write(path.join(s.harness, "runtime", "harness", "karten", "alpha.json"), JSON.stringify({ repo: "acme/laden" }));
+  await store.update(s.harness, "s-1", (record) => { record.projekt = "alpha"; record.status = { "acme/fremd#71": "A", "Acme/Laden#71": "B" }; });
+  assert.deepEqual(await karten(), [["alpha", 71, false]]);
 });
 
 test("Das Modell des Bauers richtet sich nach der Schwere der Karte", async (t) => {

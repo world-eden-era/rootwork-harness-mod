@@ -11,9 +11,9 @@ import * as github from "./cards.mjs";
 import { merken, saetze } from "./hints.mjs";
 import { alleKarten, eineKarte } from "./issues.mjs";
 import { fehlendes, zuordnen } from "./match.mjs";
-import { kandidaten, lesen, titelNormal } from "./sources.mjs";
+import { kandidaten, lesen } from "./sources.mjs";
 import { demandEigeneQuelle, fortsetzen, stateOf } from "./target.mjs";
-import { kartenText, phasenText, titelBauen, titelZuLang, wirdGekuerzt } from "./text.mjs";
+import { kartenText, phasenText, titelBauen, titelForm, titelNormal, titelZuLang, wirdGekuerzt } from "./text.mjs";
 
 export { stateOf, ziel } from "./target.mjs";
 
@@ -28,7 +28,7 @@ export const fuer = (ctx, id) => Object.create(ctx, {
     return session && settings.sitzungen[session]?.arbeitsweg ? { ...settings, sitzungen: { ...settings.sitzungen, [session]: { ...settings.sitzungen[session], arbeitsweg: null } } } : settings;
   } },
 });
-export const format = (ctx) => ({ vorsatz: value(ctx.settings, "import.titelVorsatz") ?? "✨ [feature] import: ", max: value(ctx.settings, "board.titelMax") ?? 70 });
+export const format = (ctx) => titelForm(ctx.settings);
 
 /** Was frühere Läufe zu diesem Projekt notiert haben. Nummern aus einem anderen Repo gelten nicht: Unter demselben Namen kann inzwischen ein anderes Projekt liegen. */
 export function notizen(ctx, id, repo) {

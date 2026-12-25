@@ -212,19 +212,92 @@ test('Live: „Keinen“ und ein anderer Reiter des Fensters räumen die Frage w
   await ui.unmount()
 })
 
+test('Live: verschwindet der Knopf, auf den geklickt wurde, steht die Frage oben im Fenster, nie nirgends; kommt die Karte erst dann „in Arbeit“, bleibt sie an ihrer Stelle', async ($, on) => {
+  const lokal = kopie(LOKAL)
+  lokal.karte = null
+  lokal.kartenDerSitzung = [{ nummer: 12, titel: 'Aufgabe 12', projekt: 'rootwork-harness-mod', laeuft: true }]
+  const w = await starte($, on, { lokal, karten: [], reiter: VOLL })
+  const ui = await oeffne($, w)
+  const lies = async (karten: Karte[]) => {
+    w.stand.karten = karten
+    await w.uhr.advance(60_000)
+    await w.warte()
+  }
+  await ui.press({ key: 'live-sitzung-rootwork-harness-mod-12-oeffnen' })
+  await lies(KARTEN)
+  expect(gibt(await ui.drawn(), 'karte-rootwork-harness-mod-12')).toBe(true)
+  expect(textZeilen(mitSchluessel(await ui.drawn(), 'live-sitzung'))).toContain(W.oeffnen.voll(9))
+  await ui.press({ key: 'oeffnung-zu' })
+  expect(gibt(await ui.drawn(), 'live-sitzung')).toBe(false)
+  // Die Karte wird fertig, während die Frage dasteht.
+  await ui.press({ key: 'karte-rootwork-harness-mod-12-oeffnen' })
+  w.stand.lokal.kartenDerSitzung = []
+  await lies([])
+  expect(gibt(await ui.drawn(), 'karte-rootwork-harness-mod-12')).toBe(false)
+  expect(alleKnoten(await ui.drawn(), k => ['oeffnung', 'live'].includes(schluessel(k))).map(schluessel)).toEqual(['oeffnung', 'live'])
+  await ui.press({ key: 'oeffnung-tab-2' })
+  expect(rufe(w.log).at(-1)).toEqual(browserRufe(ANSICHT_12).at(-1))
+  await ui.unmount()
+})
+
+test('Live: wechselt der Mensch den Reiter, während die Roadmap lädt, kommt die Antwort dort; klickt er auf eine andere Karte, geht die auf', async ($, on) => {
+  const fertig: (() => void)[] = []
+  const w = await starte($, on, {
+    karten: VIELE.filter(k => k.projekt === 'rootwork-harness-mod'),
+    reiter: VOLL,
+    antworten: args => (args[1] === 'zeigen' ? new Promise(ok => fertig.push(() => ok({ ok: true, satz: 'Bereit.', daten: { adresse: ansicht(args), hinweis: null } }))) : undefined),
+  })
+  const ui = await oeffne($, w)
+  const karte = (n: number) => `karte-rootwork-harness-mod-${n}`
+  const anKarte = async (n: number) => textZeilen(mitSchluessel(await ui.drawn(), karte(n)))
+  const erster = ui.press({ key: `${karte(103)}-oeffnen` })
+  await w.warte()
+  expect(await anKarte(103)).toContain(W.oeffnen.laedt)
+  // Derselbe Knopf noch einmal: nichts. Ein anderer: Er sagt, dass er lädt, und nur seine Karte geht auf.
+  await ui.press({ key: `${karte(103)}-oeffnen` })
+  await ui.press({ key: `${karte(109)}-oeffnen` })
+  expect(await anKarte(103)).not.toContain(W.oeffnen.laedt)
+  expect(await anKarte(109)).toContain(W.oeffnen.laedt)
+  await ui.press({ key: 'reiter-profile' })
+  expect(textZeilen(await ui.drawn())[0]).toBe(W.oeffnen.laedt)
+  fertig.shift()!()
+  await w.warte()
+  fertig.shift()!()
+  await erster
+  await w.warte()
+  expect(fertig).toEqual([])
+  expect(textVon(mitSchluessel(await ui.drawn(), 'oeffnung-satz'))).toContain(W.oeffnen.voll(9))
+  await ui.press({ key: 'oeffnung-tab-2' })
+  expect(rufe(w.log).at(-1)).toEqual(browserRufe(ansicht(['--projekt', 'rootwork-harness-mod', '--karte', '109'])).at(-1))
+  await ui.unmount()
+})
+
+test('Live: zählt die App Reiter mit, die sie nicht nennt, fragt der Knopf trotzdem, welcher der genannten zugehen soll', async ($, on) => {
+  const w = await starte($, on, { reiter: VOLL.slice(0, 6), gemerkteReiter: 3 })
+  const ui = await oeffne($, w)
+  await ui.press({ key: 'karte-rootwork-harness-mod-12-oeffnen' })
+  const karte = textZeilen(mitSchluessel(await ui.drawn(), 'karte-rootwork-harness-mod-12'))
+  expect(karte).toContain(W.oeffnen.voll(9))
+  expect(karte).toContain('Reiter 6: seite-3.test')
+  await ui.unmount()
+})
+
 test('Live: eine Sitzung, die nur steuert, zeigt die Karten ihrer Agenten, und jede lässt sich öffnen', async ($, on) => {
   const lokal = kopie(LOKAL)
   lokal.karte = null
   lokal.start = { ...lokal.start, projekt: 'rootwork-harness-mod' }
   const meine = (nummer: number, mehr = {}) => ({ nummer, titel: `Aufgabe ${nummer}` as string | null, projekt: 'rootwork-harness-mod', laeuft: false, ...mehr })
-  // Die 12 steht schon als Karte in Arbeit da; von der 71 ist der Titel noch nicht gelesen; die 66 gehört zu einem Projekt in Rootwork.
+  // Die 12 steht auch als Karte in Arbeit da, vielleicht weit unten: Hier oben stehen trotzdem alle. Von der 71 ist der Titel noch nicht gelesen; die 66 gehört zu einem Projekt in Rootwork.
   lokal.kartenDerSitzung = [meine(12, { laeuft: true }), meine(71, { titel: null }), meine(67, { projekt: 'rootwork', adresse: { rootwork: `${ROOTWORK}#/projects?karte=karte-67`, roadmap: '' } }), ...Array.from({ length: 6 }, (_, i) => meine(80 + i))]
   const w = await starte($, on, { lokal })
   const ui = await oeffne($, w)
   const zeilen = async () => textZeilen(mitSchluessel(await ui.drawn(), 'live-sitzung'))
-  expect(await zeilen()).toEqual([W.live.kartenDerSitzung, '#71', '#67 Aufgabe 67 (rootwork)', '#80 Aufgabe 80', '#81 Aufgabe 81', '#82 Aufgabe 82', '#83 Aufgabe 83', W.live.gezeigt(6, 8), W.listen.weitere(2)])
+  expect(await zeilen()).toEqual([W.live.kartenDerSitzung, '#12 Aufgabe 12', '#71', '#67 Aufgabe 67 (rootwork)', '#80 Aufgabe 80', '#81 Aufgabe 81', '#82 Aufgabe 82', W.live.gezeigt(6, 9), W.listen.weitere(3)])
+  // Sie stehen vor den Karten in Arbeit, gleich unter dem Kopf des Projekts.
+  const reihe = alleKnoten(await ui.drawn(), k => ['live-sitzung', 'karte-rootwork-harness-mod-12', klappe('rootwork-harness-mod')].includes(schluessel(k))).map(schluessel)
+  expect(reihe).toEqual([klappe('rootwork-harness-mod'), 'live-sitzung', 'karte-rootwork-harness-mod-12'])
   await ui.press({ key: 'live-sitzung-mehr-knopf' })
-  expect(await zeilen()).toHaveLength(9)
+  expect(await zeilen()).toHaveLength(10)
   await ui.press({ key: 'live-sitzung-rootwork-harness-mod-71-oeffnen' })
   expect(rufe(w.log)).toEqual(browserRufe(ansicht(['--projekt', 'rootwork-harness-mod', '--karte', '71'])))
   await ui.press({ key: 'live-sitzung-rootwork-67-oeffnen' })
@@ -235,6 +308,16 @@ test('Live: eine Sitzung, die nur steuert, zeigt die Karten ihrer Agenten, und j
   await $.turn.complete({ turnId: 't', reason: 'end_turn', messages: [] } as never)
   await w.warte()
   expect(await zeilen()).toEqual([W.live.kartenDerSitzung, '#5 Aufgabe 5'])
+  // Stehen alle Karten der Sitzung schon mit ihrem Knopf als Karte in Arbeit da, stehen sie nicht doppelt.
+  w.stand.lokal.karte = null
+  w.stand.lokal.kartenDerSitzung = [meine(12, { laeuft: true })]
+  await $.turn.complete({ turnId: 't', reason: 'end_turn', messages: [] } as never)
+  await w.warte()
+  expect(gibt(await ui.drawn(), 'karte-rootwork-harness-mod-12')).toBe(true)
+  expect(gibt(await ui.drawn(), 'live-sitzung')).toBe(false)
+  // Klappt der Mensch das Projekt zu, stehen sie wieder da.
+  await ui.press({ key: klappe('rootwork-harness-mod') })
+  expect(await zeilen()).toEqual([W.live.kartenDerSitzung, '#12 Aufgabe 12'])
   // Ein älterer Harness nennt sie noch nicht.
   delete w.stand.lokal.kartenDerSitzung
   await $.turn.complete({ turnId: 't', reason: 'end_turn', messages: [] } as never)
