@@ -65,6 +65,25 @@ test("pre-push liest die Sätze der Person mit denselben Regeln wie die Sperre v
   assert.notEqual(s.push(session, ["origin", "v2"]).status, 0);
 });
 
+test("pre-push: Ist das Ja schon für einen Pull Request eingelöst, geht ein anderer Stand nicht mehr hinaus, derselbe schon", async (t) => {
+  const s = await installed(t);
+  await s.hooks.installGitHooks(s.ctx, s.dir);
+  const transcript = path.join(s.env.CLAUDE_CONFIG_DIR, "projects", "ordner", "abc-123.jsonl");
+  const release = await import(pathToFileURL(path.join(s.plugin, "core", "guards", "release.mjs")).href);
+  const merge = (headRefOid) => release.handle({ tool_name: "Bash", tool_input: { command: "gh pr merge 9 --squash" }, transcript_path: transcript },
+    { ...s.ctx, settings: { ...s.ctx.settings }, cwd: s.dir, gh: async () => JSON.stringify({ baseRefName: "main", headRefName: "x", headRefOid, closingIssuesReferences: [] }) });
+  git(s.dir, "commit", "-q", "--allow-empty", "-m", "Neu");
+  protocol(transcript, claude("Soll ich auf main hochladen?"), said("ja"));
+  assert.equal(await merge("f".repeat(40)), null);
+  const refused = s.push(session);
+  assert.notEqual(refused.status, 0);
+  assert.match(refused.stderr, /verbraucht/u);
+  protocol(transcript, claude("Soll ich auf main hochladen?"), said("ja"));
+  assert.equal(await merge(git(s.dir, "rev-parse", "HEAD").trim()), null);
+  const same = s.push(session);
+  assert.equal(same.status, 0, same.stderr);
+});
+
 test("pre-push: main und master in einem Push brauchen nur ein Ja, vor dem Befehl und im Hook", async (t) => {
   const s = await installed(t);
   await s.hooks.installGitHooks(s.ctx, s.dir);

@@ -34,6 +34,10 @@ const TABLE = [
   // Karten, Boards, Zweige über gh; graphql
   ["gh issue delete 7 --yes", true], ["gh project delete 1 --owner a", true], ["gh project item-delete 1 --id x", true], ["gh label delete alt", true], ["gh pr close 3 --delete-branch", true], ["gh pr close 3 -d", true],
   ["gh api graphql -f query='mutation{deleteRef(input:{refId:\"x\"}){clientMutationId}}'", true], ["gh api graphql -f query='mutation{deleteProjectV2(input:{})}'", true],
+  // Was gh sonst noch löscht: eine Datei an einem Release, Zugänge des Repos, Variablen, Notizen. Umziehen löscht nichts, und Kurznamen und Erweiterungen von gh liegen auf diesem Rechner.
+  ["gh release delete-asset v1 x.zip", true], ["gh release delete-asset v1 x.zip --yes", true], ["gh repo deploy-key delete 5", true], ["gh repo autolink delete 5 --yes", true], ["gh secret delete TOKEN", true], ["gh secret remove TOKEN --env prod", true],
+  ["gh variable delete REGION", true], ["gh variable remove REGION", true], ["gh gist delete abc", true], ["gh ssh-key delete 5 --yes", true], ["gh gpg-key delete 5", true], ["gh codespace delete -c x", true], ["gh project field-delete --id f", true], ["gh api -X DELETE repos/a/b/releases/assets/5", true],
+  ["gh run delete 5", false], ["gh issue transfer 7 a/c", false], ["gh alias delete co", false], ["gh extension remove x", false], ["gh repo archive a/b", false], ["gh project item-archive 1 --id x", false], ["gh project unlink 1", false], ["gh release view delete", false], ["gh release create delete --notes x", false],
   ["gh issue close 7", false], ["gh pr close 3", false], ["gh cache delete --all", false], ["gh api graphql -f query='query{viewer{login}}'", false], ["gh issue create --title 'delete alt'", false],
   ["git config alias.weg 'push --delete'; git weg origin x", true], ["G=git; $G push origin --delete x", true],
   ["rm -rf node_modules", false], ["Remove-Item -Recurse -Force .\\build", false], ["echo \"git push origin --delete x\"", false], ["echo gh repo delete", false],
@@ -67,6 +71,21 @@ test("verlangt die Person das Löschen im Chat, geht genau dieser Befehl durch",
   assert.match((await handle(s.call("git push origin --delete anderer"), s.ctx)).block, /Soll ich den Zweig anderer auf GitHub löschen\?/u, "ein anderer Zweig ist eine andere Sache");
   s.say(claude("Soll ich das Repo auf GitHub löschen?"), said("Nein, auf keinen Fall."));
   assert.ok((await handle(s.call("gh repo delete a/b --yes"), s.ctx)).block);
+});
+
+test("die Datei an einem Release ist eine eigene Sache, ein Geheimnis und eine Variable auch", async (t) => {
+  const s = setup(t);
+  const asset = s.call("gh release delete-asset v1 x.zip");
+  assert.match((await handle(asset, s.ctx)).block, /Soll ich die Datei x\.zip auf GitHub löschen\?/u);
+  assert.match((await handle(s.call("gh secret delete --env prod TOKEN"), s.ctx)).block, /Soll ich das Geheimnis TOKEN auf GitHub löschen\?/u);
+  assert.match((await handle(s.call("gh variable delete REGION"), s.ctx)).block, /Soll ich die Variable REGION auf GitHub löschen\?/u);
+  for (const [text, call, free] of [
+    ["Lösch das Release v1.", asset, false], ["Lösch x.zip aus dem Release.", asset, true], ["Entfern die Datei x.zip vom Release v1.", asset, true], ["Lösch die Datei y.zip.", asset, false],
+    ["Lösch das Secret TOKEN.", s.call("gh secret delete TOKEN"), true], ["Lösch die Variable REGION.", s.call("gh variable delete REGION"), true], ["Lösch die Variable REGION.", s.call("gh secret delete TOKEN"), false],
+  ]) {
+    s.say(said(text));
+    assert.equal((await handle(call, s.ctx)) === null, free, text);
+  }
 });
 
 test("Verbindungen zu Diensten löschen auch nur mit deinem Wort", async (t) => {

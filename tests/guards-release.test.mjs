@@ -8,6 +8,7 @@ import { git, makeRepo, write } from "./helpers.mjs";
 import { claude, result, said, setup } from "./guards-helpers.mjs";
 
 const URL = "https://github.com/example/produkt.git";
+const NET = "psql postgresql://u:p@db.example.com/x";
 
 function withRepo(s, name, url, branch = "main") {
   const dir = makeRepo(path.join(s.harness, "user-projects", name));
@@ -47,10 +48,21 @@ test("was nach main oder als Release hinausgeht", async (t) => {
     // Seiten, Pakete, Funktionen, Datenbanken
     ["vercel --prod", main, "live"], ["npx vercel --prod", main, "live"], ["npx --yes vercel@latest --prod", main, "live"], ["vercel deploy --target=production", main, "live"],
     ["vercel --global-config x deploy --target production", main, "live"], ["vercel promote abc", main, "live"], ["vercel rollback", main, "live"], ["vercel alias set a b", main, "live"],
-    ["vercel", main, null], ["vercel deploy", main, null], ["vercel build --prod", main, null], ["vercel ls", main, null], ["netlify deploy --prod", main, "live"], ["netlify deploy", main, null],
+    ["vercel", main, null], ["vercel deploy", main, null], ["vercel build --prod", main, null], ["vercel ls", main, null], ["netlify deploy --prod", main, "live"],
+    ["vercel --prod=true", main, "live"], ["vercel deploy --prod=1", main, "live"], ["vercel --prod=false", main, null], ["netlify deploy --prod=true", main, "live"],
+    // Domain-Einträge und Variablen der Live-Seite; Kaufen
+    ["vercel env add API_URL production", main, "live"], ["vercel env rm API_URL production -y", main, "live"], ["vercel env add API_URL preview", main, null], ["vercel env ls production", main, null], ["vercel env pull", main, null],
+    ["vercel dns add example.com www CNAME x.example.com", main, "live"], ["vercel dns rm rec_1", main, "live"], ["vercel dns ls", main, null], ["vercel domains buy example.com", main, "buy"], ["vercel domains ls", main, null], ["netlify deploy", main, null],
     ["npm publish", main, "live"], ["npx npm publish", main, "live"], ["pnpm publish --access public", main, "live"], ["yarn npm publish", main, "live"], ["npm publish --dry-run", main, null], ["npm test", main, null],
     ["supabase db push", main, "database"], ["npx supabase db push", main, "database"], ["supabase db push --local", main, null], ["supabase db reset", main, null], ["supabase db reset --linked", main, "database"],
     ["supabase functions deploy x", main, "live"], ["supabase migration new x", main, null], ["supabase functions serve", main, null],
+    // psql: Eine Datenbank im Netz ändert nur, wer ein Ja hat; auf diesem Rechner und zum Lesen ist es frei.
+    [`${NET} -c 'drop table kunden'`, main, "database"], [`${NET} --command="insert into t values (1)"`, main, "database"], [`${NET} -c "select * from kunden where name = 'drop'"`, main, null], [`${NET} -c 'select 1' -c 'delete from t'`, main, "database"],
+    ["psql -h db.example.com -U u x -c 'delete from t'", main, "database"], ["psql --host=db.example.com -c 'update t set a = 1'", main, "database"], ["PGHOST=db.example.com psql -c 'drop table t'", main, "database"], ["psql 'host=db.example.com dbname=x' -c 'drop table t'", main, "database"],
+    ["psql \"$DATABASE_URL\" -c 'drop table t'", main, "database"], ["psql \"$DATABASE_URL\" -c 'select 1'", main, null], [`${NET} -f loeschen.sql`, main, "database"], [`${NET} -f lesen.sql`, main, null], [`${NET} -f fehlt.sql`, main, "database"], [`${NET} < loeschen.sql`, main, "database"],
+    [`cat loeschen.sql | ${NET}`, main, "database"], [`echo "drop table t" | ${NET}`, main, "database"], [`echo "select 1" | ${NET}`, main, null], [`${NET} <<'EOF'\ndelete from t;\nEOF`, main, "database"], [`${NET} --version`, main, null], [`${NET} -l`, main, null],
+    ["psql -c 'drop table t'", main, null], ["psql postgresql://u:p@localhost:5432/x -c 'drop table t'", main, null], ["psql -h localhost -c 'drop table t'", main, null], ["psql -h 127.0.0.1 -c 'drop table t'", main, null], ["psql postgres://u:p@[::1]/x -c 'drop table t'", main, null], ["psql postgresql:///x -c 'drop table t'", main, null],
+    [`echo "${NET} -c drop"`, main, null],
     ["gh workflow run release.yml", main, "release"], ["gh workflow run pruefung.yml", main, null], ["gh workflow list", main, null],
     ["npm run deploy", main, "live"], ["npm run hinaus", main, "live"], ["npm run bauen", main, null], ["bash scripts/deploy.sh", main, "live"], ["node scripts/release.mjs", main, "live"],
     ["node scripts/release.mjs --dry-run", main, null], ["node scripts/bauen.mjs", main, null], ["cat scripts/deploy.sh", main, null],
@@ -74,6 +86,8 @@ test("was nach main oder als Release hinausgeht", async (t) => {
     // Der Zweig einer Karte
     ["git push origin loop/issue-3", main, "branch"], ["git push -u origin HEAD:issue-3-liste", main, "branch"],
   ];
+  write(path.join(main, "loeschen.sql"), "drop table kunden;\n");
+  write(path.join(main, "lesen.sql"), "select 1;\n");
   write(path.join(main, "package.json"), { scripts: { hinaus: "npm run bauen && vercel --prod", bauen: "vite build --mode release" } });
   write(path.join(main, ".github", "workflows", "pruefung.yml"), "on: workflow_dispatch\njobs: { test: { steps: [{ run: npm test }] } }\n");
   const wrong = [];
@@ -125,6 +139,56 @@ test("ein Pull Request in einen ungeschützten Zweig braucht kein Ja; sagt GitHu
   assert.match((await handle(s.call("gh pr merge 9 --squash"), ctx)).block, /verbraucht/u);
 });
 
+test("ein Ja, das Hochladen und Zusammenführen meinen kann, gilt für einen Inhalt; nennt es beides, für jedes einmal", async (t) => {
+  const s = setup(t);
+  const dir = withRepo(s, "projekt", URL);
+  const heads = {};
+  const ctx = () => ({ ...s.ctx, settings: { ...s.ctx.settings }, cwd: dir, gh: async (args) => { if (!heads[args[2]]) throw new Error("offline"); return JSON.stringify({ baseRefName: "main", headRefName: "x", headRefOid: heads[args[2]], closingIssuesReferences: [] }); } });
+  const run = async (command) => (await handle(s.call(command), ctx())) === null;
+  const [push, merge] = ["git push origin main", "gh pr merge 9 --squash"];
+  const head = () => git(dir, "rev-parse", "HEAD").trim();
+  const talk = (...entries) => { git(dir, "commit", "-q", "--allow-empty", "-m", "Neu"); heads[9] = "f".repeat(40); s.say(...entries); };
+  const QUESTION = claude("Ich habe eine Kleinigkeit in der README geändert. Soll ich auf main hochladen?");
+  // Erst hochgeladen: Derselbe Stand darf wieder, ein fremder Pull Request nicht, der mit genau diesem Commit schon.
+  talk(QUESTION, said("Ja, lade es auf main hoch."));
+  assert.equal(await run(push), true);
+  assert.equal(await run(push), true, "dieselbe Handlung am selben Stand");
+  assert.equal(await run(merge), false, "ein anderer Pull Request");
+  heads[9] = head();
+  assert.equal(await run(merge), true, "derselbe Inhalt als Pull Request");
+  assert.equal(await run(push), true);
+  heads[9] = "e".repeat(40);
+  assert.equal(await run(merge), false, "in den Pull Request kam noch etwas dazu");
+  delete heads[9];
+  assert.equal(await run(merge), false, "GitHub sagt den Stand nicht");
+  // Erst zusammengeführt
+  const asked = () => claude("Soll ich auf main hochladen?");
+  talk(asked(), said("ja"));
+  assert.equal(await run(merge), true);
+  assert.equal(await run(merge), true);
+  assert.equal(await run(push), false, "ein anderer Inhalt");
+  talk(asked(), said("ja"));
+  heads[9] = head();
+  assert.equal(await run(merge), true);
+  assert.equal(await run(push), true, "der Commit ist schon freigegeben");
+  // In einem Befehl
+  talk(said("Ab auf main damit."));
+  assert.equal(await run(`${push} && ${merge}`), false);
+  // Beides genannt, von der Person oder in der Frage
+  for (const entries of [[said("push und merge")], [said("Push das auf main und führ Pull Request 9 zusammen.")], [claude("Soll ich auf main hochladen und Pull Request 9 zusammenführen?"), said("ja")], [said("merge PR 9 und danach auf main pushen")]]) {
+    talk(...entries);
+    assert.equal(await run(push), true, JSON.stringify(entries));
+    assert.equal(await run(merge), true, JSON.stringify(entries));
+    git(dir, "commit", "-q", "--allow-empty", "-m", "Noch etwas");
+    assert.equal(await run(push), false, "für jedes nur einmal");
+  }
+  for (const entries of [[said("push auf main aber merge noch nicht")], [said("Veröffentliche das.")]]) {
+    talk(...entries);
+    assert.equal(await run(push), true, JSON.stringify(entries));
+    assert.equal(await run(merge), false, JSON.stringify(entries));
+  }
+});
+
 test("das Prüfgate von super-board: führt es ohne Menschen zusammen, braucht es das Ja; wartet es auf ihn, nicht", async (t) => {
   const s = setup(t);
   const dir = withRepo(s, "projekt", URL);
@@ -144,6 +208,14 @@ test("Verbindungen zu Diensten: Vercel, Supabase und GitHub; Testziele sind frei
     ["mcp__a3fb__execute_sql", { project_id: "abc", query: "delete from t" }, "database"], ["mcp__a3fb__merge_branch", { branch_id: "b" }, "database"], ["mcp__a3fb__list_tables", {}, null],
     ["mcp__github__merge_pull_request", { owner: "a", repo: "b", pull_number: 3 }, "merge"], ["mcp__github__push_files", { branch: "main" }, "push"], ["mcp__github__push_files", { branch: "x" }, null],
     ["mcp__ccd_session__start_session", {}, null],
+    // Domain-Einträge und Variablen der Live-Seite gehören zu „live“; Kaufen ist eine eigene Art.
+    ["mcp__7e6d__replace_domain_dns_records", { domain: "example.com", requestBody: "" }, "live"], ["mcp__7e6d__remove_record", { domain: "example.com", recordId: "rec_1" }, "live"], ["mcp__7e6d__create_record", { domain: "example.com", requestBody: { type: "A" } }, "live"],
+    ["mcp__7e6d__update_record", { recordId: "rec_1", requestBody: { value: "x" } }, "live"], ["mcp__7e6d__get_records", { domain: "example.com" }, null], ["mcp__tabelle__create_record", { base: "b", fields: { name: "x" } }, null],
+    ["mcp__7e6d__create_project_env", { idOrName: "seite", requestBody: { key: "A", target: ["production", "preview"] } }, "live"], ["mcp__7e6d__create_project_env", { idOrName: "seite", requestBody: [{ key: "A", target: ["preview"] }, { key: "B", target: ["preview", "production"] }] }, "live"],
+    ["mcp__7e6d__create_project_env", { idOrName: "seite", requestBody: { key: "A", target: ["preview"] } }, null], ["mcp__7e6d__create_project_env", { idOrName: "prj_test", requestBody: { key: "A", target: ["production"] } }, null], ["mcp__7e6d__create_project_env", { idOrName: "seite", requestBody: "{\"key\":\"A\",\"target\":\"production\"}" }, "live"],
+    ["mcp__7e6d__edit_project_env", { idOrName: "seite", id: "e", requestBody: { target: ["production"] } }, "live"], ["mcp__7e6d__edit_project_env", { idOrName: "seite", id: "e", requestBody: { target: ["preview"], value: "production" } }, null],
+    ["mcp__7e6d__edit_project_env", { idOrName: "seite", id: "e", requestBody: { value: "x" } }, "live"], ["mcp__7e6d__filter_project_envs", { idOrName: "seite" }, null],
+    ["mcp__7e6d__get_domain_price", { domain: "example.com" }, null], ["mcp__7e6d__get_purchase_quote", {}, null],
   ];
   for (const [tool_name, tool_input, kind] of table) {
     assert.deepEqual((await deliveries({ tool_name, tool_input }, s.ctx)).map((action) => action.kind), kind ? [kind] : [], `${tool_name} ${JSON.stringify(tool_input)}`);
@@ -155,6 +227,36 @@ test("Verbindungen zu Diensten: Vercel, Supabase und GitHub; Testziele sind frei
   assert.equal(await handle(call, s.ctx), null, "ein zweiter Versuch kurz danach, solange das Ergebnis nicht dasteht");
   assert.ok((await handle({ ...call, tool_input: { project_id: "andere" } }, s.ctx)).block);
   for (const [sql, writes] of [["select 1", false], ["with a as (select 1) select * from a -- delete", false], ["/* drop */ explain select 1", false], ["insert into t values (1)", true], ["select 1; drop table x", true]]) assert.equal(writesSql(sql), writes, sql);
+});
+
+test("Kaufen braucht ein eigenes Ja, das die Sache nennt; der Arbeitsweg verlangt dafür keine Karte", async (t) => {
+  const s = setup(t, { settings: { freigabe: { testziele: ["example.com"] } } });
+  const buy = (tool_name, tool_input) => ({ tool_name, tool_input, transcript_path: s.transcript });
+  const domain = (name) => buy("mcp__7e6d__buy_domain", { domain: name, expectedPrice: 12, confirm: true });
+  const credits = (amount) => buy("mcp__7e6d__buy_credits", { creditType: "gateway", amount, confirm: true });
+  assert.deepEqual(await deliveries(domain("example.com"), s.ctx), [], "ein Kauf liefert keine Karte aus");
+  // [was die Person sagt, Aufruf, frei]
+  const table = [
+    ["Schau dir das an.", domain("example.com"), false], ["Kauf die Domain example.com.", domain("example.com"), true], ["ok kauf example.com", domain("example.com"), true], ["Bestell die Domain.", domain("example.com"), true], ["buch die domain example.com bitte", domain("example.com"), true],
+    ["Kauf die Domain example.org.", domain("example.com"), false], ["Kauf die Domain noch nicht.", domain("example.com"), false], ["die domain kaufe ich selbst", domain("example.com"), false], ["Lies das Buch über die Domain.", domain("example.com"), false],
+    ["Stell die Seite live.", domain("example.com"), false], ["Veröffentliche alles.", domain("example.com"), false], ["Kauf Credits für 50 Dollar.", credits(50), true], ["Kauf für 50 Dollar Guthaben.", credits(50), true], ["Kauf Credits für 20 Dollar.", credits(500), false], ["Kauf die Domain example.com.", credits(50), false],
+  ];
+  const wrong = [];
+  for (const [text, call, free] of table) {
+    write(path.join(s.harness, "runtime", "harness", "freigaben.json"), {});
+    s.say(said(text));
+    if (((await handle(call, s.ctx)) === null) !== free) wrong.push(`„${text}“ ${JSON.stringify(call.tool_input)}`);
+  }
+  assert.deepEqual(wrong, []);
+  // Die Frage, die der Satz der Sperre nennt, reicht mit einem Ja, einmal je Kauf.
+  for (const call of [domain("example.com"), credits(50), s.call("vercel domains buy example.com")]) {
+    s.say(said("Schau dir das an."));
+    const { block } = await handle(call, s.ctx);
+    assert.match(block, /^Angehalten: Gekauft wird nur mit einem Ja im Chat/u);
+    s.say(claude(/„([^“]+\?)“/u.exec(block)[1]), said("ja"));
+    assert.equal(await handle(call, s.ctx), null, block);
+    assert.ok((await handle(domain("example.org"), s.ctx)).block);
+  }
 });
 
 test("Die geteilte Roadmap ersetzt nur, wer dazu ein Ja hat; andere Seiten auf claude.ai sind frei", async (t) => {
