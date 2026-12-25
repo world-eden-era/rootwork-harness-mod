@@ -24,7 +24,7 @@ export const read = (file) => JSON.parse(fs.readFileSync(file, "utf8"));
 /** Umgebung eines Tests: eigener Benutzerordner, eigene Ordner für Claude, gh und TEMP; keine Werte der laufenden Sitzung. */
 export function testEnv(home, extra = {}) {
   const env = {};
-  for (const [key, value] of Object.entries(process.env)) if (!/^(CLAUDE|ANTHROPIC|ROOTWORK|GH_|GITHUB_|GIT_|VERCEL|SUPABASE|GOOGLE)/iu.test(key)) env[key] = value;
+  for (const [key, value] of Object.entries(process.env)) if (!/^(CLAUDE|ANTHROPIC|ROOTWORK|GH_|GITHUB_|GIT_|GCM_|VERCEL|SUPABASE|GOOGLE)/iu.test(key)) env[key] = value;
   const at = (...parts) => { const dir = path.join(home, ...parts); fs.mkdirSync(dir, { recursive: true }); return dir; };
   return {
     ...env, USERPROFILE: home, HOME: home, APPDATA: at("AppData", "Roaming"), LOCALAPPDATA: at("AppData", "Local"), TEMP: at("tmp"), TMP: at("tmp"),
