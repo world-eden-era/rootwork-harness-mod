@@ -20,7 +20,7 @@ const BUILD = "(?:bau|mach|änder|beginn|start|fang|leg|tu|arbeit|setz|nimm|fass
 const DOING = "(?:bauen|machen|ändern|beginnen|starten|umsetzen|einbauen|umbauen|anfangen|anfassen|brauchen|wollen|möchten|nehmen|löschen)";
 const DONE = "(?:gebaut|gemacht|begonnen|angefangen|gestartet|umgesetzt|geändert)";
 const IT = "(?:das|es|die|den|sie|ihn|dies|diese[nrs]?|so ?was|davon nichts)";
-const THING = `(?:${IT}|(?:den|die|das|diese[nrs]?) [\\p{L}\\p{N}]+|karte \\d+|punkt \\d+)`; // „die Quersumme“
+const THING = `(?:${IT}|(?:den|die|das|diese[nrs]?) [\\p{L}\\p{N}]+|(?:das|die (?:sache|idee)) mit (?:dem|der|den) [\\p{L}\\p{N}]+|karte \\d+|punkt \\d+)`; // „die Quersumme“, „das mit dem Export“
 const REFUSAL = whole(
   "(?:nein|nee|ne|nö|no|stopp?|halt|auf (?:gar )?keinen fall|keinesfalls|niemals|unnötig|abbruch|aufhören|finger weg)(?: (?:nein|stopp?|halt|bitte|jetzt|sofort|mal|danke|davon|damit))*",
   "(?:wart|warte|wartet|moment)(?: (?:mal|noch|kurz|bitte|damit))*", "(?:bitte )?(?:abbrechen|vergiss (?:es|das|(?:die|den) \\p{L}+)(?: (?:wieder|mit .+))?)",
@@ -34,6 +34,9 @@ const REFUSAL = whole(
   // „bitte nicht bauen“, „den Import nicht umbauen“, „das soll nicht gebaut werden“
   `(?:${THING} )?${SOON}nicht ${DOING}`, `(?:${IT} )?(?:(?:soll|darf|wird) )?${SOON}nicht ${DONE}(?: werden)?`, `${SOON}nicht${LATER}`,
   "keine? neue[ns]? (?:karten?|projekte?)(?: (?:dafür|dazu|bitte|nicht|anlegen|mehr))*", "wie (?:es|sie|er|das) (?:jetzt )?(?:ist|war)", "(?:(?:das|es|die|der) )?(?:\\p{L}+ )?ist (?:doch |jetzt )?(?:nicht (?:mehr )?(?:nötig|notwendig|gewünscht|gewollt)|unnötig)",
+  `(?:${THING} )?(?:hat|haben) sich (?:schon |damit |inzwischen |wohl )?erledigt`, `(?:${THING} )?(?:ist|wäre) (?:doch |jetzt |inzwischen |damit |eigentlich )?(?:überflüssig|hinfällig|gestrichen|vom tisch|abgelehnt)`,
+  `(?:${THING} )?machen wir (?:später|irgendwann|morgen|nächste woche|ein ander ?mal|vielleicht später)(?: mal)?`, `(?:${THING} )?kommt (?:gar |überhaupt )?nicht (?:in frage|infrage)`, "(?:nicht (?:mehr )?(?:nötig|notwendig|erforderlich)|kein(?:en)? bedarf(?: mehr)?|abgelehnt|verworfen|gestrichen)",
+  "(?:bitte )?(?:streiche?|verwirf|verwerfen wir|streichen wir) (?:das|es|karte \\d+)(?: (?:wieder|bitte|einfach))*", `(?:bitte )?(?:lass|lasst|lassen wir) ${THING}(?: (?:mal|bitte|sein|bleiben))*`, `(?:wir|ich) brauchen? ${SOON}keine?n? [\\p{L}\\p{N}]+(?: mehr)?`,
 );
 const LEAD = /^(?:ja )?(?:(?:nein|nee|ne|nö|stopp?|halt|danke) )+/iu;
 // Anrede und Fluchen ändern nichts am Sinn.

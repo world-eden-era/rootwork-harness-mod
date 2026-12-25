@@ -125,8 +125,10 @@ export function boardWrites(command, where) {
   }
   if (area === "project" && verb === "item-edit") {
     const wahl = call.flag("--single-select-option-id");
-    // „--id "$(super-board-card.sh item-id 5)"“: Die Nummer steht in der eingesetzten Abfrage; was in „`…`“ steht, zerfällt in mehrere Wörter.
-    const asked = /super-board-card\.sh\b[^;|&]*?\sitem-id\s+["']?#?(\d+)/u.exec(command.words.join(" "))?.[1];
+    // „--id "$(super-board-card.sh item-id 5)"“: Die Nummer steht in der eingesetzten Abfrage; was in „`…`“ steht, zerfällt in mehrere Wörter. Steht dort eine Variable, zählt die eine Abfrage der Zeile.
+    const asks = (text) => [...new Set([...text.matchAll(/super-board-card\.sh\b[^;|&]*?\sitem-id\s+["']?#?(\d+)/gu)].map(([, nummer]) => nummer))];
+    const inLine = known(call.flag("--id")) ? [] : asks(where?.line ?? "");
+    const asked = asks(command.words.join(" "))[0] ?? (inLine.length === 1 ? inLine[0] : undefined);
     return wahl ? [asked ? { art: "spalte", nummer: Number(asked), wahl } : { art: "spalte", karte: known(call.flag("--id")), wahl }] : [];
   }
   const sent = request(command, where);
@@ -180,8 +182,8 @@ const NO_NUMBER = "Karten schließt der Befehl „harness karte abschliessen <Nu
 /** Warum diese Karte nicht geschlossen und nicht nach Done geschoben wird, oder null. */
 async function finishing(ctx, place, { nummer, ohneErgebnis }) {
   if (ohneErgebnis) {
-    const { namesCard } = await load("../cards/owner.mjs");
-    return namesCard(ctx, nummer) ? null : `Karte ${nummer} ohne Ergebnis zu schließen entscheidet der Mensch: Frag ihn im Chat danach und nenn die Kartennummer.`;
+    const { dropsCard } = await load("../cards/owner.mjs");
+    return dropsCard(ctx, nummer) ? null : `Karte ${nummer} ohne Ergebnis zu schließen entscheidet der Mensch: Frag ihn im Chat danach und nenn die Kartennummer.`;
   }
   const [github, cards] = await Promise.all([load("../cards/github.mjs"), load("../cards/index.mjs")]);
   try {

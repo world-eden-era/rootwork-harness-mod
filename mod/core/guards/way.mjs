@@ -13,8 +13,9 @@ import * as store from "../sessions/store.mjs";
 import { forgedMark, wrongReport } from "./board-reports.mjs";
 import { boardRefusal } from "./board-writes.mjs";
 import { changedFiles, commits, dirtyFiles, ignored, workTree } from "./changed-files.mjs";
+import { carried, onlySetUp, onlySetUpGoes } from "./outgoing.mjs";
 import { deliveries, readPullOf } from "./release.mjs";
-import { answer, commands, gitCall, writtenFiles } from "./shell.mjs";
+import { answer, commands, writtenFiles } from "./shell.mjs";
 import { before } from "./unseen.mjs";
 
 const NAMES = { plan: "der Plan", problem: "Problem", intent: "Intent", goal: "Goal", scope: "Scope" };
@@ -160,64 +161,50 @@ async function gaps(ctx, level, card, folder) {
 
 // ---------- Ausliefern ----------
 
-/** Ob das nur die Dateien sind, die das Einrichten von super-board im Projekt angelegt hat: Die gehören zu keiner Karte, und ohne sie beginnt kein Lauf. */
-const onlySetUp = async (ctx, projekt, files) => files.length > 0 && (await load("../software/commands.mjs")).areSetUp(ctx, projekt, files);
-
-const gitNames = async (dir, ...args) => {
-  const ran = await run("git", ["--no-optional-locks", "-C", dir, ...args], { timeoutMs: 5000 });
-  return ran.code === 0 ? ran.stdout.split("\0").map((name) => name.trim()).filter(Boolean) : null;
-};
-const DIFF = ["diff", "--name-only", "--no-renames", "-z"];
-/**
- * Die Dateien, die eine Auslieferung am Ziel ändert, gemessen am Zielzweig und nicht daran, ob irgendein Zweig sie schon auf GitHub hat; null, wenn es nicht feststeht. `list`: die Befehle der Zeile.
- */
-async function delivered(ctx, action, list, projekt) {
-  const { kind, dir } = action;
+/** Ob im Ordner Arbeit liegt, die nicht eingecheckt ist; lässt es sich nicht nachsehen, gilt es als ja. */
+async function dirtyWork(ctx, dir) {
   const top = workTree(dir);
-  if (!top) return null;
-  const inside = (names) => names?.map((name) => path.resolve(top, name)) ?? null;
-  if (kind === "merge") {
-    const repo = action.pull?.repo && await (await load("../cards/github.mjs")).repoOf(ctx, projekt).catch(() => null);
-    return action.pull?.repo && action.pull.repo.toLowerCase() !== repo?.toLowerCase() ? null : inside((await readPullOf(ctx, action))?.dateien);
-  }
-  if (kind === "local" && action.holt?.length === 1) return inside(await gitNames(dir, ...DIFF, `${action.auf ?? "HEAD"}...${action.holt[0]}`, "--"));
-  if (kind !== "push" || !action.wege?.length || !action.fern) return null;
-  // Was dieselbe Zeile vorher eincheckt, geht mit; holt sie andere Arbeit dazu, steht der Inhalt nicht fest.
-  const moved = action.after ? await commits(list) : [];
-  if (action.after && list.some((command) => MOVES_OTHER.test(gitVerb(command)))) return null;
-  const files = moved.flatMap((commit) => commit.files);
-  for (const { von, nach } of action.wege) {
-    // Kennt dieser Rechner den Zielzweig nicht, geht der ganze Stand hinaus.
-    const found = (nach && await gitNames(dir, ...DIFF, `refs/remotes/${action.fern}/${nach}`, von, "--")) ?? await gitNames(dir, "ls-tree", "-r", "--name-only", "-z", von);
-    if (!found) return null;
-    files.push(...inside(found));
-  }
-  return [...new Set(files)];
+  const files = top ? await dirtyFiles(top) : null;
+  return !files || files.some(({ file }) => !isFree(ctx, file));
 }
-const MOVES_OTHER = /^(?:merge|rebase|pull|cherry-pick|revert|reset|checkout|switch|am)$/u;
-const gitVerb = (command) => (command.program === "git" ? command.words[gitCall(command).at] ?? "" : "");
 
 /** Ob seit dem Beginn dieser Karte etwas entstand, das jetzt mit hinausgeht. Weiß niemand, wann sie begann, gilt es als ja. */
 async function workedSince(ctx, { projekt, nummer }, action) {
   if (action.after) return true; // ein Commit in derselben Zeile
   // Wer den Ordner selbst hochlädt („vercel --prod“), nimmt auch mit, was noch nicht eingecheckt ist.
-  if (action.kind === "live") {
-    const top = workTree(action.dir);
-    const files = top ? await dirtyFiles(top) : null;
-    if (!files || files.some(({ file }) => !isFree(ctx, file))) return true;
-  }
+  if (action.kind === "live" && await dirtyWork(ctx, action.dir)) return true;
   const seit = store.begunAt(session(ctx), { projekt, nummer });
   const ran = await run("git", ["-C", action.dir, "log", "-1", "--format=%ct", (action.commit ?? "HEAD").split(" ")[0]], { timeoutMs: 5000 });
   return !seit || ran.code !== 0 || Number(ran.stdout) >= Math.floor(seit / 1000);
 }
 
-/** Ob alles, was hinausgeht, nur vom Einrichten von super-board stammt. */
-async function onlySetUpGoes(ctx, actions, list, projekt) {
-  for (const action of actions) {
-    const files = await delivered(ctx, action, list, projekt);
-    if (!files || !await onlySetUp(ctx, projekt, files)) return false;
+/** Was an einer Karte noch fehlt, als Satzteil, oder null. Eine geschlossene hält nichts auf, auch wenn sie als „nicht geplant“ geschlossen wurde. */
+function lacking(card) {
+  if (card.offen === false || (!card.plan?.length && card.unterkarten?.gesamt)) return null;
+  const open = card.plan?.filter((step) => step.stand !== "erledigt").length ?? 0;
+  return open ? `an ihr ${openSteps(open)} offen` : card.plan?.length ? null : "sie hat noch keinen Plan";
+}
+
+/** Was an anderen Karten noch offen ist und trotzdem mit hinausginge, als Satz; `true`, wenn alles, was hinausgeht, zu fertigen Karten gehört; `false`, wenn von der eigenen, offenen Karte etwas dabei ist; null, wenn das nicht feststeht. */
+async function goingAlong(ctx, actions, list, projekt, ref, finished) {
+  const going = await carried(ctx, actions, list, projekt, ref?.nummer ?? finished[0]?.nummer);
+  let done = !going.unbekannt && Boolean(going.karten.length || finished.length);
+  let mine = false;
+  for (const nummer of going.karten.filter((number) => !finished.some((entry) => entry.nummer === number))) {
+    let card;
+    try { card = await (await load("../cards/index.mjs")).readCard(ctx, { projekt, nummer }); }
+    catch (error) { return `Mit hinaus ginge Arbeit an Karte ${nummer}, und die lässt sich gerade nicht lesen: ${error.message} Versuch es danach noch einmal.`; }
+    const lack = lacking(card);
+    if (!lack) continue;
+    done = false;
+    if (nummer === ref?.nummer) { mine = true; continue; } // dazu sagt atDelivery mehr
+    const before = actions.every((action) => action.kind === "push") ? going.vor(nummer) : null;
+    return `Mit hinaus ginge Arbeit an Karte ${nummer}, und ${lack}. Lass sie erst fertig werden.${before ? ` Willst du nur hochladen, was davor fertig wurde, nenn im Befehl den letzten Commit davor: „git push origin ${before}:main“.` : ""}`;
   }
-  return true;
+  if (mine) return false;
+  // „vercel --prod“ nimmt auch mit, was im Ordner liegt und nicht eingecheckt ist.
+  if (done) for (const action of actions) if (action.kind === "live" && await dirtyWork(ctx, action.dir)) return null;
+  return done || null;
 }
 
 async function atDelivery(input, ctx, level, list) {
@@ -231,6 +218,10 @@ async function atDelivery(input, ctx, level, list) {
   const ref = (pull ? await cardOfPull(ctx, pull, projekt) : null) ?? cardRef(ctx, { folder });
   // Hochgeladen wird oft erst, nachdem die Karte zu ist.
   const finished = (session(ctx)?.fertig ?? []).filter((entry) => entry.projekt === projekt);
+  // Eine Änderung an der Datenbank trägt keine Commits hinaus; bei einem Pull Request zählt die Karte, die er schließt.
+  const along = pull || !projekt || actions.every((action) => action.kind === "database") ? null : await goingAlong(ctx, actions, list, projekt, ref, finished);
+  if (typeof along === "string") return say(level, along);
+  if (along) return null;
   if (!ref) return finished.length ? null : withoutCard(ctx, level, projekt, `Zum Ausliefern gehört eine Karte. ${NO_CARD} ${HOW}`);
   let card;
   try { card = await current(ctx, ctx.session, ctx.agent, folder, ref); }
@@ -239,7 +230,7 @@ async function atDelivery(input, ctx, level, list) {
   if (!card || finished.some((entry) => entry.nummer === ref.nummer)) return null;
   // Läuft inzwischen schon die nächste Karte, geht der Stand der fertigen hinaus, solange von der neuen nichts dabei ist.
   const worked = async () => { for (const action of actions) if (await workedSince(ctx, ref, { ...action, dir: action.dir ?? folder })) return true; return false; };
-  if (!pull && finished.length && !await worked()) return null;
+  if (!pull && finished.length && along !== false && !await worked()) return null;
   // Auf dem Software-Weg stehen die Haken im Pull Request; darüber wacht das Prüfgate von super-board.
   if (pull && card.danach === "software") return null;
   if (!card.plan?.length && !card.unterkarten?.gesamt) return say(level, `Die Karte ${ref.nummer} hat keinen Plan: Trage ihn mit „harness karte ergaenzen ${ref.nummer} -- <Schritt> <Schritt>“ nach und führe den Befehl danach noch einmal aus.`);

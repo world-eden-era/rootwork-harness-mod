@@ -185,6 +185,15 @@ test("Eine fertige Karte hält niemanden auf, auch wenn an ihr noch ein Agent ge
   assert.equal(store.read(s.h.harness, "s-1").benutzt, seen, "wer nur nachsieht, meldet die andere Sitzung nicht als benutzt");
 });
 
+test("Eine nach Ready zurückgegebene Karte belegt keinen Platz mehr, auch wenn die Sitzung ihres Bauers noch offen ist; gerade begonnene zählen", async (t) => {
+  const s = await ready(t, limit(1));
+  const begun = (seit) => store.update(s.h.harness, "s-9", (record) => { record.karten = []; store.openCard(record, { projekt: "demo", repo: "acme/demo", nummer: 1, titel: "Karte 1", agent: null, typ: "bauer", seit }); });
+  await begun(Date.now());
+  assert.match((await s.go(cards(2))).block, /eine läuft schon/u, "sie kommt gleich nach Building");
+  await begun(Date.now() - 5 * 60000);
+  assert.equal((await s.go(cards(2))).block, undefined);
+});
+
 test("Ein Agent, der seit „live.stillMinuten“ nichts mehr geschrieben hat, belegt keinen Platz", async (t) => {
   const s = await ready(t, limit(1));
   const transcript = path.join(s.h.base, "protokoll", "s-9.jsonl");

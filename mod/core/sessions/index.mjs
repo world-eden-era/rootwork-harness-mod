@@ -206,6 +206,8 @@ function quiet(record, agent, since) {
 }
 
 const WAITING = ["Done", "Blocked", "Backlog"];
+/** Wer eine Karte beginnt, merkt sie sich, kurz bevor sie nach Building kommt; so lange heißt „Ready“ noch nicht, dass sie zurückgegeben ist. */
+const BEGINNING_MS = 60000;
 /**
  * Sieht auf dem Board nach, welche der Karten, die hier als laufend gelten, vorbei sind: Sie ist zu, liegt, wo niemand arbeitet, oder ist wieder in Ready, nachdem ihr Agent schon da war. Das Ende eines
  * Laufs meldet niemand. Lässt sie sich nicht lesen, läuft sie noch. `projekt`: Von den Läufen dieser Sitzung in diesem Projekt auch die, die schon lange her sind.
@@ -218,7 +220,8 @@ export async function clearDone(ctx, projekt = null) {
   const places = new Map(records.flatMap((record) => [...store.cardsOf(record), ...runs(record).flatMap((lauf) => lauf.karten.filter((nummer) => !lauf.vorbei?.includes(nummer)).map((nummer) => ({ projekt: lauf.projekt, nummer })))])
     .filter((place) => place.projekt && place.zaehlt !== false).map((place) => [key(place), place]));
   const found = new Map(await Promise.all([...places].map(async ([name, { projekt: id, nummer }]) => [name, await readCard(ctx, { projekt: id, nummer }).catch(() => null)])));
-  const done = (place) => { const card = found.get(key(place)); return Boolean(card) && (!card.offen || WAITING.includes(card.spalte)); };
+  const back = (place) => found.get(key(place))?.spalte === "Ready" && place.seit < Date.now() - BEGINNING_MS;
+  const done = (place) => { const card = found.get(key(place)); return Boolean(card) && (!card.offen || WAITING.includes(card.spalte) || back(place)); };
   const over = (lauf) => lauf.karten.filter((nummer) => { const place = { projekt: lauf.projekt, nummer }; return done(place) || (found.get(key(place))?.spalte === "Ready" && lauf.begonnen?.includes(nummer)); });
   for (const seen of records.filter((record) => store.cardsOf(record).some(done) || store.runsOf(record).some((lauf) => over(lauf).length))) {
     await store.update(ctx.harness, seen.id, (record) => {

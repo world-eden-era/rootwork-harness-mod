@@ -52,10 +52,23 @@ export function howToQuote(ctx, nummer) {
 const NO = new RegExp(`(?<!\\p{L})(?:${WORDS.nein.join("|")}|nichts|ohne|statt)(?!\\p{L})`, "iu");
 const sentences = (text) => String(text).split(/[.!?;\n]+/u);
 
-/** Ob der Mensch in dieser Sitzung diese Karte genannt hat, ohne Nein im selben Satz und nicht nur in einer Wissensfrage. */
+// „Ist Karte 5 schon fertig?“, „Zeig mir Karte 5“: Wer nach einer Karte fragt, gibt sie nicht frei. „Kannst du Karte 5 machen?“ ist eine Bitte.
+const ASKS = /^\s*(?:(?:und|ok|okay|hey|also|sag mal|sag|ach|ja)[\s,]+)*(?:(?:ist|sind|war|was|wer|wen|worum|warum|wieso|weshalb|wie|wo|wohin|woran|wann|welche[nrs]?|gibt|hat|läuft|liegt|steht|wurde|geht)(?!\p{L})|(?:zeig|öffne|lies|erklär|beschreib|nenn)e?(?:\s+(?:mir|uns|mal|bitte|doch|kurz|die))*\s+(?:karte|issue|ticket|#)[^\p{L}]*$)/iu;
+const REQUESTS = /(?<!\p{L})(?:bitte|kannst|könntest|könnt|könnten|können|magst|würdest|willst|wollen|machst|baust|fängst|beginnst|startest|nimmst|erledigst|sollst|sollten|sollen)(?!\p{L})|(?:,|(?<!\p{L})und)\s+(?:dann |danach )?(?:mach|bau|erledig|beginn|start|beheb|fang)\p{L}*/iu;
+const onlyAsks = (sentence) => ASKS.test(sentence) && !REQUESTS.test(sentence.replace(/^\s*(?:zeig|öffne|lies|erklär|beschreib|nenn)e?(?:\s+(?:mir|uns|mal|bitte|doch|kurz))*/iu, ""));
+
+const cardName = (nummer) => new RegExp(`(?:#|/issues/|(?<!\\p{L})(?:karte|issue|ticket)\\s*(?:nr\\.?|nummer)?\\s*#?)${Number(nummer)}(?!\\d)`, "iu");
+const DROPS = /(?<!\p{L})(?:hat sich (?:\p{L}+ )?erledigt|überflüssig|hinfällig|unnötig|verwirf|verwerfen|streiche?n?|gestrichen|ohne ergebnis|brauch\p{L}* (?:(?:wir|ich|man|die|jetzt|doch) )*nicht(?: mehr)?(?=\s*$)|nicht (?:mehr )?(?:nötig|notwendig|gebraucht))(?!\p{L})/iu;
+/** Ob der Mensch in dieser Sitzung diese Karte verworfen hat: mit einer Absage oder mit einem Auftrag, der sie nennt; eine Frage nach ihr genügt nicht. */
+export function dropsCard(ctx, nummer) {
+  const name = cardName(nummer);
+  return own(ctx).some((text) => sentences(text).some((sentence) => name.test(sentence) && !onlyAsks(sentence) && (DROPS.test(sentence) || (!NO.test(sentence) && isOrder(sentence)))));
+}
+
+/** Ob der Mensch in dieser Sitzung diese Karte genannt hat, ohne Nein im selben Satz und nicht nur in einer Frage nach ihr. */
 export function namesCard(ctx, nummer) {
-  const name = new RegExp(`(?:#|/issues/|(?<!\\p{L})(?:karte|issue|ticket)\\s*(?:nr\\.?|nummer)?\\s*#?)${Number(nummer)}(?!\\d)`, "iu");
-  return own(ctx).some((text) => sentences(text).some((sentence) => name.test(sentence) && !NO.test(sentence) && isOrder(sentence)));
+  const name = cardName(nummer);
+  return own(ctx).some((text) => sentences(text).some((sentence) => name.test(sentence) && !NO.test(sentence) && !onlyAsks(sentence) && isOrder(sentence)));
 }
 
 const STEMS = { direkt: "direkte?[nrms]?", einfach: "einfache?[nrms]?", erweitert: "erweiterte?[nrms]?", software: "software" };

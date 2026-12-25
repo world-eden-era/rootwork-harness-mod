@@ -8,9 +8,10 @@ import { projectDir } from "../lib/root.mjs";
 import { agentAccount, localLogin } from "../software/identity.mjs";
 import { boardFile } from "../software/local.mjs";
 import { accountsOf } from "../system/accounts.mjs";
-import { markOf, withoutMarks } from "./text.mjs";
+import { markOf, saysNothing, withoutMarks } from "./text.mjs";
 import { onBoard } from "./way.mjs";
 
+const LEFT = /^❌ Not done:\s*(.*)$/mu;
 const BOARD_REPORT = /^\[(qa|reviewer)\] \[report\] (✅|❌|🛑)/u;
 /** Ob ein Kommentar ein Bericht von Tester (`qa`) oder Prüfer (`reviewer`) in der Form von super-board ist; sonst null. */
 export const reportRole = (body) => /^\[(qa|reviewer)\] \[report\]/u.exec(withoutMarks(body))?.[1] ?? null;
@@ -23,13 +24,16 @@ export function evidence(entry) {
   if (mark?.art === "bericht") {
     const test = mark.test === "ja" || (mark.typ === "tester" && mark.pruefung === "ja");
     if (!test && mark.pruefung !== "ja") return null;
-    const left = /^❌ Not done:\s*(.*)$/mu.exec(entry.body);
+    const left = LEFT.exec(entry.body);
     if (mark.offen === "ja" || left) return { art: "offen", fuer: test ? "test" : "pruefung", zeit, text: left?.[1].trim() ?? "", typ: mark.typ ?? null, mensch: mark.von === "mensch" };
     return { art: test ? "test" : "pruefung", zeit, wer: `${mark.sitzung ?? ""}|${mark.agent ?? ""}`, sitzung: mark.sitzung ?? null, agent: mark.agent ?? null, typ: mark.typ ?? null, mensch: mark.von === "mensch" };
   }
   const board = mark ? null : BOARD_REPORT.exec(withoutMarks(entry.body));
   if (!board) return null;
-  return { art: board[2] !== "✅" ? "rueckgabe" : board[1] === "qa" ? "test" : "pruefung", zeit, wer: null, typ: board[1] === "qa" ? "tester" : "pruefer", mensch: false };
+  const [fuer, typ] = board[1] === "qa" ? ["test", "tester"] : ["pruefung", "pruefer"];
+  const left = LEFT.exec(entry.body)?.[1].trim() ?? "";
+  if (board[2] === "✅" && !saysNothing(left)) return { art: "offen", fuer, zeit, text: left, wer: null, typ, mensch: false };
+  return { art: board[2] !== "✅" ? "rueckgabe" : fuer, zeit, wer: null, typ, mensch: false };
 }
 
 /** Ob dieser Agent (null: die Sitzung selbst) an der Karte gebaut hat; ohne Nummer zählt jede Karte des Repos. */

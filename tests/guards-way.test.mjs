@@ -6,6 +6,7 @@ import path from "node:path";
 import { test } from "node:test";
 import { handle as hook } from "../mod/core/hook.mjs";
 import { handle as way } from "../mod/core/guards/way.mjs";
+import { handle as remember } from "../mod/core/guards/outgoing.mjs";
 import { claimsDone, handle as atStop } from "../mod/core/guards/way-stop.mjs";
 import { handle as identity } from "../mod/core/sessions/pre-tool.mjs";
 import { runtimeDir } from "../mod/core/lib/root.mjs";
@@ -218,6 +219,92 @@ test("Für die nächste Karte zählt, wann zuerst jemand an ihr begann: Ein zwei
   await blocked("ein Tester begann sie später");
 });
 
+/** Karte 1 ist fertig, ihr Commit gemerkt; `commit(name, wer)` checkt so ein, wie ein Werkzeug es tut, samt dem Hook danach. */
+async function twoCards(t) {
+  const s = await working(t, EINFACH);
+  git(s.dir, "update-ref", "refs/remotes/origin/main", "HEAD");
+  const commit = async (name, wer = {}, dir = s.dir) => {
+    write(path.join(dir, name), "<p>x</p>\n");
+    git(dir, "add", "-A");
+    const stdout = git(dir, "commit", "-m", name);
+    await remember({ ...shell(`git add -A && git commit -m ${name}`), tool_response: { stdout, stderr: "" } }, s.ctx({ cwd: dir, ...wer }));
+    return git(dir, "rev-parse", "HEAD");
+  };
+  const first = await commit("eins.html");
+  await s.run(["karte", "haken", "1", "1", "2"]);
+  await s.run(["karte", "bericht", "1", "--getestet", "Sortiert, gesehen im Browser."]);
+  await s.run(["karte", "bericht", "1", "--geprueft", "Gegen den Auftrag gelesen."]);
+  await s.run(["karte", "abschliessen", "1"]);
+  await s.run(s.karte());
+  await s.frei(2);
+  const asks = async (line, wer) => (await way(shell(line), s.ctx(wer)))?.block ?? null;
+  return { ...s, commit, first, asks };
+}
+const HALF = /Mit hinaus ginge Arbeit an Karte 2, und an ihr sind noch 2 Schritte offen\. Lass sie erst fertig werden\./u;
+
+test("Angefangenes an der nächsten Karte geht nicht mit der fertigen hinaus, auch wenn sein Agent schon aufgehört hat oder eine andere Sitzung es eingecheckt hat", async (t) => {
+  for (const wer of [{ agent: "a-1", typ: "rootwork-harness:bauer" }, { sitzung: "s-2" }]) {
+    const s = await twoCards(t);
+    if (wer.sitzung) await store.update(s.harness, "s-2", (record) => { record.cwd = s.dir; });
+    await s.run(["karte", "beginnen", "2"], wer);
+    await s.commit("zwei.html", wer);
+    await store.update(s.harness, wer.sitzung ?? "s-1", (record) => { record.karten = []; });
+    const block = await s.asks("git push origin main");
+    assert.match(block ?? "", HALF, JSON.stringify(wer));
+    assert.ok(block.includes(`„git push origin ${s.first.slice(0, 10)}:main“`), "der letzte Stand davor steht dabei");
+    assert.match(await s.asks("vercel --prod") ?? "", HALF);
+    assert.equal(await s.asks(`git push origin ${s.first.slice(0, 10)}:main`), null, "der genannte Befehl geht");
+    // Git setzt die Commits um, die Zuordnung bleibt.
+    git(s.dir, "commit", "-q", "--amend", "--no-edit", "--date", git(s.dir, "log", "-1", "--format=%aI"));
+    assert.match(await s.asks("git push origin main") ?? "", HALF);
+    await s.run(["karte", "haken", "2", "1", "2"]);
+    assert.equal(await s.asks("git push origin main"), null, "jetzt ist auch sie fertig");
+  }
+});
+
+test("Laufen zwei Karten zugleich, geht die fertige hinaus, solange von der anderen kein Commit dabei ist", async (t) => {
+  const s = await working(t, EINFACH);
+  git(s.dir, "update-ref", "refs/remotes/origin/main", "HEAD");
+  const bauer = { agent: "a-1", typ: "rootwork-harness:bauer" };
+  await s.run(s.karte());
+  await s.frei(2);
+  const copy = path.join(s.dir, ".claude", "worktrees", "zwei");
+  git(s.dir, "worktree", "add", "-q", "-b", "zwei", copy);
+  const commit = async (dir, name, wer) => {
+    write(path.join(dir, name), "<p>x</p>\n");
+    git(dir, "add", name);
+    const stdout = git(dir, "commit", "-m", name);
+    await remember({ ...shell(`git commit -m ${name}`), tool_response: { stdout } }, s.ctx({ cwd: dir, ...wer }));
+  };
+  await s.run(["karte", "beginnen", "2"], bauer);
+  await commit(copy, "zwei.html", bauer);
+  await commit(s.dir, "eins.html");
+  const push = async (line = "git push origin main") => (await way(shell(line), s.ctx()))?.block ?? null;
+  assert.match(await push() ?? "", /An der Karte 1 sind noch 2 Schritte offen/u);
+  await s.run(["karte", "haken", "1", "1", "2"]);
+  await s.run(["karte", "bericht", "1", "--getestet", "Sortiert, gesehen im Browser."]);
+  await s.run(["karte", "bericht", "1", "--geprueft", "Gegen den Auftrag gelesen."]);
+  await s.run(["karte", "abschliessen", "1"]);
+  assert.equal(await push(), null, "die andere Karte läuft, aber nichts von ihr geht hinaus");
+  assert.match(await push("git merge zwei && git push origin main") ?? "", /Karte 2.*noch 2 Schritte offen/u, "in einer Zeile zusammengeführt");
+  assert.match(await push("git push origin zwei:main") ?? "", /Karte 2.*noch 2 Schritte offen/u);
+});
+
+test("Nach einem stillen Commit zählt der frische letzte; ein zweiter Aufruf ordnet nichts um", async (t) => {
+  const s = await twoCards(t);
+  await s.run(["karte", "beginnen", "2"]);
+  write(path.join(s.dir, "zwei.html"), "x\n");
+  git(s.dir, "add", "-A");
+  git(s.dir, "commit", "-q", "-m", "still");
+  await remember({ ...shell("git add -A; git commit -q -m still"), tool_response: { stdout: "" } }, s.ctx());
+  const marks = () => store.read(s.harness, "s-1").commits.map(({ key, nummer }) => [key.replace(/^\d+ /u, ""), nummer]);
+  assert.deepEqual(marks(), [["still", 2], ["eins.html", 1]]);
+  await remember({ ...shell("git commit -q -m still"), tool_response: { stdout: "nothing to commit" } }, s.ctx({ sitzung: "s-1", agent: "a-9" }));
+  assert.deepEqual(marks(), [["still", 2], ["eins.html", 1]], "ein vergeblicher zweiter Commit ordnet nichts um");
+  await remember(shell("git status"), s.ctx());
+  assert.equal(marks().length, 2);
+});
+
 test("Was das Einrichten von super-board angelegt hat, lässt sich ohne Karte einchecken und hochladen; mit etwas anderem dabei nicht", async (t) => {
   // Commits hält die Sperre nur in eingetragenen Projekten an.
   const s = setup(t, { settings: { ...EINFACH.settings, projekte: { alpha: {} } } });
@@ -274,6 +361,24 @@ test("Was die Einrichtung hinausträgt, wird am Zielzweig gemessen: Einchecken u
   git(s.dir, "switch", "-q", "main");
   await stops("git merge fremd");
   await stops("git cherry-pick fremd~1 && git push origin main");
+  // Der Zweig der Einrichtung in einer Zeile: wechseln, zusammenführen, nachziehen, hochladen.
+  git(s.dir, "update-ref", "refs/remotes/origin/main", "main");
+  await passes("git merge einrichtung && git push origin main");
+  await passes("git pull origin main && git merge --no-edit einrichtung && git push origin main");
+  await passes("git switch einrichtung && git push origin HEAD:main");
+  await passes("git checkout -b noch-einer einrichtung && git push origin noch-einer:main");
+  await stops("git merge fremd && git push origin main");
+  await stops("git switch fremd && git push origin HEAD:main");
+  await stops("git pull origin fremd && git merge fremd && git push origin main");
+  // Beiseitegelegtes holt Arbeit zurück, die niemand gesehen hat.
+  await stops("git stash pop && git add -A && git commit -m Einrichtung && git push origin main");
+  // Auch in einer Arbeitskopie des Projekts sind es dieselben Dateien.
+  const copy = path.join(s.dir, ".claude", "worktrees", "neu");
+  git(s.dir, "worktree", "add", "-q", "-b", "neu", copy, "main");
+  write(path.join(copy, ".claude/bin/super-board-run.sh"), "echo 3\n");
+  assert.equal(await way(shell("git add -A && git commit -m Einrichtung && git push origin HEAD:main"), s.ctx({ cwd: copy })), null);
+  write(path.join(copy, "seite.html"), "x\n");
+  assert.match((await way(shell("git add -A && git commit -m Einrichtung && git push origin HEAD:main"), s.ctx({ cwd: copy })))?.block ?? "", /Karte/u);
 });
 
 test("ausliefern über einen Pull Request: es zählt die Karte, die er schließt", async (t) => {

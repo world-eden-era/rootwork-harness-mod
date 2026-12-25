@@ -292,6 +292,8 @@ const KEINE = [
   "Nein, lass die Quersumme erst einmal.", "Bau das bitte nicht.", "Stopp!", "Das brauchen wir nicht.", "Nein.", "Nein, danke", "lass das", "Lass die Liste bitte so, wie sie ist", "mach das erstmal nicht", "noch nicht", "Fass die Liste nicht an", "vergiss es",
   "warte mal", "das ist nicht mehr nötig", "Karte 5 bitte noch nicht bauen", "Fang damit noch nicht an", "das will ich nicht", "das soll noch nicht gebaut werden", "nein lass das", "halt stopp", "Okay, nein",
   "Nein das bauen wir nicht.", "das machen wir nicht", "HÖR AUF DAMIT", "das kannst du lassen", "nein danke", "ne lass mal", "digger nein", "brich ab", "wir machen das heute nicht", "nee das brauchst du nicht machen", "die quersumme brauchen wir doch nicht",
+  "Hat sich erledigt", "Das hat sich erledigt.", "Machen wir später", "Das machen wir später.", "Nicht nötig", "Kein Bedarf", "Kommt nicht in Frage", "Abgelehnt", "Streich das", "Das mit dem Export brauchen wir nicht", "Wir brauchen keine Sortierung",
+  "Lass das mit dem Export, brauchen wir nicht.", "Karte 1 hat sich erledigt", "Streich Karte 1", "Karte 1 ist überflüssig",
   "den import brauchen wir nicht mehr", "DU SOLLST DAS NICHT BAUEN", "mach da jetzt nichts mehr dran", "keine neue karte dafür",
 ];
 
@@ -318,6 +320,10 @@ test("Mit einem Gruß oder einer Frage gibt sich keine Karte frei; der Satz nenn
   await s.run(s.karte());
   await s.say("Wie ist der Stand von Karte 3?");
   await fails(s.run(["karte", "beginnen", "3"]), "HERKUNFT");
+  for (const only of ["Ist Karte 3 schon fertig?", "Was ist mit Karte 3?", "Worum geht es in Karte 3?", "Was steht in Karte 3?", "Wer arbeitet an Karte 3?", "Zeig mir Karte 3", "Karte 3 hat sich erledigt.", "Streich Karte 3"]) {
+    await s.say(only);
+    await fails(s.run(["karte", "beginnen", "3"]), "HERKUNFT");
+  }
   await s.say("Wie ist der Stand von Karte 3? Mach Karte 3 fertig.");
   await s.run(["karte", "beginnen", "3"]);
 });

@@ -129,6 +129,8 @@ test("Auch eine Zahl als Kennung, die Schnittstelle für Boards und die eingeset
     assert.match(await s.bash(patch(column)) ?? "", new RegExp(`harness karte spalte <Nummer> ${column}`, "u"), column);
     for (const id of ['"$(bash .claude/bin/super-board-card.sh item-id 1)"', "`super-board-card.sh item-id 1`"]) assert.match(await s.bash(s.edit(column, id)) ?? "", /Karte 1 ist noch nicht freigegeben/u, id);
   }
+  // Dieselbe Abfrage vorher in eine Variable gelegt.
+  for (const column of ["Building", "Ready"]) assert.match(await s.bash(`ITEM=$(.claude/bin/super-board-card.sh item-id 1); ${s.edit(column, '"$ITEM"')}`) ?? "", /Karte 1 ist noch nicht freigegeben/u, column);
   assert.match(await s.bash(patch("Done")) ?? "", /harness karte abschliessen <Nummer>/u);
   write(path.join(s.dir, "feld.json"), { fields: [{ id: 7, value: s.option("Done") }] });
   assert.match(await s.bash("gh api -X PATCH /users/acme/projectsV2/1/items/123456 --input feld.json") ?? "", /harness karte abschliessen <Nummer>/u);
@@ -170,8 +172,14 @@ test("Eine verworfene Karte: erst schließen, wenn der Mensch es sagt, dann nach
   const drop = "gh issue close 1 --reason \"not planned\"";
   const done = ".claude/bin/super-board-card.sh --config .claude/super-board/configs/alpha.json move 1 Done";
   assert.match(await s.bash(`${drop} && ${done}`) ?? "", /entscheidet der Mensch: Frag ihn im Chat danach und nenn die Kartennummer/u);
-  await s.say("Schließ Karte 1, die hat sich erledigt.");
-  assert.equal(await s.bash(`${drop} && ${done}`), null);
+  for (const only of ["Ist Karte 1 schon fertig?", "Was ist mit Karte 1?", "Worum geht es in Karte 1?", "Wer arbeitet an Karte 1?", "Zeig mir Karte 1", "Warum gibt es Karte 1?"]) {
+    await s.say(only);
+    assert.match(await s.bash(drop) ?? "", /entscheidet der Mensch/u, only);
+  }
+  for (const order of ["Karte 1 hat sich erledigt.", "Streich Karte 1.", "Karte 1 ist überflüssig", "Karte 1 brauchen wir nicht mehr.", "Schließ Karte 1, die hat sich erledigt."]) {
+    await s.say(order);
+    assert.equal(await s.bash(`${drop} && ${done}`), null, order);
+  }
   s.github.issues.get(1).offen = false;
   assert.equal(await s.bash(done), null);
 });

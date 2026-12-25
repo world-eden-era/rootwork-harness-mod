@@ -170,6 +170,23 @@ test("Steht die Sperre auf Hinweis, landen die eigenen Berichte auf GitHub; die 
   assert.equal(s.github.issues.get(1).offen, false);
 });
 
+test("Nennt ein Bericht von super-board selbst noch etwas Offenes, hält das die Karte offen; „nichts“ nicht", async (t) => {
+  const s = await built(t, { stufe: "aus" });
+  const key = { repo: "acme/alpha", nummer: 1 };
+  const list = () => evidences(s.ctx(), key, s.github.issues.get(1).comments.map((id) => s.github.comments.get(id)));
+  const proof = () => demandProof(1, list(), { geaendert: null, danach: "software" });
+  s.github.comment(1, `${QA}\n\n✅ Done: Liste\n❌ Not done: Safari ungeprüft`);
+  s.github.comment(1, REVIEW);
+  assert.throws(proof, (error) => error.code === "KEIN_TEST" && /etwas offen: „Safari ungeprüft“/u.test(error.message));
+  for (const nothing of ["nothing", "none", "nichts", "—"]) {
+    s.github.comment(1, `${QA}\n\n❌ Not done: ${nothing}`);
+    s.github.comment(1, `${REVIEW}\n\n❌ Not done: ${nothing}`);
+    assert.ok(proof().pruefung, nothing);
+  }
+  s.github.comment(1, `${REVIEW}\n\n❌ Not done:\n- Umlaute stehen hinten`);
+  assert.throws(proof, (error) => error.code === "KEINE_PRUEFUNG" && /Umlaute stehen hinten/u.test(error.message));
+});
+
 test("Kommt ein Bericht von einem fremden Konto, zählt er weiter; auf dem einfachen Weg ändert sich nichts", async (t) => {
   const s = await built(t, { stufe: "aus" });
   const key = { repo: "acme/alpha", nummer: 1 };
