@@ -105,6 +105,8 @@ export type Ebenenwerte = {
   ready: Ready | null
   readyAus: Spalte[] | null
   zweigeHochladen: boolean | null
+  /** Ob das Board in Rootwork angebunden ist; nur dann öffnen Karten dort. */
+  kartenInRootwork: boolean | null
   agenten: Record<Agententyp, AgentenWahl>
 }
 

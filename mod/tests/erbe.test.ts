@@ -42,4 +42,7 @@ test('Erbe: das Profil am Ziel, wo es gilt, und ob Rootwork verbunden ist (Zugan
   expect(profilGiltFuer(gewaehlt, 'agent')).toEqual([`die Sitzung ${laufend!.name}`])
   expect(rootworkVerbindung(LOKAL, harnessZiel)).toEqual({ verbunden: false, adresse: null })
   expect(rootworkVerbindung(LOKAL, sitzungZiel)).toEqual({ verbunden: true, adresse: ROOTWORK })
+  // Mit Adresse, aber ohne angebundenes Board: Rootwork kennt die Karten nicht, der Knopf führte ins Leere.
+  const ohneBoard = { ...LOKAL, werte: { ...LOKAL.werte, projekte: { ...LOKAL.werte.projekte, rootwork: { ...LOKAL.werte.projekte.rootwork!, kartenInRootwork: null } } } }
+  expect(rootworkVerbindung(ohneBoard, sitzungZiel)).toEqual({ verbunden: false, adresse: null })
 })

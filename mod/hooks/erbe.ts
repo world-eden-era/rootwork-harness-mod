@@ -18,6 +18,7 @@ export const leereEbene = (): Ebenenwerte => ({
   ready: null,
   readyAus: null,
   zweigeHochladen: null,
+  kartenInRootwork: null,
   agenten: Object.fromEntries(['orchestrator', 'planer', 'bauer', 'pruefer', 'tester'].map(t => [t, { modell: null, aufwand: null } as AgentenWahl])) as Ebenenwerte['agenten'],
 })
 
@@ -105,9 +106,13 @@ export const profilAm = (lokal: Lokal, ziel: Ziel): Profil | null => {
 /** Ob Rootwork für ein Ziel verbunden ist, und unter welcher Adresse. */
 export type Verbindung = { verbunden: boolean; adresse: string | null }
 
-/** Rootwork ist verbunden, wenn das geltende Zugangs-Profil (mit Vererbung) den Zugang „Rootwork“ mit einer Adresse nennt. */
+/**
+ * Karten öffnen in Rootwork, wenn beides gilt: Das Zugangs-Profil nennt seine Adresse, und das Board des Projekts ist dort angebunden (Einstellung „kartenInRootwork“). Die Adresse allein
+ * genügt nicht: Rootwork zeigt nur Karten angebundener Boards und sagt zu jeder anderen „Diese Karte gibt es nicht mehr“ (gemessen am 25.12.2026).
+ */
 export function rootworkVerbindung(lokal: Lokal, ziel: Ziel): Verbindung {
-  const adresse = profilAm(lokal, ziel)?.dienste.rootwork?.konto ?? null
+  const angebunden = geltend<boolean>(lokal, ziel, e => e.kartenInRootwork).wert === true
+  const adresse = angebunden ? (profilAm(lokal, ziel)?.dienste.rootwork?.konto ?? null) : null
   return { verbunden: adresse !== null, adresse }
 }
 

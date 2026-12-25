@@ -54,7 +54,7 @@ Lässt sich der Stand nicht lesen, steht unten der Grund und oben der Knopf „N
 | Karten in Arbeit, nach Projekt und Spalte: Nummer, Titel, wer arbeitet, Weg, Plan als Kästchen, Zahl der Kommentare | `fenster karten` | nichts |
 | „keine Meldung seit …“ | `zuletzt` der Karte älter als `live.stillMinuten` | nichts |
 | Suche und „weitere zeigen“, ab mehr als `live.hoechstens` Karten | `fenster karten` | zeigt mehr |
-| „In Rootwork öffnen“ oder „In Roadmap öffnen“ (nie beide) | verbunden ist Rootwork, wenn das geltende Profil des Projekts den Zugang Rootwork mit Adresse hat | Abschnitt 9 |
+| „In Rootwork öffnen“ oder „In Roadmap öffnen“ (nie beide) | nach Rootwork, wenn das geltende Profil des Projekts den Zugang Rootwork mit Adresse hat und sein Board dort angebunden ist (`kartenInRootwork`) | Abschnitt 9 |
 
 ## 5. Reiter „Einstellungen“
 
@@ -64,7 +64,7 @@ Jede Wahl läuft als `einstellung setzen --feld <Feld> --wert <Wert> --ebene <ha
 | --- | --- | --- |
 | Allgemein | `arbeitsweg`, `profil`; `hinweise.dateien`, `hinweise.minuten`, `anmeldungWarnTage`, `untergrenzeGb` | die ersten zwei je Ebene, die Zahlen nur Harness |
 | Zugänge im Profil | Zustand je Zugang; „Anmelden“: `konto login` | je Ebene |
-| Board | `ready`, `readyAus`, `zweigeHochladen`; `board.zustaendige`, `board.gleichzeitig`, `board.runden` | die ersten drei je Ebene, die übrigen nur Harness |
+| Board | `ready`, `readyAus`, `zweigeHochladen`, `kartenInRootwork`; `board.zustaendige`, `board.gleichzeitig`, `board.runden` | die ersten vier je Ebene, die übrigen nur Harness |
 | Agententypen | `agenten.<typ>.modell`, `agenten.<typ>.aufwand`, beim Bauer dazu `leicht` und `schwer`; `modellEinsetzen` | je Ebene, `modellEinsetzen` nur Harness; ein gesperrtes oder fehlendes Modell ändert nichts und sagt warum |
 | Sperren | `sperren.<name>` mit „Aus“, „Hinweis“, „Sperre“; wer eine der vier abschwächt, die nach außen schützen, drückt ein zweites Mal | nur Harness |
 

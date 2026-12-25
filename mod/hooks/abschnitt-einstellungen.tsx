@@ -294,6 +294,8 @@ export async function zeichneEinstellungen($: EngineInterface, e: RenderInput<'P
   const spaltenGilt = geltend<Spalte[]>(lokal, ziel, x => x.readyAus)
   const zweigeGilt = geltend<boolean>(lokal, ziel, x => x.zweigeHochladen)
   const zweigeOben = vonOben<boolean>(lokal, ziel, x => x.zweigeHochladen)
+  const rootworkGilt = geltend<boolean>(lokal, ziel, x => x.kartenInRootwork)
+  const rootworkOben = vonOben<boolean>(lokal, ziel, x => x.kartenInRootwork)
   const ungewoehnlich = (spaltenGilt.wert ?? []).filter(s => !SPALTEN_UEBLICH.includes(s))
   const waehleSpalte = (spalte: Spalte): Promise<unknown> => {
     const bisher = hier.readyAus ?? spaltenGilt.wert ?? []
@@ -367,6 +369,23 @@ export async function zeichneEinstellungen($: EngineInterface, e: RenderInput<'P
         </Text>
       ),
       zeileGilt(zweigeGilt.wert === true ? W.board.an : W.board.aus, zweigeGilt),
+    ]),
+    feld('board-rootwork', () => [
+      auswahl(
+        'board-rootwork-wahl',
+        W.board.rootwork,
+        [
+          ...(hoch ? [{ value: ERBT, label: W.einstellungen.erbtVon(rootworkOben.wert === true ? W.board.an : W.board.aus) }] : []),
+          { value: 'an', label: W.board.an },
+          { value: 'aus', label: W.board.aus },
+        ],
+        hier.kartenInRootwork === null ? ERBT : jaNein(hier.kartenInRootwork),
+        wert => einstellen($, ziel, 'kartenInRootwork', wert === ERBT ? null : wert),
+      ),
+      <Text {...klein} wrap="wrap">
+        {W.board.rootworkSatz}
+      </Text>,
+      zeileGilt(rootworkGilt.wert === true ? W.board.an : W.board.aus, rootworkGilt),
     ]),
     ...(hoch
       ? []

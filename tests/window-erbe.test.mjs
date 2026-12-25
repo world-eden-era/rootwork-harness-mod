@@ -11,14 +11,14 @@ import { makeHarness } from "./helpers.mjs";
 const skip = process.features.typescript ? false : "Dieses Node liest kein TypeScript.";
 const fenster = skip ? null : await import("../mod/hooks/erbe.ts");
 
-const FIELDS = ["arbeitsweg", "profil", "ready", "readyAus", "zweigeHochladen"];
+const FIELDS = ["arbeitsweg", "profil", "ready", "readyAus", "zweigeHochladen", "kartenInRootwork"];
 const SETTINGS = {
   version: 2,
   harness: { arbeitsweg: "einfach", profil: "privat", agenten: { bauer: { leicht: "claude-sonnet" } } },
   profile: [{ id: "privat", name: "Privat", dienste: {} }, { id: "firma", name: "Firma", dienste: {} }],
   projekte: {
     alpha: { arbeitsweg: "software", profil: "firma", ready: "jeder", readyAus: ["Backlog"], agenten: { bauer: { modell: "claude-opus", leicht: "claude-haiku" }, pruefer: { modell: "claude-opus" } } },
-    beta: { zweigeHochladen: true, agenten: { bauer: { aufwand: "low", schwer: "claude-haiku" } } },
+    beta: { zweigeHochladen: true, kartenInRootwork: true, agenten: { bauer: { aufwand: "low", schwer: "claude-haiku" } } },
   },
   sitzungen: {
     "nur-weg": { arbeitsweg: "software" },

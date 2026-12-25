@@ -209,6 +209,8 @@ export const W = {
     spaltenWarnung: (namen: string): string => `Ungewöhnlich: Aus ${namen} nach Ready nimmt laufende oder fertige Arbeit zurück.`,
     zweige: 'Zweig je Karte hochladen',
     prueflaeufe: (projekt: string, satz: string): string => `${projekt}: ${satz}`,
+    rootwork: 'Karten in Rootwork öffnen',
+    rootworkSatz: 'Schalte es ein, sobald das Board in Rootwork angebunden ist. Vorher kennt Rootwork die Karten nicht, und sie öffnen in der Roadmap auf diesem Rechner.',
     zweigeSatz: 'Nur für super-board im Software-Weg: Jede Karte darf ihren eigenen Zweig auf GitHub hochladen, nie main. Ohne dein Ja beginnt dort kein Lauf, auch nicht mit einer einzelnen Karte.',
     an: 'An',
     aus: 'Aus',
@@ -346,7 +348,7 @@ export const W = {
     /** Die Roadmap des ganzen Harness: entweder in Rootwork (verbunden) oder die Seite des Harness, nie beides (Entscheidung 8, Owner 19.12.2026). */
     roadmapTitel: 'Roadmap',
     roadmapRootwork: (konto: string): string => `Karten und Phasen stehen in Rootwork (${konto}).`,
-    roadmapOhne: 'Rootwork ist nicht verbunden. Karten und Phasen zeigt die Roadmap des Harness.',
+    roadmapOhne: 'Karten und Phasen zeigt die Roadmap des Harness.',
     roadmapWie: 'Verbunden wird über den Zugang Rootwork im Zugangs-Profil.',
     /** Die veröffentlichte Seite, die auch andere sehen; anders als die Ansicht auf diesem Rechner braucht sie eine Anmeldung. */
     geteilt: 'Geteilte Roadmap öffnen',

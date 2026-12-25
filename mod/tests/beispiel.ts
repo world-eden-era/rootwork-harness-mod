@@ -11,7 +11,7 @@ export const AUFTRAG = 'Sichere jetzt deine Arbeit: committe nur die Dateien die
 
 const wahl = (modell: string | null, aufwand: AgentenWahl['aufwand']): AgentenWahl => ({ modell, aufwand })
 export const leer = (): Record<Agententyp, AgentenWahl> => ({ orchestrator: wahl(null, null), planer: wahl(null, null), bauer: wahl(null, null), pruefer: wahl(null, null), tester: wahl(null, null) })
-export const leereEbene = (teil: Partial<Ebenenwerte> = {}): Ebenenwerte => ({ arbeitsweg: null, profil: null, ready: null, readyAus: null, zweigeHochladen: null, agenten: leer(), ...teil })
+export const leereEbene = (teil: Partial<Ebenenwerte> = {}): Ebenenwerte => ({ arbeitsweg: null, profil: null, ready: null, readyAus: null, zweigeHochladen: null, kartenInRootwork: null, agenten: leer(), ...teil })
 
 const CLAUDE = ['opus', 'sonnet', 'haiku'].map(f => ({
   wert: `claude-${f}`,
@@ -30,6 +30,7 @@ export const LOKAL: Lokal = {
       ready: 'herkunft',
       readyAus: ['Backlog', 'Ready', 'Blocked'],
       zweigeHochladen: false,
+      kartenInRootwork: false,
       agenten: {
         orchestrator: wahl('claude-opus', 'medium'),
         planer: wahl('claude-opus', 'medium'),
@@ -40,8 +41,8 @@ export const LOKAL: Lokal = {
     },
     projekte: {
       'rootwork-harness-mod': leereEbene({ arbeitsweg: 'einfach', agenten: { ...leer(), bauer: wahl(null, 'high') } }),
-      // Das Projekt rootwork nimmt das Profil „Firma“, das den Zugang Rootwork hat.
-      rootwork: leereEbene({ arbeitsweg: 'software', profil: 'firma' }),
+      // Das Projekt rootwork nimmt das Profil „Firma“, das den Zugang Rootwork hat, und sein Board ist dort angebunden.
+      rootwork: leereEbene({ arbeitsweg: 'software', profil: 'firma', kartenInRootwork: true }),
     },
     sitzungen: { bankabgleich: { ...leereEbene(), projekt: 'rootwork' } },
     untergrenzeGb: 4,

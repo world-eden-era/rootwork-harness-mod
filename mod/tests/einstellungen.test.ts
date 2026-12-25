@@ -123,6 +123,7 @@ test('Einstellungen: der Abschnitt „Board“ mit Ready, Spalten, Zweigen und d
   await ui.press({ key: 'board-spalte-Blocked' })
   await ui.press({ key: 'board-spalte-Review' })
   await ui.select({ key: 'board-zweige-wahl', value: 'an' })
+  await ui.select({ key: 'board-rootwork-wahl', value: 'an' })
   await ui.input({ key: 'board-zustaendige-namen', text: 'beispiel-person' })
   await ui.input({ key: 'board-gleichzeitig-zahl', text: '2' })
   await ui.input({ key: 'board-runden-zahl', text: '4' })
@@ -132,6 +133,7 @@ test('Einstellungen: der Abschnitt „Board“ mit Ready, Spalten, Zweigen und d
       'einstellung setzen --feld readyAus --wert Backlog,Ready --ebene harness',
       'einstellung setzen --feld readyAus --wert Backlog,Ready,Review,Blocked --ebene harness',
       'einstellung setzen --feld zweigeHochladen --wert an --ebene harness',
+      'einstellung setzen --feld kartenInRootwork --wert an --ebene harness',
       'einstellung setzen --feld board.zustaendige --wert beispiel-person --ebene harness',
       'einstellung setzen --feld board.gleichzeitig --wert 2 --ebene harness',
       'einstellung setzen --feld board.runden --wert 4 --ebene harness',

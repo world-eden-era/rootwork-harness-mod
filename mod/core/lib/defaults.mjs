@@ -28,6 +28,7 @@ export const emptyLevel = () => ({
   ready: null,
   readyAus: null,
   zweigeHochladen: null,
+  kartenInRootwork: null,
   agenten: Object.fromEntries(TYPES.map((type) => [type, { modell: null, aufwand: null, ...(type === "bauer" ? { leicht: null, schwer: null } : {}) }])),
 });
 
@@ -39,6 +40,7 @@ export const defaults = () => ({
     ready: "weg",
     readyAus: ["Backlog", "Ready", "Blocked"],
     zweigeHochladen: false,
+    kartenInRootwork: false,
     agenten: {
       orchestrator: { modell: "claude-opus", aufwand: "medium" },
       planer: { modell: "claude-opus", aufwand: "medium" },
@@ -104,6 +106,7 @@ export const LEVEL_FIELDS = {
   ready: { werte: READY, person: true, text: "Wer Karten nach Ready zieht: weg (auf dem einfachen Weg gibt dein Auftrag im Chat frei, auf dem erweiterten und dem Software-Weg ziehst nur du), herkunft (Agenten nur Karten mit deinem Wortlaut), jeder (jeder Agent) oder person (nur du)." },
   readyAus: { art: "liste", werte: COLUMNS, person: true, text: "Aus welchen Spalten eine Karte nach Ready darf." },
   zweigeHochladen: { art: "jaNein", person: true, text: "Ob super-board im Software-Weg je Karte ihren eigenen Zweig auf GitHub hochladen darf (nie main). Ohne dieses Ja beginnt /super-board run dort keine Karte, auch keine einzelne; bis fünf Karten baut /implement-spec auf einem gemeinsamen Zweig." },
+  kartenInRootwork: { art: "jaNein", text: "Ob das Board dieses Projekts in Rootwork angebunden ist. Nur dann öffnen Karten dort; sonst öffnen sie in der Roadmap auf diesem Rechner, denn Rootwork sagt zu einer Karte ohne angebundenes Board nur, dass es sie nicht gibt." },
   "agenten.<typ>.modell": { art: "modell", text: "Das Modell dieses Agententyps." },
   "agenten.<typ>.aufwand": { werte: EFFORTS, text: "Der Aufwand dieses Agententyps." },
   "agenten.bauer.leicht": { art: "modell", text: "Das Modell des Bauers für leichte Karten." },

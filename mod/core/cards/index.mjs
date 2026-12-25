@@ -96,7 +96,8 @@ async function olderStatus(ctx, raw, projekt, records) {
 
 const address = (ctx, projekt, repo, nummer) => {
   const profile = settingFor(ctx, projekt, "profil");
-  const rootwork = ctx.settings.profile.find((entry) => entry.id === profile)?.dienste?.rootwork?.adresse;
+  // Rootwork zeigt nur Karten angebundener Boards; zu jeder anderen führte sein Link ins Leere.
+  const rootwork = settingFor(ctx, projekt, "kartenInRootwork") && ctx.settings.profile.find((entry) => entry.id === profile)?.dienste?.rootwork?.adresse;
   const roadmap = ctx.settings.roadmap.adresse;
   return {
     rootwork: rootwork ? `${String(rootwork).replace(/\/+$/u, "")}/#/projects?karte=${repo}/${nummer}` : "",

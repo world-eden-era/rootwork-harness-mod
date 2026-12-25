@@ -5,6 +5,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 import { kartenTeil } from "../mod/core/importer/cards.mjs";
+import { setField } from "../mod/core/lib/settings.mjs";
 import { cards, local, PARTS } from "../mod/core/window/commands.mjs";
 import { current, list, typeOf } from "../mod/core/sessions/index.mjs";
 import * as store from "../mod/core/sessions/store.mjs";
@@ -103,13 +104,16 @@ test("Fenster: eigene Karte und Sitzungen aus sessions, Karten aus listInWork", 
   assert.deepEqual(card.adresse, { rootwork: "", roadmap: "" });
 });
 
-test("Fenster: mit Rootwork und Roadmap führen die Adressen zur Karte", async (t) => {
-  const s = setup(t, { settings: { harness: { profil: "p" }, profile: [{ id: "p", name: "P", dienste: { rootwork: { adresse: "https://rootwork.example/" } } }], roadmap: { adresse: "https://claude.ai/artifact/abc" } } });
+test("Fenster: mit Rootwork und Roadmap führen die Adressen zur Karte; ohne angebundenes Board gibt es keinen Link nach Rootwork", async (t) => {
+  const s = setup(t, { settings: { harness: { profil: "p", kartenInRootwork: true }, profile: [{ id: "p", name: "P", dienste: { rootwork: { adresse: "https://rootwork.example/" } } }], roadmap: { adresse: "https://claude.ai/artifact/abc" } } });
   await s.run(s.karte());
   await s.frei();
   await s.run(["karte", "beginnen", "1"]);
   const [card] = (await cards(s.ctx())).karten;
   assert.deepEqual(card.adresse, { rootwork: "https://rootwork.example/#/projects?karte=acme/alpha/1", roadmap: "https://claude.ai/artifact/abc#alpha/1" });
+  // Die Adresse im Profil allein genügt nicht: Rootwork kennt nur Karten angebundener Boards und sagte sonst „Diese Karte gibt es nicht mehr“.
+  await setField(s.harness, { ebene: "projekt", id: "alpha", feld: "kartenInRootwork", wert: false });
+  assert.equal((await cards(s.ctx())).karten[0].adresse.rootwork, "");
 });
 
 test("Fenster: ein Projekt ohne Zugang meldet sich, die anderen kommen trotzdem", async (t) => {

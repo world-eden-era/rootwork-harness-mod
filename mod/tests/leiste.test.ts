@@ -104,8 +104,8 @@ test('Leiste: ein Klick auf die Karte öffnet sie mit ihrem vollen Titel, in der
   expect(rufe(w.log)).toEqual(browserRufe(ansicht(['--projekt', 'rootwork-harness-mod', '--karte', '12'])))
   // Solange die Seite gebaut wird, steht das da: ohne offenes Fenster als kurze Meldung.
   expect(w.log.meldungen).toEqual([W.oeffnen.laedt])
-  // Das Profil „Firma“ hat Rootwork; dort hat die Karte ihren eigenen Link.
-  w.stand.lokal.werte.projekte['rootwork-harness-mod'] = { ...w.stand.lokal.werte.projekte['rootwork-harness-mod']!, profil: 'firma' }
+  // Das Profil „Firma“ hat Rootwork, und das Board ist dort angebunden; dort hat die Karte ihren eigenen Link.
+  w.stand.lokal.werte.projekte['rootwork-harness-mod'] = { ...w.stand.lokal.werte.projekte['rootwork-harness-mod']!, profil: 'firma', kartenInRootwork: true }
   await (await oeffne($, w)).unmount()
   await ui.press({ key: 'leiste-karte-knopf' })
   expect(rufe(w.log)).toEqual(browserRufe(`${ROOTWORK}#/projects?karte=karte-12`))
