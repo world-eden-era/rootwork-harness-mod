@@ -13,7 +13,7 @@ import { newRepos } from "../projects/index.mjs";
 import { onlyHere, work } from "../switch/only-here.mjs";
 import { isOldHarness } from "../switch/old.mjs";
 import { backupsOf, readRecord } from "../switch/record.mjs";
-import { steering, steeringWords } from "../switch/switch.mjs";
+import { openMoves, steering, steeringWords } from "../switch/switch.mjs";
 import { configDirs, outdated, state } from "../update/claude.mjs";
 import { checkPlugin, installFile, pluginDir } from "../update/place.mjs";
 import { guardState, reposOf } from "../update/repos.mjs";
@@ -102,9 +102,12 @@ function previous({ harness, settings }) {
   return [...points, ...pendingOld(harness).punkte];
 }
 
-/** Fehlt die Aufzeichnung der Umstellung, weiß sonst niemand mehr, dass der alte Harness noch in der Sicherung liegt. */
-function lostRecord({ harness }) {
+/** Ob das Umstellen mittendrin stehen blieb. Fehlt seine Aufzeichnung, weiß sonst niemand mehr, dass der alte Harness noch in der Sicherung liegt. */
+function halfSwitched({ harness }) {
   let backups = [];
+  try {
+    if (openMoves(harness, readRecord(harness)).length) return [point("umstellung-halb", "fehler", `Die Umstellung vom alten Harness ist nur halb fertig, verloren ist nichts. Ganz zurück zum alten geht es mit: ${ownCommand(harness, ["umstellung", "zurueck"])}`, ownCommand(harness, ["umstellung", "einschalten"]))];
+  } catch { /* eine kaputte Aufzeichnung ist schon ein eigener Punkt */ }
   try { backups = readRecord(harness) ? [] : backupsOf(harness, null); } catch { /* eine kaputte Aufzeichnung ist schon ein eigener Punkt */ }
   return backups.length ? [point("umstellung-verloren", "hinweis", `Die Aufzeichnung der Umstellung fehlt. Der alte Harness ist noch da, er liegt in ${backups.join(" und ")}.`, `Neu anlegen lässt sie sich mit: ${ownCommand(harness, ["umstellung", "einschalten"])}`)] : [];
 }
@@ -137,7 +140,7 @@ export function quickCheck(ctx) {
   const broken = files(ctx);
   // Ohne lesbare Einstellungen wäre jeder weitere Punkt geraten.
   if (broken.some((entry) => entry.id === "einstellungen")) return broken;
-  return [...broken, ...access(ctx), ...(broken.some((entry) => entry.id === "einrichtung") ? [] : unregistered(ctx)), ...previous(ctx), ...lostRecord(ctx), ...takenReady(ctx)];
+  return [...broken, ...access(ctx), ...(broken.some((entry) => entry.id === "einrichtung") ? [] : unregistered(ctx)), ...previous(ctx), ...halfSwitched(ctx), ...takenReady(ctx)];
 }
 
 /** Bei Claude eingetragen, in jedem Konfigurationsordner und mit demselben Inhalt wie im Harness: Dieselbe Frage stellt das Aktualisieren. */

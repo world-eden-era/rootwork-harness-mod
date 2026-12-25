@@ -6,7 +6,7 @@ import path from "node:path";
 import { enableFolder, localFile, missingFolders } from "../lib/enable.mjs";
 import { run } from "../lib/exec.mjs";
 import { checkFiles, isDirectory, isFile, isInside, readText, replaceFileSync, writeJson } from "../lib/files.mjs";
-import { HarnessError } from "../lib/result.mjs";
+import { ended, HarnessError } from "../lib/result.mjs";
 import { readOwn, readSettings, setField, stored } from "./fields.mjs";
 import { installFile } from "../update/place.mjs";
 import { gitHooks, reposOf } from "../update/repos.mjs";
@@ -79,7 +79,7 @@ function putBack(from, to, aside, moved) {
 
 const folderOf = (harness, { pfad, sicherung }) => at(path.join(baseDir(harness), sicherung), pfad);
 /** Was eingeplant ist und noch an seinem alten Platz liegt, weil das Umstellen abgebrochen ist. */
-const openMoves = (harness, record) => (record?.aktiv ? record.umzuege : []).filter((entry) => fs.existsSync(at(harness, entry.pfad)) && !fs.existsSync(folderOf(harness, entry)));
+export const openMoves = (harness, record) => (record?.aktiv ? record.umzuege : []).filter((entry) => fs.existsSync(at(harness, entry.pfad)) && !fs.existsSync(folderOf(harness, entry)));
 
 /** Git merkt sich zwischen einem Repo und seinen Arbeitskopien volle Pfade; nach dem Umziehen stimmen sie nicht mehr. */
 async function repairWorktrees(repo, folders) {
@@ -195,9 +195,9 @@ export async function switchOn(ctx) {
       await undo(ctx, mine);
       if (previous) writeJson(recordFile(harness), previous); else fs.rmSync(recordFile(harness), { force: true });
     } catch (second) {
-      throw new HarnessError(`${error.message} Auch das Zurücknehmen ging nicht ganz (${second.message}). Was fehlt, liegt in ${baseDir(harness)}; „umstellung zurueck“ versucht es noch einmal.`, "UMSTELLUNG_HALB");
+      throw new HarnessError(`${ended(error.message)} Auch das Zurücknehmen ging nicht ganz (${second.message.replace(/\.$/u, "")}). Was fehlt, liegt in ${baseDir(harness)}; „umstellung zurueck“ versucht es noch einmal.`, "UMSTELLUNG_HALB");
     }
-    throw new HarnessError(`${error.message} Es ist alles wieder wie vorher.`, error.code ?? "UMSTELLUNG");
+    throw new HarnessError(`${ended(error.message)} Es ist alles wieder wie vorher.`, error.code ?? "UMSTELLUNG");
   }
 
   const taken = []; const skipped = values.fremd.map((feld) => ({ feld, grund: NO_PLACE }));

@@ -11,7 +11,7 @@ import { parseArgs } from "../lib/switches.mjs";
 import { checkFolders, disableFolder, enableFolder, foldersOf, localFile, marketName, missingFolders } from "../lib/enable.mjs";
 import { run } from "../lib/exec.mjs";
 import { comparable, damageOf, isDirectory, isFile, readJson, readText, replaceFileSync, writeJson, writeText } from "../lib/files.mjs";
-import { done, failed, HarnessError } from "../lib/result.mjs";
+import { done, ended, failed, HarnessError } from "../lib/result.mjs";
 import { oldHarnessActive, projectsDir, runtimeDir } from "../lib/root.mjs";
 import { readSettings, settingsFile, updateOwn } from "../lib/settings.mjs";
 import { checkAfter, checkFile } from "../system/check.mjs";
@@ -181,7 +181,7 @@ export async function install({ harness, env, projects = [], withProjects = true
     points = await finish({ harness, env, given, steps, notes, extra: broken });
     forgetFailure(harness);
   } catch (error) {
-    throw new HarnessError(`${error.message.replace(UNCHANGED, "")} Die Einrichtung ist darum noch nicht fertig${steps.length ? ` (schon erledigt: ${steps.join("; ")})` : ""}. Behebe das und starte sie noch einmal, sie macht dann dort weiter.`, error.code ?? "UNFERTIG", { schritte: steps });
+    throw new HarnessError(`${ended(error.message.replace(UNCHANGED, ""))} Die Einrichtung ist darum noch nicht fertig${steps.length ? ` (schon erledigt: ${steps.join("; ")})` : ""}. Behebe das und starte sie noch einmal, sie macht dann dort weiter.`, error.code ?? "UNFERTIG", { schritte: steps });
   }
   const sentence = steps.length ? `Der Harness ist in ${harness} eingerichtet (Version ${version}). ${steps.join(". ")}.`
     : `${points.some(isError) ? "Es gab nichts Neues einzurichten" : "Es war schon alles eingerichtet"} (Version ${version}). Nichts wurde geändert.`;
@@ -199,7 +199,7 @@ export async function refreshInstall({ harness, env, given = {}, allowOlder = fa
   const refused = await settle(harness, env);
   const points = await finish({ harness, env, given, steps, notes });
   const data = { harness, version: placed.version, vorher: placed.before, geaendert: placed.changed, schritte: steps, hinweise: notes, fehlt: points, alterHarness: oldHarnessActive(harness) || isOldHarness(harness) };
-  if (refused) throw new HarnessError(`Die Dateien von Version ${placed.version} liegen an ihrem Platz. ${refused} Behebe das und richte dann noch einmal ein: ${repairCommand(harness)}`, NOT_TAKEN, data);
+  if (refused) throw new HarnessError(`Die Dateien von Version ${placed.version} liegen an ihrem Platz. ${ended(refused)} Behebe das und richte dann noch einmal ein: ${repairCommand(harness)}`, NOT_TAKEN, data);
   forgetFailure(harness);
   return done(`Der Harness ist auf Version ${placed.version}.${openWords(points)}`, data);
 }
@@ -284,7 +284,7 @@ export async function uninstall({ harness, env, runner }) {
   await checkBack(harness, union(await folders(), repos));
   // Zuerst die Agenten: Ihre geplanten Aufgaben zeigten danach ins Leere, und einem laufenden würde der Boden weggezogen.
   try { notes.push(...await removeAll(ctx)); }
-  catch (error) { throw new HarnessError(`${error.message} Der Harness ist noch da; entfern ihn danach noch einmal.`, error.code); }
+  catch (error) { throw new HarnessError(`${ended(error.message)} Der Harness ist noch da; entfern ihn danach noch einmal.`, error.code); }
   // Sonst bliebe der Ordner ohne alten und ohne neuen Schutz.
   if ((await switchBack(ctx)).geaendert) notes.push("Die Aufrufe des alten Harness sind wieder eingesetzt, und alles, was zu ihm gehört, liegt wieder an seinem Platz.");
   await gitHooks(ctx, "remove", repos);

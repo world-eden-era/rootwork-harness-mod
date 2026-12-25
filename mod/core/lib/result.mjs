@@ -8,6 +8,8 @@ export class HarnessError extends Error {
     this.daten = daten;
   }
 }
+/** Ein Satz, dem noch einer folgt: Fehlt ihm der Punkt, wie bei Meldungen von Windows, bekommt er einen. */
+export const ended = (satz) => String(satz).trim().replace(/(?<![.!?:][“")]?)$/u, ".");
 export const done = (satz, daten = undefined) => ({ ok: true, satz, ...(daten === undefined ? {} : { daten }) });
 export const failed = (error) => ({
   ok: false,

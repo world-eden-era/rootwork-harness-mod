@@ -114,8 +114,12 @@ test("Liegt ein Teil des alten Harness hier und der Rest in der Sicherung, sagt 
     const half = command(box, ["umstellung", "stand"]);
     assert.match(half.satz, /^Die Umstellung ist nur halb fertig: .*umstellung einschalten.*umstellung zurueck/u);
     assert.doesNotMatch(half.satz, /halten sich Sperren|ist auf den neuen Harness umgestellt/u);
+    const [told, ...more] = points(box, "umstellung-halb");
+    assert.deepEqual([told?.stufe, more.length], ["fehler", 0], "auch die Selbstprüfung sagt es");
+    assert.match(told.tun, /umstellung einschalten/u);
     assert.equal(command(box, ["umstellung", befehl]).ok, true, befehl);
     assert.match(command(box, ["umstellung", "stand"]).satz, ziel, befehl);
+    assert.deepEqual(points(box, "umstellung-halb"), []);
   }
 });
 

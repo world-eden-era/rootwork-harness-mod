@@ -559,7 +559,7 @@ Kein Schritt holt oder startet noch den alten Harness. Liegt er im gewählten Or
 
 ## Änderung F: Der Harness merkt sich, welcher Commit zu welcher Karte gehört
 
-Laufen mehrere Karten zugleich, geht beim Hochladen nur hinaus, was fertig ist. Dafür merkt sich der Harness nach jedem Commit, an welcher Karte er entstand. Steckt Angefangenes in dem, was hinausginge, hält er an und nennt den letzten Stand davor. Eine fertige Karte wartet nicht mehr auf eine andere, die noch läuft. Was du selbst im Terminal eincheckst, trägt keinen Vermerk; dann zählt wie bisher, wann die laufende Karte begann.
+Laufen mehrere Karten zugleich, geht beim Hochladen nur hinaus, was fertig ist. Dafür merkt sich der Harness nach jedem Commit, an welcher Karte er entstand. Nennt der Betreff eine Karte, an der die Sitzung gearbeitet hat („Suche gebaut (#12)“), zählt diese; so stimmt es auch, wenn erst eingecheckt wird, nachdem schon die nächste begonnen hat. Steckt Angefangenes in dem, was hinausginge, hält er an und nennt den letzten Stand davor. Eine fertige Karte wartet nicht mehr auf eine andere, die noch läuft. Was du selbst im Terminal eincheckst, trägt keinen Vermerk; dann zählt wie bisher, wann die laufende Karte begann.
 
 **Warum:** Ein Prüfer hat gezeigt, dass eine halbe Karte mit einer fertigen auf den Hauptzweig gegangen wäre, sobald ihr Bauer aufgehört hatte.
 **Zurücknehmen:** In `mod/core/hook.mjs` den Eintrag mit `guards/outgoing.mjs` entfernen; dann zählt überall wieder der Zeitpunkt.
