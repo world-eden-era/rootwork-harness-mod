@@ -116,7 +116,7 @@ export const HARNESS_FIELDS = {
   "sperren.loeschschutz": { werte: LEVELS, person: true, text: "Löschen und Überschreiben auf GitHub nur mit deinem Wort." },
   "sperren.zugangsdaten": { werte: LEVELS, person: true, text: "Zugangsdateien lesen und echte Schlüssel schreiben." },
   "sperren.datenschutz": { werte: LEVELS, person: true, text: "Geschützte Quellen liest nur die Anmeldung der Firma." },
-  "sperren.freigabe": { werte: LEVELS, person: true, text: "Auf main hochladen oder zusammenführen, ein Release, eine Seite live stellen und eine Datenbank im Netz ändern: nur mit deinem Ja." },
+  "sperren.freigabe": { werte: LEVELS, person: true, text: "Auf main hochladen oder zusammenführen, ein Release, eine Seite live stellen, eine Datenbank im Netz ändern, etwas kaufen: nur mit deinem Ja." },
   "sperren.arbeitsweg": { werte: LEVELS, person: true, text: "Was die Arbeitsweg-Sperre tut, wenn eine Sitzung ohne Karte Dateien ändert, löscht oder festhält, eine Karte an der Prüfung vorbei schließt oder verschiebt, selbst baut, wo ein Bauer bauen soll, oder beim Abschließen und Ausliefern etwas an der Karte fehlt." },
   aktualisierung: { werte: ["automatisch", "handarbeit"], person: true, text: "Ob der Harness sich beim Start einer Sitzung selbst aktualisiert." },
   "quelle.repo": { art: "text", person: true, text: "Aus welchem Git-Repo neue Fassungen des Harness kommen; leer heißt: aus dem, aus dem er eingerichtet wurde." },

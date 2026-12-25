@@ -146,8 +146,8 @@ const PLACE = /(?<!\p{L})(auf|in|ins|nach|bei|zu)\s+((?:(?:den|die|das|dem|der|e
 const NO_PLACE = /^(?:jed\p{L}*|einmal|ruhe|ordnung|einem|rutsch|allem|dauer|anhieb|wunsch|schlag|grün\p{L}*|erfolg|gelegenheit|(?:nächst|letzt|kommend)\p{L}*|minuten|stunden|sekunden|zukunft)$/iu;
 const TRIAL = words("test(?:zweig|branch|umgebung|system|server|bereich|seite|datenbank|projekt)\\p{L}*|staging|vorschau|preview|lokal\\p{L}*|sandbox");
 const BRANCH = /(?<!\p{L})\p{L}*-?(?:zweig|branch)\p{L}*/iu;
-const OTHER_THING = words("screenshots?|bild(?:er)?|fotos?|videos?|pdfs?|logos?|anhang|anhänge|dateien?|dokumente?|präsentation|folien?|beitrag|beiträge|posts?|karten?(?!\\s+(?:nr\\.?\\s*|nummer\\s+|#)?\\d)"); // „Karte 5 hochladen“ meint die Arbeit daran
-const OTHER_JOIN = words("listen?|abschnitte?|texte?|tabellen?|dokumente?|dateien?|kapitel");
+const OTHER_THING = words("screenshots?|bild(?:er)?|fotos?|videos?|pdfs?|logos?|anhang|anhänge|datei(?:en)?|dokumente?|präsentation|folien?|beitrag|beiträge|posts?|karten?(?!\\s+(?:nr\\.?\\s*|nummer\\s+|#)?\\d)"); // „Karte 5 hochladen“ meint die Arbeit daran
+const OTHER_JOIN = words("listen?|abschnitte?|texte?|tabellen?|dokumente?|datei(?:en)?|kapitel");
 const OTHER_GROUP = words("karten?|punkte?|seiten?|aufgaben?|sitzungen"); // „Führ die Karten zusammen“; „merge Karte 5“ meint dagegen ihren Pull Request
 const OTHER_INSTALL = words("updates?|plugin|version|fassung|paket|programm|installer|app|harness|mod");
 

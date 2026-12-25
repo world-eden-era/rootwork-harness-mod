@@ -125,6 +125,8 @@ test("kein Ja: alles außer dieser Handlung, jemand anderes tut sie, oder nur et
     ["push", "Mach den Upload schneller.", false], ["push", "mach das hochladen einfacher", false], ["push", "Mach den Push stabiler und schneller", false], ["push", "mach den push weniger nervig", false], ["push", "Mach das Hochladen auf main automatisch.", false],
     ["push", "Mach den Upload optional.", false], ["push", "Gib dem Upload einen Fortschrittsbalken.", false], ["push", "Upload schneller machen", false], ["push", "Ich will den Push auf main schneller haben.", false], ["push", "Upload braucht viel zu lange", false],
     ["live", "Mach die Live-Ansicht schöner.", false], ["live", "Mach das Deployment schneller.", false], ["database", "Mach die Migration schneller.", false], ["release", "Mach das Release kleiner.", false],
+    // Eine einzelne Datei hochladen ist nicht das Hochladen der Arbeit.
+    ["push", "Lade die Datei hoch.", false], ["push", "lad die dateien hoch", false], ["push", "Lade alles hoch.", true],
     ["push", "mach schnell den push", true], ["push", "mach den push auf main bitte schnell", true], ["push", "Mach den Upload schneller und push das dann auf main.", true], ["push", "Mach den Push. Der Upload soll übrigens schneller werden.", true],
   ]);
 });
