@@ -127,6 +127,12 @@ test("Wer nur steuert, behält die Karten seiner Agenten: Das Fenster nennt sie,
   write(path.join(s.harness, "runtime", "harness", "karten", "alpha.json"), JSON.stringify({ repo: "acme/laden" }));
   await store.update(s.harness, "s-1", (record) => { record.projekt = "alpha"; record.status = { "acme/fremd#71": "A", "Acme/Laden#71": "B" }; });
   assert.deepEqual(await karten(), [["alpha", 71, false]]);
+  // Zog das Repo um, ist es dieselbe Karte. Öffnet Rootwork die Karten des Harness, steht auch eine ohne Projekt da.
+  await store.update(s.harness, "s-1", (record) => { record.status = { "frueher/alpha#71": "A", "acme/alpha#71": "B" }; });
+  assert.deepEqual(await karten(), [["alpha", 71, false]]);
+  const dort = setup(t, { settings: { harness: { profil: "p", kartenInRootwork: true }, profile: [{ id: "p", name: "p", dienste: { rootwork: { adresse: "https://rootwork.test" } } }] } });
+  await store.update(dort.harness, "s-1", (record) => { record.status = { "acme/ordner#3": "A" }; });
+  assert.deepEqual((await local(dort.ctx(), { sitzungen: PARTS.sitzungen })).kartenDerSitzung.map((k) => [k.projekt, k.adresse.rootwork]), [[null, "https://rootwork.test/#/projects?karte=acme/ordner/3"]]);
 });
 
 test("Das Modell des Bauers richtet sich nach der Schwere der Karte", async (t) => {

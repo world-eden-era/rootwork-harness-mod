@@ -240,6 +240,35 @@ test('Live: verschwindet der Knopf, auf den geklickt wurde, steht die Frage oben
   await ui.unmount()
 })
 
+test('Live: klickt der Mensch, während die Roadmap lädt, auf eine Karte in Rootwork, bleibt die vorne; die Roadmap schiebt sich nicht später davor', async ($, on) => {
+  const fertig: (() => void)[] = []
+  const w = await starte($, on, {
+    antworten: args => (args[1] === 'zeigen' ? new Promise(ok => fertig.push(() => ok({ ok: true, satz: 'Bereit.', daten: { adresse: ansicht(args), hinweis: null } }))) : undefined),
+  })
+  const ui = await oeffne($, w)
+  await ui.press(WEITERE)
+  await ui.press({ key: klappe('rootwork') })
+  const erster = ui.press({ key: 'karte-rootwork-harness-mod-12-oeffnen' })
+  await w.warte()
+  await ui.press({ key: 'karte-rootwork-66-oeffnen' })
+  await w.warte()
+  expect(rufe(w.log)).toEqual(browserRufe(`${ROOTWORK}#/projects?karte=karte-66`))
+  // Noch ein Klick, bevor die erste Ansicht da ist: Er kommt dran, und die erste geht trotzdem nie auf.
+  const zweiter = ui.press({ key: 'karte-rootwork-harness-mod-12-oeffnen' })
+  await w.warte()
+  expect(fertig.length).toBe(1)
+  fertig.shift()!()
+  await w.warte()
+  expect(rufe(w.log)).toEqual([])
+  fertig.shift()!()
+  await erster
+  await zweiter
+  await w.warte()
+  expect(fertig).toEqual([])
+  expect(rufe(w.log)).toEqual(browserRufe(ANSICHT_12))
+  await ui.unmount()
+})
+
 test('Live: wechselt der Mensch den Reiter, während die Roadmap lädt, kommt die Antwort dort; klickt er auf eine andere Karte, geht die auf', async ($, on) => {
   const fertig: (() => void)[] = []
   const w = await starte($, on, {

@@ -24,7 +24,8 @@ async function ownCard(ctx, sessions) {
 
 /**
  * Die Karten, an denen diese Sitzung und ihre Agenten gearbeitet haben, je mit Titel und Adresse, ohne Netz. Wo nur das Repo bekannt ist, gehört die Karte zu dem Projekt, das so heißt oder dessen
- * Board dort liegt; gibt es keins, fehlt sie: Die Roadmap kann sie nicht öffnen, und unter einem anderen Projekt ginge eine fremde Karte mit derselben Nummer auf.
+ * Board dort liegt. Gibt es keins, steht sie nur da, wenn Rootwork sie öffnet: Die Roadmap kann es nicht, und unter einem anderen Projekt ginge eine fremde Karte mit derselben Nummer auf.
+ * Jede Karte steht einmal da, auch wenn ihr Repo inzwischen bei jemand anderem liegt.
  */
 async function workedCards(ctx, record) {
   const [{ workedOn }, { bekannteTitel }, { address }, { projectWith }] = [await load("sessions", "store.mjs"), await load("roadmap", "index.mjs"), await load("cards", "index.mjs"), await load("cards", "cache.mjs")];
@@ -32,10 +33,14 @@ async function workedCards(ctx, record) {
   const projects = [...new Set([...Object.keys(ctx.settings.projekte), record?.projekt, ctx.project, ...cards.map((card) => card.projekt)].filter(Boolean))];
   const named = (repo) => projects.find((id) => id.toLowerCase() === repo?.split("/")[1]?.toLowerCase());
   const titles = new Map();
-  return cards.map((card) => ({ ...card, projekt: card.projekt ?? named(card.repo) ?? projectWith(ctx.harness, projects, card.repo) })).filter((card) => card.projekt).map((card) => {
+  const found = cards.map(({ projekt, repo, nummer, titel, laeuft }) => {
+    const home = projekt ?? named(repo) ?? projectWith(ctx.harness, projects, repo);
+    return { nummer, titel, projekt: home, laeuft, adresse: address(ctx, home, repo, nummer) };
+  }).filter((card) => card.projekt || card.adresse.rootwork);
+  return found.filter((card, index) => found.findIndex((other) => other.projekt === card.projekt && other.nummer === card.nummer) === index).map((card) => {
     const { projekt } = card;
-    if (!card.titel && !titles.has(projekt)) titles.set(projekt, bekannteTitel(ctx.harness, projekt));
-    return { nummer: card.nummer, titel: card.titel ?? titles.get(projekt)?.get(card.nummer) ?? null, projekt, laeuft: card.laeuft, adresse: address(ctx, projekt, card.repo, card.nummer) };
+    if (!card.titel && projekt && !titles.has(projekt)) titles.set(projekt, bekannteTitel(ctx.harness, projekt));
+    return { ...card, titel: card.titel ?? titles.get(projekt)?.get(card.nummer) ?? null };
   });
 }
 

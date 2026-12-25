@@ -140,8 +140,10 @@ export async function machePlatz($: EngineInterface, { bei, adresse, hinweis }: 
   await sage($, bei, W.oeffnen.reiterBleibt(reiter.name))
 }
 
-/** Der Klick, dessen Seite gerade lädt. */
+/** Der Klick, dessen Seite gerade lädt; null: keiner, oder etwas anderes hat ihn abgelöst. */
 let klick: { wunsch: Wunsch; bei: string } | null = null
+/** Es läuft schon eine Schleife, die `klick` abarbeitet; nie zwei zugleich. */
+let laeuft = false
 export const laedtGerade = (): boolean => klick !== null
 
 /**
@@ -150,33 +152,34 @@ export const laedtGerade = (): boolean => klick !== null
  */
 async function zeigeRoadmap($: EngineInterface, wunsch: Wunsch, bei: string): Promise<void> {
   if (klick?.bei === bei) return
-  const laeuft = klick !== null
-  let dran = { wunsch, bei }
-  klick = dran
+  klick = { wunsch, bei }
   await sage($, bei, W.oeffnen.laedt, true)
   if (laeuft) return
+  laeuft = true
   try {
-    do {
-      dran = klick
+    while (klick !== null) {
+      const dran: { wunsch: Wunsch; bei: string } = klick
       const { projekt, nummer } = dran.wunsch
       const antwort = await befehl($, ['roadmap', 'zeigen', ...(projekt === null ? [] : ['--projekt', projekt]), ...(nummer === undefined ? [] : ['--karte', String(nummer)])], 'langSek')
       if (klick !== dran) continue
-      if (!antwort.ok) {
-        await sage($, dran.bei, antwort.satz)
-        continue
-      }
-      // `hinweis`: was die Seite nicht zeigen kann, zum Beispiel weil GitHub nicht erreichbar ist oder die Karte dort noch nicht steht.
-      const { adresse, hinweis } = antwort.daten as { adresse: string; hinweis?: string | null }
-      await oeffneSeite($, adresse, dran.bei, hinweis ?? null)
-    } while (klick !== dran)
+      if (antwort.ok) {
+        // `hinweis`: was die Seite nicht zeigen kann, zum Beispiel weil GitHub nicht erreichbar ist oder die Karte dort noch nicht steht.
+        const { adresse, hinweis } = antwort.daten as { adresse: string; hinweis?: string | null }
+        await oeffneSeite($, adresse, dran.bei, hinweis ?? null)
+      } else await sage($, dran.bei, antwort.satz)
+      if (klick === dran) klick = null
+    }
   } finally {
     klick = null
+    laeuft = false
   }
 }
 
 /** Öffnet die Karte oder das Projekt dort, wo es steht: in Rootwork, wenn es verbunden ist, sonst in der Roadmap. `bei` ist der Knopf, auf den geklickt wurde. Wirft nie. */
 export async function oeffne($: EngineInterface, lokal: Lokal, wunsch: Wunsch, bei: string): Promise<void> {
   const { adresse } = verbindungFuer(lokal, wunsch.projekt)
-  if (adresse === null) await zeigeRoadmap($, wunsch, bei)
-  else await oeffneSeite($, wunsch.adresse || rootworkSeite(adresse, wunsch.projekt), bei)
+  if (adresse === null) return await zeigeRoadmap($, wunsch, bei)
+  // Auch hier gilt der letzte Klick: Eine Roadmap, die noch lädt, schiebt sich nicht später davor.
+  klick = null
+  await oeffneSeite($, wunsch.adresse || rootworkSeite(adresse, wunsch.projekt), bei)
 }
