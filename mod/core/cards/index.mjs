@@ -165,14 +165,18 @@ export async function listColumn(ctx, { projekt = ctx.project, spalte }) {
   return { spalte: column, karten, abgeschnitten: found.mehr, ...(board.unklar ? { hinweis: gitHub.unclearBoard(repo, board) } : {}) };
 }
 
-/** Die Karten in Arbeit: je Projekt mit Board die der Spalten aus `live.spalten`, dazu die, an denen hier eine Sitzung arbeitet. */
+/** Die Karten in Arbeit: je Projekt mit Board die der Spalten aus `live.spalten`, dazu die, an denen hier eine Sitzung arbeitet. `unlesbar` nennt die Projekte, von denen nicht alle zu lesen waren. */
 export async function listInWork(ctx) {
   const records = sessions.all(ctx.harness);
   const working = records.filter((record) => !record.ende).flatMap((record) => sessions.cardsOf(record));
   const projects = [...new Set([ctx.project, ...Object.keys(ctx.settings.projekte), ...working.map((entry) => entry.projekt)].filter(Boolean))];
   const filter = statusFilter(ctx, ctx.settings.live.spalten);
   const meldungen = [];
-  const report = (projekt, error) => meldungen.push(`Die Karten von ${projekt} lassen sich nicht lesen: ${error.message}`);
+  const unlesbar = new Set();
+  const report = (projekt, error) => {
+    unlesbar.add(projekt);
+    meldungen.push(`Die Karten von ${projekt} lassen sich nicht lesen: ${error.message}`);
+  };
   const lists = await Promise.all(projects.map(async (projekt) => {
     try {
       const repo = await gitHub.repoOf(ctx, projekt).catch((error) => (error.code === "KEIN_REPO" ? null : Promise.reject(error)));
@@ -193,7 +197,7 @@ export async function listInWork(ctx) {
       if (card.offen) karten.push(card);
     } catch (error) { report(projekt, error); }
   }
-  return { karten, meldungen: [...new Set(meldungen)] };
+  return { karten, meldungen: [...new Set(meldungen)], unlesbar: [...unlesbar] };
 }
 
 // --- Anlegen und Kommentieren -----------------------------------------------

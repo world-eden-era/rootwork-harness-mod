@@ -129,8 +129,8 @@ async function withSessionWay(ctx, karten) {
 
 export async function cards(ctx, source = listInWork) {
   try {
-    const { karten, meldungen } = await source(ctx);
-    return { karten: await withSessionWay(ctx, karten), meldungen };
+    const found = await source(ctx);
+    return { ...found, karten: await withSessionWay(ctx, found.karten) };
   } catch (error) {
     if (missing(error)) throw new HarnessError("Die Karten lassen sich noch nicht lesen: Dieser Teil fehlt in dieser Fassung des Harness.", "BEREICH_FEHLT");
     throw error;

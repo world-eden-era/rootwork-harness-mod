@@ -120,6 +120,8 @@ export const W = {
     anzahl: (n: number): string => (n === 1 ? '1 Karte in Arbeit' : `${n} Karten in Arbeit`),
     /** Der Kopf eines Projekts: sein Name und wie viele seiner Karten in Arbeit sind (beim Suchen: wie viele passen). */
     projekt: (projekt: string, n: number): string => `${projekt} · ${n === 0 ? 'keine Karte' : n === 1 ? '1 Karte' : `${n} Karten`}`,
+    /** Der Kopf eines Projekts, dessen Karten noch nie zu lesen waren; warum, steht darüber. */
+    nichtGelesen: (projekt: string): string => `${projekt} · nicht gelesen`,
     /** Was das Zeichen am Kopf eines Projekts bedeutet, für ein Vorleseprogramm. */
     klapp: (projekt: string, offen: boolean): string => `${projekt}, ${offen ? 'aufgeklappt' : 'zugeklappt'}`,
     diesesProjekt: 'Projekt dieser Sitzung',

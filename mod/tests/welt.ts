@@ -121,7 +121,7 @@ export async function starte($: Engine, on: On, welt: Welt = {}) {
     if (!lesen) return antworte({ ok: true, satz: `${args[0]} ${args[1]}: erledigt.` })
     if (args[1] === 'board') return antworte({ ok: true, satz: 'gelesen', daten: { hatBoard: true } })
     if (args[1] === 'zweige') return antworte({ ok: true, satz: 'Beim Hochladen startet in diesem Projekt auf GitHub nichts von selbst.' })
-    if (args[1] === 'karten') return antworte({ ok: true, satz: 'gelesen', daten: { karten: stand.karten, meldungen: [] } })
+    if (args[1] === 'karten') return antworte({ ok: true, satz: 'gelesen', daten: { karten: stand.karten, meldungen: [], unlesbar: [] } })
     return antworte({ ok: true, satz: 'gelesen', daten: { ...stand.lokal, quellen: args.includes('--mit-import') ? stand.lokal.quellen : null } })
   })
   // Die Werkzeuge der App, die ein Knopf zum Öffnen ruft. Die Reiter ihres Browser-Fensters verhalten sich wie gemessen: Eine neue Seite kommt hinter die, die vorne ist; dieselbe noch

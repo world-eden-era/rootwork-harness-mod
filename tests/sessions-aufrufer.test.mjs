@@ -134,6 +134,7 @@ test("Fenster: ein Projekt ohne Zugang meldet sich, die anderen kommen trotzdem"
   const found = await cards(ctx);
   assert.equal(found.karten.length, 1);
   assert.deepEqual(found.meldungen, ["Die Karten von beta lassen sich nicht lesen: GitHub ist nicht angemeldet. Melde dein Konto an."]);
+  assert.deepEqual(found.unlesbar, ["beta"]);
 });
 
 test("Import: createCard und das Board aus core/cards", async (t) => {

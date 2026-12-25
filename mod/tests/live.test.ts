@@ -219,6 +219,31 @@ test('Live: arbeitet die Sitzung ohne Karte, steht das da; fehlt an ihrer Karte 
   await ui.unmount()
 })
 
+test('Live: lassen sich die Karten eines Projekts nicht lesen, bleiben die von vorher stehen; gab es noch keine, behauptet das Fenster nicht, dass dort niemand arbeitet', async ($, on) => {
+  const satz = 'Die Karten von rootwork lassen sich nicht lesen: GitHub ist gerade nicht erreichbar.'
+  let unlesbar: string[] = ['rootwork-harness-mod']
+  const w = await starte($, on, {
+    antworten: args =>
+      args[1] === 'karten' && unlesbar.length > 0 ? { ok: true, satz, daten: { karten: KARTEN.filter(k => !unlesbar.includes(k.projekt)), meldungen: [satz], unlesbar } } : undefined,
+  })
+  const ui = await oeffne($, w)
+  const lade = async (neu: string[]) => {
+    unlesbar = neu
+    await w.uhr.advance(60_000)
+    await w.warte()
+  }
+  // Das Projekt der Sitzung war noch nie zu lesen.
+  expect((await koepfe(ui))[0]).toBe('rootwork-harness-mod · nicht gelesen')
+  expect(await text(ui)).not.toContain(W.live.hierKeine)
+  // Einmal gelesen, bleiben seine Karten stehen, solange GitHub schweigt, und keine steht doppelt da.
+  await lade([])
+  const vorher = await koepfe(ui)
+  await lade(['rootwork-harness-mod', 'rootwork'])
+  expect(await koepfe(ui)).toEqual(vorher)
+  expect(await text(ui)).toContain(satz)
+  await ui.unmount()
+})
+
 test('Live: schweigt die Sitzung einer Karte länger als eingestellt, steht „keine Meldung seit“; lassen sich die Karten nicht lesen, steht der Satz', async ($, on) => {
   const alt = KARTEN.map(k => (k.nummer === 66 ? { ...k, zuletzt: ZEIT - 45 * 60_000 } : k))
   let kaputt = false

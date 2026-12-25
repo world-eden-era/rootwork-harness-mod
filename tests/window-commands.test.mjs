@@ -49,7 +49,7 @@ test("ein fehlender oder kaputter Teil wird zu einem Satz, der Rest kommt trotzd
 
 test("fenster karten nimmt die Liste des Kartenteils und sagt, wenn er fehlt", async (t) => {
   const real = ctx({ harness: tempDir(t), cwd: "." });
-  assert.deepEqual(await cards(real, async () => ({ karten: [{ nummer: 1, projekt: "shop" }], meldungen: ["Kein Board."] })), { karten: [{ nummer: 1, projekt: "shop" }], meldungen: ["Kein Board."] });
+  assert.deepEqual(await cards(real, async () => ({ karten: [{ nummer: 1, projekt: "shop" }], meldungen: ["Kein Board."], unlesbar: ["bau"] })), { karten: [{ nummer: 1, projekt: "shop" }], meldungen: ["Kein Board."], unlesbar: ["bau"] });
   await assert.rejects(cards(real, gone), /fehlt in dieser Fassung/u);
 });
 

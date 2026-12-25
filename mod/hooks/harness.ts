@@ -67,14 +67,16 @@ export async function neuLaden($: EngineInterface): Promise<void> {
   await ladeLokal($)
 }
 
-/** Liest die Karten in Arbeit von GitHub neu; bei einem Fehler bleiben die alten stehen, mit dem Satz dazu. */
+/** Liest die Karten in Arbeit von GitHub neu; was sich nicht lesen lässt, ein Projekt oder alles, bleibt stehen, wie es war, mit dem Satz dazu. */
 export async function ladeKarten($: EngineInterface): Promise<void> {
   const antwort = await befehl($, ['fenster', 'karten'])
   if (antwort.ok) {
-    const daten = antwort.daten as { karten: KartenStand['liste']; meldungen: string[] }
-    await setzeKarten($, { liste: daten.karten, meldungen: daten.meldungen, fehler: null })
+    const { karten, meldungen, unlesbar } = antwort.daten as { karten: KartenStand['liste']; meldungen: string[]; unlesbar: string[] }
+    const alte = ((await leseKarten($))?.liste ?? []).filter(a => unlesbar.includes(a.projekt) && !karten.some(k => k.projekt === a.projekt && k.nummer === a.nummer))
+    await setzeKarten($, { liste: [...karten, ...alte], meldungen, unlesbar, fehler: null })
   } else {
-    await setzeKarten($, { liste: (await leseKarten($))?.liste ?? [], meldungen: [], fehler: antwort.satz })
+    const alt = await leseKarten($)
+    await setzeKarten($, { liste: alt?.liste ?? [], meldungen: [], unlesbar: alt?.unlesbar ?? [], fehler: antwort.satz })
   }
   await pulsPruefen($)
 }

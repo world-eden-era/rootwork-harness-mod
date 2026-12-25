@@ -123,7 +123,8 @@ export async function zeichneLive($: EngineInterface, e: RenderInput<'Pane'>, lo
   const projekt = ([name, karten]: [string, Karte[]]) => {
     const schluessel = `live-projekt-${name}`
     const offen = ansicht[geklappt][name] ?? (sucht || name === eigenes || projekte.length === 1)
-    const kopf = W.live.projekt(name, karten.length)
+    const gelesen = stand.fehler === null && !stand.unlesbar.includes(name)
+    const kopf = karten.length === 0 && !gelesen ? W.live.nichtGelesen(name) : W.live.projekt(name, karten.length)
     const gezeigte = karten.slice(0, hoechstens + (ansicht.mehr[name] ?? 0))
     const uebrige = karten.length - gezeigte.length
     const spalten = [...new Set(gezeigte.map(k => k.spalte ?? null))]
@@ -141,7 +142,7 @@ export async function zeichneLive($: EngineInterface, e: RenderInput<'Pane'>, lo
           )}
           {name === eigenes && titel($, e, 'pin', W.live.diesesProjekt, { schluessel: `${schluessel}-angeheftet`, klein: true })}
         </Box>
-        {offen && karten.length === 0 && !sucht && stand.fehler === null && (
+        {offen && karten.length === 0 && !sucht && gelesen && (
           <Text key={`${schluessel}-leer`} dimColor wrap="wrap">
             {W.live.hierKeine}
           </Text>
