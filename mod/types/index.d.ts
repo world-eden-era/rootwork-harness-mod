@@ -200,7 +200,15 @@ export type Reiter = 'live' | 'einstellungen' | 'profile' | 'harness'
 export type ProfilArbeit = { modus: 'keiner' | 'aendern' | 'umbenennen' | 'loeschen'; id: string | null }
 
 /** Was in der Live-Ansicht gesucht ist und wie viele Karten auf Knopfdruck zu denen der Einstellung dazukommen. */
-export type LiveAnsicht = { suche: string; mehr: number }
+export type LiveAnsicht = {
+  suche: string
+  /** Je Projekt, wie viele Karten über die eingestellte Zahl hinaus zu sehen sind. */
+  mehr: Record<string, number>
+  /** Je Projekt, ob der Mensch es auf- (true) oder zugeklappt (false) hat; ohne Eintrag gilt die Vorgabe. */
+  klapp: Record<string, boolean>
+  /** Dasselbe, solange gesucht wird: Jede neue Suche klappt alles mit Treffern auf. */
+  klappSuche: Record<string, boolean>
+}
 
 /** Die Frage „Was für eine Sitzung?“ im Fenster: `offen`: wieder gestellt mit „Ändern“; `art`: schon gewählt, das Projekt (`projekt`, leer: keines) noch nicht bestätigt. */
 export type StartArbeit = { offen: boolean; art: Sitzungsart | null; projekt: string }

@@ -57,6 +57,9 @@ export const SCHRIFT = {
   klein: 'caption',
 } as const
 
+/** Das Zeichen vor einem Projekt auf dem Terminal, das keine Symbole zeichnet: auf- oder zugeklappt. */
+export const KLAPPE = { offen: '▾', zu: '▸' } as const
+
 /** So lange ruht das Tippen im Suchfeld, bevor gesucht wird. */
 export const SUCHE_WARTET_MS = 300
 
@@ -134,12 +137,12 @@ export const RASTER = {
   kleinste: 16,
 } as const
 
-/** Was ein Knopf neben seinem Wort braucht (Zellen): sein eigener Rand („[ … ]“ auf dem Terminal) und auf der Desktop-App das Symbol mit seinem Abstand. */
-export const KNOPF = { rand: 4, symbol: 3 } as const
+/** Was ein Knopf neben seinem Wort braucht (Zellen): sein eigener Rand („[ … ]“ auf dem Terminal), auf der Desktop-App das Symbol mit seinem Abstand, und der schmale Rand je Seite eines flachen Knopfs. */
+export const KNOPF = { rand: 4, symbol: 3, flach: 1 } as const
 
 /**
- * Die Leiste über dem Eingabefeld: genau zwei Zeilen (Owner 24.12.2026: „die mod topleiste überm chat nimmt viel zu viel platz ein“). `abstand`: Zellen zwischen ihren Angaben, immer nur
- * nebeneinander (`columnGap`): Ein `gap` gilt auch nach unten und machte aus jedem Umbruch zwei leere Zeilen. `rest`: So viele Zeichen bleiben von einem gekürzten Wort mindestens stehen.
+ * Die Leiste über dem Eingabefeld: genau eine flache Zeile (Owner 25.12.2026 zu den zwei Zeilen davor: „das nimmt immer noch zuviel platz ein“). `abstand`: Zellen zwischen ihren Angaben,
+ * immer nur nebeneinander (`columnGap`). `rest`: So viele Zeichen bleiben von einem gekürzten Wort mindestens stehen.
  */
 export const LEISTE = { abstand: 2, rest: 6 } as const
 

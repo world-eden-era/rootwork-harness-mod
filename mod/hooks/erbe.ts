@@ -35,6 +35,12 @@ export function zielDerWahl(lokal: Lokal, wahl: Wahl): Ziel {
 /** Das Ziel dieser Sitzung: was in ihr gilt, samt dem, was nur für sie gewählt ist. */
 export const zielDerSitzung = (lokal: Lokal): Ziel => ({ ebene: 'sitzung', projekt: lokal.projekt ?? '', sitzung: lokal.sitzung ?? '' })
 
+/**
+ * Das Projekt, das in dieser Sitzung dran ist: das für sie gewählte, sonst das ihrer Karte, sonst das des Ordners, in dem sie gerade steht; null: keines. Der Ordner allein genügt nicht, er
+ * wechselt, sobald die Sitzung in einem anderen Projekt nachsieht.
+ */
+export const eigenesProjekt = (lokal: Lokal): string | null => lokal.start.projekt ?? lokal.karte?.projekt ?? lokal.projekt
+
 export const projektDerSitzung = (lokal: Lokal, id: string): string | null => lokal.sitzungen.find(s => s.id === id)?.projekt ?? lokal.werte.sitzungen[id]?.projekt ?? null
 
 /** Das Projekt, um dessen Board es geht: auf den Ebenen Projekt und Sitzung das gewählte, auf dem Harness das des Fensters; null: keines. */

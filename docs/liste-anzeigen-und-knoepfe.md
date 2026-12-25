@@ -12,19 +12,19 @@
 
 ## 2. Leiste über dem Eingabefeld
 
-Genau zwei Zeilen, rechts ausgerichtet, sie bricht nie um. Wird es eng, kürzt sich zuerst die Karte, dann das Modell, dann der Weg.
+Genau eine flache Zeile, rechts ausgerichtet, sie bricht nie um; die Knöpfe haben auf der Desktop-App keinen eigenen Rahmen. Wird es eng, fällt zuerst die Version weg, dann kürzt sich die Karte bis auf ihre Nummer, dann fallen Name, Modell und Weg weg, zuletzt kürzt sich der Hinweis. „Mod“ und der Sitzungstyp bleiben immer stehen.
 
-| Zeile | Anzeige oder Knopf | Quelle (`fenster lokal`, wenn nicht anders genannt) | Beim Klick |
+| Platz | Anzeige oder Knopf | Quelle (`fenster lokal`, wenn nicht anders genannt) | Beim Klick |
 | --- | --- | --- | --- |
-| oben | „Rootwork Harness“, Version klein daneben | `fassung.installiert` | nichts |
-| oben | Hinweis: der wichtigste und die Zahl der übrigen; nur, wenn es einen gibt | `hinweise`, `pruefung`, `speicher` unter `untergrenzeGb` | öffnet das Fenster dort, wo er im Wortlaut steht |
-| oben | Knopf „Mod“ | | öffnet das Fenster; ging es nicht, sagt eine Meldung warum |
-| unten | Sitzungstyp | `sitzungen`, die eigene (`agententyp`) | nichts |
-| unten | Arbeitsweg | das Etikett der Karte, sonst der geltende Wert (Sitzung, Projekt, Harness) | nichts |
-| unten | Modell und Aufwand | was die Sitzung wirklich benutzt hat (`turn.step`); vor der ersten Antwort nur, was der Harness wirklich einsetzt | nichts |
-| unten | Karte mit Nummer und Titel, nur wenn es eine gibt | `karte`; der Titel auch aus `fenster karten` | öffnet die Karte (Abschnitt 9) |
+| rechts | „Harness“, Version klein daneben | `fassung.installiert` | nichts |
+| rechts | Hinweis: der wichtigste und die Zahl der übrigen; nur, wenn es einen gibt | `hinweise`, `pruefung`, `speicher` unter `untergrenzeGb` | öffnet das Fenster dort, wo er im Wortlaut steht |
+| ganz rechts | Knopf „Mod“ | | öffnet das Fenster; ging es nicht, sagt eine Meldung warum |
+| links davon | Sitzungstyp | `sitzungen`, die eigene (`agententyp`) | nichts |
+| links davon | Arbeitsweg | das Etikett der Karte, sonst der geltende Wert (Sitzung, Projekt, Harness) | nichts |
+| links davon | Modell und Aufwand | was die Sitzung wirklich benutzt hat (`turn.step`); vor der ersten Antwort nur, was der Harness wirklich einsetzt | nichts |
+| links davon | Karte mit Nummer und Titel, nur wenn es eine gibt | `karte`; der Titel auch aus `fenster karten` | öffnet die Karte (Abschnitt 9) |
 
-Lässt sich der Stand nicht lesen, steht unten der Grund und oben der Knopf „Neu laden“. Derselbe Haken an `turn.step` setzt Modell und Aufwand der eigenen Sitzung ein, wenn für die Ebene „Sitzung“ etwas eingestellt ist oder `modellEinsetzen` auf „alle“ steht; „aus“ setzt nie etwas ein.
+Lässt sich der Stand nicht lesen, steht links der Grund und rechts der Knopf „Neu laden“. Derselbe Haken an `turn.step` setzt Modell und Aufwand der eigenen Sitzung ein, wenn für die Ebene „Sitzung“ etwas eingestellt ist oder `modellEinsetzen` auf „alle“ steht; „aus“ setzt nie etwas ein.
 
 ## 3. Kopf des Fensters, immer sichtbar
 
@@ -51,9 +51,11 @@ Lässt sich der Stand nicht lesen, steht unten der Grund und oben der Knopf „N
 | Anzeige oder Knopf | Quelle | Beim Klick |
 | --- | --- | --- |
 | Was der Sitzung zu ihrer Karte fehlt | `karte`, `hinweise` | „Karte öffnen“ |
-| Karten in Arbeit, nach Projekt und Spalte: Nummer, Titel, wer arbeitet, Weg, Plan als Kästchen, Zahl der Kommentare | `fenster karten` | nichts |
+| Je Projekt ein Block mit seinem Namen und der Zahl seiner Karten in Arbeit. Das Projekt der Sitzung ist oben angeheftet, auch ohne Karte in Arbeit, und beginnt aufgeklappt; die anderen folgen nach Namen und beginnen zugeklappt | `fenster karten`; das Projekt der Sitzung: `start.projekt`, sonst `karte.projekt`, sonst `projekt` | klappt das Projekt auf oder zu; gilt, bis die Sitzung endet |
+| Karten in Arbeit eines aufgeklappten Projekts, nach Spalte: Nummer, Titel, wer arbeitet, Weg, Plan als Kästchen, Zahl der Kommentare | `fenster karten` | nichts |
 | „keine Meldung seit …“ | `zuletzt` der Karte älter als `live.stillMinuten` | nichts |
-| Suche und „weitere zeigen“, ab mehr als `live.hoechstens` Karten | `fenster karten` | zeigt mehr |
+| „weitere zeigen“, je Projekt ab mehr als `live.hoechstens` Karten | `fenster karten` | zeigt mehr |
+| Suche, ab insgesamt mehr als `live.hoechstens` Karten; klappt jedes Projekt mit Treffern auf | `fenster karten` | sucht über alle Projekte |
 | „In Rootwork öffnen“ oder „In Roadmap öffnen“ (nie beide) | nach Rootwork, wenn das geltende Profil des Projekts den Zugang Rootwork mit Adresse hat und sein Board dort angebunden ist (`kartenInRootwork`) | Abschnitt 9 |
 
 ## 5. Reiter „Einstellungen“

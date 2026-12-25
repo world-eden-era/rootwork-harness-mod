@@ -1,18 +1,17 @@
-// Tests der Leiste über dem Eingabefeld: genau zwei Zeilen, rechtsbündig, in jeder Breite (Owner 24.12.2026: „die mod topleiste überm chat nimmt viel zu viel platz ein. ich will oben rechts
-// harness daneben hinweis daneben mod darunter den rest“), der volle Kartentitel hinter einem Klick, und ein Satz mit Knopf, wenn sich der Stand nicht lesen lässt.
+// Tests der Leiste über dem Eingabefeld: genau eine flache Zeile, rechtsbündig, in jeder Breite (Owner 25.12.2026 zu den zwei Zeilen davor: „das nimmt immer noch zuviel platz ein“), der volle Kartentitel hinter einem Klick, und ein Satz mit Knopf, wenn sich der Stand nicht lesen lässt.
 import { expect } from 'claude-code/testing'
 
 import { FENSTER_ID } from '../hooks/kennung'
 import { W } from '../hooks/woerter'
-import { zeilenBreiten } from './auslegung'
-import { alleKnoten, gibt, kinder, mitSchluessel, schluessel, textVon, textZeilen } from './baum'
+import { lege, reihenBreite } from './auslegung'
+import { alleKnoten, gibt, mitSchluessel, schluessel, textVon, textZeilen } from './baum'
 import { LOKAL, ROOTWORK } from './beispiel'
 import { OBERFLAECHEN, ansicht, befehle, browserRufe, kopie, mit, mountFenster, mountLeiste, oeffne, rufe, starte, strom, text } from './welt'
 import { test } from './zeit'
 
 const ohneHinweis = () => ({ ...kopie(LOKAL), hinweise: [], speicher: { freeGb: 12, totalGb: 32 } })
 
-test('Leiste: oben Name mit Version, Hinweis und „Mod“, darunter Sitzungstyp, Arbeitsweg, Modell und Karte', async ($, on) => {
+test('Leiste: in einer Zeile Sitzungstyp, Arbeitsweg, Modell und Karte, rechts daneben Name mit Version, Hinweis und „Mod“', async ($, on) => {
   const w = await starte($, on)
   expect(w.log.befehle).toEqual(['rootwork-harness'])
   // Beim Start liest der Mod den Stand ohne Netz; die Karten erst, wenn das Fenster offen ist.
@@ -21,31 +20,33 @@ test('Leiste: oben Name mit Version, Hinweis und „Mod“, darunter Sitzungstyp
   for (const surface of OBERFLAECHEN) {
     const ui = await mountLeiste($, surface)
     const baum = await ui.drawn()
-    expect(textZeilen(mitSchluessel(baum, 'leiste-oben')), surface).toEqual([W.leisteName, '0.2.0', 'Arbeitsspeicher knapp · 2 Hinweise', 'Mod'])
-    expect(textZeilen(mitSchluessel(baum, 'leiste-unten')), surface).toEqual(
-      surface === 'desktop'
-        ? ['Bauer', 'Einfacher Weg', 'Sonnet', '#12 Frontend-Prototyp des Plugins']
-        : ['Sitzungstyp', 'Bauer', 'Arbeitsweg', 'Einfacher Weg', 'Modell und Aufwand', 'Sonnet', 'Karte', '#12 Frontend-Prototyp des Plugins'],
-    )
+    const zeilen = textZeilen(mitSchluessel(baum, 'leiste'))
+    expect(zeilen.slice(0, 3), surface).toEqual(['Bauer', 'Einfacher Weg', 'Sonnet'])
+    expect(zeilen[3], surface).toMatch(/^#12 Frontend/)
+    expect(zeilen.slice(4).filter(z => z !== '0.2.0'), surface).toEqual([W.leisteName, 'Arbeitsspeicher knapp · 2 Hinweise', 'Mod'])
     await ui.unmount()
   }
   expect(w.log.verboten).toEqual([])
 })
 
-test('Leiste: genau zwei Zeilen, die in jeder Breite in ihren Platz passen, auch mit langem Titel und vielen Hinweisen; nichts bricht um', async ($, on) => {
+test('Leiste: genau eine Zeile, die in jeder Breite in ihren Platz passt, mit flachen Knöpfen, auch mit langem Titel und vielen Hinweisen; nichts bricht um', async ($, on) => {
   const lokal = kopie(LOKAL)
   lokal.karte = { ...lokal.karte!, titel: 'Der Import der Partner-Termine aus dem alten Kalender übernimmt auch Wiederholungen und Ausnahmen' }
   lokal.kartenHinweis = 'An der Karte #12 fehlt der Plan.'
   lokal.fassung = { ...lokal.fassung!, installiert: '1.0.0-alpha.12' }
   await starte($, on, { lokal })
   for (const surface of OBERFLAECHEN) {
-    for (const breite of [24, 30, 40, 60, 80, 100, 140]) {
+    for (const breite of [24, 30, 40, 60, 80, 100, 140, 200]) {
       const ui = await mountLeiste($, surface, breite)
       const leiste = mitSchluessel(await ui.drawn(), 'leiste')
       const wo = `${surface} bei ${breite} Zellen: ${textZeilen(leiste).join(' | ')}`
-      expect(kinder(leiste).map(schluessel), wo).toEqual(['leiste-oben', 'leiste-unten'])
+      expect(leiste.props?.flexDirection, wo).not.toBe('column')
+      expect(lege(leiste, breite, []), wo).toBe(1)
+      // Auf der Desktop-App hat kein Knopf den Rahmen der App: So ist die Zeile nicht höher als ihr Text.
+      for (const k of alleKnoten(leiste, x => x.type === 'Button')) expect(k.props?.plain, `${wo}: ${schluessel(k)}`).toBe(surface === 'desktop' ? true : undefined)
+      expect(alleKnoten(leiste, k => k.props?.paddingY !== undefined || k.props?.borderStyle !== undefined), wo).toHaveLength(0)
       expect(alleKnoten(leiste, k => k.props?.flexWrap === 'wrap' || k.props?.gap !== undefined || k.props?.rowGap !== undefined), wo).toHaveLength(0)
-      for (const b of zeilenBreiten(leiste)) expect(b, wo).toBeLessThanOrEqual(breite)
+      expect(reihenBreite(leiste), wo).toBeLessThanOrEqual(breite)
       // „Mod“ und der Sitzungstyp stehen in jeder Breite da (Owner 19.12.2026: „Meiner Meinung nach sollte da immer der Sitzungstyp stehen“).
       expect(textVon(mitSchluessel(leiste, 'leiste-fenster-knopf')), wo).toContain('Mod')
       expect(textZeilen(mitSchluessel(leiste, 'leiste-typ')).at(-1), wo).toBe('Bauer')
@@ -54,22 +55,25 @@ test('Leiste: genau zwei Zeilen, die in jeder Breite in ihren Platz passen, auch
   }
 })
 
-test('Leiste: wird es eng, kürzt sich zuerst die Karte, dann das Modell; ohne Karte steht dort nichts', async ($, on) => {
+test('Leiste: wird es eng, fällt zuerst die Version weg, dann kürzt sich die Karte, dann fallen Name, Modell und Weg ganz weg, nie bleibt ein Wortrest; ohne Karte steht dort nichts', async ($, on) => {
   const w = await starte($, on)
   await strom($)
   const unten = async (breite: number): Promise<string[]> => {
     const ui = await mountLeiste($, 'desktop', breite)
-    const zeilen = textZeilen(mitSchluessel(await ui.drawn(), 'leiste-unten'))
+    const zeilen = textZeilen(mitSchluessel(await ui.drawn(), 'leiste'))
     await ui.unmount()
     return zeilen
   }
-  expect(await unten(70)).toEqual(['Bauer', 'Einfacher Weg', 'Sonnet · Hoch', '#12 Frontend-Pro…'])
-  expect(await unten(56)).toEqual(['Bauer', 'Einfacher Weg', 'Sonnet · Ho…', '#12…'])
-  expect(await unten(48)).toEqual(['Bauer', 'Einfacher…', 'Sonne…', '#12…'])
+  const kurz = 'Arbeitsspeicher knapp +1'
+  expect(await unten(160)).toEqual(['Bauer', 'Einfacher Weg', 'Sonnet · Hoch', '#12 Frontend-Prototyp des Plugins', W.leisteName, '0.2.0', 'Arbeitsspeicher knapp · 2 Hinweise', 'Mod'])
+  expect(await unten(120)).toEqual(['Bauer', 'Einfacher Weg', 'Sonnet · Hoch', expect.stringMatching(/^#12 F.*…$/), W.leisteName, 'Arbeitsspeicher knapp · 2 Hinweise', 'Mod'])
+  expect(await unten(100)).toEqual(['Bauer', 'Einfacher Weg', 'Sonnet · Hoch', '#12…', kurz, 'Mod'])
+  expect(await unten(80)).toEqual(['Bauer', 'Einfacher Weg', '#12…', kurz, 'Mod'])
+  expect(await unten(62)).toEqual(['Bauer', '#12…', kurz, 'Mod'])
   w.stand.lokal.karte = null
   const fenster = await oeffne($, w)
   await fenster.unmount()
-  expect(await unten(70)).toEqual(['Bauer', 'Einfacher Weg', 'Sonnet · Hoch'])
+  expect(await unten(100)).toEqual(['Bauer', 'Einfacher Weg', 'Sonnet · Hoch', W.leisteName, kurz, 'Mod'])
   const ui = await mountLeiste($, 'desktop')
   expect(gibt(await ui.drawn(), 'leiste-karte')).toBe(false)
   await ui.unmount()
@@ -81,9 +85,9 @@ test('Leiste: steht das Wort eines Knopfs gekürzt da, sagt sein Symbol es einem
   const w = await starte($, on, { lokal })
   const sagt = async (breite: number, knopf: string) => {
     const ui = await mountLeiste($, 'desktop', breite)
-    const gezeichnet = mitSchluessel(await ui.drawn(), knopf)
+    const baum = await ui.drawn()
     await ui.unmount()
-    return [textVon(gezeichnet), alleKnoten(gezeichnet, k => k.type === 'Svg')[0]?.props?.alt]
+    return [textVon(mitSchluessel(baum, knopf)), alleKnoten(mitSchluessel(baum, `${knopf}-zeile`), k => k.type === 'Svg')[0]?.props?.alt]
   }
   const [karte, karteGanz] = await sagt(100, 'leiste-karte-knopf')
   expect(karte).toContain('…')
@@ -170,13 +174,13 @@ test('Leiste: lässt sich der Stand beim ersten Lesen nicht lesen, sagt sie es u
   expect(textVon(mitSchluessel(await ui.drawn(), 'leiste-neu-laden'))).toBe(W.leiste.neuLaden)
   kaputt = false
   await ui.press({ key: 'leiste-neu-laden' })
-  expect(textZeilen(mitSchluessel(await ui.drawn(), 'leiste-unten'))).toContain('Bauer')
+  expect(textZeilen(mitSchluessel(await ui.drawn(), 'leiste'))).toContain('Bauer')
   // Geht es später schief, bleibt der alte Stand stehen, und die Leiste sagt, dass er veraltet ist.
   kaputt = true
   await $.turn.complete({ turnId: 't', reason: 'end_turn', messages: [] } as never)
   await w.warte()
   expect(textVon(mitSchluessel(await ui.drawn(), 'leiste-neu-laden'))).toBe(W.leiste.veraltet)
-  expect(textZeilen(mitSchluessel(await ui.drawn(), 'leiste-unten'))).toContain('Bauer')
+  expect(textZeilen(mitSchluessel(await ui.drawn(), 'leiste'))).toContain('Bauer')
   await ui.unmount()
 })
 

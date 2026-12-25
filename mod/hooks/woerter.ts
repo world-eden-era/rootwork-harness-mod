@@ -7,7 +7,7 @@ export const W = {
   fensterTitel: 'Rootwork Harness',
   befehlBeschreibung: 'Öffnet das Fenster des Rootwork Harness',
   /** Die Leiste über dem Eingabefeld: genau der Name (Owner 08.12.2026: „Mehr möchte ich da nicht.“). */
-  leisteName: 'Rootwork Harness',
+  leisteName: 'Harness',
   liest: 'Der Stand wird gelesen …',
   /** Statt einer Fläche, die sich nicht zeichnen ließ. */
   nichtGezeichnet: (grund: string, claude: string | null): string =>
@@ -118,8 +118,12 @@ export const W = {
     arbeitet: (typ: string): string => `${typ} arbeitet`,
     sitzungArbeitet: 'Die Sitzung arbeitet selbst',
     anzahl: (n: number): string => (n === 1 ? '1 Karte in Arbeit' : `${n} Karten in Arbeit`),
-    /** Eine Gruppe der Karten: das Projekt und die Spalte, wenn es ein Board gibt. */
-    gruppe: (projekt: string, spalte: string | null): string => (spalte === null ? projekt : `${projekt} · ${spalte}`),
+    /** Der Kopf eines Projekts: sein Name und wie viele seiner Karten in Arbeit sind (beim Suchen: wie viele passen). */
+    projekt: (projekt: string, n: number): string => `${projekt} · ${n === 0 ? 'keine Karte' : n === 1 ? '1 Karte' : `${n} Karten`}`,
+    /** Was das Zeichen am Kopf eines Projekts bedeutet, für ein Vorleseprogramm. */
+    klapp: (projekt: string, offen: boolean): string => `${projekt}, ${offen ? 'aufgeklappt' : 'zugeklappt'}`,
+    diesesProjekt: 'Projekt dieser Sitzung',
+    hierKeine: 'Hier arbeitet gerade niemand an einer Karte.',
     suche: 'Suchen',
     sucheFeld: 'Nummer, Titel, Projekt',
     nichtsGefunden: (gesucht: string): string => `Keine Karte passt zu „${gesucht}“.`,

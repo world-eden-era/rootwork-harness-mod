@@ -543,11 +543,11 @@ Die Sperre steht bei einem neuen Harness auf „Sperre“ statt auf „Hinweis�
 **Warum:** Deine Worte vom 24.12.2026: „wenn karten nicht erstellt oder gepflegt werden BRICHT DAS GANZE ROOTWORK SYSTEM ZUSAMMEN“ und „wir brauchen EINEN DIREKTEN WEG ZUM ERZWINGEN SONST WERDEN AKRTEN ZUR ARBEIT AN KARTEN ERSTELLT“. Dein älteres Wort „Ansonsten blockieren wir ja das komplette System“ (09.12.2026) gilt weiter: darum hält sie nur an, wo eine Karte möglich ist.
 **Zurücknehmen:** Die Stufe stellst du im Fenster um.
 
-## Änderung D: Die Leiste hat zwei Zeilen, rechts ausgerichtet (ersetzt Frage 10)
+## Änderung D: Die Leiste hat eine flache Zeile, rechts ausgerichtet (ersetzt Frage 10)
 
-Oben stehen „Harness“, daneben der Hinweis, daneben der Knopf „Mod“; darunter der Rest (Sitzungstyp, Weg, Modell, Karte), der sich bei wenig Platz kürzt statt umzubrechen.
+Rechts stehen „Harness“, daneben der Hinweis, daneben der Knopf „Mod“; links davon in derselben Zeile der Rest (Sitzungstyp, Weg, Modell, Karte), der bei wenig Platz kürzer wird statt umzubrechen. Die Knöpfe haben keinen eigenen Rahmen mehr, damit die Zeile nicht höher ist als ihr Text.
 
-**Warum:** Dein Wort vom 24.12.2026: „die mod topleiste überm chat nimmt viel zu viel platz ein. ich will oben rechts harness daneben hinweis daneben mod darunter den rest“.
+**Warum:** Dein Wort vom 24.12.2026: „die mod topleiste überm chat nimmt viel zu viel platz ein. ich will oben rechts harness daneben hinweis daneben mod darunter den rest“, und vom 25.12.2026 zu den zwei Zeilen, die daraus wurden: „das nimmt immer noch zuviel platz ein“.
 **Zurücknehmen:** Jede Angabe lässt sich einzeln herausnehmen.
 
 ## Änderung E: Der Installer richtet nur noch den neuen Harness ein (ersetzt Frage 36)
@@ -563,3 +563,10 @@ Laufen mehrere Karten zugleich, geht beim Hochladen nur hinaus, was fertig ist. 
 
 **Warum:** Ein Prüfer hat gezeigt, dass eine halbe Karte mit einer fertigen auf den Hauptzweig gegangen wäre, sobald ihr Bauer aufgehört hatte.
 **Zurücknehmen:** In `mod/core/hook.mjs` den Eintrag mit `guards/outgoing.mjs` entfernen; dann zählt überall wieder der Zeitpunkt.
+
+## Änderung G: In der Live-Ansicht ist jedes Projekt ein Block zum Auf- und Zuklappen
+
+Das Projekt der Sitzung ist oben angeheftet, auch wenn dort gerade niemand arbeitet, und beginnt aufgeklappt. Die anderen folgen nach Namen, beginnen zugeklappt und nennen die Zahl ihrer Karten. Was du klappst, bleibt so, bis die Sitzung endet. Welches Projekt das der Sitzung ist, sagt zuerst deine Wahl am Anfang, dann ihre Karte, dann der Ordner, in dem sie steht.
+
+**Warum:** Dein Wort vom 25.12.2026: „projekte in live ansicht nicht auf und zu klappbar, projekt der session muss immer oben angeheftet sein“. Dass die anderen zugeklappt beginnen, ist von mir: Bei dir hatte ein einziges anderes Projekt 29 Karten in Arbeit und schob alles nach unten.
+**Zurücknehmen:** In `mod/hooks/abschnitt-live.tsx` die Vorgabe `offen` auf wahr stellen; dann beginnt alles aufgeklappt.

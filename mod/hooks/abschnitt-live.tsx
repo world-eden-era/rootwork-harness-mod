@@ -3,29 +3,33 @@
 // „3 von 6“, unten der Knopf, der die Karte öffnet (in der App, oeffnen.ts), und die Zahl der Kommentare. Die Planschritte im Wortlaut und die Kommentare stehen nur in Rootwork oder in der
 // Roadmap; der Mod baut die Karte nicht nach.
 // Ist der Statuskommentar der Sitzung älter als eingestellt (`live.stillMinuten`), blinkt nichts mehr, und darunter steht „keine Meldung seit …“.
-// Die Karten stehen nach Projekt und Spalte gruppiert, die des eigenen Projekts zuerst, je Gruppe im Raster (raster.tsx). Sind es mehr als eingestellt (`live.hoechstens`), kommt eine Suche
-// dazu, die übrigen erscheinen auf Knopfdruck, und da steht, wie viele es sind (Fehler 116: Die Seite wurde beliebig lang).
+// Je Projekt ein Block, den der Mensch auf- und zuklappt (Owner 25.12.2026: „projekte in live ansicht nicht auf und zu klappbar, projekt der session muss immer oben angeheftet sein“). Das
+// Projekt der Sitzung steht immer als erstes, auch wenn dort gerade niemand arbeitet, und ist aufgeklappt; die anderen beginnen zugeklappt und sagen, wie viele Karten in ihnen stecken. Was
+// der Mensch klappt, bleibt so, bis die Sitzung endet. In einem Projekt stehen die Karten nach Spalte, je Spalte im Raster (raster.tsx), höchstens so viele wie eingestellt
+// (`live.hoechstens`), die übrigen auf Knopfdruck. Sind es insgesamt mehr, kommt eine Suche dazu; solange gesucht wird, ist jedes Projekt mit Treffern offen (Fehler 116: Die Seite wurde
+// beliebig lang).
 // Oben steht, was der Sitzung zu ihrer Karte fehlt: Sie arbeitet ohne Karte, oder an der Karte ist etwas offen (Fehler 19).
 import type { EngineInterface, RenderInput } from 'claude-code'
 
 import type { Karte, Lokal, Schritt, Spalte } from '../types'
 import { fensterBreite, imAbschnitt } from './breite'
-import { verbindungFuer } from './erbe'
+import { eigenesProjekt, verbindungFuer } from './erbe'
 import { kaestchenText } from './kaestchen'
 import { oeffne } from './oeffnen'
 import { type RasterEintrag, zeichneRaster } from './raster'
-import { ABSCHNITT_BOX, ABSTAND, HINWEIS_STIL, MIN_BREITE, SCHRIFT, SUCHE_WARTET_MS, WARN_BOX } from './stil'
-import { knopf, zustandsZeichen, zustandsZeile } from './symbole'
+import { ABSCHNITT_BOX, ABSTAND, HINWEIS_STIL, KLAPPE, MIN_BREITE, SCHRIFT, SUCHE_WARTET_MS, WARN_BOX } from './stil'
+import { knopf, titel, zustandsZeichen, zustandsZeile } from './symbole'
 import { W, planZahlen } from './woerter'
 import { aendereLiveAnsicht, leseKarten, leseLiveAnsicht, lesePuls } from './zustand'
 
 const SPALTEN: readonly Spalte[] = ['Backlog', 'Ready', 'Building', 'QA', 'Review', 'Blocked', 'Done']
 
-/** Die Karten in der Reihenfolge der Gruppen: das eigene Projekt zuerst, die anderen, wie sie kommen, darin die Spalten des Boards von links nach rechts. */
-function geordnet(karten: readonly Karte[], eigenes: string | null): Karte[] {
-  const projekte = [...new Set([...(eigenes === null ? [] : [eigenes]), ...karten.map(k => k.projekt)])]
-  const platz = (k: Karte): number => projekte.indexOf(k.projekt) * SPALTEN.length + Math.max(0, SPALTEN.indexOf(k.spalte ?? 'Backlog'))
-  return [...karten].sort((a, b) => platz(a) - platz(b))
+const platzDerSpalte = (k: Karte): number => Math.max(0, SPALTEN.indexOf(k.spalte ?? 'Backlog'))
+
+/** Die Karten je Projekt: das der Sitzung zuerst und immer, die anderen nach Namen, damit beim Nachladen nichts springt; darin die Spalten des Boards von links nach rechts. */
+function nachProjekt(karten: readonly Karte[], eigenes: string | null): [string, Karte[]][] {
+  const andere = [...new Set(karten.map(k => k.projekt))].filter(p => p !== eigenes).sort((a, b) => a.localeCompare(b, 'de'))
+  return [...(eigenes === null ? [] : [eigenes]), ...andere].map(p => [p, karten.filter(k => k.projekt === p).sort((a, b) => platzDerSpalte(a) - platzDerSpalte(b))])
 }
 
 /** Ob die Karte zu allen gesuchten Wörtern passt: Nummer, Titel, Projekt oder Spalte. */
@@ -43,7 +47,7 @@ let getippt = 0
 function suche($: EngineInterface, text: string): void {
   getippt += 1
   const nummer = getippt
-  $.clock.after(SUCHE_WARTET_MS, () => (nummer === getippt ? aendereLiveAnsicht($, { suche: text.trim(), mehr: 0 }) : undefined))
+  $.clock.after(SUCHE_WARTET_MS, () => (nummer === getippt ? aendereLiveAnsicht($, { suche: text.trim(), mehr: {}, klappSuche: {} }) : undefined))
 }
 
 export async function zeichneLive($: EngineInterface, e: RenderInput<'Pane'>, lokal: Lokal) {
@@ -110,14 +114,67 @@ export async function zeichneLive($: EngineInterface, e: RenderInput<'Pane'>, lo
 
   const saetze = [...(stand.fehler === null ? [] : [stand.fehler]), ...stand.meldungen]
   const { hoechstens } = lokal.werte.live
-  const passende = geordnet(stand.liste, lokal.projekt).filter(k => passt(k, ansicht.suche))
-  const gezeigte = passende.slice(0, hoechstens + ansicht.mehr)
-  const uebrige = passende.length - gezeigte.length
-  const gruppen = new Map<string, Karte[]>()
-  for (const k of gezeigte) {
-    const name = W.live.gruppe(k.projekt, k.spalte ?? null)
-    gruppen.set(name, [...(gruppen.get(name) ?? []), k])
+  const sucht = ansicht.suche !== ''
+  const eigenes = eigenesProjekt(lokal)
+  const passende = stand.liste.filter(k => passt(k, ansicht.suche))
+  const projekte = nachProjekt(passende, eigenes)
+  const geklappt = sucht ? 'klappSuche' : 'klapp'
+
+  const projekt = ([name, karten]: [string, Karte[]]) => {
+    const schluessel = `live-projekt-${name}`
+    const offen = ansicht[geklappt][name] ?? (sucht || name === eigenes || projekte.length === 1)
+    const kopf = W.live.projekt(name, karten.length)
+    const gezeigte = karten.slice(0, hoechstens + (ansicht.mehr[name] ?? 0))
+    const uebrige = karten.length - gezeigte.length
+    const spalten = [...new Set(gezeigte.map(k => k.spalte ?? null))]
+    return (
+      <Box key={schluessel} flexDirection="column" gap={ABSTAND.zeile}>
+        <Box key={`${schluessel}-kopf`} columnGap={ABSTAND.angaben} flexWrap="wrap" alignItems="center">
+          {knopf(
+            $,
+            e,
+            `${schluessel}-klappe`,
+            offen ? 'chevron-down' : 'chevron-right',
+            e.surface === 'desktop' ? kopf : `${offen ? KLAPPE.offen : KLAPPE.zu} ${kopf}`,
+            () => aendereLiveAnsicht($, { [geklappt]: { ...ansicht[geklappt], [name]: !offen } }),
+            { platz: breite, ganz: W.live.klapp(kopf, offen) },
+          )}
+          {name === eigenes && titel($, e, 'pin', W.live.diesesProjekt, { schluessel: `${schluessel}-angeheftet`, klein: true })}
+        </Box>
+        {offen && karten.length === 0 && !sucht && stand.fehler === null && (
+          <Text key={`${schluessel}-leer`} dimColor wrap="wrap">
+            {W.live.hierKeine}
+          </Text>
+        )}
+        {offen &&
+          spalten.map(spalte => (
+            <Box key={`${schluessel}-${spalte ?? 'ohne'}`} flexDirection="column" gap={ABSTAND.zeile}>
+              {spalte !== null && (
+                <Text key={`${schluessel}-${spalte}-name`} weight={SCHRIFT.abschnitt}>
+                  {spalte}
+                </Text>
+              )}
+              {zeichneRaster($, e, `live-raster-${name}-${spalte ?? 'ohne'}`, breite, MIN_BREITE.karte, gezeigte.filter(k => (k.spalte ?? null) === spalte).map(block))}
+            </Box>
+          ))}
+        {offen && uebrige > 0 && (
+          <Box key={`${schluessel}-mehr`} columnGap={ABSTAND.angaben} flexWrap="wrap" alignItems="center">
+            <Text dimColor>{W.live.gezeigt(gezeigte.length, karten.length)}</Text>
+            {knopf(
+              $,
+              e,
+              `${schluessel}-mehr-knopf`,
+              'chevron-down',
+              W.live.weitere(Math.min(uebrige, hoechstens)),
+              () => aendereLiveAnsicht($, { mehr: { ...ansicht.mehr, [name]: (ansicht.mehr[name] ?? 0) + hoechstens } }),
+              { platz: breite },
+            )}
+          </Box>
+        )}
+      </Box>
+    )
   }
+
   return (
     <Box key="live" flexDirection="column" gap={ABSTAND.block}>
       {eigene}
@@ -126,25 +183,12 @@ export async function zeichneLive($: EngineInterface, e: RenderInput<'Pane'>, lo
           {saetze.join(' ')}
         </Text>
       )}
-      {(stand.liste.length > hoechstens || ansicht.suche !== '') && (
+      {(stand.liste.length > hoechstens || sucht) && (
         <Input key="live-suche" label={W.live.suche} placeholder={W.live.sucheFeld} value={ansicht.suche} submitLabel={W.live.suche} onInput={text => suche($, text)} onSubmit={text => suche($, text)} />
       )}
-      {stand.liste.length === 0 && stand.fehler === null && <Text>{W.live.keine}</Text>}
+      {eigenes === null && stand.liste.length === 0 && stand.fehler === null && <Text>{W.live.keine}</Text>}
       {stand.liste.length > 0 && passende.length === 0 && <Text wrap="wrap">{W.live.nichtsGefunden(ansicht.suche)}</Text>}
-      {[...gruppen].map(([name, karten], i) => (
-        <Box key={`live-gruppe-${i}`} flexDirection="column" gap={ABSTAND.zeile}>
-          <Text key={`live-gruppe-${i}-name`} weight={SCHRIFT.abschnitt} wrap="wrap">
-            {name}
-          </Text>
-          {zeichneRaster($, e, `live-raster-${i}`, breite, MIN_BREITE.karte, karten.map(block))}
-        </Box>
-      ))}
-      {uebrige > 0 && (
-        <Box key="live-mehr" columnGap={ABSTAND.angaben} flexWrap="wrap" alignItems="center">
-          <Text dimColor>{W.live.gezeigt(gezeigte.length, passende.length)}</Text>
-          {knopf($, e, 'live-mehr-knopf', 'chevron-down', W.live.weitere(Math.min(uebrige, hoechstens)), () => aendereLiveAnsicht($, { mehr: ansicht.mehr + hoechstens }), { platz: breite })}
-        </Box>
-      )}
+      {projekte.map(projekt)}
     </Box>
   )
 }

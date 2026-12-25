@@ -148,7 +148,7 @@ export const HARNESS_FIELDS = {
   "live.taktSekunden": { art: "zahl", min: 15, max: 3600, text: "Wie oft die Live-Anzeige die Karten neu liest, solange das Fenster offen ist." },
   "live.spalten": { art: "liste", werte: COLUMNS, text: "Welche Spalten in der Live-Anzeige als in Arbeit gelten." },
   "live.stillMinuten": { art: "zahl", min: 1, max: 1440, text: "Ab wann statt „läuft“ steht, dass eine Sitzung sich nicht mehr gemeldet hat. So lange zählen auch die Karten eines gestarteten Laufs von super-board höchstens mit." },
-  "live.hoechstens": { art: "zahl", min: 1, max: 200, text: "Wie viele Karten die Live-Anzeige auf einmal zeigt; die übrigen kommen auf Knopfdruck." },
+  "live.hoechstens": { art: "zahl", min: 1, max: 200, text: "Wie viele Karten die Live-Anzeige je Projekt auf einmal zeigt; die übrigen kommen auf Knopfdruck." },
   "speicher.befehle": { art: "daten", person: true, text: "Große Prozesse, vor deren Start der freie Arbeitsspeicher geprüft wird, mit ihrem Bedarf in GB („modell“ heißt: die Größe des Modells); eine leere Liste schaltet die Prüfung ab." },
   "speicher.sitzungGb": { art: "zahl", min: 0, max: 16, text: "So viel Arbeitsspeicher rechnet der Harness für jede Sitzung, die er selbst im Hintergrund startet." },
   "lokal.typen": { art: "liste", werte: TYPES, person: true, text: "Welche Agententypen ein lokales Modell (Ollama) bekommen dürfen." },

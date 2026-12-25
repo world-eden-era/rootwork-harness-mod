@@ -6,7 +6,7 @@
 import type { EngineInterface, RenderInput, ThemeKey } from 'claude-code'
 
 import { kuerze } from './breite'
-import { ABSTAND, KNOPF, SCHRIFT, SYMBOL } from './stil'
+import { ABSCHNITT_BOX, ABSTAND, FELD_BOX, KNOPF, SCHRIFT, SYMBOL } from './stil'
 import { SYMBOL_DATEN, type SymbolName } from './symbole-daten'
 
 /** Die Angaben mit ihrem mitgelieferten Symbol. */
@@ -97,12 +97,13 @@ export function zustandsZeile(
 
 /** Was ein Symbol mit seinem Abstand hier braucht (Zellen); auf dem Terminal gibt es keines. */
 export const symbolRand = (e: Quelle): number => (e.surface === 'desktop' ? KNOPF.symbol : 0)
-/** Was ein Knopf hier neben seinem Wort braucht (Zellen). */
-export const knopfRand = (e: Quelle): number => KNOPF.rand + symbolRand(e)
+/** Was ein Knopf hier neben seinem Wort braucht (Zellen); ein flacher hat auf der Desktop-App nur seinen eigenen schmalen Rand. */
+export const knopfRand = (e: Quelle, flach = false): number => (flach && e.surface === 'desktop' ? 2 * KNOPF.flach : KNOPF.rand) + symbolRand(e)
 
 /**
  * Ein Knopf mit Symbol und Wort: auf der Desktop-App beides im Knopf, auf dem Terminal nur das Wort; `zustand` färbt ihn wie das Zeichen dieses Zustands. Ein Knopf bricht nicht um; darum
- * kürzt sich sein Wort auf `platz` (Zellen für den ganzen Knopf). Hat der Aufrufer schon gekürzt, nennt `ganz` das volle Wort.
+ * kürzt sich sein Wort auf `platz` (Zellen für den ganzen Knopf). Hat der Aufrufer schon gekürzt oder sagt das Symbol mehr als das Wort, nennt `ganz`, was ein Vorleseprogramm sagen soll.
+ * `flach`: auf der Desktop-App ohne den Rahmen der App, nur eine Zeile Text hoch auf grauem Grund, der unter dem Mauszeiger heller wird (die Leiste über dem Chat).
  * Ältere Fassungen von Claude (gemessen: 2.1.332) nehmen im Knopf nur Text an und zeichneten sonst die ganze Leiste nicht. Dort steht das Symbol neben dem Knopf.
  */
 export function knopf(
@@ -112,10 +113,10 @@ export function knopf(
   icon: SymbolName,
   wort: string,
   onPress: () => unknown,
-  { platz, variant, dahinter = false, zustand, ganz = wort }: { platz: number; variant?: 'primary' | 'secondary'; dahinter?: boolean; zustand?: ZustandStil; ganz?: string },
+  { platz, variant, dahinter = false, zustand, ganz = wort, flach = false }: { platz: number; variant?: 'primary' | 'secondary'; dahinter?: boolean; zustand?: ZustandStil; ganz?: string; flach?: boolean },
 ) {
   const { Box, Text, Button } = $.ui.resolve(e)
-  const text = kuerze(wort, platz - knopfRand(e))
+  const text = kuerze(wort, platz - knopfRand(e, flach))
   // Sein Wort steht daneben, und ein Vorleseprogramm soll es nicht zweimal sagen; nur ein gekürztes sagt das Symbol ganz.
   const zeichen = symbol($, e, icon, text === ganz ? ' ' : ganz, { farbe: zustand?.iconFarbe, schluessel: `${schluessel}-symbol` })
   if (zeichen === null) {
@@ -125,20 +126,21 @@ export function knopf(
       </Button>
     )
   }
-  const zeile = (inhalt: JSX.Element) => (
-    <Box key={`${schluessel}-zeile`} columnGap={ABSTAND.knoepfe} alignItems="center">
+  const grund = flach ? { paddingX: KNOPF.flach, backgroundColor: ABSCHNITT_BOX.backgroundColor, hover: { backgroundColor: FELD_BOX.backgroundColor } } : {}
+  const zeile = (inhalt: JSX.Element, rand: typeof grund = {}) => (
+    <Box key={`${schluessel}-zeile`} columnGap={ABSTAND.knoepfe} alignItems="center" {...rand}>
       {dahinter ? inhalt : zeichen}
       {dahinter ? zeichen : inhalt}
     </Box>
   )
   try {
     return (
-      <Button key={schluessel} variant={variant} onPress={onPress}>
-        {zeile(<Text color={zustand?.farbe}>{text}</Text>)}
+      <Button key={schluessel} variant={variant} plain={flach ? true : undefined} onPress={onPress}>
+        {zeile(<Text color={zustand?.farbe}>{text}</Text>, grund)}
       </Button>
     )
   } catch {
-    return zeile(<Button key={schluessel} label={text} variant={variant} onPress={onPress} />)
+    return zeile(<Button key={schluessel} label={text} variant={variant} plain={flach ? true : undefined} onPress={onPress} />)
   }
 }
 

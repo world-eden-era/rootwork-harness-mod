@@ -5,7 +5,7 @@ import { expect } from 'claude-code/testing'
 import { FENSTER_ID } from '../hooks/kennung'
 import { SUCHE_WARTET_MS } from '../hooks/stil'
 import { W } from '../hooks/woerter'
-import type { Karte, Spalte } from '../types'
+import type { Karte, Lokal, Spalte } from '../types'
 import { alleKnoten, gibt, mitSchluessel, schluessel, textVon, textZeilen } from './baum'
 import { KARTEN, LOKAL, ROOTWORK } from './beispiel'
 import { ZEIT, ansicht, befehle, browserRufe, kopie, mit, oeffne, rufe, starte, text } from './welt'
@@ -13,9 +13,16 @@ import { test } from './zeit'
 
 const ANSICHT_12 = ansicht(['--projekt', 'rootwork-harness-mod', '--karte', '12'])
 
-test('Live: die Karten in Arbeit kurz plus öffnen, das eigene Projekt zuerst, je Projekt und Spalte eine Gruppe', async ($, on) => {
+/** Der Knopf am Kopf eines Projekts. */
+const klappe = (projekt: string): string => `live-projekt-${projekt}-klappe`
+/** Die Projekte in der Reihenfolge, in der sie dastehen, je mit dem Wort an ihrem Kopf. */
+const koepfe = async (ui: { drawn: () => Promise<unknown> }): Promise<string[]> =>
+  alleKnoten(await ui.drawn(), k => k.type === 'Button' && /^live-projekt-.*-klappe$/.test(schluessel(k))).map(textVon)
+
+test('Live: die Karten in Arbeit kurz plus öffnen, je Projekt ein Block, darin je Spalte eine Gruppe', async ($, on) => {
   const w = await starte($, on, { karten: [...KARTEN].reverse() })
   const ui = await oeffne($, w)
+  await ui.press({ key: klappe('rootwork') })
   const t = await text(ui)
   expect(t).toContain('#66 Import: Partner-Termine')
   expect(t).toContain('Bauer arbeitet · Erweiterter Weg')
@@ -24,15 +31,70 @@ test('Live: die Karten in Arbeit kurz plus öffnen, das eigene Projekt zuerst, j
   expect(t).toContain('2 Kommentare')
   expect(t).not.toContain('Import schreiben')
   expect(t).not.toContain('Profile folgen')
-  expect(t.indexOf('rootwork-harness-mod · Building')).toBeLessThan(t.indexOf('rootwork · Building'))
+  expect(await koepfe(ui)).toEqual(['rootwork-harness-mod · 1 Karte', 'rootwork · 1 Karte'])
+  expect(textZeilen(mitSchluessel(await ui.drawn(), 'live-projekt-rootwork'))).toContain('Building')
   // So wenige Karten brauchen keine Suche.
   expect(gibt(await ui.drawn(), 'live-suche')).toBe(false)
+  await ui.unmount()
+})
+
+test('Live: jedes Projekt lässt sich auf- und zuklappen; das der Sitzung beginnt offen, die anderen zu, und die Wahl übersteht das Nachladen', async ($, on) => {
+  const w = await starte($, on)
+  for (const surface of ['desktop', 'terminal'] as const) {
+    const ui = await oeffne($, w, surface)
+    const offen = async () => alleKnoten(await ui.drawn(), k => /^karte-.*-\d+$/.test(schluessel(k))).map(schluessel)
+    const zeichen = async (p: string) => {
+      const baum = await ui.drawn()
+      return surface === 'desktop' ? alleKnoten(mitSchluessel(baum, `${klappe(p)}-zeile`), k => k.type === 'Svg')[0]?.props?.alt : textVon(mitSchluessel(baum, klappe(p)))
+    }
+    expect(await offen(), surface).toEqual(['karte-rootwork-harness-mod-12'])
+    expect(await zeichen('rootwork'), surface).toBe(surface === 'desktop' ? 'rootwork · 1 Karte, zugeklappt' : '▸ rootwork · 1 Karte')
+    await ui.press({ key: klappe('rootwork') })
+    expect(await offen(), surface).toEqual(['karte-rootwork-harness-mod-12', 'karte-rootwork-66'])
+    expect(await zeichen('rootwork'), surface).toBe(surface === 'desktop' ? 'rootwork · 1 Karte, aufgeklappt' : '▾ rootwork · 1 Karte')
+    // Auch das eigene klappt zu; sein Kopf bleibt oben stehen.
+    await ui.press({ key: klappe('rootwork-harness-mod') })
+    await w.uhr.advance(60_000)
+    await w.warte()
+    expect(await offen(), surface).toEqual(['karte-rootwork-66'])
+    expect((await koepfe(ui))[0], surface).toContain('rootwork-harness-mod · 1 Karte')
+    // Zurück auf den Anfang für die nächste Fläche.
+    await ui.press({ key: klappe('rootwork-harness-mod') })
+    await ui.press({ key: klappe('rootwork') })
+    await ui.unmount()
+  }
+})
+
+test('Live: das Projekt der Sitzung steht immer oben, auch ohne Karte in Arbeit, auch wenn die Sitzung gerade in einem anderen Ordner steht, und ist als solches zu erkennen', async ($, on) => {
+  const lokal = kopie(LOKAL)
+  // Gewählt ist „zz-letztes“; der Ordner, in dem die Sitzung gerade steht, gehört einem anderen Projekt.
+  lokal.start = { ...lokal.start, projekt: 'zz-letztes' }
+  lokal.projekt = 'rootwork'
+  lokal.karte = null
+  const w = await starte($, on, { lokal })
+  const ui = await oeffne($, w)
+  expect(await koepfe(ui)).toEqual(['zz-letztes · keine Karte', 'rootwork · 1 Karte', 'rootwork-harness-mod · 1 Karte'])
+  expect(textZeilen(mitSchluessel(await ui.drawn(), 'live-projekt-zz-letztes'))).toEqual(['zz-letztes · keine Karte', W.live.diesesProjekt, W.live.hierKeine])
+  expect((await text(ui)).split(W.live.diesesProjekt)).toHaveLength(2)
+  // Ist keines gewählt, zählt das Projekt ihrer Karte, sonst der Ordner.
+  const oben = async (aendere: (l: Lokal) => void) => {
+    aendere(w.stand.lokal)
+    await $.turn.complete({ turnId: 't', reason: 'end_turn', messages: [] } as never)
+    await w.warte()
+    return (await koepfe(ui))[0]
+  }
+  expect(await oben(l => { l.start = { ...l.start, projekt: null }; l.karte = kopie(LOKAL.karte) })).toBe('rootwork-harness-mod · 1 Karte')
+  expect(await oben(l => { l.karte = null })).toBe('rootwork · 1 Karte')
+  // Gehört die Sitzung zu keinem Projekt, ist keines angeheftet.
+  await oben(l => { l.projekt = null })
+  expect(await text(ui)).not.toContain(W.live.diesesProjekt)
   await ui.unmount()
 })
 
 test('Live: „In Roadmap öffnen“ baut die Ansicht und öffnet sie rechts in der App bei genau dieser Karte; mit Rootwork öffnet die Karte dort', async ($, on) => {
   const w = await starte($, on)
   const ui = await oeffne($, w)
+  await ui.press({ key: klappe('rootwork') })
   const b = await ui.drawn()
   expect(textVon(mitSchluessel(b, 'karte-rootwork-66-oeffnen'))).toBe('In Rootwork öffnen')
   expect(textVon(mitSchluessel(b, 'karte-rootwork-harness-mod-12-oeffnen'))).toBe('In Roadmap öffnen')
@@ -91,28 +153,38 @@ const SPALTEN: readonly Spalte[] = ['Building', 'QA', 'Review']
 /** Vierzig Karten in zwei Projekten und drei Spalten. */
 const VIELE: Karte[] = Array.from({ length: 40 }, (_, i) => ({ ...KARTEN[1]!, nummer: 100 + i, titel: i === 33 ? 'Sommerfest planen' : `Aufgabe ${i}`, projekt: i % 2 === 0 ? 'rootwork' : 'rootwork-harness-mod', spalte: SPALTEN[i % 3] }))
 
-test('Live: bei vielen Karten stehen höchstens so viele wie eingestellt da, in Gruppen, mit der Zahl der übrigen und einer Suche über alle', async ($, on) => {
+test('Live: bei vielen Karten zeigt jedes Projekt höchstens so viele wie eingestellt, mit der Zahl der übrigen, dazu eine Suche über alle', async ($, on) => {
   const w = await starte($, on, { karten: VIELE })
   const ui = await oeffne($, w)
   const karten = async () => alleKnoten(await ui.drawn(), k => /^karte-.*-\d+$/.test(schluessel(k))).map(k => Number(/\d+$/.exec(schluessel(k))?.[0]))
+  const mehr = (p: string) => `live-projekt-${p}-mehr-knopf`
+  expect(await koepfe(ui)).toEqual(['rootwork-harness-mod · 20 Karten', 'rootwork · 20 Karten'])
   expect(await karten()).toHaveLength(12)
-  expect(await text(ui)).toContain(W.live.gezeigt(12, 40))
-  expect(textVon(mitSchluessel(await ui.drawn(), 'live-mehr-knopf'))).toBe(W.live.weitere(12))
-  await ui.press({ key: 'live-mehr-knopf' })
+  expect(await text(ui)).toContain(W.live.gezeigt(12, 20))
+  expect(textVon(mitSchluessel(await ui.drawn(), mehr('rootwork-harness-mod')))).toBe(W.live.weitere(8))
+  // Klappt der Mensch ein weiteres auf, stehen dessen Karten sofort da, egal wie viele das erste schon zeigt.
+  await ui.press({ key: klappe('rootwork') })
   expect(await karten()).toHaveLength(24)
-  // Jede Karte steht in genau einer Gruppe, das eigene Projekt zuerst, die Spalten von links nach rechts.
-  await ui.press({ key: 'live-mehr-knopf' })
-  await ui.press({ key: 'live-mehr-knopf' })
+  await ui.press({ key: mehr('rootwork-harness-mod') })
+  expect(await karten()).toHaveLength(32)
+  await ui.press({ key: mehr('rootwork') })
+  // Jede Karte steht genau einmal da, das eigene Projekt zuerst, die Spalten von links nach rechts.
   expect((await karten()).sort((a, b) => a - b)).toEqual(VIELE.map(k => k.nummer))
-  expect(gibt(await ui.drawn(), 'live-mehr-knopf')).toBe(false)
-  const namen = textZeilen(await ui.drawn()).filter(z => / · (Building|QA|Review)$/.test(z))
-  expect(namen).toEqual(['rootwork-harness-mod', 'rootwork'].flatMap(p => SPALTEN.map(s => `${p} · ${s}`)))
+  expect(gibt(await ui.drawn(), mehr('rootwork'))).toBe(false)
+  for (const p of ['rootwork-harness-mod', 'rootwork']) {
+    expect(textZeilen(mitSchluessel(await ui.drawn(), `live-projekt-${p}`)).filter(z => (SPALTEN as readonly string[]).includes(z)), p).toEqual([...SPALTEN])
+  }
+  // Was zugeklappt ist, findet die Suche trotzdem.
+  await ui.press({ key: klappe('rootwork-harness-mod') })
   // Gesucht wird, sobald das Tippen ruht, über alle Karten.
   await ui.input({ key: 'live-suche', text: 'sommer', kind: 'change' })
   await ui.input({ key: 'live-suche', text: 'sommerfest', kind: 'change' })
   await w.uhr.advance(SUCHE_WARTET_MS)
   await w.uhr.settle()
   expect(await karten()).toEqual([133])
+  // Auch einen Treffer klappt man zu; die nächste Suche zeigt ihre Treffer wieder.
+  await ui.press({ key: klappe('rootwork-harness-mod') })
+  expect(await karten()).toEqual([])
   await ui.input({ key: 'live-suche', text: '#139' })
   await w.uhr.advance(SUCHE_WARTET_MS)
   await w.uhr.settle()
@@ -121,6 +193,13 @@ test('Live: bei vielen Karten stehen höchstens so viele wie eingestellt da, in 
   await w.uhr.advance(SUCHE_WARTET_MS)
   await w.uhr.settle()
   expect(await text(ui)).toContain(W.live.nichtsGefunden('gibtsnicht'))
+  expect(await koepfe(ui)).toEqual(['rootwork-harness-mod · keine Karte'])
+  // Ohne Suche gilt wieder, was vorher auf- und zugeklappt war.
+  await ui.input({ key: 'live-suche', text: '' })
+  await w.uhr.advance(SUCHE_WARTET_MS)
+  await w.uhr.settle()
+  expect((await karten()).every(n => n % 2 === 0)).toBe(true)
+  expect(await karten()).toHaveLength(12)
   await ui.unmount()
 })
 
@@ -145,6 +224,7 @@ test('Live: schweigt die Sitzung einer Karte länger als eingestellt, steht „k
   let kaputt = false
   const w = await starte($, on, { karten: alt, antworten: args => (kaputt && args[1] === 'karten' ? { ok: false, satz: 'GitHub antwortet nicht.' } : undefined) })
   const ui = await oeffne($, w)
+  await ui.press({ key: klappe('rootwork') })
   expect(await text(ui)).toContain('keine Meldung seit 45 Minuten')
   kaputt = true
   await w.uhr.advance(60_000)

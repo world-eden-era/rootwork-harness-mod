@@ -148,7 +148,7 @@ test('Fenster: vier Reiter, immer nur einer sichtbar; die Projekte zum Importier
   expect(REITER.map(r => r.name)).toEqual(['Live', 'Einstellungen', 'Profile', 'Harness'])
   const ui = await oeffne($, w)
   expect(w.log.gelesen.join('\n')).not.toContain('--mit-import')
-  const kennzeichen: Record<string, string> = { live: 'karte-rootwork-66', einstellungen: 'einst-arbeitsweg', profile: 'profil-neu', harness: 'harness-pruefen' }
+  const kennzeichen: Record<string, string> = { live: 'karte-rootwork-harness-mod-12', einstellungen: 'einst-arbeitsweg', profile: 'profil-neu', harness: 'harness-pruefen' }
   for (const r of REITER) {
     await zuReiter(ui, r.kennung)
     await w.warte()

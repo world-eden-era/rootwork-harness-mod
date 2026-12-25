@@ -4,7 +4,7 @@ import { zellen } from '../hooks/breite'
 import { type Knoten, kinder, schluessel, textVon } from './baum'
 
 
-/** So viel braucht ein Knopf neben seinem Wort, und so breit ist ein Symbol (16 Bildpunkte, zwei Zellen). */
+/** So viel braucht ein Knopf neben seinem Wort (ein flacher nur den Rand des Kastens in ihm), und so breit ist ein Symbol (16 Bildpunkte, zwei Zellen). */
 const KNOPF_RAND = 4
 const SYMBOL_BREITE = 2
 /** Schmaler soll ein umbrechender Text neben etwas anderem nicht werden, sonst steht je Zeile nur ein Wortrest. */
@@ -27,7 +27,7 @@ function natuerlich(k: Knoten): number {
     case 'Svg':
       return SYMBOL_BREITE
     case 'Button':
-      return KNOPF_RAND + (kinder(k).length > 0 ? reihe(k, natuerlich) : zellen(String(k.props?.label ?? '')))
+      return (k.props?.plain === true ? 0 : KNOPF_RAND) + (kinder(k).length > 0 ? reihe(k, natuerlich) : zellen(String(k.props?.label ?? '')))
     case 'Box':
       return Math.max(zahl(k.props?.minWidth), 2 * zahl(k.props?.paddingX) + (spalte(k) ? Math.max(0, ...kinder(k).map(natuerlich)) : reihe(k, natuerlich)))
     default:
@@ -119,5 +119,5 @@ export function lege(k: Knoten, platz: number, zuBreit: string[]): number {
   return rand + Math.max(...inhalt.map((x, i) => lege(x, breiten[i] ?? 0, zuBreit)))
 }
 
-/** Die Breite der Leiste, wenn nichts umbricht und nichts abgeschnitten wird, je Zeile. */
-export const zeilenBreiten = (leiste: Knoten): number[] => kinder(leiste).map(natuerlich)
+/** Die Breite der Leiste, wenn nichts umbricht und nichts abgeschnitten wird. */
+export const reihenBreite = (leiste: Knoten): number => natuerlich(leiste)
