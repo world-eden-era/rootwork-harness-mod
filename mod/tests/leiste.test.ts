@@ -114,10 +114,11 @@ test('Leiste: ihre Knöpfe haben auf der Desktop-App statt des Rahmens der App e
   expect(knopf?.props?.plain).toBe(true)
   // Eine ältere Fassung von Claude zeichnet im Knopf nur ein Wort; dann steht das Symbol daneben, und einen Grund gibt es nicht.
   if (!gibt(knopf, 'leiste-fenster-knopf-zeile')) return
-  const grund = mitSchluessel(knopf, 'leiste-fenster-knopf-zeile')?.props as { paddingX?: number; backgroundColor?: string; hover?: { backgroundColor?: string } }
-  expect(grund.paddingX).toBe(KNOPF.flach)
-  expect(grund.backgroundColor).toBeTruthy()
-  expect(grund.hover?.backgroundColor).not.toBe(grund.backgroundColor)
+  const { props, hover } = mitSchluessel(knopf, 'leiste-fenster-knopf-zeile') as { props?: { paddingX?: number; backgroundColor?: string }; hover?: { backgroundColor?: string } }
+  expect(props?.paddingX).toBe(KNOPF.flach)
+  expect(props?.backgroundColor).toBeTruthy()
+  expect(hover?.backgroundColor).toBeTruthy()
+  expect(hover?.backgroundColor).not.toBe(props?.backgroundColor)
 })
 
 test('Leiste: steht das Wort eines Knopfs gekürzt da, sagt sein Symbol es einem Vorleseprogramm ganz', async ($, on) => {

@@ -8,7 +8,7 @@ import { W } from '../hooks/woerter'
 import type { Karte, KartenStand, Lokal, Spalte } from '../types'
 import { alleKnoten, gibt, mitSchluessel, schluessel, textVon, textZeilen } from './baum'
 import { KARTEN, LOKAL, ROOTWORK } from './beispiel'
-import { type Antwort, ZEIT, ansicht, befehle, browserRufe, kopie, mit, oeffne, rufe, starte, text } from './welt'
+import { type Antwort, FENSTER, ZEIT, ansicht, befehle, browserRufe, kopie, mit, oeffne, rufe, starte, text } from './welt'
 import { test } from './zeit'
 
 const ANSICHT_12 = ansicht(['--projekt', 'rootwork-harness-mod', '--karte', '12'])
@@ -162,6 +162,21 @@ const SPALTEN: readonly Spalte[] = ['Building', 'QA', 'Review']
 /** Vierzig Karten in zwei Projekten und drei Spalten. */
 const VIELE: Karte[] = Array.from({ length: 40 }, (_, i) => ({ ...KARTEN[1]!, nummer: 100 + i, titel: i === 33 ? 'Sommerfest planen' : `Aufgabe ${i}`, projekt: i % 2 === 0 ? 'rootwork' : 'rootwork-harness-mod', spalte: SPALTEN[i % 3] }))
 
+test('Live: zwei schnelle Klicks auf „weitere zeigen“ zählen beide; ist der Kopf eines Projekts gekürzt, sagt sein Zeichen ihn einem Vorleseprogramm ganz', async ($, on) => {
+  const lokal = kopie(LOKAL)
+  lokal.werte.live.hoechstens = 5
+  const w = await starte($, on, { lokal, karten: VIELE })
+  const ui = await oeffne($, w)
+  const mehr = { key: 'live-projekt-rootwork-harness-mod-mehr-knopf' }
+  await Promise.all([ui.press(mehr), ui.press(mehr)])
+  expect(await text(ui)).toContain(W.live.gezeigt(15, 20))
+  await ui.redraw({ ...FENSTER, bodyColumns: 28 })
+  const kopf = mitSchluessel(await ui.drawn(), `${klappe('rootwork-harness-mod')}-zeile`)
+  expect(textVon(kopf)).toContain('…')
+  expect(alleKnoten(kopf, k => k.type === 'Svg')[0]?.props?.alt).toBe('rootwork-harness-mod · 20 Karten, aufgeklappt')
+  await ui.unmount()
+})
+
 test('Live: bei vielen Karten zeigt jedes Projekt höchstens so viele wie eingestellt, mit der Zahl der übrigen, dazu eine Suche über alle', async ($, on) => {
   const w = await starte($, on, { karten: VIELE })
   const ui = await oeffne($, w)
@@ -258,6 +273,12 @@ test('Live: lassen sich die Karten eines Projekts nicht lesen, bleiben die von v
   await lade(KARTEN.filter(k => k !== eigene), [{ projekt: 'rootwork-harness-mod', nummer: eigene.nummer }])
   expect((await koepfe(ui))[0]).toBe('rootwork-harness-mod · 1 Karte')
   expect(gibt(await ui.drawn(), `karte-rootwork-harness-mod-${eigene.nummer}`)).toBe(true)
+  // Passt sie beim Suchen nicht, ist das Projekt darum nicht ungelesen.
+  await lade([...VIELE.filter(k => k.projekt === 'rootwork'), eigene], [{ projekt: 'rootwork-harness-mod', nummer: 99 }])
+  await ui.input({ key: 'live-suche', text: 'sommerfest' })
+  await w.uhr.advance(SUCHE_WARTET_MS)
+  await w.uhr.settle()
+  expect((await koepfe(ui))[0]).toBe('rootwork-harness-mod · keine passt')
   await ui.unmount()
 })
 
