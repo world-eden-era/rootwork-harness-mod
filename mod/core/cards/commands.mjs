@@ -157,11 +157,13 @@ export const commands = {
       const inSpec = made.fehlt.inSpec && given.some((name) => !own.includes(name));
       // Der Wortlaut steht da oder nicht: Gibt er die Karte nicht frei, ist das kein „Schon da“.
       const unclear = zitat && !inSpec && !made.auftrag;
-      const kept = given.filter((name) => !added.includes(name) && !(inSpec && !own.includes(name)) && !(unclear && name === "Wortlaut"));
+      const short = Object.entries(werte).filter(([name]) => made.knapp.includes(name));
+      const kept = given.filter((name) => !added.includes(name) && !short.some(([other]) => upper(other) === name) && !(inSpec && !own.includes(name)) && !(unclear && name === "Wortlaut"));
       const open = [...made.fehlt.punkte.map(upper), ...(made.fehlt.plan ? ["Plan"] : [])];
       return done([
         made.dazu.length ? `Nachgetragen an Karte ${made.nummer}: ${made.dazu.join(", ")}.` : `An Karte ${made.nummer} ist nichts geändert.`,
         ...(kept.length ? [`Schon da und unverändert: ${kept.join(", ")}.`] : []),
+        ...short.map(([name, value]) => `„${value}“ sagt zu wenig für ${upper(name)}: Schreib einen Satz, nach dem jemand arbeiten kann.`),
         ...(inSpec ? ["Der Auftrag dieser Karte steht in der Spec, dort gehört er hin."] : []),
         ...(open.length ? [`Es fehlt noch: ${open.join(", ")}.`] : []),
         ...(unclear ? [noOrder(made.belegt), howToQuote(ctx, made.nummer)] : []),

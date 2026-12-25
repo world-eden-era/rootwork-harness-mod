@@ -13,7 +13,7 @@ import * as gitHub from "./github.mjs";
 import { howToQuote, namesCard, saidByOwner } from "./owner.mjs";
 import { builtBy, counts, demandProof, evidences, nextRound, reported, valid } from "./proof.mjs";
 import { quality } from "./quality.mjs";
-import { addSteps, checklist, fromOwner, markOf, missing, points, saysNothing, supplement, tickLine, withMark, withoutMarks } from "./text.mjs";
+import { addSteps, checklist, fromOwner, markOf, missing, points, saysNothing, supplement, tickLine, tooShort, withMark, withoutMarks } from "./text.mjs";
 import { labelLook, mayLabel, onBoard, wayLabel, wayOf, waysOn } from "./way.mjs";
 
 const WHO = { bauer: "builder", tester: "qa", pruefer: "reviewer", orchestrator: "orchestrator", planer: "orchestrator", sitzung: "builder" };
@@ -438,7 +438,7 @@ export async function completeCard(ctx, { projekt = ctx.project, nummer, werte =
     throw new HarnessError(`Die Ergänzung an Karte ${card} ist dreimal wieder verschwunden: Jemand anderes schreibt gerade an der Karte. Versuch es später noch einmal.`, "TEXT_WEG");
   });
   await forget(ctx);
-  return { nummer: card, dazu: result.dazu, fehlt: missing(result.text), belegt, auftrag: fromOwner(result.text, result.labels), versuche: result.versuche };
+  return { nummer: card, dazu: result.dazu, fehlt: missing(result.text), knapp: Object.entries(points(result.text)).filter(([name, text]) => tooShort(name, text)).map(([name]) => name), belegt, auftrag: fromOwner(result.text, result.labels), versuche: result.versuche };
 }
 
 /** Unterpunkte, die sich beim Arbeiten ergeben, an derselben Karte statt als neue Karten. `unter`: der Schritt, zu dem sie gehören; ohne ihn ans Ende des Plans. */

@@ -4,6 +4,7 @@
 import path from "node:path";
 import { comparable, isDirectory, readText } from "../lib/files.mjs";
 import { settingsFile } from "../lib/settings.mjs";
+import { stamp } from "../sessions/pre-tool.mjs";
 import { storeFile } from "./approval.mjs";
 import { commands, COPIES, MOVES, nativePath } from "./shell.mjs";
 
@@ -137,7 +138,10 @@ function shellProblem(line, ctx) {
 export async function handle(input, ctx) {
   const tool = input.tool_name;
   if (tool === "Bash" || tool === "PowerShell" || tool === "Monitor") {
-    const problem = shellProblem(String(input.tool_input?.command ?? ""), ctx);
+    const command = String(input.tool_input?.command ?? "");
+    // Die eigene Kennung des Agenten, wie der Harness sie setzt, darf davorstehen.
+    const own = stamp(ctx, tool);
+    const problem = shellProblem(command.startsWith(own) ? command.slice(own.length) : command, ctx);
     return problem ? { block: problem } : null;
   }
   const target = input.tool_input?.file_path;

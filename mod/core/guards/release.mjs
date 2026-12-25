@@ -71,11 +71,12 @@ async function carries(push, branch, git, branches) {
   const sources = []; const targets = []; const cards = [];
   for (const raw of push.refspecs) {
     const spec = raw.replace(/^\+/u, "");
-    if (DYNAMIC.test(spec)) return { sources: [], versions, cards };
     const at = spec.indexOf(":");
-    const source = at < 0 ? spec : spec.slice(0, at);
+    // Ein leerer Zweigname kommt von einer Variablen, die erst ein Befehl füllt, meist mit dem Zweig dieses Ordners (shell.mjs, filled).
+    const source = at < 0 ? spec || "HEAD" : spec.slice(0, at);
     if (!source) continue; // Löschen gehört dem Löschschutz
     let target = at < 0 ? spec : spec.slice(at + 1);
+    if (DYNAMIC.test(target)) return { sources: [], versions, cards };
     if (target === "HEAD" || target === "") target = branch;
     if (guarded(target)) { sources.push(source); targets.push(target); }
     else if (/^refs\/tags\/|^v?\d+(?:\.\d+)+/u.test(target) || await git.commit(push.dir, `refs/tags/${target}`)) versions.push(target.replace(/^refs\/tags\//u, ""));

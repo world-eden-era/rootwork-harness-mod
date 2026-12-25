@@ -4,6 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import test from "node:test";
 import { handle } from "../mod/core/guards/settings.mjs";
+import { handle as identity } from "../mod/core/sessions/pre-tool.mjs";
 import { git, makeRepo, write } from "./helpers.mjs";
 import { setup } from "./guards-helpers.mjs";
 
@@ -115,12 +116,26 @@ test("Befehle", async (t) => {
     ["node -e \"process.env.CLAUDE_CODE_SESSION_ID='x';import('./cli.mjs')\"", true], ["echo $CLAUDE_CODE_SESSION_ID", false], ["echo $env:CLAUDE_CODE_SESSION_ID", false], ["grep -rn CLAUDE_CODE_SESSION_ID= mod", false],
     ["ls sitzungen/$CLAUDE_CODE_SESSION_ID/x=1", false], ["[ \"$CLAUDE_CODE_SESSION_ID\" = x ]", false], ["if ($env:CLAUDE_CODE_SESSION_ID -eq 'x') { 1 }", false],
     // Welcher Agent einen Kartenbefehl gibt, sagt nur der Harness.
-    ["export ROOTWORK_HARNESS_AGENT=x; harness karte bericht 1", true], ["$env:ROOTWORK_HARNESS_AGENT = 'x'", true], ["grep -rn ROOTWORK_HARNESS_AGENT= mod", false],
+    ["export ROOTWORK_HARNESS_AGENT=x; harness karte bericht 1", true], ["export ROOTWORK_HARNESS_AGENT='a1'; export ROOTWORK_HARNESS_AGENT_TYP='rootwork-harness:tester'; harness karte bericht 1", true], ["$env:ROOTWORK_HARNESS_AGENT = 'x'", true], ["grep -rn ROOTWORK_HARNESS_AGENT= mod", false],
   ];
   for (const [command, blocked] of table) {
     const answer = await handle({ tool_name: "Bash", tool_input: { command } }, s.ctx);
     assert.equal(Boolean(answer?.block), blocked, command);
     if (blocked) assert.match(answer.block, /^Angehalten: .*\.$/u);
+  }
+});
+
+test("Schickt ein Agent den Befehl so, wie der Harness ihn gesetzt hat, geht er durch; mit einer fremden Kennung nicht", async (t) => {
+  const s = setup(t);
+  const own = { ...s.ctx, agent: "a1", agentType: "rootwork-harness:tester" };
+  for (const tool_name of ["Bash", "PowerShell"]) {
+    const { command } = identity({ tool_name, tool_input: { command: "harness karte bericht 1" } }, own).updatedInput;
+    const ask = async (line, ctx = own) => (await handle({ tool_name, tool_input: { command: line } }, ctx))?.block ?? null;
+    assert.equal(await ask(command), null);
+    assert.match(await ask(command, { ...own, agent: "a2" }) ?? "", /gibt die Sitzung als Mensch aus/u, "ein anderer Agent");
+    assert.match(await ask(command, { ...own, agent: null, agentType: null }) ?? "", /gibt die Sitzung als Mensch aus/u, "die Sitzung selbst");
+    assert.ok(await ask(command.replace("tester", "pruefer")), "ein anderer Typ");
+    assert.ok(await ask(`${command}; ${command}`), "noch einmal gesetzt");
   }
 });
 

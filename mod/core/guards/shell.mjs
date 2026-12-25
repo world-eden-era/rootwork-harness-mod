@@ -33,10 +33,13 @@ function withoutHeredocs(text) {
   return kept.join("\n");
 }
 
+/** Steht für einen Wert, den erst ein Befehl liefert (`X=$(git …)`). */
+const OUTPUT = "\0";
+
 // Zerlegt an ; & && | || Zeilenumbrüchen und Blockklammern außerhalb von Anführungszeichen; Anführungszeichen fallen weg.
 // `&` allein vor einem Programm ist der Aufrufoperator von PowerShell und bleibt Wort; `2>&1` und `&>` gehören zum Wort.
 function split(input) {
-  const text = withoutHeredocs(String(input).replace(/\r\n/gu, "\n")).replace(/[\\`]\n/gu, " ").replaceAll("$(", ";(").trim();
+  const text = withoutHeredocs(String(input).replace(/\r\n/gu, "\n")).replace(/[\\`]\n/gu, " ").replace(/(?<![^\s;&|({])((?:\$env:)?[A-Za-z_]\w*=)\$\(/gu, `$1${OUTPUT};(`).replaceAll("$(", ";(").trim();
   const parts = [];
   let words = []; let word = null; let quote = null;
   const endWord = () => { if (word !== null) { words.push(word); word = null; } };
@@ -240,14 +243,21 @@ export function readApi(command) {
   return { method: (method || (sends ? "POST" : "GET")).toUpperCase(), path: address.replace(GITHUB_API, "").replace(/^\/|\?.*$/gu, ""), text: words.join(" ") };
 }
 
-/** Setzt ein, was dieselbe Zeile vorher zugewiesen hat (G=git; $G push); alles andere bleibt stehen, wie es da steht. */
-const filled = (word, vars) => word.replace(/\$(?:\{(?:env:)?(\w+)\}|(?:env:)?(\w+))/giu, (whole, braced, bare) => vars.get((braced ?? bare).toLowerCase()) ?? whole);
+/**
+ * Setzt ein, was dieselbe Zeile vorher zugewiesen hat (G=git; $G push); alles andere bleibt stehen, wie es da steht. Was erst ein Befehl liefert, fehlt; nur vor einem Doppelpunkt bleibt der
+ * Name stehen: „git push origin $SHA:main“ lädt einen Stand hoch, „:main“ löschte den Zweig.
+ */
+const filled = (word, vars) => word.replace(/\$(?:\{(?:env:)?(\w+)\}|(?:env:)?(\w+))/giu, (whole, braced, bare, at) => {
+  const value = vars.get((braced ?? bare).toLowerCase());
+  return value !== OUTPUT ? value ?? whole : at === 0 && word[whole.length] === ":" ? whole : "";
+});
 function remember(vars, { words, before }) {
   for (const word of [...before, ...(SETS_VARIABLE.has(programName(words[0])) ? words.slice(1) : [])]) {
     const given = /^(?:\$env:)?([A-Za-z_]\w*)=(.*)$/su.exec(word);
-    if (given) vars.set(given[1].toLowerCase(), given[2]);
+    if (given) vars.set(given[1].toLowerCase(), /^;\(.*\)$/su.test(given[2]) ? OUTPUT : given[2]);
   }
-  if (before.at(-1) === "=") vars.set(before.at(-2).replace(/^\$(?:env:)?/iu, "").toLowerCase(), words.join(" "));
+  // In PowerShell steht der Befehl ohne Klammern da: „$sha = git rev-parse HEAD“.
+  if (before.at(-1) === "=") vars.set(before.at(-2).replace(/^\$(?:env:)?/iu, "").toLowerCase(), programName(words[0]) === "git" && words.length > 1 ? OUTPUT : words.join(" "));
 }
 
 /** Der Kopf einer Schleife: { name, values }, oder null. PowerShell schreibt „foreach ($f in a, b)“, davon bleibt „$f in a,b“. */
@@ -282,8 +292,9 @@ export function commands(line, cwd = process.cwd(), depth = 0, found = [], vars 
     const first = raw[0] === "&" ? 1 : 0;
     if (raw[first] !== given[first] && /^\$/u.test(given[first])) raw.splice(first, 1, ...raw[first].split(/\s+/u).filter(Boolean));
     const plain = withoutRedirects(raw);
-    const { words, before } = core(plain.words);
-    remember(vars, { words, before });
+    const read = core(plain.words);
+    remember(vars, read);
+    const [words, before] = [read.words, read.before].map((list) => list.map((word) => word.replaceAll(OUTPUT, "")));
     const target = words.length ? cdTarget(words) : null;
     if (target !== null) { dir = path.resolve(dir, nativePath(target)); continue; }
     const program = words.length ? programName(words[0]) : "";

@@ -1,6 +1,6 @@
 // Der Text einer Karte und die Kommentare des Harness daran. Gelesen werden das Ticketformat von super-board (Checkliste unter „Acceptance Criteria“) und die Form
 // von Rootwork (eigene Abschnitte, „Checkliste“); geschrieben wird das Ticketformat mit dem Abschnitt „Auftrag“ davor. Beim Abhaken ändert sich genau eine Zeile,
-// beim Ergänzen kommen nur Zeilen dazu.
+// beim Ergänzen kommen nur Zeilen dazu; ersetzt wird allein ein Punkt des Auftrags, der zu wenig sagt.
 // Übernommen aus harness-core/karten/ticket.mjs (Abschnitte, ticketBauen) und card-model.mjs (Checklisten-Zeile).
 import { isOrder } from "./order.mjs";
 
@@ -66,6 +66,12 @@ function point(body, order, name) {
   const sub = order && new RegExp(`^###[ \\t]+${name}[^\\n]*\\n+([^\\n#]+)`, "imu").exec(order)?.[1];
   return clean(inline ?? sub ?? section(body, name));
 }
+
+/** Wörter, die offenlassen, was gemeint ist. */
+export const OPEN = /(?<![\p{L}\d])(?:TODO|TBD|FIXME|etc|usw|und so weiter|and so on)(?![\p{L}\d])|(?:\.\.\.|…)\s*$/iu;
+export const countWords = (text) => text.split(/\s+/u).filter((word) => /[\p{L}\d]/u.test(word)).length;
+/** Ob ein Punkt des Auftrags zu wenig sagt, um danach zu arbeiten: ein einzelnes Wort oder ein offenes Ende. Als Scope genügt eine Datei oder ein Ordner. */
+export const tooShort = (name, text) => Boolean(text) && (OPEN.test(text) || (countWords(text) < 2 && !(name === "scope" && /[\p{L}\d][\\/]|\.[a-z]\w{0,4}`?$/iu.test(text))));
 
 /** Problem, Intent, Goal und Scope, wenn die Form der Karte sie trägt (leer, wenn sie fehlen), sonst {}. */
 export function points(body) {
@@ -171,12 +177,23 @@ function create(lines, before, block, cr) {
   insert(lines, at, block, cr);
 }
 
+/** Schreibt einen vorhandenen Punkt neu: seine Zeile im Auftrag, sonst die erste unter seiner Überschrift. */
+function rewrite(lines, name, value) {
+  const inline = new RegExp(`^([ \\t]*(?:[-*][ \\t]+)?\\*\\*${name}:?\\*\\*:?[ \\t]*)[^\\r]+`, "iu");
+  const rows = scan(lines.join("\n"));
+  let at = rows.findIndex((row) => row.section === "auftrag" && !row.code && inline.test(row.line));
+  if (at >= 0) { lines[at] = lines[at].replace(inline, (_, head) => `${head}${value}`); return; }
+  at = rows.findIndex((row) => !row.code && new RegExp(`^###?[ \\t]+${name}(?!\\p{L})`, "iu").test(row.line));
+  at = rows.findIndex((row, index) => index > at && row.line.trim());
+  lines[at] = lines[at].replace(/^[^\r]+/u, () => value);
+}
+
 // Die Reihenfolge der festen Abschnitte einer Rootwork-Karte; eigene Abschnitte stehen danach, vor Checkliste und Personenblock.
 const ROOTWORK = ["beschreibung", ...POINTS];
 const title = (name) => name[0].toUpperCase() + name.slice(1);
 
 /**
- * Trägt nach, was fehlt, und ändert keine vorhandene Zeile: `{ text, dazu }`. `dazu` nennt, was dazukam.
+ * Trägt nach, was fehlt, und ändert keine vorhandene Zeile außer einem Punkt, der zu wenig sagt (tooShort): `{ text, dazu }`. `dazu` nennt, was dazukam.
  * `belegt`: ob der Wortlaut nachweislich vom Menschen stammt; sonst zählt die Karte dadurch nicht als sein Auftrag. `nach`: die Karten, die vorher fertig sein müssen (leer: keine).
  */
 export function supplement(body, { werte = {}, zitat = "", plan = [], labels = [], belegt = false, nach = null }) {
@@ -185,6 +202,8 @@ export function supplement(body, { werte = {}, zitat = "", plan = [], labels = [
   const rootwork = isRootwork(body);
   const gaps = missing(body);
   const fill = gaps.punkte.filter((name) => oneLine(werte[name]));
+  const better = Object.entries(points(body)).filter(([name, text]) => tooShort(name, text) && oneLine(werte[name]) && !tooShort(name, oneLine(werte[name]))).map(([name]) => name);
+  for (const name of better) rewrite(lines, name, oneLine(werte[name]));
   const steps = gaps.plan ? plan.map(oneLine).filter(Boolean) : [];
   // Steht dort ein Wortlaut, der nicht zählt, kommt der belegte dahinter; sonst käme die Karte nie frei.
   const wanted = gaps.wortlaut || (belegt && !gaps.inSpec && !fromOwner(body, labels) && isOrder(zitat));
@@ -218,7 +237,7 @@ export function supplement(body, { werte = {}, zitat = "", plan = [], labels = [
     append(lines, "auftrag", [ADDED], cr);
     text = lines.join("\n");
   }
-  return { text, dazu: [...fill.map(title), ...(words.length ? ["Wortlaut"] : []), ...(steps.length ? [steps.length === 1 ? "1 Schritt" : `${steps.length} Schritte`] : []), ...(order ? ["Reihenfolge"] : [])] };
+  return { text, dazu: [...POINTS.filter((name) => fill.includes(name) || better.includes(name)).map(title), ...(words.length ? ["Wortlaut"] : []), ...(steps.length ? [steps.length === 1 ? "1 Schritt" : `${steps.length} Schritte`] : []), ...(order ? ["Reihenfolge"] : [])] };
 }
 
 /** Hängt Unterpunkte unter den Schritt in Zeile `zeile` (eingerückt, hinter seine vorhandenen Unterpunkte), ohne Zeile ans Ende des Plans. */

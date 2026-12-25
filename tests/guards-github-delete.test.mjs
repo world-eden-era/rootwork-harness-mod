@@ -46,7 +46,7 @@ const TABLE = [
   ["if true; then git push origin --delete x; fi", true], ["(cd a && git push origin :x)", true], ["GIT_TRACE=1 git push origin --delete x", true],
   ["env -u HOME git push origin --delete x", true], ["timeout 30 git push origin --delete x", true], ["Start-Process git -ArgumentList 'push','origin','--delete','x'", true],
   ["iex \"git push origin --delete x\"", true], ["cmd /c git push origin --delete x", true], ["pwsh -c \"& { git push origin --delete x }\"", true],
-  ["$out = git push origin --delete x", true], ["echo ok\ngit push origin --delete x", true], ["git push origin `\n --delete x", true],
+  ["$out = git push origin --delete x", true], ["SHA=$(git rev-parse HEAD~1); git push origin \"$SHA:main\"", false], ["LEER=; git push origin \"$LEER:main\"", true], ["N=$(git push origin --delete x)", true], ["echo ok\ngit push origin --delete x", true], ["git push origin `\n --delete x", true],
   // Die Schnittstelle von GitHub ohne gh und der Zweigwechsel in derselben Zeile
   ["curl -X DELETE https://api.github.com/repos/a/b", true], ["curl -XDELETE 'https://api.github.com/repos/a/b/issues/7'", true], ["Invoke-RestMethod -Method Delete -Uri https://api.github.com/repos/a/b/git/refs/heads/x", true], ["curl https://api.github.com/repos/a/b", false],
   ["git switch main && git push --force", true], ["git switch main && git switch -c neu && git push --force", false, "main"],

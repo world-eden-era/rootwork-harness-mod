@@ -1,15 +1,13 @@
 // Ob eine Karte gut genug ist, um danach zu arbeiten und zu prüfen. Nur, was sich ohne Modell sicher sagen lässt, nach den Kriterien von super-board (references/lint.md) und seinem
 // Leser für Abhängigkeiten (super-board-deps.sh); den Sinn prüft auf den Wegen von super-board vor dem Lauf „/super-board lint“.
-import { checklist, missing, points, section } from "./text.mjs";
+import { checklist, countWords as words, missing, OPEN, points, section, tooShort } from "./text.mjs";
 
-const PLACEHOLDER = /(?<![\p{L}\d])(?:TODO|TBD|FIXME|etc|usw|und so weiter|and so on)(?![\p{L}\d])|(?:\.\.\.|…)\s*$/iu;
 const VAGUE = /(?<!\p{L})(?:besser|schöner|schneller|moderner|modern|sauberer|hübscher|professioneller|übersichtlicher|ansprechend(?:er)?|ordentlich|schick|optimal(?:er)?|better|nicer|faster|cleaner|snappier|polished)(?!\p{L})/iu;
 // Eine Zahl, ein Zitat oder ein Name aus dem Code machen auch ein weiches Wort prüfbar.
 const MEASURED = /\d|`[^`]+`|„[^“]+“|"[^"]+"/u;
 /** So viele Kriterien sieht das Ticketformat von super-board je Karte vor (ticket-format.md: 2 bis 5). */
 const MANY = 5;
 
-const words = (text) => text.split(/\s+/u).filter((word) => /[\p{L}\d]/u.test(word)).length;
 const title = (name) => name[0].toUpperCase() + name.slice(1);
 const indent = (line) => /^\s*/u.exec(line)[0].length;
 
@@ -36,14 +34,14 @@ export function quality(body, { board = false } = {}) {
   if (gaps.punkte.length === 4) fehler.push("Der Auftrag fehlt (Problem, Intent, Goal, Scope).");
   else if (gaps.punkte.length) fehler.push(`Im Auftrag fehlt: ${gaps.punkte.map(title).join(", ")}.`);
   for (const [name, text] of Object.entries(gaps.inSpec ? {} : points(body))) {
-    if (text && (words(text) < 2 || PLACEHOLDER.test(text))) fehler.push(`${title(name)} „${text}“ sagt zu wenig.`);
+    if (tooShort(name, text)) fehler.push(`${title(name)} „${text}“ sagt zu wenig.`);
   }
   const steps = leaves(body);
   if (!steps.length) fehler.push("An der Karte steht kein Plan mit Schritten zum Abhaken.");
   for (const step of steps.filter((entry) => entry.blatt && !entry.done)) {
     const named = `Schritt ${step.nummer} „${step.text}“`;
     if (words(step.text) < 2 && !MEASURED.test(step.text)) fehler.push(`${named} sagt nicht, woran man sieht, dass er fertig ist.`);
-    else if (PLACEHOLDER.test(step.text)) fehler.push(`${named} lässt offen, was dazugehört.`);
+    else if (OPEN.test(step.text)) fehler.push(`${named} lässt offen, was dazugehört.`);
     else if (VAGUE.test(step.text) && !MEASURED.test(step.text)) hinweise.push(`${named} lässt sich nicht messen.`);
   }
   if (board) {

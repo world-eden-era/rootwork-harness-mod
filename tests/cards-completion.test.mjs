@@ -1,6 +1,7 @@
 // „karte liste --spalte“ und „karte ergaenzen“ gegen das Ersatz-GitHub: beide Kartenformen, nichts Vorhandenes geändert, nur der Zuständige.
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { quality } from "../mod/core/cards/quality.mjs";
 import { checklist, fromOwner, points } from "../mod/core/cards/text.mjs";
 import { setup } from "./cards-helpers.mjs";
 
@@ -44,6 +45,33 @@ test("ergaenzen an einer Karte des Harness trägt nur Fehlendes nach und ändert
   const again = await s.run(["karte", "ergaenzen", "1", "--intent", "Anders.", "--", "Noch ein Schritt"]);
   assert.match(again.satz, /nichts geändert\. Schon da und unverändert: Intent, Plan\./u);
   assert.equal(s.github.calls.filter((call) => call.startsWith("issue edit")).length, writes);
+});
+
+test("ergaenzen ersetzt einen Punkt, der zu wenig sagt; einen brauchbaren lässt es stehen", async (t) => {
+  for (const nl of ["\n", "\r\n"]) {
+    const s = setup(t, { settings: { harness: { arbeitsweg: "software" } } });
+    s.github.add({ body: ["## Auftrag", "**Problem:** Die Suche ist kaputt.", "", "**Intent:** TODO", "", "**Goal:** Treffer für jeden Namen.", "", "**Scope:** Suche", "", "## Acceptance Criteria", "- [ ] Drei Treffer erscheinen", "", "## Blocked by", "- None.", ""].join(nl), spalte: "Backlog" });
+    const before = s.github.issues.get(1).body;
+    assert.equal(quality(before).fehler.length, 2);
+    const short = await s.run(["karte", "ergaenzen", "1", "--scope", "Liste"]);
+    assert.match(short.satz, /nichts geändert\. „Liste“ sagt zu wenig für Scope: Schreib einen Satz/u);
+    const made = await s.run(["karte", "ergaenzen", "1", "--problem", "Etwas anderes ist es.", "--intent", "Man findet Einträge.", "--scope", "Nur die Suche."]);
+    assert.match(made.satz, /^Nachgetragen an Karte 1: Intent, Scope\. Schon da und unverändert: Problem\.$/u);
+    const body = s.github.issues.get(1).body;
+    assert.equal(body, before.replace("TODO", "Man findet Einträge.").replace("**Scope:** Suche", "**Scope:** Nur die Suche."));
+    assert.deepEqual(quality(body).fehler, []);
+  }
+  // Eine Karte aus Rootwork hat je Punkt einen Abschnitt.
+  const s = setup(t);
+  s.github.add({ body: ROOTWORK.replace("Die Suche findet nichts.", "Suche"), spalte: "Backlog" });
+  await s.run(["karte", "ergaenzen", "1", "--problem", "Die Suche findet nichts."]);
+  assert.equal(s.github.issues.get(1).body, ROOTWORK);
+});
+
+test("Eine Datei oder ein Ordner genügt als Scope", () => {
+  const card = (scope) => ["## Auftrag", "**Problem:** Die Suche ist kaputt.", "**Intent:** Man findet Einträge.", "**Goal:** Drei Treffer erscheinen.", `**Scope:** ${scope}`, "", "## Acceptance Criteria", "- [ ] Drei Treffer erscheinen", ""].join("\n");
+  for (const scope of ["src/x.mjs", "`suche.html`", "docs/"]) assert.deepEqual(quality(card(scope)).fehler, [], scope);
+  for (const scope of ["Suche", "TODO"]) assert.equal(quality(card(scope)).fehler.length, 1, scope);
 });
 
 test("Ein Agent macht durch das Nachtragen keine Karte zum Auftrag des Owners; ein Mensch schon", async (t) => {

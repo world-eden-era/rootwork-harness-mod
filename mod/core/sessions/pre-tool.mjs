@@ -3,10 +3,17 @@
 const CARDS = /(?:^|[\s"'/\\&;|(])(?:harness(?:\.cmd)?|cli\.mjs)["']?\s+(?:--\S+\s+(?:[^-\s]\S*\s+)?)*(?:karte|sitzung)\b/iu;
 const clean = (value) => String(value).replace(/[^\w:.@-]/gu, "");
 
+/** Was der Harness vor einen Kartenbefehl dieses Agenten setzt; "" bei der Sitzung selbst. */
+export function stamp(ctx, tool) {
+  if (!ctx.agent) return "";
+  const values = [["ROOTWORK_HARNESS_AGENT", clean(ctx.agent)], ...(ctx.agentType ? [["ROOTWORK_HARNESS_AGENT_TYP", clean(ctx.agentType)]] : [])];
+  return values.map(([name, value]) => (tool === "PowerShell" ? `$env:${name} = '${value}'; ` : `export ${name}='${value}'; `)).join("");
+}
+
 export function handle(input, ctx) {
   const command = input.tool_input?.command;
   if (!ctx.agent || typeof command !== "string" || !CARDS.test(command) || /^\s*(?:using\s|param\s*\()/iu.test(command)) return null;
-  const values = [["ROOTWORK_HARNESS_AGENT", clean(ctx.agent)], ...(ctx.agentType ? [["ROOTWORK_HARNESS_AGENT_TYP", clean(ctx.agentType)]] : [])];
-  const before = values.map(([name, value]) => (input.tool_name === "PowerShell" ? `$env:${name} = '${value}'; ` : `export ${name}='${value}'; `)).join("");
-  return { updatedInput: { ...input.tool_input, command: `${before}${command}` } };
+  const before = stamp(ctx, input.tool_name);
+  // Der automatische Modus verlangt den geänderten Befehl manchmal noch einmal, genau so (gemessen am 25.12.2026).
+  return command.startsWith(before) ? null : { updatedInput: { ...input.tool_input, command: `${before}${command}` } };
 }

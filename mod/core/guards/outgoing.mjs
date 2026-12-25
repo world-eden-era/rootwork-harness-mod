@@ -1,5 +1,5 @@
 // Was eine Auslieferung hinausträgt: welche Dateien, und zu welcher Karte ihre Commits gehören (gerufen von way.mjs). Nach jedem `git commit` merkt sich der Harness an der Sitzung, an welcher
-// Karte er entstand; so geht Angefangenes an der nächsten Karte nicht mit einer fertigen hinaus, auch wenn sein Bauer schon aufgehört hat, und eine fertige wartet nicht auf eine andere, die läuft.
+// Karte er entstand; nennt sein Betreff eine Karte, an der sie arbeitete („Suche gebaut (#12)“), gilt die. So geht Angefangenes an der nächsten Karte nicht mit einer fertigen hinaus, auch wenn sein Bauer schon aufgehört hat, und eine fertige wartet nicht auf eine andere, die läuft.
 // Ein Commit heißt hier nach der Zeit seines Verfassers und seinem Betreff: Beides behält er, wenn Git ihn umsetzt (rebase, cherry-pick), seine Prüfsumme nicht.
 // Grenze: Was ein Mensch, ein eigenes Skript oder ein anderer Rechner eincheckt, hat keinen Vermerk. Dann zählt wie bisher, wann die laufende Karte begann (way.mjs).
 import path from "node:path";
@@ -46,15 +46,19 @@ export async function handle(input, ctx) {
   for (const dir of dirs) {
     const projekt = projectOf(ctx.harness, dir);
     const record = store.read(ctx.harness, ctx.session);
+    if (!projekt) continue;
+    const mine = [...store.cardsOf(record), ...(record?.fertig ?? [])].filter((entry) => entry.projekt === projekt);
     // Festgehalten wird oft erst nach dem Abschluss.
-    const card = projekt && [cardRef(ctx, { folder: dir }), ...(record?.fertig ?? [])].find((entry) => entry?.projekt === projekt);
-    if (!card) continue;
+    const running = [cardRef(ctx, { folder: dir }), ...mine].find((entry) => entry?.projekt === projekt);
+    if (!running) continue;
+    // Halbes wird oft erst eingecheckt, wenn schon die nächste Karte läuft. Eine Nummer, an der diese Sitzung nie war, ist die eines Pull Requests.
+    const cardFor = (key) => { const named = [...key.matchAll(/(?<![\w/&])#(\d+)\b/gu)].map((match) => Number(match[1])); return mine.find((entry) => named.includes(entry.nummer)) ?? running; };
     const last = named.length ? [] : ((await lines(dir, "log", "-1", "--format=%H %ct")) ?? []).map((text) => text.split(" ")).filter(([, zeit]) => Number(zeit) * 1000 > Date.now() - FRESH_MS).map(([id]) => id);
     const found = [];
     for (const id of [...named, ...last]) {
       const [key] = (await lines(dir, "log", "-1", KEY, id)) ?? [];
       const files = key && await names(dir, "show", "--name-only", "--format=", "-z", id);
-      if (key) found.push({ key, projekt, nummer: files?.length && await onlySetUp(ctx, projekt, files.map((name) => path.resolve(workTree(dir), name))) ? null : card.nummer });
+      if (key) found.push({ key, projekt, nummer: files?.length && await onlySetUp(ctx, projekt, files.map((name) => path.resolve(workTree(dir), name))) ? null : cardFor(key).nummer });
     }
     const known = new Set((named.length ? [] : store.remembered(ctx.harness)).flatMap((entry) => entry.commits ?? []).map((entry) => entry.key));
     const fresh = found.filter((entry) => !known.has(entry.key));

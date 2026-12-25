@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
+import { pathToFileURL } from "node:url";
 import { handle as hook } from "../mod/core/hook.mjs";
 import { handle as way } from "../mod/core/guards/way.mjs";
 import { handle as remember } from "../mod/core/guards/outgoing.mjs";
@@ -14,6 +15,7 @@ import { knownTool } from "../mod/core/lib/tools.mjs";
 import { cardRef } from "../mod/core/sessions/index.mjs";
 import * as store from "../mod/core/sessions/store.mjs";
 import { setup } from "./cards-helpers.mjs";
+import { claude, said } from "./guards-helpers.mjs";
 import { git, makeRepo, source, write } from "./helpers.mjs";
 
 const file = (name, tool = "Write") => ({ tool_name: tool, tool_input: { file_path: name } });
@@ -290,6 +292,37 @@ test("Laufen zwei Karten zugleich, geht die fertige hinaus, solange von der ande
   assert.match(await push("git push origin zwei:main") ?? "", /Karte 2.*noch 2 Schritte offen/u);
 });
 
+test("Die Nummer im Betreff geht vor: Halbes und Fertiges zählt zu seiner Karte, auch wenn beim Einchecken schon eine andere läuft", async (t) => {
+  const s = await twoCards(t);
+  await s.run(["karte", "beginnen", "2"]);
+  await s.run(s.karte());
+  await s.frei(3);
+  await s.run(["karte", "beginnen", "3"]);
+  await s.commit("Links angefangen (#2)");
+  await s.commit("Rechts gebaut (#3)");
+  await s.commit("Nachgezogen (#1)");
+  await s.commit("Wie im Pull Request (#77)");
+  await s.commit("Ohne Nummer");
+  const marks = store.read(s.harness, "s-1").commits.map(({ key, nummer }) => [key.replace(/^\d+ /u, ""), nummer]);
+  assert.deepEqual(marks, [["Ohne Nummer", 3], ["Wie im Pull Request (#77)", 3], ["Nachgezogen (#1)", 1], ["Rechts gebaut (#3)", 3], ["Links angefangen (#2)", 2], ["eins.html", 1]]);
+  await s.run(["karte", "haken", "3", "1", "2"]);
+  assert.match(await s.asks("git push origin main") ?? "", HALF, "Karte 3 ist fertig, Karte 2 nicht");
+});
+
+test("Folgt Claude dem Rat der Sperre, gilt das Ja der Person noch: Angehaltenes verbraucht es nicht", async (t) => {
+  const s = await twoCards(t);
+  git(s.dir, "remote", "set-url", "origin", "https://github.com/acme/alpha.git");
+  await s.run(["karte", "beginnen", "2"]);
+  await s.commit("zwei.html");
+  const protocol = path.join(s.base, "protokoll.jsonl");
+  // Die Karten kommen aus dem Ersatz-GitHub, alles andere läuft wie beim echten Hook.
+  const load = async (file) => { const module = await import(pathToFileURL(file).href); return { handle: (input, ctx) => module.handle(input, { ...s.ctx({ cwd: ctx.cwd }), booking: ctx.booking }) }; };
+  write(protocol, [claude("Soll ich auf main hochladen?"), said("Ja, lade Karte 1 auf main hoch.")].map((entry) => JSON.stringify(entry)).join("\n"));
+  const push = async (line, id) => (await hook({ hook_event_name: "PreToolUse", session_id: "s-1", cwd: s.dir, transcript_path: protocol, tool_use_id: id, ...shell(line) }, { env: { ROOTWORK_HARNESS_DEV: "1", ROOTWORK_HARNESS_DIR: s.harness }, load }))?.hookSpecificOutput?.permissionDecisionReason ?? null;
+  assert.match(await push("git push origin main", "t-1") ?? "", /An der Karte 2 sind noch 2 Schritte offen.*nenn im Befehl den letzten Commit davor \(„git push origin <Commit>:main“\)/u);
+  assert.equal(await push(`git push origin ${s.first}:main`, "t-2"), null);
+});
+
 test("Nach einem stillen Commit zählt der frische letzte; ein zweiter Aufruf ordnet nichts um", async (t) => {
   const s = await twoCards(t);
   await s.run(["karte", "beginnen", "2"]);
@@ -416,4 +449,5 @@ test("der Harness setzt vor jeden Kartenbefehl eines Agenten, wer ihn gibt", () 
   assert.equal(seen("git status"), null);
   assert.equal(seen("node core/cli.mjs karte beginnen 3", "Bash", { agent: null }), null, "die Sitzung selbst braucht kein Kennzeichen");
   assert.doesNotMatch(seen("harness karte liste", "Bash", { agent: "x'; rm -rf /; '" }).command, /rm -rf/u, "nichts aus der Kennung wird ausgeführt");
+  for (const tool of ["Bash", "PowerShell"]) assert.equal(seen(seen("harness karte liste", tool).command, tool), null, "schickt Claude den Befehl schon so, bleibt er, wie er ist");
 });
