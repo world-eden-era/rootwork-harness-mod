@@ -178,7 +178,7 @@ async function projects(ctx) {
 
 /** Was „konto check“ darüber hinaus als Fehler kennt; Anschluss, Git-Angaben und die Anmeldungen des Profils stehen schon oben. */
 function accountErrors({ harness, env }) {
-  const covered = new Set(["NICHT_GEBUNDEN", "ABWEICHUNG", "GIT_ANGABEN", "PROFIL_ANMELDUNG", "KONTEN", "REGISTER", "REGISTER_JSON"]);
+  const covered = new Set(["NICHT_GEBUNDEN", "ABWEICHUNG", "GIT_ANGABEN", "NIEMAND_ANGEMELDET", "PROFIL_ANMELDUNG", "KONTEN", "REGISTER", "REGISTER_JSON"]);
   const checked = pruefen(harness, { env });
   return checked.befunde.filter((entry) => entry.stufe === "fehler" && !covered.has(entry.code)).map((entry, index) => point(`konto-${entry.code.toLowerCase().replaceAll("_", "-")}${index ? `-${index + 1}` : ""}`, "fehler", `Konten: ${entry.text}`,
     ownCommand(harness, entry.text.includes("konto bind") && checked.konto ? ["konto", "bind", "--konto", checked.konto] : ["konto", "check"])));

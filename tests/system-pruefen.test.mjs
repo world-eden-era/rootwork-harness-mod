@@ -60,6 +60,13 @@ test("Fehlen Anschluss, Profil oder Git-Schutz, sagt die Selbstprüfung es und n
   assert.equal(after["git-schutz"], undefined);
 });
 
+test("Ist noch niemand angemeldet, steht das einmal da, nicht zweimal in anderen Worten", (t) => {
+  const { box } = ready(t);
+  fs.rmSync(path.join(box.harness, ".accounts"), { recursive: true, force: true });
+  const ran = command(box, ["rechner", "pruefen"]);
+  assert.equal(ran.text.match(/noch niemand angemeldet/gu)?.length, 1, ran.text);
+});
+
 test("Braucht der Weg eines Projekts super-board und es fehlt dort, nennt die Selbstprüfung alle diese Projekte und den Befehl", async (t) => {
   const { box } = ready(t);
   for (const id of ["zwei", "drei"]) makeRepo(path.join(box.harness, "user-projects", id));
