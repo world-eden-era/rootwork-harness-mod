@@ -14,7 +14,7 @@ import { eingerichtet } from "./update-helpers.mjs";
 const skip = process.features.typescript ? false : "Dieses Node liest kein TypeScript.";
 const KERN = skip ? null : (await import("../mod/tests/kern.ts")).KERN;
 
-const PUNKTE = ["git-name-person", "roadmap-adresse"];
+const PUNKTE = ["git-name-person", "rootwork-adresse"];
 const DIENSTE = ["github", "claude", "vercel"];
 const inTagen = (count) => ({ expiresAt: Math.floor((Date.now() + count * 86_400_000 + 3_600_000) / 1000) });
 
@@ -59,7 +59,7 @@ test("Die Antworten in den Tests des Fensters sind die des Kerns", { skip }, asy
   await rufe(["konto", "login", "vercel", "--konto", "kunde"]);
   await rufe(["repo", "so-lassen"]);
   await rufe(["rechner", "anschliessen", "--git-name", "Erika Muster", "--git-email", "erika@example.invalid"]);
-  await rufe(["rechner", "anschliessen", "--roadmap", "https://roadmap.example/"]);
+  await rufe(["rechner", "anschliessen", "--rootwork", "https://rootwork.example/"]);
   command(box, ["rechner", "pruefen"]);
   assert.equal(command(box, ["aktualisierung", "jetzt"]).ok, true);
   const danach = stand();

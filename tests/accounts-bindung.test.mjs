@@ -88,6 +88,14 @@ test("konto check: eine nicht angeschlossene Anmeldung und fehlende Git-Angaben 
   assert.deepEqual(after.daten.befunde.filter((entry) => entry.stufe === "fehler"), []);
 });
 
+test("konto check und Selbstprüfung sind sich einig: Ist niemand angemeldet, ist das in beiden ein Fehler", (t) => {
+  const h = makeHarness(t);
+  const checked = h.cli(["konto", "check"]);
+  assert.equal(checked.ausgang, 1, checked.satz);
+  assert.match(checked.daten.befunde.find((entry) => entry.code === "NIEMAND_ANGEMELDET").text, /ist noch niemand angemeldet\..*konto login github --konto person$/u);
+  assert.ok(h.cli(["rechner", "pruefen"]).daten.punkte.some((entry) => entry.id === "anmeldung-fehlt" && entry.stufe === "fehler"));
+});
+
 test("konto check und Selbstprüfung sind sich einig: Fehlt die Anmeldung, die das gewählte Zugangs-Profil nennt, ist das in beiden ein Fehler, und nur einer", (t) => {
   const h = makeHarness(t);
   logins(h.harness, "person", { gh: "probe-konto", claude: true });
@@ -101,6 +109,15 @@ test("konto check und Selbstprüfung sind sich einig: Fehlt die Anmeldung, die d
   assert.match(errors[0].text, /„Person“ nennt für GitHub das Konto person; dort ist niemand angemeldet.*konto login github --konto person$/u);
   const named = h.cli(["rechner", "pruefen"]).daten.punkte.filter((entry) => entry.satz.includes("dort ist niemand angemeldet"));
   assert.deepEqual(named.map((entry) => [entry.id, entry.stufe]), [["profil-github", "fehler"]]);
+  // Abgelaufen ist so gut wie nicht angemeldet, und auch das steht nur einmal da.
+  logins(h.harness, "person", { gh: "probe-konto" });
+  write(path.join(h.harness, ".accounts", "person", "claude", ".credentials.json"), { claudeAiOauth: { accessToken: "ausgedacht", refreshToken: "ausgedacht", expiresAt: Date.now() - 3 * 86_400_000, refreshTokenExpiresAt: Date.now() - 2 * 86_400_000 } });
+  const ended = h.cli(["konto", "check"]);
+  assert.deepEqual(ended.daten.befunde.filter((entry) => /Claude/u.test(entry.text) && entry.stufe !== "hinweis").map((entry) => [entry.code, entry.stufe]), [["PROFIL_ANMELDUNG", "fehler"]], JSON.stringify(ended.daten.befunde));
+  const checkedToo = h.cli(["rechner", "pruefen"]);
+  assert.notEqual(checkedToo.ausgang, 0, checkedToo.satz);
+  assert.match(checkedToo.text, /Die Anmeldung bei Claude im Konto person ist abgelaufen\..*\n?.*konto login claude --konto person/u);
+  fs.rmSync(path.join(h.harness, ".accounts", "person", "gh"), { recursive: true });
   // Wer nach einem anderen Konto fragt, hört nur von diesem.
   assert.deepEqual(h.cli(["konto", "check", "--konto", "firma"]).daten.befunde.filter((entry) => entry.code === "PROFIL_ANMELDUNG"), []);
 });

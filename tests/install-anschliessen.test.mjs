@@ -134,6 +134,8 @@ test("„ready“ aus einem alten Harness daneben kommt nicht mit; der Satz dazu
   const first = installer(box, ["install"]);
   assert.equal(settingsOf(box).harness?.ready, undefined);
   assert.equal(first.daten.hinweise.filter((note) => /„ready“ des alten Harness \(agenten\) wird nicht übernommen\. Hier gilt: Nach Ready ziehst du die Karte selbst/u.test(note)).length, 1, JSON.stringify(first.daten.hinweise));
+  // Der Befehl darin meint das eingerichtete Plugin, nicht den Ordner, aus dem eingerichtet wurde: Der gehört zu keinem Harness.
+  assert.ok(first.daten.hinweise.some((note) => note.includes(`${box.harness.replaceAll("\\", "/")}/.rootwork-harness/plugin/rootwork-harness/core/cli.mjs" einstellung setzen --feld ready`)), JSON.stringify(first.daten.hinweise));
   assert.equal(installer(box, ["install"]).daten.hinweise.some((note) => note.includes("„ready“")), false);
 
   // So hat es die vorige Fassung hinterlassen.

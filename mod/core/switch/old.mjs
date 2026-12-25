@@ -7,8 +7,9 @@ import { ghBenutzerLesen } from "../accounts/env.mjs";
 import { COLUMNS } from "../lib/defaults.mjs";
 import { comparable, damageOf, isDirectory, isFile, readJson, readText } from "../lib/files.mjs";
 import { HarnessError } from "../lib/result.mjs";
-import { OLD_FILES, terminalCommand } from "../lib/root.mjs";
+import { OLD_FILES } from "../lib/root.mjs";
 import { readOwn, settingsFile, value } from "../lib/settings.mjs";
+import { ownCommand } from "../system/words.mjs";
 import { hooksDir } from "../update/repos.mjs";
 import { backupsOf } from "./record.mjs";
 
@@ -154,7 +155,7 @@ export function readOld(old, harness = old.ordner) {
   return { felder, ready: karten.ready ?? null, rootwork: [text(firm.rootworkUrl), text(both("rootwork").adresse)].find((entry) => ADDRESS.test(entry ?? "")) ?? null, fremd: [...dropped, ...strange, ...privacy] };
 }
 /** Der Satz zu „ready“: Es stammt aus einer Zeit mit anderen Wegen und ließe Karten ohne den Menschen beginnen, darum kommt es nicht mit. "" ohne den alten Wert, oder wenn hier schon jemand gewählt hat. */
-export const readyWords = (harness, { ready }) => (ready === null || readOwn(harness).harness?.ready !== undefined ? "" : `Die Einstellung „ready“ des alten Harness (${ready}) wird nicht übernommen. Hier gilt: Nach Ready ziehst du die Karte selbst; nur auf dem einfachen Weg genügt dein Auftrag im Chat. Soll Claude Karten mit deinem Wortlaut selbst beginnen dürfen, stellst du es um mit: ${terminalCommand(["einstellung", "setzen", "--feld", "ready", "--wert", "herkunft"])}`);
+export const readyWords = (harness, { ready }) => (ready === null || readOwn(harness).harness?.ready !== undefined ? "" : `Die Einstellung „ready“ des alten Harness (${ready}) wird nicht übernommen. Hier gilt: Nach Ready ziehst du die Karte selbst; nur auf dem einfachen Weg genügt dein Auftrag im Chat. Soll Claude Karten mit deinem Wortlaut selbst beginnen dürfen, stellst du es um mit: ${ownCommand(harness, ["einstellung", "setzen", "--feld", "ready", "--wert", "herkunft"])}`);
 /** Nur die Einstellungen als Felder des neuen Harness. */
 export const oldSettings = (harness) => readOld({ ordner: harness, ort: "hier" }).felder;
 

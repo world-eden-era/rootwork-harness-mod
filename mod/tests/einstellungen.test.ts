@@ -3,7 +3,7 @@ import { expect } from 'claude-code/testing'
 
 import { W, zeitpunkt } from '../hooks/woerter'
 import { gibt, mitSchluessel, textVon, textZeilen } from './baum'
-import { LOKAL, SITZUNG } from './beispiel'
+import { LOKAL, SITZUNG, leereEbene } from './beispiel'
 import { befehle, kopie, mit, oeffne, starte, text, zuReiter } from './welt'
 import { test } from './zeit'
 
@@ -367,6 +367,32 @@ test('Einstellungen: wo die Modelle gelten, steht dabei und lässt sich für den
       'einstellung setzen --feld agenten.bauer.schwer --wert claude-sonnet --ebene projekt --projekt rootwork-harness-mod',
     ].map(mit),
   )
+  await ui.unmount()
+})
+
+test('Einstellungen: eine Sitzung ohne eigene Wahl läuft mit dem, was in Claude gewählt ist; das steht dort und nicht der Wert von oben', async ($, on) => {
+  const w = await starte($, on)
+  const ui = await oeffne($, w)
+  await zuReiter(ui, 'einstellungen')
+  expect(textZeilen(mitSchluessel(await ui.drawn(), 'agenten-einsatz'))).toContain(W.einstellungen.eigeneModelle)
+  await ui.press({ key: 'ebene-sitzung' })
+  // Die Sitzung des Fensters ist ein Bauer; für die Typen, die sie nur startet, gilt weiter, was der Harness einsetzt.
+  const zeilen = async (typ: string) => textZeilen(mitSchluessel(await ui.drawn(), `agent-${typ}`))
+  expect((await zeilen('bauer')).filter(z => z === W.einstellungen.giltClaude).length).toBe(2)
+  expect(await zeilen('pruefer')).not.toContain(W.einstellungen.giltClaude)
+  await ui.unmount()
+})
+
+test('Einstellungen: eine eigene Wahl für diese Sitzung gilt; beim Modell steht dann sie da, beim Aufwand weiter Claude', async ($, on) => {
+  const lokal = kopie(LOKAL)
+  const eigen = leereEbene()
+  eigen.agenten.bauer.modell = 'claude-opus'
+  lokal.werte.sitzungen[SITZUNG] = { ...eigen, projekt: 'rootwork-harness-mod' }
+  const w = await starte($, on, { lokal })
+  const ui = await oeffne($, w)
+  await zuReiter(ui, 'einstellungen')
+  await ui.press({ key: 'ebene-sitzung' })
+  expect(textZeilen(mitSchluessel(await ui.drawn(), 'agent-bauer')).filter(z => z === W.einstellungen.giltClaude).length).toBe(1)
   await ui.unmount()
 })
 

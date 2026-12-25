@@ -214,11 +214,16 @@ test("Auf „Direkt“ hört eine Sitzung nur einen Weg: Sie erledigt auch eine 
   assert.match(chosen.text, /es gilt der direkte Weg.*Das gilt auch für eine Karte mit einem Etikett weg:…/u);
   const started = await s.run(["karte", "beginnen", "1", "--projekt", "alpha"], { cwd: s.harness });
   assert.match(started.satz, /\. Direkter Weg, getestet und geprüft nach: Software-Weg\./u);
+  assert.match((await s.run(["karte", "zeigen", "1", "--projekt", "alpha"], { cwd: s.harness })).text, /^Weg: Direkter Weg, getestet und geprüft nach: Software-Weg$/mu, "wer nachsieht, liest dasselbe");
+  const eingestellt = async () => (await s.run(["einstellung", "zeigen", "--feld", "arbeitsweg"], { cwd: s.harness })).satz;
+  assert.doesNotMatch(await eingestellt(), /An Karte/u);
   const said = s.start({ source: "compact" });
   assert.match(said, /Hier gilt der direkte Weg .*Das gilt auch für eine Karte mit einem Etikett weg:…; das Etikett sagt dann nur, wie sie getestet und geprüft wird/u);
   assert.doesNotMatch(said, /gilt für sie das Etikett/u);
   // Ohne diese Wahl geht das Etikett vor, wie bisher; wer sie zurücknimmt, erfährt auch das.
   await setField(s.harness, { ebene: "sitzung", id: "s-1", feld: "arbeitsweg", wert: null });
+  await store.update(s.harness, "s-1", (record) => { record.karten[0].weg = "software"; });
+  assert.match(await eingestellt(), /erweitert \(eingestellt .*\)\. An Karte 1 gilt aber: Software-Weg \(Etikett\)$/u);
   assert.match(s.say({ prompt: "Weiter" }), /Trägt eine Karte ein Etikett weg:…, gilt für sie das Etikett/u);
   assert.match(s.start({ session_id: "s-2" }), /Trägt eine Karte ein Etikett weg:…, gilt für sie das Etikett/u);
 });

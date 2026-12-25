@@ -14,7 +14,7 @@ import { addHelpers, helpersMissing } from "./helpers.mjs";
 import { agentAccount, localLogin, sharedAccount } from "./identity.mjs";
 import { addSource, applyLocal, boardFile, exclude, localValues, removeLocal, unexclude } from "./local.mjs";
 import { original } from "./originals.mjs";
-import { emptyRecord, note, snapshot, undo } from "./record.mjs";
+import { emptyRecord, note, snapshot, undo, unsaved, unsavedSentence } from "./record.mjs";
 import { install, missingTools, pinOf } from "./super-board.mjs";
 
 const PACK_SKILLS = ["super-board", "super-build", "super-qa", "super-review", "super-collect", "visual", "git-sync", "ui-refine-loop", "pr-security-review"];
@@ -174,6 +174,19 @@ export async function ensure(ctx, id) {
   catch (error) { return { satz: `Dieser Weg braucht super-board, und es ist noch nicht eingerichtet: ${error.message} Danach: harness software einrichten --projekt ${id}`, fehlt: error.message }; }
 }
 
+/** Für die Selbstprüfung: die Projekte, in denen Dateien der Einrichtung noch nicht eingecheckt sind, als [{ id, dir, satz }]. */
+export async function unsavedSetups(ctx) {
+  let known = [];
+  try { known = fs.readdirSync(recordDir(ctx)).filter((name) => name.endsWith(".json")).map((name) => name.slice(0, -5)).sort(); } catch { /* noch nirgends eingerichtet */ }
+  const found = [];
+  for (const id of known) {
+    const dir = projectDir(ctx.harness, ctx.settings, id);
+    const satz = isDirectory(dir) ? unsavedSentence(await unsaved(dir, readJson(recordFile(ctx, id)))) : null;
+    if (satz) found.push({ id, dir, satz });
+  }
+  return found;
+}
+
 async function manual(ctx, args) {
   const found = await original(ctx, args._?.[0]);
   return { ...done(`Lies diese Datei ganz und richte dich danach: ${found.datei}`, found), text: found.datei };
@@ -188,8 +201,10 @@ async function status(ctx, args) {
   const steps = version ? correct(dir, { write: false }) : [];
   const missing = steps.filter((step) => step.art !== "schon");
   if (missing.length) sentences.push(`Nicht gesetzt sind: ${missing.map((step) => step.name).join(", ")}.`);
+  const files = await unsaved(dir, readJson(recordFile(ctx, id)));
+  if (files.length) sentences.push(unsavedSentence(files));
   sentences.push(...seat(ctx, { dir, agent }), ...open(ctx, { id, dir, board, who: await login(ctx, id), agent }));
-  return { ...done(sentences.join(" "), { projekt: id, fassung: version, korrekturen: steps, agentenkonto: agent || null, board: board?.slug ?? null }), text: sentences.join("\n") };
+  return { ...done(sentences.join(" "), { projekt: id, fassung: version, ungesichert: files.length, korrekturen: steps, agentenkonto: agent || null, board: board?.slug ?? null }), text: sentences.join("\n") };
 }
 
 async function remove(ctx, args) {

@@ -2,7 +2,7 @@
 import { done } from "../lib/result.mjs";
 import { bauen, stand, zeigen } from "./index.mjs";
 
-const wohin = (adresse) => adresse ? `Veröffentliche die Datei unter ${adresse}.` : "Nach dem ersten Veröffentlichen gehört die Adresse der Seite in die Einstellung roadmap.adresse.";
+const wohin = (adresse) => `Veröffentlicht ist damit nichts${adresse ? `; die geteilte Seite (${adresse}) bleibt, wie sie ist, bis der Mensch sie erneuern lässt` : ""}.`;
 
 export const commands = {
   bauen: {

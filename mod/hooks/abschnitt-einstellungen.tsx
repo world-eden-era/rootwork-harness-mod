@@ -13,7 +13,7 @@ import { zeichneEintragen } from './abschnitt-projekt'
 import { fensterBreite, imAbschnitt, imFeld } from './breite'
 import { type Geltend, type Ziel, boardProjekt, eigene, geltend, geltendAgent, profilAm, projektDerSitzung, softwareWeg, vonOben, zielDerWahl } from './erbe'
 import { aendern, anmelden, einstellen, einstellenHarness, neuLaden, pruefeBoard } from './harness'
-import { andereSitzung } from './modell'
+import { andereSitzung, modellTyp } from './modell'
 import { type RasterEintrag, zeichneRaster } from './raster'
 import { ABSCHNITT_BOX, ABSTAND, FELD_BOX, HINWEIS_STIL, MIN_BREITE, SCHRIFT, WARN_BOX, dienstStil } from './stil'
 import { knopf, symbolFuer, titel, zustandsZeile } from './symbole'
@@ -388,6 +388,13 @@ export async function zeichneEinstellungen($: EngineInterface, e: RenderInput<'P
 
   // „Agententypen“: wo diese Modelle gelten (nur Ebene Harness wählbar), dann je Typ ein Feld mit Modell und Aufwand; der Bauer hat dazu ein Modell für leichte und eines für schwere Karten.
   const modelle = lokal.modelle.map(m => ({ value: m.wert, label: m.name }))
+  // Der Typ, als der die gewählte Sitzung selbst läuft: Ohne eigene Wahl gilt für sie, was in Claude gewählt ist (hooks/modell.ts).
+  const selbst = ziel.ebene === 'sitzung' && werte.modellEinsetzen !== 'alle' ? modellTyp(lokal.sitzungen.find(s => s.id === ziel.sitzung)?.agententyp ?? 'orchestrator') : null
+  const zeileSelbst = (
+    <Text {...klein} wrap="wrap">
+      {W.einstellungen.giltClaude}
+    </Text>
+  )
   const typen: RasterEintrag[] = AGENTEN.map(typ => {
     const g = geltendAgent(lokal, ziel, typ)
     const obenModell = vonOben<string>(lokal, ziel, x => x.agenten[typ].modell)
@@ -414,7 +421,7 @@ export async function zeichneEinstellungen($: EngineInterface, e: RenderInput<'P
     return feld(`agent-${typ}`, () => [
       <Text weight={SCHRIFT.name}>{W.agent[typ]}</Text>,
       modellWahl('modell', W.einstellungen.modell, eigenesModell, obenModell.wert),
-      zeileGilt(modellName(g.modell.wert), g.modell),
+      typ === selbst && eigenesModell == null ? zeileSelbst : zeileGilt(modellName(g.modell.wert), g.modell),
       ...(typ === 'bauer'
         ? SCHWEREN.flatMap(schwere => {
             const gilt = geltendAgent(lokal, ziel, typ, schwere).modell
@@ -438,7 +445,7 @@ export async function zeichneEinstellungen($: EngineInterface, e: RenderInput<'P
       ) : (
         <Text {...klein}>{W.einstellungen.ohneAufwand}</Text>
       ),
-      mitAufwand && zeileGilt(g.aufwand.wert === null ? W.einstellungen.keinWert : W.aufwand[g.aufwand.wert], g.aufwand),
+      mitAufwand && (typ === selbst && eigenerAufwand == null ? zeileSelbst : zeileGilt(g.aufwand.wert === null ? W.einstellungen.keinWert : W.aufwand[g.aufwand.wert], g.aufwand)),
     ])
   })
   const agenten: RasterEintrag[] = [
@@ -452,6 +459,9 @@ export async function zeichneEinstellungen($: EngineInterface, e: RenderInput<'P
       ),
       <Text key="agenten-einsatz-satz" {...klein} wrap="wrap">
         {W.einstellungen.einsatzSatz[werte.modellEinsetzen]}
+      </Text>,
+      <Text key="agenten-eigene" {...klein} wrap="wrap">
+        {W.einstellungen.eigeneModelle}
       </Text>,
     ]),
     ...(lokal.modelle.length > 0

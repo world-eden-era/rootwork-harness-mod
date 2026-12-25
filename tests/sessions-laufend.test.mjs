@@ -63,6 +63,11 @@ test("Eine Sitzung, deren Prozess nachweislich noch läuft, bleibt auch nach lan
   // Zuletzt gesehen, bevor es diesen Prozess gab: Es war ein anderer.
   write(store.fileOf(s.harness, "s-ruhig"), { ...store.read(s.harness, "s-ruhig"), prozessGesehen: Date.now() - 60 * MINUTE });
   assert.deepEqual(list(s.ctx()), []);
+  // Abgestürzt vor zehn Minuten, und Windows hat die Nummer schon neu vergeben: Darauf wartet niemand eine halbe Stunde. Was sich eben noch gemeldet hat, wird nicht nachgesehen.
+  for (const [minutes, running] of [[10, []], [1, ["s-ruhig"]]]) {
+    silent(s, "s-ruhig", minutes);
+    assert.deepEqual(list(s.ctx()).map((row) => row.id), running, `${minutes} Minuten still`);
+  }
   // In einem Prozess läuft höchstens eine Sitzung: die, die sich zuletzt daraus gemeldet hat.
   s.hook({ hook_event_name: "SessionStart", session_id: "s-ruhig" }, { cwd: s.dir });
   s.hook({ hook_event_name: "SessionStart", session_id: "s-neu" }, { cwd: s.dir });

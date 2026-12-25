@@ -103,6 +103,33 @@ test("Fehlt die Aufzeichnung der Umstellung, sagt der Harness, wo die Sicherung 
   assert.deepEqual(points(box, "umstellung-verloren"), []);
 });
 
+test("Liegt ein Teil des alten Harness hier und der Rest in der Sicherung, sagt der Stand genau das; beide genannten Befehle führen ans Ziel", (t) => {
+  for (const [befehl, ziel] of [["einschalten", /^Dieser Ordner ist auf den neuen Harness umgestellt\./u], ["zurueck", /^In diesem Ordner läuft noch der alte Harness/u]]) {
+    const { box, at } = oldHarness(t);
+    command(box, ["umstellung", "einschalten"]);
+    // So bleibt es liegen, wenn das Umstellen oder das Zurückstellen mittendrin endet.
+    const [part] = read(path.join(base(box), "umstellung.json")).umzuege;
+    fs.mkdirSync(path.dirname(at(...part.pfad.split("/"))), { recursive: true });
+    fs.renameSync(path.join(base(box), part.sicherung, ...part.pfad.split("/")), at(...part.pfad.split("/")));
+    const half = command(box, ["umstellung", "stand"]);
+    assert.match(half.satz, /^Die Umstellung ist nur halb fertig: .*umstellung einschalten.*umstellung zurueck/u);
+    assert.doesNotMatch(half.satz, /halten sich Sperren|ist auf den neuen Harness umgestellt/u);
+    assert.equal(command(box, ["umstellung", befehl]).ok, true, befehl);
+    assert.match(command(box, ["umstellung", "stand"]).satz, ziel, befehl);
+  }
+});
+
+test("Was seit dem Umstellen an derselben Stelle neu entstand, liegt nach dem Zurückstellen da, wo der Satz es nennt", (t) => {
+  const { box, at } = oldHarness(t);
+  command(box, ["umstellung", "einschalten"]);
+  const part = read(path.join(base(box), "umstellung.json")).umzuege.find((entry) => fs.statSync(path.join(base(box), entry.sicherung, ...entry.pfad.split("/"))).isFile());
+  write(at(...part.pfad.split("/")), "neu vom Menschen\n");
+  const back = command(box, ["umstellung", "zurueck"]);
+  const place = /neu entstanden ist, liegt jetzt daneben: (.+?)\. ?(?:Der neue|$)/u.exec(back.satz)?.[1];
+  assert.equal(fs.readFileSync(place, "utf8"), "neu vom Menschen\n", back.satz);
+  assert.notEqual(fs.readFileSync(at(...part.pfad.split("/")), "utf8"), "neu vom Menschen\n");
+});
+
 test("Liegt eine Datei in zwei Sicherungen und fehlt die Aufzeichnung, rät der Harness nicht: Er sagt, was von Hand zu tun ist, und das hilft", (t) => {
   const { box, at } = oldHarness(t);
   const before = theirs(box.harness);

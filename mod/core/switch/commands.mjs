@@ -36,7 +36,8 @@ export const commands = {
       const old = oldOf(ctx.harness);
       const extra = await compared(ctx, old);
       const words = found.alterHarnessAktiv ? steeringWords(steering(ctx.harness)) : "";
-      const sentence = found.alterHarnessAktiv
+      const sentence = found.halb ? `Die Umstellung ist nur halb fertig: Ein Teil des alten Harness liegt in diesem Ordner, der Rest in der Sicherung. Verloren ist nichts. Fertig umstellen: ${terminalCommand(["umstellung", "einschalten"])} Ganz zurück zum alten: ${terminalCommand(["umstellung", "zurueck"])}`
+        : found.alterHarnessAktiv
         ? words ? `In diesem Ordner läuft noch der alte Harness (${words}). Solange halten sich Sperren und Regeln des neuen zurück.` : "In diesem Ordner liegt noch der alte Harness; er steuert nichts mehr."
         : found.umgestellt ? "Dieser Ordner ist auf den neuen Harness umgestellt." : "Hier läuft kein alter Harness.";
       const place = old && old.ort !== "hier" ? ` Der alte Harness liegt ${PLACE[old.ort]}: ${placesOf(old).join(" und ")}.` : "";
@@ -92,7 +93,7 @@ export const commands = {
       const strange = isOldHarness(ctx.harness) ? ownFiles(ctx.harness) : [];
       const check = strange.length ? ` Der neue Harness bleibt daneben eingerichtet. Prüft sich der alte selbst (doctor), meldet er darum unbekannte Einträge in .rootwork-harness: ${strange.join(", ")}. Sie gehören dem neuen, dem alten fehlt nichts. Ganz weg nimmt den neuen: ${uninstallCommand(ctx.harness)}` : "";
       const kept = result.neuGebaut ? ` ${NO_RECORD.replace("fehlt", "fehlte")} Der Harness hat die Sicherung neu zugeordnet; Einstellungen, die er beim Umstellen übernommen hatte, sind darum geblieben.` : "";
-      const aside = result.beiseite.length ? ` Was seither an derselben Stelle neu entstanden ist, liegt jetzt in der Sicherung: ${result.beiseite.join(", ")}.` : "";
+      const aside = result.beiseite.length ? ` Was seither an derselben Stelle neu entstanden ist, liegt jetzt daneben: ${result.beiseite.join(", ")}.` : "";
       return done(`Zurückgestellt: Der alte Harness läuft in diesem Ordner wieder. Neue Sitzungen arbeiten mit ihm.${aside}${kept}${check}`, result);
     },
   },

@@ -114,8 +114,8 @@ test('Kern: fehlt der Selbstprüfung eine Angabe, trägt der Mensch sie im Fenst
   expect(befehle(w.log)).toEqual(['rechner anschliessen --git-name Erika Muster --git-email erika@example.invalid', 'rechner pruefen'].map(mit))
   expect(await text(ui)).toContain('Git-Angaben für das Konto person: Erika Muster, erika@example.invalid.')
   // Bei einer einzigen Angabe genügt die Eingabetaste.
-  await ui.input({ key: 'angabe-roadmap-adresse-roadmap', text: 'https://roadmap.example/' })
-  expect(befehle(w.log)).toEqual(['rechner anschliessen --roadmap https://roadmap.example/', 'rechner pruefen'].map(mit))
+  await ui.input({ key: 'angabe-rootwork-adresse-rootwork', text: 'https://rootwork.example/' })
+  expect(befehle(w.log)).toEqual(['rechner anschliessen --rootwork https://rootwork.example/', 'rechner pruefen'].map(mit))
   Object.assign(w.stand.lokal, kopie(KERN.danach))
   await ui.press({ key: 'harness-pruefen' })
   expect(await text(ui)).toContain(W.harness.pruefungOk)

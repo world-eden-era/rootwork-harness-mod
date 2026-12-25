@@ -26,6 +26,8 @@ export function status(harness) {
   const here = isOldHarness(harness);
   const backups = backupsOf(harness, record);
   return {
+    // Ein Teil des alten liegt hier, ein anderer schon oder noch in der Sicherung: Umstellen oder Zurückstellen ist abgebrochen.
+    halb: openMoves(harness, record).length > 0,
     umgestellt: record?.aktiv === true && !here && !calls.length, alterHarnessAktiv: calls.length > 0 || here, alteAufrufe: calls.length, zeit: record?.aktiv ? record.zeit : null,
     sicherung: backups.at(-1) ?? null, sicherungen: backups, aufzeichnungFehlt: !record && backups.length > 0,
   };
@@ -71,7 +73,7 @@ function putBack(from, to, aside, moved) {
     return;
   }
   move(to, aside);
-  moved.push(to);
+  moved.push(aside);
   move(from, to);
 }
 
@@ -87,7 +89,7 @@ async function repairWorktrees(repo, folders) {
   return ran.code === 0 ? null : `Die Verbindung zu den Arbeitskopien von ${repo} ließ sich nicht erneuern: ${ran.stderr.trim().split("\n").pop()}`;
 }
 
-/** Nimmt zurück, was die Aufzeichnung nennt, soweit es geschehen ist: umgezogene Teile, Git-Hooks, Einstellungen von Claude. Gibt die beiseite gelegten Dateien zurück. */
+/** Nimmt zurück, was die Aufzeichnung nennt, soweit es geschehen ist: umgezogene Teile, Git-Hooks, Einstellungen von Claude. Gibt zurück, wo jetzt liegt, was dafür beiseite kam. */
 async function undo(ctx, record) {
   const { harness } = ctx;
   const aside = path.join(baseDir(harness), `neu-${stamp(new Date())}`);

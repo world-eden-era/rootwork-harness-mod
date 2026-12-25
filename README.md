@@ -25,7 +25,7 @@ Diese Angaben schließen vorhandene Anmeldungen gleich mit an:
 | --- | --- |
 | `--konto <Name>` | das Konto, das im ganzen Harness gilt; daraus wird das Zugangs-Profil |
 | `--git-name`, `--git-email` | der Name an deinen Commits |
-| `--rootwork <Adresse>`, `--roadmap <Adresse>` | wohin die Knöpfe „In Rootwork öffnen“ und „Roadmap öffnen“ führen |
+| `--rootwork <Adresse>`, `--roadmap <Adresse>` | wohin die Knöpfe „In Rootwork öffnen“ und „Geteilte Roadmap öffnen“ führen; die Roadmap auf diesem Rechner braucht keine Adresse |
 | `--agentenkonto <GitHub-Name>` | das Konto, unter dem super-board Karten beansprucht |
 | `--aus <Ordner>` | ein alter Harness, aus dem Einstellungen und Anmeldungen übernommen werden; einen Ordner `<Harness-Ordner>-alt` daneben findet die Einrichtung von selbst |
 

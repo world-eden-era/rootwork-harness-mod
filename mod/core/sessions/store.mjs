@@ -8,7 +8,7 @@ import { readJson, writeJson } from "../lib/files.mjs";
 import { withLock } from "../lib/lock.mjs";
 import { PLUGIN_NAME, runtimeDir } from "../lib/root.mjs";
 import { readSettings } from "../lib/settings.mjs";
-import { processGone, stillThere } from "./process.mjs";
+import { processGone, replaced, stillThere } from "./process.mjs";
 
 const folder = (harness) => path.join(runtimeDir(harness), "sessions");
 export const fileOf = (harness, id) => path.join(folder(harness), `${String(id).replace(/[^\w.-]/gu, "_")}.json`);
@@ -28,6 +28,8 @@ export function update(harness, id, change) {
   });
 }
 
+/** So lange nach der letzten Meldung wird nachgesehen, ob ihre Prozessnummer inzwischen ein anderes Programm hat; öfter nicht, die Abfrage dauert unter Windows eine halbe Sekunde. */
+const LOOK_AGAIN_MS = 3 * 60000;
 const quietAfter = (harness) => { let minutes = defaults().live.stillMinuten; try { minutes = readSettings(harness).live.stillMinuten; } catch { /* kaputte Einstellungen melden sich dort, wo sie gebraucht werden */ } return minutes * 60000; };
 
 /** Alles, was sich der Harness über Sitzungen gemerkt hat, ohne nachzusehen, ob sie noch laufen. */
@@ -48,7 +50,8 @@ export function all(harness, wanted = () => true) {
   const open = records.filter((record) => !record.ende && !processGone(record.prozess));
   const quiet = open.filter((record) => (record.benutzt ?? 0) < since);
   const there = stillThere(quiet, everyone);
-  return records.map((record) => (record.ende || (open.includes(record) && (!quiet.includes(record) || there.includes(record))) ? record : { ...record, ende: record.benutzt || 1 }));
+  const others = replaced(open.filter((record) => !quiet.includes(record) && (record.benutzt ?? 0) < Date.now() - LOOK_AGAIN_MS));
+  return records.map((record) => (record.ende || (open.includes(record) && !others.includes(record) && (!quiet.includes(record) || there.includes(record))) ? record : { ...record, ende: record.benutzt || 1 }));
 }
 
 /** Aus welchem Prozess von Claude sich die Sitzung gerade meldet. Die Nummer nennt Claude selbst (gemessen am 24.12.2026: CLAUDE_PID). */

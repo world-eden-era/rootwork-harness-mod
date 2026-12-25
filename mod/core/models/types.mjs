@@ -26,14 +26,17 @@ export const pluginType = (name) => TYPES.find((type) => name === `${PLUGIN_NAME
 /** Agenten ohne eigene Aufgabe: Nur für sie gelten die Werte eines Agententyps. Explore, Plan und die Agenten anderer Plugins behalten ihre eigenen. */
 export const GENERAL = ["general-purpose", "claude", "workflow-subagent"];
 
-/** Wortanfänge, an denen man die Arbeit erkennt; es zählt, was im Auftrag zuerst steht („Baue X und prüfe es“ ist Bauen). */
-export const CLUES = {
+/** Wörter, an denen man die Arbeit erkennt; es zählt, was im Auftrag zuerst steht („Baue X und prüfe es“ ist Bauen). */
+const STEMS = {
   pruefer: "prüf|pruef|überprüf|ueberpruef|review|verif|kontrollier|begutacht|gegenles|audit|refut|widerleg",
   tester: "test|ausprobier|probier|qa(?!\\p{L})",
   planer: "plane(?!\\p{L})|planen|planung|entwirf|entwerf|spezifi|spec(?!\\p{L})|karten? schneid|in karten",
-  bauer: "bau|build|implement|umsetz|setze|beheb|behebe|reparier|fix|schreib|änder|aender|erstell|ergänz|migrier|migrat|transform|leg",
+  bauer: "bau|einbau|ausbau|umbau|build|implement|umsetz|setze|beheb|behebe|reparier|fix|schreib|änder|aender|erstell|ergänz|migrier|migrat|transform|leg|anleg",
   sitzung: "recherch|lies|lese|such|finde|untersuch|analysier|vergleich|miss|messe|sammel|sammle|erklär|fass|research|read|search|find|investigat|explor|compare|summar",
 };
+// Der Stamm mit einer Endung und dann Schluss: „Prüfungsformular“, „Testdaten“ und „Suchfeld“ sagen, worum es geht, nicht, was zu tun ist.
+const END = "(?:e|en|n|es|est|et|t|te|s|er|ere|eren|iere|ieren|iert|ier|ung|ungen|ing|ed|ation|ate|ate?s|ion|y|ize|ise|h|w)?(?![\\p{L}]|-\\p{L})";
+export const CLUES = Object.fromEntries(Object.entries(STEMS).map(([typ, words]) => [typ, `(?:${words})${END}`]));
 /** Der Agententyp nach dem ersten erkennbaren Wort, oder null. */
 export function guessType(text) {
   let best = null;

@@ -55,6 +55,14 @@ test("Einrichten setzt Korrekturen, Zusatz-Skills, Lesebefehl und ponytail; ein 
 
   const status = await run("stand");
   assert.doesNotMatch(status.satz, /Nicht gesetzt|Zusatz-Skills/u);
+
+  // Solange die neuen Dateien nicht eingecheckt sind, hält super-board jeden Lauf an; das steht nicht nur einmal nach dem Einrichten da.
+  assert.match(status.satz, /\d+ Dateien der Einrichtung sind noch nicht eingecheckt; so lange beginnt super-board keinen Lauf\./u);
+  assert.ok(status.daten.ungesichert > 10, String(status.daten.ungesichert));
+  fs.writeFileSync(path.join(dir, "eigenes.txt"), "Arbeit des Projekts\n");
+  git(dir, "add", "-A", ":!eigenes.txt");
+  git(dir, "-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "-qm", "super-board", "--no-verify");
+  assert.equal((await run("stand")).daten.ungesichert, 0, "Arbeit des Projekts zählt nicht mit");
 });
 
 test("Mit einem Board schreibt der Harness die Board-Datei selbst: Jede Zusammenführung wartet auf den Menschen", async (t) => {

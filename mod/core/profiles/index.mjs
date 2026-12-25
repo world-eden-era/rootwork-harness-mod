@@ -83,7 +83,7 @@ function slugs(ctx, a) {
 /** Die Programme, deren Nachweis eine Anmeldung ist. Git gehört nicht dazu: Name und E-Mail in der gitconfig melden niemanden bei GitHub an. */
 const loginClis = (service) => service.clis.filter((id) => id !== "git");
 
-/** Wer bei einem Dienst in diesem Konto angemeldet ist: { zustand, name, tage (nur bei laeuftAb; unter 0: abgelaufen) }. Geprüft wird nur, ob der Nachweis da ist. */
+/** Wer bei einem Dienst in diesem Konto angemeldet ist: { zustand, name, tage (nur bei laeuftAb; unter 0: abgelaufen), jahr (nur beim Jahres-Zugang von Claude) }. Geprüft wird nur, ob der Nachweis da ist. */
 export function serviceState(a, service, slug) {
   if (service.anmelden === "claude") return { zustand: "fehlt" };
   const account = a.folder(slug);
@@ -94,7 +94,7 @@ export function serviceState(a, service, slug) {
     let name = id === "gh" ? ghBenutzerLesen(folderOfCli) : null;
     if (cli.google) { try { name = fs.readdirSync(folderOfCli).filter((f) => /^[^@\\/]+@[^@\\/]+\.json$/u.test(f)).map(googleAdresseAus).sort().join(", ") || null; } catch { name = null; } }
     const ends = baldigerAblauf(id, folderOfCli, { register: a.register, einstellungen: a.einstellungen, kontoEintrag: a.kontenRegister.konten[slug] });
-    return ends ? { zustand: "laeuftAb", name, tage: ends.tage } : { zustand: "angemeldet", name };
+    return ends ? { zustand: "laeuftAb", name, tage: ends.tage, ...(ends.jahr ? { jahr: true } : {}) } : { zustand: "angemeldet", name };
   }
   return { zustand: "fehlt" };
 }

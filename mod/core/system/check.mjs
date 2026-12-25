@@ -79,7 +79,6 @@ function access({ harness, settings }) {
   const wrong = agentOnly ? null : !agent ? "Das GitHub-Konto für die Agenten ist nicht eingetragen."
     : own && own.toLowerCase() === agent.toLowerCase() ? `Als GitHub-Konto für die Agenten steht dein eigenes (${agent}) da; Agenten brauchen ein zweites.` : null;
   if (wrong) points.push(point("agentenkonto", stufe, `${wrong}${why}`, command("rechner", "anschliessen", "--agentenkonto", "<GitHub-Name>")));
-  if (!settings.roadmap.adresse) points.push(point("roadmap-adresse", "hinweis", "Die Adresse der Roadmap fehlt. Ohne sie lässt sich die Roadmap nicht öffnen.", command("rechner", "anschliessen", "--roadmap", "<Adresse>")));
   return points;
 }
 
@@ -198,7 +197,9 @@ async function onlyInOld({ harness }) {
 /** Wo der Arbeitsweg super-board braucht und es fehlt. Ein Hinweis, denn alles andere geht dort weiter. */
 async function superBoard({ harness, settings }) {
   const lack = (await import("../software/config.mjs")).lacking(harness, settings);
-  return lack ? [point("super-board", "hinweis", `Der Arbeitsweg braucht super-board, und ${lack.satz} Dort beginnt kein Lauf, bis es eingerichtet ist.`, ownCommand(harness, lack.befehl))] : [];
+  const open = (await (await import("../software/commands.mjs")).unsavedSetups({ harness, settings }))
+    .map(({ id, dir, satz }) => point(`super-board-dateien-${id}`, "hinweis", `super-board im Projekt ${id}: ${satz}`, `Ansehen: git -C "${dir.replaceAll("\\", "/")}" status --short`));
+  return [...open, ...lack ? [point("super-board", "hinweis", `Der Arbeitsweg braucht super-board, und ${lack.satz} Dort beginnt kein Lauf, bis es eingerichtet ist.`, ownCommand(harness, lack.befehl))] : []];
 }
 
 /** Die ganze Prüfung: Pruefpunkt[], Fehler zuerst. Sie legt ihr Ergebnis ab, außer es wäre dasselbe und noch frisch. */
@@ -227,7 +228,7 @@ export async function checkAfter(ctx, before = []) {
 function readSaved(harness) {
   try { const own = readJson(checkFile(harness)); return Array.isArray(own?.punkte) ? own : null; } catch { return null; }
 }
-const isDue = (saved, settings) => !(Date.now() - Date.parse(saved?.zeit ?? "") < value(settings, "selbstpruefung.minuten") * 60000);
+const isDue = (saved, settings, most = Infinity) => !(Date.now() - Date.parse(saved?.zeit ?? "") < Math.min(most, value(settings, "selbstpruefung.minuten")) * 60000);
 function save(harness, settings, punkte, schnell) {
   if (!isFile(installFile(harness))) return;
   const before = readSaved(harness);
@@ -237,12 +238,12 @@ function save(harness, settings, punkte, schnell) {
 
 /** Das Ergebnis der letzten Prüfung als Pruefpunkt[], oder null, wenn noch keine lief. */
 export const lastCheck = (harness) => readSaved(harness)?.punkte ?? null;
-/** Ob es Zeit für die nächste Prüfung im Hintergrund ist; 0 in der Einstellung heißt: nie von selbst. */
-export const checkDue = (harness, settings) => value(settings, "selbstpruefung.minuten") > 0 && isDue(readSaved(harness), settings);
-/** Für den Sitzungsstart: die schnellen Punkte frisch, die langsamen aus der letzten Prüfung. */
+/** Ob es Zeit für die nächste Prüfung im Hintergrund ist; 0 in der Einstellung heißt: nie von selbst. Hat die letzte einen Fehler gefunden (`again`), reichen zwei Minuten: Er kann inzwischen behoben sein. */
+export const checkDue = (harness, settings, again = false) => value(settings, "selbstpruefung.minuten") > 0 && isDue(readSaved(harness), settings, again ? 2 : Infinity);
+/** Für den Sitzungsstart: die schnellen Punkte frisch, die langsamen aus der letzten Prüfung; die tragen `zeit`. */
 export function currentPoints(ctx) {
   const saved = readSaved(ctx.harness);
   const fresh = quickCheck(ctx);
   const quick = new Set([...(saved?.schnell ?? []), ...fresh.map((entry) => entry.id)]);
-  return [...fresh, ...(saved?.punkte ?? []).filter((entry) => !quick.has(entry.id))];
+  return [...fresh, ...(saved?.punkte ?? []).filter((entry) => !quick.has(entry.id)).map((entry) => ({ ...entry, zeit: saved.zeit }))];
 }

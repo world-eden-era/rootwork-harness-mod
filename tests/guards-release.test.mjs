@@ -157,6 +157,26 @@ test("Verbindungen zu Diensten: Vercel, Supabase und GitHub; Testziele sind frei
   for (const [sql, writes] of [["select 1", false], ["with a as (select 1) select * from a -- delete", false], ["/* drop */ explain select 1", false], ["insert into t values (1)", true], ["select 1; drop table x", true]]) assert.equal(writesSql(sql), writes, sql);
 });
 
+test("Die geteilte Roadmap ersetzt nur, wer dazu ein Ja hat; andere Seiten auf claude.ai sind frei", async (t) => {
+  // Kennung und kurzer Name derselben Seite; beide ausgedacht.
+  const page = "c0112233-4455-6677-8899-aabbccddeeff"; const short = "https://claude.ai/artifact/QibojkzKHF9jeQCi19QVdG";
+  for (const adresse of [short, `https://claude.ai/public/artifacts/${page}`]) {
+    const s = setup(t, { settings: { roadmap: { adresse } } });
+    const kinds = async (tool_name, tool_input) => (await deliveries({ tool_name, tool_input }, s.ctx)).map((action) => action.kind);
+    for (const slug of [page, short]) for (const tool of ["mcp__claude-artifacts__publish_files", "mcp__claude-artifacts__publish_version", "mcp__claude-artifacts__edit_version"]) assert.deepEqual(await kinds(tool, { slug }), ["live"], `${tool} ${slug}`);
+    assert.deepEqual(await kinds("Artifact", { file_path: "x.html", url: short }), ["live"]);
+    assert.deepEqual(await kinds("mcp__claude-artifacts__publish_files", { slug: "11112233-4455-6677-8899-aabbccddeeff" }), []);
+    assert.deepEqual(await kinds("mcp__claude-artifacts__publish_files", { title: "neu" }), []);
+    assert.deepEqual(await kinds("mcp__claude-artifacts__read_artifact", { slug: page }), []);
+    const call = { tool_name: "mcp__claude-artifacts__publish_files", tool_input: { slug: page, files: [] }, transcript_path: s.transcript };
+    assert.match((await handle(call, s.ctx)).block, /^Angehalten: Live gestellt oder veröffentlicht wird nur mit einem Ja im Chat/u);
+    s.say(said("Veröffentliche die Roadmap."));
+    assert.equal(await handle(call, s.ctx), null);
+  }
+  const without = setup(t);
+  assert.deepEqual(await deliveries({ tool_name: "mcp__claude-artifacts__publish_files", tool_input: { slug: page } }, without.ctx), []);
+});
+
 test("„Zweige hochladen“ wirkt: ohne die Erlaubnis geht der Zweig einer Karte nur mit einem Ja hoch", async (t) => {
   const s = setup(t);
   const dir = withRepo(s, "projekt", URL, "loop/issue-3");

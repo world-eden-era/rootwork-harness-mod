@@ -292,6 +292,9 @@ test("Die Prüfung des Arbeitsspeichers läuft weiter, auch wenn der alte Harnes
   const heavy = "ollama run riesig";
   const before = await s.tool("Bash", { command: heavy });
   oldHooks(s, "arbeitsweg-sperre");
-  assert.deepEqual(await hooked(s, { env: { CLAUDE_PROJECT_DIR: s.harness } }).tool("Bash", { command: heavy }), before);
+  const after = await hooked(s, { env: { CLAUDE_PROJECT_DIR: s.harness } }).tool("Bash", { command: heavy });
   assert.ok(before, "die Probe löst die Prüfung aus");
+  // Der freie Speicher schwankt zwischen zwei Messungen.
+  const [a, b] = [before, after].map((answer) => JSON.stringify(answer).replace(/[\d,.]+ GB/gu, "… GB"));
+  assert.equal(b, a);
 });

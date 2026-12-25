@@ -63,6 +63,11 @@ test("Allgemeine Agenten: Modell und Aufwand nach dem, was zuerst verlangt ist; 
   assert.deepEqual(values({ description: "Vorhaben planen", prompt: "Karten schneiden." }), ["opus", "medium", undefined]);
   assert.deepEqual(values({ subagent_type: "claude", description: "Seite", prompt: "Baue die Seite und prüfe sie danach." }), ["sonnet", "xhigh", "claude"]);
   assert.deepEqual(values({ subagent_type: "general-purpose", description: "Quellen suchen", prompt: "Finde drei Quellen." }), ["sonnet", "xhigh", "general-purpose"], "alles andere läuft wie der Bauer");
+  // Ein zusammengesetztes Hauptwort am Anfang sagt, worum es geht, nicht, was zu tun ist.
+  for (const description of ["Prüfungsformular für die Seite bauen", "Testdaten für die Liste anlegen", "Suchfeld in die Liste einbauen", "Lesezeichen in die Seite einbauen"]) {
+    assert.deepEqual(values({ subagent_type: "general-purpose", description, prompt: "Los." }), ["sonnet", "xhigh", "general-purpose"], description);
+  }
+  for (const description of ["Prüfung der Seite", "Texte prüfen", "Review des Textes"]) assert.equal(values({ subagent_type: "general-purpose", description, prompt: "Los." })[0], "haiku", description);
   for (const subagent_type of ["Explore", "Plan", "web-fetch", "anderes-plugin:pruefer"]) assert.equal(agent({ subagent_type, prompt: "Prüfe das." }), null, subagent_type);
 });
 

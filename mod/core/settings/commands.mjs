@@ -1,9 +1,10 @@
 // Bereich „einstellung“: zeigen, setzen, erklären. Dieselben Befehle benutzen das Fenster, eine Sitzung und ein Mensch im Terminal.
-import { AGENT_NAMES, BOARD_WAYS, HARNESS_FIELDS, LEVEL_FIELDS } from "../lib/defaults.mjs";
+import { AGENT_NAMES, BOARD_WAYS, HARNESS_FIELDS, LEVEL_FIELDS, WAY_NAMES } from "../lib/defaults.mjs";
 import { done, HarnessError } from "../lib/result.mjs";
 import { terminalCommand } from "../lib/root.mjs";
 import { effective, fieldOf, placeWords, setField, value } from "../lib/settings.mjs";
 import { demandProject, demandSession, projectOfSession } from "../sessions/kind.mjs";
+import { ownCard, read } from "../sessions/store.mjs";
 
 const LEVELS = ["harness", "projekt", "sitzung"];
 
@@ -49,7 +50,10 @@ export const commands = {
         ...Object.keys(HARNESS_FIELDS).map((name) => ({ feld: name, wert: value(ctx.settings, name), ebene: "harness", id: null })),
       ].filter((row) => !args.feld || row.feld === args.feld);
       if (!rows.length) throw new HarnessError(`Eine Einstellung „${args.feld}“ gibt es nicht. „harness einstellung erklaeren“ nennt alle.`, "FELD_UNBEKANNT");
-      const line = (row) => `${row.feld}: ${inWords(row.wert)}${row.ebene ? ` (eingestellt ${placeWords(row, ctx.session)})` : ""}`;
+      // Das Etikett an der Karte, an der die Sitzung arbeitet, geht der Einstellung vor, außer sie steht selbst auf „Direkt“.
+      const card = typeof args.projekt === "string" || !target.sitzung ? null : ownCard(read(ctx.harness, target.sitzung));
+      const label = (row) => (row.feld === "arbeitsweg" && card?.weg && card.weg !== row.wert && !(row.wert === "direkt" && row.ebene === "sitzung") ? `. An Karte ${card.nummer} gilt aber: ${WAY_NAMES[card.weg]} (Etikett)` : "");
+      const line = (row) => `${row.feld}: ${inWords(row.wert)}${row.ebene ? ` (eingestellt ${placeWords(row, ctx.session)})` : ""}${label(row)}`;
       return { ...done(rows.length === 1 ? line(rows[0]) : `${rows.length} Einstellungen gelten.`, { einstellungen: rows }), text: rows.length === 1 ? undefined : rows.map(line).join("\n") };
     },
   },

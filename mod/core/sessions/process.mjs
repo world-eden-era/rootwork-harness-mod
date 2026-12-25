@@ -23,6 +23,14 @@ function startTimes(all) {
   return asked;
 }
 
+/** Die Sitzungen, deren Prozessnummer nachweislich ein anderes Programm bekommen hat: Es ist später gestartet, als sich die Sitzung zuletzt daraus meldete. */
+export function replaced(records) {
+  const known = records.filter((record) => record.prozess && record.prozessGesehen);
+  if (!known.length) return [];
+  const since = startTimes([...new Set(known.map((record) => record.prozess))]);
+  return known.filter((record) => since.get(record.prozess) > record.prozessGesehen + SLACK_MS);
+}
+
 /**
  * Die Sitzungen, deren Prozess nachweislich noch läuft: Es gab ihn schon, als sich die Sitzung zuletzt daraus meldete (`prozessGesehen`). Hat inzwischen ein anderes Programm dieselbe Nummer
  * bekommen, ist es später gestartet. In einem Prozess läuft höchstens eine Sitzung: die, die sich zuletzt daraus gemeldet hat.

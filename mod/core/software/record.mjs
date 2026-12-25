@@ -2,6 +2,7 @@
 import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
+import { run } from "../lib/exec.mjs";
 
 const PLACES = [".claude", ".agents", ".codex", ".opencode", "AGENTS.md", "CLAUDE.md", "skills-lock.json", ".gitignore", "docs/agents/issue-tracker.md", "docs/super-board"];
 const SKIP = new Set(["worktrees", "node_modules", "__pycache__"]);
@@ -51,6 +52,16 @@ export function note(record, before, dir) {
   record.folders = [...new Set([...record.folders, ...[...after.folders].filter((rel) => !before.folders.has(rel))])];
   return changes;
 }
+
+/** Die Dateien aus dem Vermerk, die noch in keinem Commit stehen: Mit ihnen hält super-board jeden Lauf an. */
+export async function unsaved(dir, record) {
+  const own = new Set([...Object.keys(record?.created ?? {}), ...Object.keys(record?.changed ?? {})]);
+  if (!own.size) return [];
+  const ran = await run("git", ["-C", dir, "status", "--porcelain", "-z", "--no-renames", "--untracked-files=all", "--", ...PLACES.filter((place) => look(path.join(dir, place)))]);
+  return ran.code === 0 ? ran.stdout.split("\0").map((line) => line.slice(3)).filter((rel) => own.has(rel)) : [];
+}
+/** Der Satz dazu, oder null. */
+export const unsavedSentence = (files) => files.length ? `${files.length === 1 ? "Eine Datei" : `${files.length} Dateien`} der Einrichtung ${files.length === 1 ? "ist" : "sind"} noch nicht eingecheckt; so lange beginnt super-board keinen Lauf. Sie gehören ins Git des Projekts.` : null;
 
 /** Nimmt zurück, was im Vermerk steht; liefert die Dateien, die seitdem jemand geändert hat und die darum bleiben. */
 export function undo(dir, record) {

@@ -33,7 +33,7 @@ import { cliOrdner, kontenOrdner, kontenWurzel, liegtInnerhalb, runtimeOrdner } 
 import { liesRegister } from "./register.mjs";
 import { schutzOrte } from "./bind.mjs";
 import { accountsOf, missingLogins } from "../system/accounts.mjs";
-import { gitPoint, missingIdentity } from "../system/connect.mjs";
+import { gitPoint, loginPoint, missingIdentity } from "../system/connect.mjs";
 import { ownCommand } from "../system/words.mjs";
 
 const gleichePfade = (a, b, plattform) => {
@@ -139,14 +139,19 @@ export function pruefen(wurzel, optionen = {}) {
       : belegPruefen(cli.belegVon ?? id, cliOrdner(kontoDir, cli.belegVon ? register.clis[cli.belegVon] : cli), { register });
     if (beleg.angemeldet === false) melde(modus === "strikt" ? "fehler" : "hinweis", "BELEG_FEHLT", `Konto ${slug}: ${cli.titel} hat keine Anmeldung im Konten-Ordner (${beleg.grund}); harness konto login ${id} --konto ${slug} zeigt den Weg`);
   }
+  if (!konten.haupt && !optionen.konto) { const punkt = loginPoint(wurzelAbs, konten.konten); melde("fehler", "NIEMAND_ANGEMELDET", `${punkt.satz} ${punkt.tun}`); }
   const settings = readSettings(wurzel);
   const profil = settings.profile.find((eintrag) => eintrag.id === settings.harness.profil);
-  for (const punkt of missingLogins(wurzelAbs, konten, profil, optionen.konto ? slug : null)) melde("fehler", "PROFIL_ANMELDUNG", `${punkt.satz} ${punkt.tun}`);
+  const offen = missingLogins(wurzelAbs, konten, profil, optionen.konto ? slug : null);
+  for (const punkt of offen) melde("fehler", "PROFIL_ANMELDUNG", `${punkt.satz} ${punkt.tun}`);
   // Rechtzeitig vor dem Ablauf warnen (Einstellung anmeldungWarnTage), mit denselben Regeln wie Fenster und Sitzungsstart.
   for (const [id, cli] of Object.entries(register.clis)) {
     const ablauf = baldigerAblauf(id, cliOrdner(kontoDir, cli), { register, einstellungen, kontoEintrag, jetzt: optionen.jetzt });
     if (!ablauf) continue;
-    const name = register.dienste.find((dienst) => dienst.clis.includes(id))?.name ?? cli.titel;
+    const dienst = register.dienste.find((eintrag) => eintrag.clis.includes(id));
+    // Steht schon als Fehler da.
+    if (ablauf.tage < 0 && profil?.dienste?.[dienst?.id]?.konto === slug && offen.some((punkt) => punkt.id === `profil-${dienst.id}`)) continue;
+    const name = dienst?.name ?? cli.titel;
     if (ablauf.jahr) melde("warnung", "CLAUDE_JAHRESZUGANG", `Konto ${slug}: der Jahres-Zugang von ${name} ${ablaufSatz(ablauf.tage)}; neu anlegen am eigenen Terminal: ${forTerminal(`harness konto login claude --konto ${slug} --jahr`)}`);
     else melde("warnung", "ABLAUF", `Konto ${slug}: die Anmeldung bei ${name} ${ablaufSatz(ablauf.tage)}; neu anmelden: harness konto login ${id} --konto ${slug}`);
   }

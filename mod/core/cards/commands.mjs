@@ -2,7 +2,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { done, HarnessError } from "../lib/result.mjs";
-import { noNewCard, startCard } from "../sessions/index.mjs";
+import { cardWay, noNewCard, startCard } from "../sessions/index.mjs";
 import { connectBoard } from "./board.mjs";
 import { WAY_NAMES, WAYS } from "../lib/defaults.mjs";
 import { addSubSteps, columnName, comment, completeCard, createCard, demandColumn, demandSelf, findStep, finish, listColumn, listInWork, move, readCard, report, sendBack, setStatus, setWay, tickStep } from "./index.mjs";
@@ -128,7 +128,9 @@ export const commands = {
     hilfe: `<Nummer> ${PROJECT}`,
     async run(ctx, args) {
       const found = await readCard(ctx, card(ctx, args));
-      return { ...done(`Karte ${found.nummer}: ${found.titel}`, { karte: found }), text: shown(found, ctx.settings.board.notizen) };
+      // In einer Sitzung auf „Direkt“ gilt für jede Karte der direkte Weg; das Etikett sagt nur, wie getestet und geprüft wird.
+      const { weg } = cardWay(ctx, { labels: found.labels, eltern: found.eltern?.labels, projekt: ctx.project });
+      return { ...done(`Karte ${found.nummer}: ${found.titel}`, { karte: found }), text: shown({ ...found, weg }, ctx.settings.board.notizen) };
     },
   },
   liste: {

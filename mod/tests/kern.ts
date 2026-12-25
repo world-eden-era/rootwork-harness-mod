@@ -16,10 +16,10 @@ export const KERN: { anfang: Stand; antworten: Record<string, Antwort>; danach: 
         tun: 'node "C:/harness/.rootwork-harness/plugin/rootwork-harness/core/cli.mjs" rechner anschliessen --git-name "<Name>" --git-email "<Adresse>"',
       },
       {
-        id: 'roadmap-adresse',
+        id: 'rootwork-adresse',
         stufe: 'hinweis',
-        satz: 'Die Adresse der Roadmap fehlt. Ohne sie lässt sich die Roadmap nicht öffnen.',
-        tun: 'node "C:/harness/.rootwork-harness/plugin/rootwork-harness/core/cli.mjs" rechner anschliessen --roadmap "<Adresse>"',
+        satz: 'Die Adresse von Rootwork fehlt.',
+        tun: 'node "C:/harness/.rootwork-harness/plugin/rootwork-harness/core/cli.mjs" rechner anschliessen --rootwork "<Adresse>"',
       },
     ],
     hinweise: [
@@ -107,9 +107,9 @@ export const KERN: { anfang: Stand; antworten: Record<string, Antwort>; danach: 
     'repo so-lassen': { ok: true, satz: 'Ein Fund bleibt, wie er ist. Der Harness meldet sich erst wieder, wenn etwas dazukommt.' },
     'rechner anschliessen --git-name Erika Muster --git-email erika@example.invalid': {
       ok: true,
-      satz: 'Git-Angaben für das Konto person: Erika Muster, erika@example.invalid. Anmeldungen angeschlossen: Konto person. Die Selbstprüfung hat 2 Fehler gefunden. Dazu kommen 2 Hinweise.',
+      satz: 'Git-Angaben für das Konto person: Erika Muster, erika@example.invalid. Anmeldungen angeschlossen: Konto person. Die Selbstprüfung hat 2 Fehler gefunden. Dazu kommt ein Hinweis.',
     },
-    'rechner anschliessen --roadmap https://roadmap.example/': { ok: true, satz: 'Adresse der Roadmap eingetragen: https://roadmap.example/. Die Selbstprüfung hat 2 Fehler gefunden. Dazu kommt ein Hinweis.' },
+    'rechner anschliessen --rootwork https://rootwork.example/': { ok: true, satz: 'Adresse von Rootwork eingetragen: https://rootwork.example/. Die Selbstprüfung hat 2 Fehler gefunden.' },
   },
   danach: {
     fassung: {
@@ -137,6 +137,7 @@ export const KERN: { anfang: Stand; antworten: Record<string, Antwort>; danach: 
           },
           claude: { konto: 'person', zustand: 'angemeldet', anmelden: 'anleitung', grund: null },
           vercel: { konto: 'person', zustand: 'laeuftAb', anmelden: 'anleitung', grund: null, tage: 5 },
+          rootwork: { konto: 'https://rootwork.example/', zustand: 'angemeldet', anmelden: 'adresse' },
         },
       },
       {

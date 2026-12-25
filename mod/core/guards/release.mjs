@@ -8,6 +8,7 @@ import { isDirectory, readJson, readText } from "../lib/files.mjs";
 import { run } from "../lib/exec.mjs";
 import { effective, value } from "../lib/settings.mjs";
 import { projectOf } from "../lib/root.mjs";
+import { pageId } from "../roadmap/address.mjs";
 import { branchesOf, permit, refusal, WHAT } from "./approval.mjs";
 import { answer, branchOf, commands, currentBranch, followBranches, gitCall, programName, readApi, readGh, readPush, withAliases } from "./shell.mjs";
 
@@ -283,6 +284,11 @@ const SERVICE_TOOLS = [
   [/__(?:apply_migration|reset_branch|merge_branch)$/u, always("database")],
   [/__execute_sql$/u, (input) => (writesSql(input.query ?? input.sql) ? "database" : null)],
   [/__create_release$/u, always("release")],
+  // Die geteilte Roadmap sehen auch andere, und ein zweiter Harness kann an dieselbe Adresse schreiben. Andere Seiten auf claude.ai sind frei.
+  [/^Artifact$|__(?:publish_files|publish_version|edit_version|import_project_file)$/u, (input, branches, settings) => {
+    const page = pageId(settings?.roadmap?.adresse);
+    return page && [input.slug, input.url].some((entry) => pageId(entry) === page) ? "live" : null;
+  }],
   [/__(?:push_files|create_or_update_file)$/u, (input, branches) => (!input.branch || branches.includes(input.branch) ? "push" : null)],
 ];
 
@@ -290,7 +296,7 @@ function toolActions(name, input, ctx) {
   const dir = ctx.cwd;
   if (/^mcp__ccd_pr__set_auto_merge$/u.test(name)) return input.enabled ? [mergeAction(pullOf(input.url), dir, JSON.stringify(input))] : [];
   if (/__merge_pull_request$/u.test(name)) return [mergeAction({ repo: input.owner && input.repo ? `${input.owner}/${input.repo}` : null, nummer: Number(input.pull_number ?? input.pullNumber) || null }, dir, JSON.stringify(input))];
-  const kind = SERVICE_TOOLS.find(([pattern]) => pattern.test(name))?.[1](input, branchesOf(ctx.settings));
+  const kind = SERVICE_TOOLS.find(([pattern]) => pattern.test(name))?.[1](input, branchesOf(ctx.settings), ctx.settings);
   const named = [input.project_id, input.projectId, input.idOrName, input.name, input.project].filter((entry) => typeof entry === "string");
   return kind && !isTest(ctx.settings, named) ? [{ kind, target: `${kind} ${named[0] ?? name}`, dir, content: `${name} ${JSON.stringify(input)}` }] : [];
 }
@@ -307,7 +313,7 @@ export function readPullOf(ctx, { pull, dir }) {
 /** Was ein Werkzeugaufruf ausliefert, egal ob er eine Befehlszeile ist oder eine Verbindung zu einem Dienst; „local“ bleibt dabei auf diesem Rechner. `zweige`: auch Zweige einzelner Karten, wo das Projekt sie nicht erlaubt. */
 export async function deliveries(input, ctx, { zweige = false } = {}) {
   const line = input.tool_input?.command;
-  const all = typeof line === "string" ? await releaseActions(line, ctx.cwd, ctx.env, ctx.settings) : String(input.tool_name ?? "").startsWith("mcp__") ? toolActions(input.tool_name, input.tool_input ?? {}, ctx) : [];
+  const all = typeof line === "string" ? await releaseActions(line, ctx.cwd, ctx.env, ctx.settings) : /^(?:mcp__|Artifact$)/u.test(input.tool_name ?? "") ? toolActions(input.tool_name, input.tool_input ?? {}, ctx) : [];
   const kept = [];
   for (const action of all) {
     if (action.kind === "branch" && (!zweige || effective(ctx.settings, { projekt: projectOf(ctx.harness, action.dir), sitzung: ctx.session }, "zweigeHochladen").wert === true)) continue;

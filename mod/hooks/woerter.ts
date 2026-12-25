@@ -161,6 +161,7 @@ export const W = {
     agenten: 'Agententypen',
     /** Wo Modell und Aufwand je Typ gelten (Fehler 87): Claude wählt das Modell einer Sitzung, die der Mensch selbst öffnet, solange er nicht „alle“ einstellt. */
     einsetzen: 'Diese Modelle gelten',
+    eigeneModelle: 'Die Such-Helfer von Claude (Explore, Plan) und Agenten aus anderen Plugins behalten ihre eigenen Modelle.',
     einsatz: { gestartete: 'nur in Sitzungen, die der Harness startet', alle: 'auch in Sitzungen, die du öffnest', aus: 'nirgends' } satisfies Record<ModellEinsetzen, string>,
     einsatzSatz: {
       gestartete: 'Öffnest du eine Sitzung selbst, gilt das Modell, das du in Claude wählst. Für eine einzelne Sitzung stellst du es auf der Ebene Sitzung bei ihrem Typ ein; auf dem einfachen und dem direkten Weg ist das der Orchestrator.',
@@ -174,6 +175,7 @@ export const W = {
     ohneAufwand: 'ohne Aufwand',
     erbtVon: (wert: string): string => `von oben: ${wert}`,
     giltHier: 'hier eingestellt',
+    giltClaude: 'gilt: was du in Claude wählst',
     gilt: (wert: string, herkunft: string): string => `gilt: ${wert} · ${herkunft}`,
     /** Nach der Wahl eines Modells für eine andere Sitzung (hooks/modell.ts). */
     abWannDort: (sitzung: string): string => `In der Sitzung „${sitzung}“ gilt das spätestens, wenn sie das nächste Mal eine Antwort beendet hat; erst dann liest sie ihre Einstellungen neu.`,

@@ -29,8 +29,9 @@ test("Fehlen Anschluss, Profil oder Git-Schutz, sagt die Selbstprüfung es und n
   const { box, project } = ready(t);
   const fine = command(box, ["rechner", "pruefen"]);
   assert.equal(fine.ausgang, 0, fine.text);
-  assert.match(fine.satz, /^Alles in Ordnung\. Dazu kommen 3 Hinweise\.$/u);
-  assert.match(fine.text, /Hinweis: Die Adresse der Roadmap fehlt/u, "Hinweise stehen trotzdem darunter");
+  assert.match(fine.satz, /^Alles in Ordnung\. Dazu kommen 2 Hinweise\.$/u);
+  assert.match(fine.text, /Hinweis: Die Adresse von Rootwork fehlt/u, "Hinweise stehen trotzdem darunter");
+  assert.doesNotMatch(fine.text, /Roadmap/u, "die Roadmap auf diesem Rechner geht ohne Adresse");
 
   const local = path.join(box.harness, ".claude", "settings.local.json");
   const settings = path.join(box.harness, ".rootwork-harness", "settings.json");
@@ -147,6 +148,13 @@ test("Der Sitzungsstart nennt Fehler einmal je Sitzung mit dem Weg zur Lösung; 
   sessionText(box);
   await until(() => read(checkFile(box.harness)).zeit > "2021");
   assert.ok(byId(lastCheck(box.harness))["git-name-person"]);
+
+  // Ein Punkt der langen Prüfung kann inzwischen behoben sein: Er nennt ihre Zeit, und es wird gleich neu nachgesehen, auch wenn sie noch frisch ist.
+  write(path.join(box.harness, ".accounts", "person", "git", "gitconfig"), "[user]\n\tname = Erika Muster\n\temail = erika@example.invalid\n");
+  const zeit = new Date(Date.now() - 3 * 60000).toISOString();
+  write(checkFile(box.harness), { ...read(checkFile(box.harness)), zeit, punkte: [{ id: "projekt-datei-app", stufe: "fehler", satz: "Die Einstellungsdatei des Projekts app ist kaputt.", tun: "Repariere sie." }] });
+  assert.match(sessionText(box), /Projekts app ist kaputt.*\nZum Teil von der letzten Prüfung \(\d\d\.\d\d\.\d\d, \d\d:\d\d\); was seitdem behoben ist, steht in der nächsten Sitzung nicht mehr da\./su);
+  await until(() => !lastCheck(box.harness).some((entry) => entry.id === "projekt-datei-app"));
 });
 
 test("Eine Prüfung mit kaputten Einstellungen sagt genau das und rät nicht weiter; ein behobener Punkt verschwindet sofort", async (t) => {

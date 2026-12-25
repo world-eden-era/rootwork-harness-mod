@@ -160,7 +160,8 @@ test("Der Befehl baut die Seite, nennt Datei und Adresse und kennt ihren Stand",
   assert.equal(h.cli(["roadmap", "stand"]).daten.gebaut, null);
   const gebaut = h.cli(["roadmap", "bauen"], { session: true });
   assert.equal(gebaut.ok, true, gebaut.satz);
-  assert.match(gebaut.satz, /Veröffentliche die Datei unter https:\/\/claude\.ai\/artifact\/ausgedacht\./u);
+  assert.match(gebaut.satz, /Veröffentlicht ist damit nichts; die geteilte Seite \(https:\/\/claude\.ai\/artifact\/ausgedacht\) bleibt, wie sie ist/u);
+  assert.doesNotMatch(gebaut.satz, /Veröffentliche/u);
   assert.ok(fs.existsSync(gebaut.daten.datei));
   assert.equal(h.cli(["roadmap", "stand"]).daten.projekte, 1);
 });
