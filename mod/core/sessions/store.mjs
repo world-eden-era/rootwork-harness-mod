@@ -114,8 +114,9 @@ export const cardOf = (record, agent = null) => { const all = cardsOf(record); r
 export function openCard(record, card) {
   record.karten = [card, ...cardsOf(record).filter((entry) => !(same(entry, card) && entry.agent === card.agent))].slice(0, LIMIT);
   record.fertig = (record.fertig ?? []).filter((entry) => !same(entry, card));
+  if (record.frueher) record.frueher = record.frueher.filter((entry) => !same(entry, card));
   if (card.seit && !record.anfang?.[placeOf(card)]) record.anfang = Object.fromEntries(Object.entries({ ...record.anfang, [placeOf(card)]: card.seit }).slice(-50));
-  delete record.karte; delete record.stand; delete record.hinweis; delete record.ohneKarte;
+  delete record.karte; delete record.stand; delete record.kartenSatz; delete record.ohneKarte;
 }
 /** Wann in dieser Sitzung zuerst jemand an der Karte begann: Ein zweites Beginnen oder ein späterer Agent verschiebt das nicht. */
 export function begunAt(record, card) {
@@ -127,8 +128,23 @@ export function begunAt(record, card) {
 export const runsOf = (record) => [record?.lauf, ...(record?.laeufe ?? [])].filter(Boolean);
 /** Ob die Karte in einem Lauf von super-board steckt, den diese Sitzung gestartet hat (software/launch.mjs): Dort ist sie für das Agentenkonto beansprucht, nicht für die eigene Anmeldung. */
 export const inRun = (record, { projekt, nummer }) => runsOf(record).some((lauf) => lauf.projekt === projekt && lauf.karten.includes(nummer));
-/** Ein Agent ist fertig: Seine Karten gehören ihm nicht mehr. */
-export const leave = (record, agent) => { if (record.karten) record.karten = record.karten.filter((entry) => entry.agent !== agent); };
+/** Ein Agent ist fertig: Seine Karten gehören ihm nicht mehr. Dass die Sitzung an ihnen gearbeitet hat, bleibt gemerkt (`frueher`). */
+export function leave(record, agent) {
+  const his = cardsOf(record).filter((entry) => entry.agent === agent);
+  if (!his.length) return;
+  record.karten = cardsOf(record).filter((entry) => entry.agent !== agent);
+  record.frueher = [...his, ...(record.frueher ?? []).filter((entry) => !his.some((card) => same(entry, card)))].slice(0, LIMIT);
+}
+/**
+ * Alle Karten, an denen diese Sitzung und ihre Agenten gearbeitet haben, die laufenden zuerst: [{ projekt, repo, nummer, titel, laeuft }]. Wer nur steuert, hat selbst keine Karte, und seine
+ * Agenten kommen und gehen; an welchen Karten sie waren, steht auch in den Statuskommentaren (`status`, ohne Projekt und Titel).
+ */
+export function workedOn(record) {
+  const byStatus = Object.keys({ ...record?.status, ...record?.staende }).map((key) => ({ repo: key.slice(0, key.lastIndexOf("#")), nummer: Number(key.slice(key.lastIndexOf("#") + 1)) })).reverse();
+  const all = [...cardsOf(record).map((entry) => ({ ...entry, laeuft: true })), ...(record?.frueher ?? []), ...(record?.fertig ?? []), ...byStatus];
+  return all.filter((entry, index) => all.findIndex((other) => same(entry, other)) === index)
+    .map(({ projekt = null, repo, nummer, titel = null, laeuft = false }) => ({ projekt, repo, nummer, titel, laeuft }));
+}
 /** Eine abgeschlossene Karte bleibt gemerkt: Hochgeladen wird oft erst danach, und dafür zählt sie noch. */
 export function closeCard(record, card) {
   record.karten = cardsOf(record).filter((entry) => !same(entry, card));
@@ -154,7 +170,11 @@ export function startedAs(record) {
 /** Der Typ, den der Harness selbst in den Startauftrag geschrieben hat, weil dort keiner stand. */
 export const givenType = (record) => (lineIsGuess(first(record)) ? lineType(first(record)) : null);
 // Ob eine Sitzung des Menschen Orchestrator ist, sagt immer der geltende Weg (roleOf); an der Karte gemerkt bliebe es stehen, wenn der Weg wechselt.
-const saidType = (record) => (record?.typ === "orchestrator" && givenType(record) === null ? null : record?.typ ?? null);
+// Was sie an einer Karte von sich gesagt hat, gilt, solange sie an ihr arbeitet: Eine Sitzung, in der der Mensch schreibt, blieb sonst nach einer Prüfung für immer „Prüfer“.
+function saidType(record) {
+  const typ = ownCard(record)?.typ ?? null;
+  return typ === "sitzung" || (typ === "orchestrator" && givenType(record) === null) ? null : typ;
+}
 /** Der Agententyp (Frage 21): der echte vom Start geht vor; sonst, was sie an ihrer Karte von sich gesagt hat; sonst die Vorgabe des Harness. null: eine Sitzung des Menschen. */
 export const typeOf = (record) => startedAs(record) ?? saidType(record) ?? givenType(record);
 /** Ob dieser Typ nur die Vorgabe des Harness ist. */

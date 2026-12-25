@@ -49,7 +49,9 @@ test("ein fehlender oder kaputter Teil wird zu einem Satz, der Rest kommt trotzd
 
 test("fenster karten nimmt die Liste des Kartenteils und sagt, wenn er fehlt", async (t) => {
   const real = ctx({ harness: tempDir(t), cwd: "." });
-  assert.deepEqual(await cards(real, async () => ({ karten: [{ nummer: 1, projekt: "shop" }], meldungen: ["Kein Board."], unlesbar: ["bau"] })), { karten: [{ nummer: 1, projekt: "shop" }], meldungen: ["Kein Board."], unlesbar: ["bau"] });
+  const liste = { karten: [{ nummer: 1, projekt: "shop", plan: [], kommentare: [{ sitzung: "Kasse", zeit: "2026-12-01", text: "Lang" }], eltern: { text: "Lang" } }], meldungen: ["Kein Board."], unlesbar: ["bau"] };
+  const daten = JSON.parse(JSON.stringify(await cards(real, async () => liste)));
+  assert.deepEqual(daten, { karten: [{ nummer: 1, projekt: "shop", plan: [], kommentare: [{ sitzung: "Kasse", zeit: "2026-12-01", text: "" }] }], meldungen: ["Kein Board."], unlesbar: ["bau"] });
   await assert.rejects(cards(real, gone), /fehlt in dieser Fassung/u);
 });
 
@@ -58,7 +60,7 @@ test("fenster karten zeigt an der Karte den Weg der Sitzung, die daran arbeitet;
   const settings = withDefaults({ harness: { arbeitsweg: "einfach" }, projekte: { shop: {} }, sitzungen: { "s-1": { arbeitsweg: "software" }, "s-2": { arbeitsweg: "erweitert" } } });
   await store.update(harness, "s-1", (record) => store.openCard(record, { projekt: "shop", repo: "konto/shop", nummer: 1, titel: "Eins", agent: null }));
   await store.update(harness, "s-2", (record) => store.openCard(record, { projekt: "shop", repo: "konto/shop", nummer: 2, titel: "Zwei", agent: null }));
-  const card = (nummer, labels = []) => ({ nummer, projekt: "shop", repo: "Konto/shop", labels, eltern: null, weg: "einfach", danach: "einfach" });
+  const card = (nummer, labels = []) => ({ nummer, projekt: "shop", repo: "Konto/shop", labels, eltern: null, weg: "einfach", danach: "einfach", kommentare: [] });
   const { karten } = await cards(ctx({ harness, settings, cwd: harness }), async () => ({ karten: [card(1), card(2), card(3), card(1, ["weg:einfach"])], meldungen: [] }));
   assert.deepEqual(karten.map((k) => [k.weg, k.danach]), [["software", "software"], ["erweitert", "erweitert"], ["einfach", "einfach"], ["einfach", "einfach"]]);
   // Hat der Mensch die Sitzung auf „Direkt“ gestellt, sagt das Etikett nur noch, wie die Karte getestet und geprüft wird.

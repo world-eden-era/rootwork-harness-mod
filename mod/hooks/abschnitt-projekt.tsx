@@ -6,6 +6,7 @@ import type { Lokal } from '../types'
 import { fensterBreite, imAbschnitt } from './breite'
 import { getippterPfad, getippterText, leereFeld, tippe } from './eingaben'
 import { aendern, pruefeBoard } from './harness'
+import { langeListen } from './lange-listen'
 import { ABSCHNITT_BOX, ABSTAND, SCHRIFT } from './stil'
 import { knopf, symbolFuer, titel } from './symbole'
 import { W } from './woerter'
@@ -31,7 +32,8 @@ async function trageEin($: EngineInterface): Promise<void> {
 }
 
 export async function zeichneEintragen($: EngineInterface, e: RenderInput<'Pane'>, lokal: Lokal) {
-  const { Box, Text, Select, Input } = $.ui.resolve(e)
+  const { Box, Text, Input } = $.ui.resolve(e)
+  const listen = await langeListen($, e)
   const ordner = await leseEintragOrdner($)
   const zurWahl = lokal.nichtEingetragen.map(p => ({ value: p.id, label: p.id }))
   return (
@@ -40,15 +42,13 @@ export async function zeichneEintragen($: EngineInterface, e: RenderInput<'Pane'
       <Text key="eintragen-satz" size={SCHRIFT.klein} dimColor wrap="wrap">
         {W.projekt.satz}
       </Text>
-      {zurWahl.length > 0 && (
-        <Select
-          key="eintrag-ordner"
-          label={W.projekt.ordner}
-          options={[{ value: KEINER, label: W.projekt.ordnerWaehlen }, ...zurWahl]}
-          value={zurWahl.some(o => o.value === ordner) ? ordner : KEINER}
-          onSelect={wert => setzeEintragOrdner($, wert === KEINER ? '' : wert)}
-        />
-      )}
+      {zurWahl.length > 0 &&
+        listen.wahl('eintrag-ordner', {
+          label: W.projekt.ordner,
+          optionen: [{ value: KEINER, label: W.projekt.ordnerWaehlen }, ...zurWahl],
+          wert: zurWahl.some(o => o.value === ordner) ? ordner : KEINER,
+          onSelect: wert => setzeEintragOrdner($, wert === KEINER ? '' : wert),
+        })}
       <Input
         key={FELD}
         label={zurWahl.length > 0 ? W.projekt.pfad : W.projekt.pfadAllein}

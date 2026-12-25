@@ -8,6 +8,7 @@ import { fensterBreite, imAbschnitt } from './breite'
 import { getippterText, leereFeld, tippe } from './eingaben'
 import { aendern } from './harness'
 import { ART_SYMBOL } from './kopfstreifen'
+import { langeListen } from './lange-listen'
 import { ABSCHNITT_BOX, ABSTAND, SCHRIFT } from './stil'
 import { knopf, symbolFuer, titel } from './symbole'
 import { W } from './woerter'
@@ -39,7 +40,8 @@ async function speichereMit($: EngineInterface, name: string): Promise<void> {
 export async function zeichneStart($: EngineInterface, e: RenderInput<'Pane'>, lokal: Lokal) {
   const arbeit = await leseStartArbeit($)
   if (!lokal.start.fragen && !arbeit.offen) return null
-  const { Box, Text, Select, Input } = $.ui.resolve(e)
+  const { Box, Text, Input } = $.ui.resolve(e)
+  const listen = await langeListen($, e)
   const platz = imAbschnitt(fensterBreite(e))
   const { art } = arbeit
   const { projekte } = lokal.start
@@ -63,15 +65,15 @@ export async function zeichneStart($: EngineInterface, e: RenderInput<'Pane'>, l
       {art === 'neu' && (
         <Input key={FELD} label={W.start.name} value={getippterText(FELD)} submitLabel={W.start.uebernehmen} onInput={text => tippe(FELD, text)} onSubmit={text => speichereMit($, text)} />
       )}
-      {art !== null && art !== 'neu' && projekte.length > 0 && (
-        <Select
-          key="start-projekt"
-          label={W.start.projekt}
-          options={[{ value: KEINES, label: art === 'recherche' ? W.start.ohneProjekt : W.start.projektWaehlen }, ...projekte.map(p => ({ value: p, label: p }))]}
-          value={projekte.includes(arbeit.projekt) ? arbeit.projekt : KEINES}
-          onSelect={wert => aendereStartArbeit($, { projekt: wert === KEINES ? '' : wert })}
-        />
-      )}
+      {art !== null &&
+        art !== 'neu' &&
+        projekte.length > 0 &&
+        listen.wahl('start-projekt', {
+          label: W.start.projekt,
+          optionen: [{ value: KEINES, label: art === 'recherche' ? W.start.ohneProjekt : W.start.projektWaehlen }, ...projekte.map(p => ({ value: p, label: p }))],
+          wert: projekte.includes(arbeit.projekt) ? arbeit.projekt : KEINES,
+          onSelect: wert => aendereStartArbeit($, { projekt: wert === KEINES ? '' : wert }),
+        })}
       {(art !== null || arbeit.offen) && (
         <Box key="start-knoepfe" columnGap={ABSTAND.knoepfe} flexWrap="wrap">
           {art !== null && !ohneWahl && knopf($, e, 'start-uebernehmen', 'check', W.start.uebernehmen, () => speichere($), { platz, variant: 'primary' })}

@@ -96,7 +96,7 @@ test("was ein eigenes Skript ändert, sagt der Harness am Ende der Antwort einma
   const { systemMessage } = await s.stop();
   assert.match(systemMessage, /Während dieser Antwort haben sich im Projekt alpha Dateien geändert, ohne dass eine Karte davon weiß: src\/a\.js, neu\.txt\. /u);
   assert.match(systemMessage, /harness karte beginnen <Nummer>/u);
-  assert.match(store.read(s.harness, "s-1").hinweis, /ohne dass eine Karte davon weiß/u, "im Fenster bleibt es stehen, bis die Sitzung an einer Karte arbeitet");
+  assert.match(store.read(s.harness, "s-1").kartenSatz, /ohne dass eine Karte davon weiß/u, "im Fenster bleibt es stehen, bis die Sitzung an einer Karte arbeitet");
   assert.doesNotMatch((await s.stop())?.systemMessage ?? "", /ohne dass eine Karte/u);
   await s.bash("node nochmal.mjs");
   assert.doesNotMatch((await s.stop())?.systemMessage ?? "", /ohne dass eine Karte/u, "in dieser Antwort kam nichts dazu");

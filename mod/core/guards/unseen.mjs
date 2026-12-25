@@ -56,6 +56,7 @@ export async function after(ctx, isFree) {
   if (!record?.vorher) return null;
   await store.update(ctx.harness, ctx.session, (entry) => { delete entry.vorher; });
   const words = [];
+  const human = [];
   for (const [top, { projekt, zeit, dateien }] of Object.entries(record.vorher)) {
     // Dass es hier keine Karten gibt oder keine begonnen ist (Stufe „hinweis“), hat die Sperre dann schon gesagt.
     if (covered(record, projekt, zeit) || record.ohneKarte?.projekt === projekt || record.gesagt?.keine) continue;
@@ -67,11 +68,13 @@ export async function after(ctx, isFree) {
     if (cardRef(ctx, { agent: null, folder: top }) || !await githubRepo(top)) continue;
     const { naming } = await import("../repo/state.mjs");
     const shown = files.slice(0, value(ctx.settings, "hinweise.namen")).map(short);
-    words.push(`Während dieser Antwort haben sich im Projekt ${projekt} Dateien geändert, ohne dass eine Karte davon weiß: ${naming(shown, files.length - shown.length)}. Sag der Sitzung, zu welcher Karte das gehört; sie beginnt sie mit „harness karte beginnen <Nummer>“ oder legt eine an.`);
+    const what = `Während dieser Antwort haben sich im Projekt ${projekt} Dateien geändert, ohne dass eine Karte davon weiß: ${naming(shown, files.length - shown.length)}.`;
+    words.push(`${what} Sag der Sitzung, zu welcher Karte das gehört; sie beginnt sie mit „harness karte beginnen <Nummer>“ oder legt eine an.`);
+    human.push(`${what} Sag der Sitzung im Chat, zu welcher Karte das gehört, oder lass sie eine anlegen.`);
   }
   if (!words.length) return null;
   const text = words.join("\n");
-  await store.update(ctx.harness, ctx.session, (entry) => { entry.hinweis = text; });
+  await store.update(ctx.harness, ctx.session, (entry) => { entry.kartenSatz = human.join("\n"); });
   return { hint: text };
 }
 

@@ -76,6 +76,9 @@ export type Karte = {
   adresse: { rootwork: string; roadmap: string }
 }
 
+/** Eine Karte, an der diese Sitzung oder einer ihrer Agenten gearbeitet hat; `laeuft`: gerade jetzt. `titel` null: noch nicht gelesen. */
+export type SitzungsKarte = { nummer: number; titel: string | null; projekt: string | null; laeuft: boolean; adresse?: Karte['adresse'] | null }
+
 export type EigeneKarte = { nummer: number; titel?: string; projekt?: string | null; weg?: Weg | null; adresse?: Karte['adresse'] | null }
 
 export type Projekt = { id: string; name: string }
@@ -166,8 +169,10 @@ export type Lokal = {
   sitzungen: Sitzung[]
   /** Die Karte, an der diese Sitzung arbeitet, mit dem Weg, der hier für sie gilt; null: sie hat keine. */
   karte: EigeneKarte | null
+  /** Alle Karten, an denen diese Sitzung und ihre Agenten gearbeitet haben, die laufenden zuerst. Fehlt: der Harness ist älter als dieser Mod. */
+  kartenDerSitzung?: SitzungsKarte[]
   start: Start
-  /** Der Satz der Arbeitsweg-Sperre, solange die Sitzung ohne Karte arbeitet oder an ihrer Karte etwas fehlt; null: nichts. */
+  /** Ein Satz für den Menschen: Die Sitzung hat etwas ohne Karte geändert, oder an ihrer Karte fehlt etwas; null: nichts. */
   kartenHinweis?: string | null
   /** `geprueft`: wann zuletzt erfolgreich nachgesehen wurde (ISO-Zeit); null oder fehlt: noch nie. */
   fassung: { installiert: string | null; neuester: string | null; neuer: boolean; art?: Aktualisierung; fehler: string | null; geprueft?: string | null; aktualisiert?: string | null } | null
@@ -194,21 +199,26 @@ export type KartenStand = { liste: Karte[]; meldungen: string[]; unlesbar: { pro
 /** Welche Ebene die Einstellungen im Fenster zeigen und für welches Projekt und welche Sitzung; leer: das Projekt und die Sitzung des Fensters. */
 export type Wahl = { ebene: Ebene; projekt: string; sitzung: string }
 
+/**
+ * Was zum letzten Klick auf „öffnen“ zu sagen ist. `bei`: der Knopf, an dem es steht; `adresse`: die Seite, die auf einen freien Platz wartet; `reiter`: die offenen Reiter des Browser-Fensters
+ * der App, aus denen der Mensch einen zum Schließen wählt (leer: daran liegt es nicht); `hinweis`: was die Seite nicht zeigen kann, gesagt, sobald sie offen ist.
+ */
+export type Oeffnung = { bei: string; satz: string; laedt: boolean; adresse: string; hinweis: string | null; reiter: { id: string; name: string }[] } | null
+
 /** Die Reiter des Seitenfensters; immer ist genau einer sichtbar. */
 export type Reiter = 'live' | 'einstellungen' | 'profile' | 'harness'
 
 /** Was im Reiter „Profile“ gerade bearbeitet wird. */
 export type ProfilArbeit = { modus: 'keiner' | 'aendern' | 'umbenennen' | 'loeschen'; id: string | null }
 
-/** Was in der Live-Ansicht gesucht ist und wie viele Karten auf Knopfdruck zu denen der Einstellung dazukommen. */
-export type LiveAnsicht = {
-  suche: string
-  /** Je Projekt, wie viele Karten über die eingestellte Zahl hinaus zu sehen sind. */
+/** Was der Mensch in den langen Listen des Fensters gewählt hat, je Schlüssel der Liste, des Blocks oder des Suchfelds (lange-listen.tsx). */
+export type ListenAnsicht = {
+  /** Wie viele Einträge über die ersten hinaus zu sehen sind. */
   mehr: Record<string, number>
-  /** Je Projekt, ob der Mensch es auf- (true) oder zugeklappt (false) hat; ohne Eintrag gilt die Vorgabe. */
+  /** Was auf- (true) oder zugeklappt (false) ist; ohne Eintrag gilt die Vorgabe des Blocks. */
   klapp: Record<string, boolean>
-  /** Dasselbe, solange gesucht wird: Jede neue Suche klappt alles mit Treffern auf. */
-  klappSuche: Record<string, boolean>
+  /** Wonach gesucht wird. */
+  suche: Record<string, string>
 }
 
 /** Die Frage „Was für eine Sitzung?“ im Fenster: `offen`: wieder gestellt mit „Ändern“; `art`: schon gewählt, das Projekt (`projekt`, leer: keines) noch nicht bestätigt. */
@@ -241,6 +251,7 @@ declare module 'claude-code' {
       puls: boolean
       /** Der Satz zur letzten Aktion; null: keiner. */
       meldung: Shaped<string | null>
+      oeffnung: Shaped<Oeffnung>
       profilArbeit: Shaped<ProfilArbeit>
       importArbeit: Shaped<ImportArbeit>
       boards: Record<string, boolean>
@@ -249,7 +260,7 @@ declare module 'claude-code' {
       lauf: Shaped<Lauf>
       /** Der Satz, warum der Stand sich zuletzt nicht lesen ließ; null: er ließ sich lesen. */
       standFehler: Shaped<string | null>
-      liveAnsicht: Shaped<LiveAnsicht>
+      listen: Shaped<ListenAnsicht>
       startArbeit: Shaped<StartArbeit>
       /** Der Dienst, bei dem sich das weitere Konto anmelden soll; leer: der erste. */
       kontoDienst: string

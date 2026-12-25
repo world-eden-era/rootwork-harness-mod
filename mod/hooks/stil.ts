@@ -60,6 +60,9 @@ export const SCHRIFT = {
 /** Das Zeichen vor einem Projekt auf dem Terminal, das keine Symbole zeichnet: auf- oder zugeklappt. */
 export const KLAPPE = { offen: '▾', zu: '▸' } as const
 
+/** Lange Listen (lange-listen.tsx): So viele Einträge stehen zuerst da und kommen je Klick dazu; so viele Möglichkeiten hat ein Wahlfeld höchstens (die App nimmt 64). */
+export const LISTE = { schritt: 12, wahl: 60, saetze: 3, sitzungsKarten: 6 } as const
+
 /** So lange ruht das Tippen im Suchfeld, bevor gesucht wird. */
 export const SUCHE_WARTET_MS = 300
 

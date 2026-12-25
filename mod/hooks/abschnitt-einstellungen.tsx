@@ -14,6 +14,7 @@ import { fensterBreite, imAbschnitt, imFeld } from './breite'
 import { type Geltend, type Ziel, boardProjekt, eigene, geltend, geltendAgent, profilAm, projektDerSitzung, softwareWeg, vonOben, zielDerWahl } from './erbe'
 import { aendern, anmelden, einstellen, einstellenHarness, neuLaden, pruefeBoard } from './harness'
 import { andereSitzung, modellTyp } from './modell'
+import { langeListen } from './lange-listen'
 import { type RasterEintrag, zeichneRaster } from './raster'
 import { ABSCHNITT_BOX, ABSTAND, FELD_BOX, HINWEIS_STIL, MIN_BREITE, SCHRIFT, WARN_BOX, dienstStil } from './stil'
 import { knopf, symbolFuer, titel, zustandsZeile } from './symbole'
@@ -120,19 +121,18 @@ export async function zeichneEinstellungen($: EngineInterface, e: RenderInput<'P
   const klein = { size: SCHRIFT.klein, dimColor: true } as const
   const breite = fensterBreite(e)
   const innen = imAbschnitt(breite)
+  const listen = await langeListen($, e)
   /**
    * Ein Wahlfeld, das immer zeigt, was eingestellt ist: Steht der Wert nicht zur Wahl (die Liste der Modelle fehlt, ein Profil gibt es nicht mehr), bekommt er seine eigene Zeile. Ohne das
    * bliebe das Feld leer oder ließe sich gar nicht zeichnen (Fehler 67 und 92).
    */
-  const auswahl = (key: string, label: string, zurWahl: { value: string; label: string }[], wert: string, onSelect: (wert: string) => unknown, name: (wert: string) => string = x => x) => (
-    <Select
-      key={key}
-      label={label}
-      options={zurWahl.some(o => o.value === wert) ? zurWahl : [{ value: wert, label: wert === ERBT ? W.einstellungen.keinWert : name(wert) }, ...zurWahl]}
-      value={wert}
-      onSelect={onSelect}
-    />
-  )
+  const auswahl = (key: string, label: string, zurWahl: { value: string; label: string }[], wert: string, onSelect: (wert: string) => unknown, name: (wert: string) => string = x => x) =>
+    listen.wahl(key, {
+      label,
+      optionen: zurWahl.some(o => o.value === wert) ? zurWahl : [{ value: wert, label: wert === ERBT ? W.einstellungen.keinWert : name(wert) }, ...zurWahl],
+      wert,
+      onSelect,
+    })
 
   const wegGilt = geltend<Weg>(lokal, ziel, x => x.arbeitsweg)
   const wegOben = vonOben<Weg>(lokal, ziel, x => x.arbeitsweg)
@@ -265,7 +265,8 @@ export async function zeichneEinstellungen($: EngineInterface, e: RenderInput<'P
   ]
 
   // „Zugänge“: die Zugänge des geltenden Profils, je Zugang ein Feld (Name, Konto, Zustand, bei Bedarf der Anmelden-Knopf).
-  const zugaenge: RasterEintrag[] = Object.entries(profil?.dienste ?? {}).map(([d, z]) =>
+  const zugaenge = listen.anfang('einst-zugaenge', Object.entries(profil?.dienste ?? {}), innen)
+  const zugangsFelder: RasterEintrag[] = zugaenge.gezeigte.map(([d, z]) =>
     feld(`profil-dienst-${d}`, platz => [
       <Text weight={SCHRIFT.name}>{zugangName(d, lokal.zugaenge)}</Text>,
       <Text wrap="wrap">{z.konto ?? W.keinKonto}</Text>,
@@ -516,7 +517,7 @@ export async function zeichneEinstellungen($: EngineInterface, e: RenderInput<'P
     ]),
   )
 
-  const abschnitt = (key: string, angabe: Parameters<typeof symbolFuer>[0], name: string, raster: string, felder: RasterEintrag[]) => (
+  const abschnitt = (key: string, angabe: Parameters<typeof symbolFuer>[0], name: string, raster: string, felder: RasterEintrag[], mehr: JSX.Element | false = false) => (
     <Box key={key} {...ABSCHNITT_BOX} flexDirection="column" gap={ABSTAND.zeile}>
       {titel($, e, symbolFuer(angabe), name, { schluessel: `${key}-titel`, weight: SCHRIFT.abschnitt })}
       {felder.length === 0 ? (
@@ -526,6 +527,7 @@ export async function zeichneEinstellungen($: EngineInterface, e: RenderInput<'P
       ) : (
         zeichneRaster($, e, raster, innen, MIN_BREITE.feld, felder)
       )}
+      {mehr}
     </Box>
   )
 
@@ -533,7 +535,7 @@ export async function zeichneEinstellungen($: EngineInterface, e: RenderInput<'P
     <Box key="einstellungen" flexDirection="column" gap={ABSTAND.block}>
       {umschalter}
       {abschnitt('einst-allgemein', 'einstellungen', W.einstellungen.allgemein, 'allgemein-raster', allgemein)}
-      {abschnitt('einst-zugaenge', 'profile', W.einstellungen.zugaenge(profil?.name ?? W.einstellungen.keinProfil), 'zugaenge-raster', zugaenge)}
+      {abschnitt('einst-zugaenge', 'profile', W.einstellungen.zugaenge(profil?.name ?? W.einstellungen.keinProfil), 'zugaenge-raster', zugangsFelder, zugaenge.mehr)}
       {abschnitt('einst-board', 'board', W.board.titel, 'board-raster', board)}
       {abschnitt('einst-agenten', 'agenten', W.einstellungen.agenten, 'agenten-raster', agenten)}
       {hoch ? (

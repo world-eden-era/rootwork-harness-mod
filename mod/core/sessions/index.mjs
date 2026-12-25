@@ -129,8 +129,6 @@ export async function startCard(ctx, { card, type }) {
   if (ctx.session) {
     const record = await store.update(ctx.harness, ctx.session, (record) => {
       open(record);
-      // Der Typ eines Agenten gilt für ihn, nicht für die Sitzung, die ihn gestartet hat.
-      if (!ctx.agent && typ !== "sitzung") record.typ = typ;
       record.projekt ??= projekt;
       record.ende = null;
     });

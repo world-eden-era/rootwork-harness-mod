@@ -214,6 +214,8 @@ test('Breiten: in keinem Reiter, auf keiner Ebene und in keinem Schritt ist etwa
       await ui.press({ key: 'sperre-datenschutz-nein' })
       await zuReiter(ui, 'profile')
       await pruefe('Profile')
+      for (const p of ['firma', 'agent']) await ui.press({ key: `profil-${p}-klappe` })
+      await pruefe('Profile offen')
       for (const schritt of ['aendern', 'umbenennen', 'loeschen']) {
         await ui.press({ key: `profil-agent-${schritt}` })
         await pruefe(`Profil ${schritt}`)
@@ -226,6 +228,8 @@ test('Breiten: in keinem Reiter, auf keiner Ebene und in keinem Schritt ist etwa
       await ui.press({ key: 'import-vorschau' })
       await pruefe('Import')
       await ui.press({ key: 'import-abbrechen' })
+      await zuReiter(ui, 'profile')
+      for (const p of ['firma', 'agent']) await ui.press({ key: `profil-${p}-klappe` })
     }
     await ui.unmount()
   }

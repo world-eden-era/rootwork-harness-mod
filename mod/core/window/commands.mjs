@@ -22,6 +22,18 @@ async function ownCard(ctx, sessions) {
   return { ...own, weg: sessions.cardWay(ctx, { labels: own.labels, eltern: own.eltern?.labels, projekt: own.projekt }).weg };
 }
 
+/** Die Karten, an denen diese Sitzung und ihre Agenten gearbeitet haben, je mit Titel und Adresse, ohne Netz. Wo nur das Repo bekannt ist, gehört die Karte zum Projekt mit seinem Namen. */
+async function workedCards(ctx, record) {
+  const [{ workedOn }, { bekannteTitel }, { address }] = [await load("sessions", "store.mjs"), await load("roadmap", "index.mjs"), await load("cards", "index.mjs")];
+  const named = (repo) => Object.keys(ctx.settings.projekte).find((id) => id.toLowerCase() === repo?.split("/")[1]?.toLowerCase());
+  const titles = new Map();
+  return workedOn(record).map((card) => {
+    const projekt = card.projekt ?? named(card.repo) ?? record.projekt ?? null;
+    if (!card.titel && projekt && !titles.has(projekt)) titles.set(projekt, bekannteTitel(ctx.harness, projekt));
+    return { nummer: card.nummer, titel: card.titel ?? titles.get(projekt)?.get(card.nummer) ?? null, projekt, laeuft: card.laeuft, adresse: address(ctx, projekt, card.repo, card.nummer) };
+  });
+}
+
 /** Der erlaubte Bereich jeder Zahl, die man im Fenster einstellt: { "hinweise.dateien": { von, bis } }. Er steht nur bei den Vorgaben. */
 const LIMITS = Object.fromEntries(Object.entries(HARNESS_FIELDS).filter(([, field]) => field.art === "zahl").map(([id, { min, max }]) => [id, { von: min, bis: max }]));
 
@@ -39,7 +51,7 @@ export const PARTS = {
     const { describe } = await load("window", "names.mjs");
     const record = ctx.session ? store.read(ctx.harness, ctx.session) ?? { id: ctx.session } : null;
     return {
-      alle: (await sessions.list(ctx)).map((row) => ({ ...row, ...describe(store.read(ctx.harness, row.id)) })), eigene: await ownCard(ctx, sessions), hinweis: record?.hinweis ?? null,
+      alle: (await sessions.list(ctx)).map((row) => ({ ...row, ...describe(store.read(ctx.harness, row.id)) })), eigene: await ownCard(ctx, sessions), karten: await workedCards(ctx, record), hinweis: record?.kartenSatz ?? null,
       rolle: record ? sessions.roleOf(ctx, record) : null, start: { fragen: Boolean(record) && kind.asks(ctx, record), ...kind.kindOf(ctx), projekte: kind.recentProjects(ctx) },
     };
   }],
@@ -94,7 +106,8 @@ export async function local(ctx, parts = PARTS) {
     sitzungen: [...mine, ...others],
     karte: own?.karte ? { nummer: own.karte.nummer, titel: own.karte.titel, projekt: own.projekt ?? ctx.project, weg: own.weg ?? null, adresse: own.adresse ?? null } : null,
     start: got.sitzungen?.start ?? { fragen: false, art: null, projekt: null, projekte: [] },
-    // Arbeitet die Sitzung ohne Karte oder fehlt an ihrer Karte etwas, steht hier der Satz der Arbeitsweg-Sperre.
+    kartenDerSitzung: got.sitzungen?.karten ?? [],
+    // Hat die Sitzung etwas ohne Karte geändert oder fehlt an ihrer Karte etwas, steht hier der Satz dazu für den Menschen.
     kartenHinweis: got.sitzungen?.hinweis ?? null,
     fassung: got.fassung ?? null,
     selbstpruefung: got.selbstpruefung ?? null,
@@ -111,7 +124,10 @@ export async function local(ctx, parts = PARTS) {
   };
 }
 
-const listInWork = async (ctx) => (await load("cards", "index.mjs")).listInWork(ctx);
+const listInWork = async (ctx) => (await load("cards", "index.mjs")).listInWork(ctx, { gemerkt: true });
+/** Was das Fenster von einer Karte zeigt. Von den Kommentaren zählt es nur, wie viele es sind; ihre Texte machten vorher den größten Teil der Antwort aus. */
+const shownCard = ({ nummer, titel, projekt, weg, danach, spalte, agententyp, plan, kommentare, zuletzt, adresse, url }) =>
+  ({ nummer, titel, projekt, weg, danach, spalte, agententyp, plan, kommentare: kommentare.map(({ sitzung, zeit }) => ({ sitzung, zeit, text: "" })), zuletzt, adresse, url });
 
 /** Arbeitet hier eine Sitzung an der Karte, gilt deren Weg: Eine Wahl nur für die Sitzung steht nicht beim Projekt. Ein Etikett an der Karte geht weiter vor. */
 async function withSessionWay(ctx, karten) {
@@ -130,7 +146,7 @@ async function withSessionWay(ctx, karten) {
 export async function cards(ctx, source = listInWork) {
   try {
     const found = await source(ctx);
-    return { ...found, karten: await withSessionWay(ctx, found.karten) };
+    return { ...found, karten: (await withSessionWay(ctx, found.karten)).map(shownCard) };
   } catch (error) {
     if (missing(error)) throw new HarnessError("Die Karten lassen sich noch nicht lesen: Dieser Teil fehlt in dieser Fassung des Harness.", "BEREICH_FEHLT");
     throw error;

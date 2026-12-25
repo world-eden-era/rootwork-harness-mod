@@ -62,12 +62,16 @@ test("Gefragt wird einmal und nur ein Mensch: nicht in Untersitzungen, nicht ohn
   assert.equal(asks(s.ctx(), record()), false);
 });
 
+/** Eine Sitzung, die an einer Karte arbeitet und sich dort so genannt hat. */
+const an = (typ) => ({ karten: [{ nummer: 1, agent: null, typ }] });
+
 test("Rolle: der echte Typ gewinnt; eine Sitzung des Menschen ist auf dem Board-Weg Orchestrator, sonst einfach die Sitzung", async (t) => {
   const s = setup(t, { settings: { projekte: { alpha: { arbeitsweg: "einfach" } } } });
   const transcript = said(s, "Agententyp: Prüfer");
-  assert.equal(store.typeOf({ typ: "tester", agentType: "rootwork-harness:bauer" }), "bauer", "was sie von sich sagt, überdeckt den echten Typ nicht");
-  assert.equal(store.typeOf({ typ: "tester", transcript }), "pruefer");
-  assert.equal(store.typeOf({ typ: "tester" }), "tester");
+  assert.equal(store.typeOf({ ...an("tester"), agentType: "rootwork-harness:bauer" }), "bauer", "was sie von sich sagt, überdeckt den echten Typ nicht");
+  assert.equal(store.typeOf({ ...an("tester"), transcript }), "pruefer");
+  assert.equal(store.typeOf(an("tester")), "tester");
+  assert.equal(store.typeOf({ typ: "pruefer", karten: [{ nummer: 1, agent: "a-1", typ: "pruefer" }] }), null, "was ein Agent ist oder sie früher an einer Karte war, macht die Sitzung des Menschen nicht dazu");
   assert.equal(store.typeOf(null), null);
   assert.equal(roleOf(s.ctx(), { id: "s-1", projekt: "alpha" }), "sitzung");
   assert.equal(roleOf(s.ctx({ cwd: s.harness }), { id: "s-9", projekt: null }), "orchestrator");
@@ -87,7 +91,7 @@ test("Eine Zeile, die der Harness selbst gesetzt hat, ist nur eine Vorgabe", (t)
   const s = setup(t);
   const transcript = said(s, "Sieh dir das an.\n\nAgententyp: Bauer (vom Harness gesetzt)");
   assert.equal(store.typeOf({ transcript }), "bauer");
-  assert.equal(store.typeOf({ typ: "tester", transcript }), "tester");
+  assert.equal(store.typeOf({ ...an("tester"), transcript }), "tester");
 });
 
 test("Das Fenster bekommt die Startfrage und die Rolle", async (t) => {
@@ -99,6 +103,26 @@ test("Das Fenster bekommt die Startfrage und die Rolle", async (t) => {
   await s.run(["sitzung", "art", "bestehend", "--projekt", "alpha"]);
   data = await local(s.ctx(), { sitzungen: PARTS.sitzungen });
   assert.deepEqual(data.start, { fragen: false, art: "bestehend", projekt: "alpha", projekte: ["alpha"] });
+});
+
+test("Wer nur steuert, behält die Karten seiner Agenten: Das Fenster nennt sie, auch wenn die Agenten längst fertig sind", async (t) => {
+  const s = setup(t);
+  for (const titel of ["Liste", "Suche"]) s.github.add({ titel, body: "- [ ] Schritt", spalte: "Building", zustaendige: ["ich"] });
+  await s.run(["karte", "beginnen", "1"], { agent: "a-1", typ: "rootwork-harness:pruefer" });
+  const karten = async () => (await local(s.ctx(), { sitzungen: PARTS.sitzungen })).kartenDerSitzung.map((k) => [k.projekt, k.nummer, k.laeuft]);
+  assert.deepEqual(await karten(), [["alpha", 1, true]]);
+  await store.update(s.harness, "s-1", (record) => store.leave(record, "a-1"));
+  await s.run(["karte", "beginnen", "2"]);
+  assert.deepEqual(await karten(), [["alpha", 2, true], ["alpha", 1, false]]);
+  const data = await local(s.ctx(), { sitzungen: PARTS.sitzungen });
+  assert.ok(data.kartenDerSitzung.every((k) => typeof k.titel === "string" && k.adresse), JSON.stringify(data.kartenDerSitzung));
+
+  // Wie bei Oasis am 25.12.2026: Von den Agenten blieb nur der Statuskommentar; der Titel kommt aus dem, was die Roadmap zuletzt las.
+  write(path.join(s.harness, "runtime", "harness", "roadmap", "projekte", "alpha.json"), JSON.stringify({ projekt: { KARTEN: [{ issue: 71, titel: "Roadmap-Ansicht" }] } }));
+  await store.update(s.harness, "s-1", (record) => { for (const key of ["karten", "frueher", "fertig"]) delete record[key]; record.typ = "pruefer"; record.status = { "acme/alpha#70": "A", "acme/alpha#71": "B" }; });
+  const alt = await local(s.ctx(), { sitzungen: PARTS.sitzungen });
+  assert.deepEqual(alt.kartenDerSitzung.map((k) => [k.projekt, k.nummer, k.titel, k.laeuft]), [["alpha", 71, "Roadmap-Ansicht", false], ["alpha", 70, null, false]]);
+  assert.notEqual(alt.sitzungen[0].agententyp, "pruefer");
 });
 
 test("Das Modell des Bauers richtet sich nach der Schwere der Karte", async (t) => {

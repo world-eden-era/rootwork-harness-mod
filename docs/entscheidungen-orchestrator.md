@@ -570,3 +570,12 @@ Das Projekt der Sitzung ist oben angeheftet, auch wenn dort gerade niemand arbei
 
 **Warum:** Dein Wort vom 25.12.2026: „projekte in live ansicht nicht auf und zu klappbar, projekt der session muss immer oben angeheftet sein“. Dass die anderen zugeklappt beginnen und die Karte vor der Wahl zählt, ist von mir: Sonst läge die Karte, an der gerade gearbeitet wird, in einem zugeklappten Block. Bei dir hatte ein einziges anderes Projekt 29 Karten in Arbeit und schob alles nach unten.
 **Zurücknehmen:** In `mod/hooks/abschnitt-live.tsx` die Vorgabe `offen` auf wahr stellen; dann beginnt alles aufgeklappt.
+
+## Änderung H: Alle anderen Projekte liegen in einer Karte, und jede Karte einer Sitzung lässt sich aus ihr öffnen
+
+Unter dem Projekt der Sitzung steht eine einzige zugeklappte Karte „Weitere Projekte“. Darin sind alle anderen. Dasselbe gilt überall, wo etwas mit der Zahl der Projekte, Profile oder Sitzungen wächst: Es zeigt die ersten und den Rest auf Knopfdruck, und lange Wahlfelder haben eine Suche.
+
+Eine Sitzung, die nur steuert, hat keine eigene Karte. Sie zeigt jetzt die Karten, an denen ihre Agenten arbeiten, und jede hat ihren Knopf. Geht das Öffnen nicht, steht der Grund direkt unter dem Knopf. Der gelbe Satz im Fenster ist für dich geschrieben, nicht mehr der Text, den Claude liest.
+
+**Warum:** Deine Worte vom 25.12.2026: „die projekte sollten auch eine aufklappbare karte sein … überprüfe die mod auf solche skalierungs fehler“ und „dieser knopf geht nicht dann taucht die obere meldung auf“. In der Sitzung Oasis waren alle neun Reiter des Browser-Fensters belegt. Der Mod hat das gesagt, aber nur ganz oben im Fenster, wo es niemand sah. Dass er fragt, statt selbst einen Reiter zu schließen, folgt deinem Wort vom 28.11.2026: „Ich möchte nicht, dass du die Tabs schließt.“ Dass ein Projekt schon vor dem Import mit seinen Karten von GitHub erscheint, ist von mir: Bei Oasis lagen dort 108 Karten, und trotzdem stand „noch nicht importiert“ da.
+**Zurücknehmen:** Die Karte „Weitere Projekte“ steht in `mod/hooks/abschnitt-live.tsx`, die Grenzen der Listen in `mod/hooks/stil.ts` (`LISTE`).

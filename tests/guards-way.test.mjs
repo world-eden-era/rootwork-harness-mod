@@ -110,7 +110,10 @@ test("die Stufe entscheidet: „hinweis“ sagt es einmal, „aus“ schweigt", 
   const s = setup(t, { settings: { sperren: { arbeitsweg: "hinweis" } } });
   assert.match((await way(file(path.join(s.dir, "x.txt")), s.ctx())).hint, /^Hinweis: Diese Sitzung arbeitet an keiner Karte/u);
   assert.equal(await way(file(path.join(s.dir, "x.txt")), s.ctx()), null);
-  assert.match(store.read(s.harness, "s-1").hinweis, /an keiner Karte/u, "im Fenster bleibt er stehen");
+  assert.equal(store.read(s.harness, "s-1").kartenSatz, "Diese Sitzung arbeitet ohne Karte. Sag ihr im Chat, zu welcher Karte das gehört, oder lass sie eine anlegen.", "im Fenster steht er für den Menschen, ohne Befehle");
+  const locked = setup(t);
+  assert.ok((await way(file(path.join(locked.dir, "x.txt")), locked.ctx())).block);
+  assert.equal(store.read(locked.harness, "s-1")?.kartenSatz, undefined, "angehalten heißt, es ist nichts geschehen: davon liest der Mensch nichts");
 });
 
 test("was an der Karte fehlt, sagt die Sperre einmal; ist die Karte inzwischen zu, hält sie an", async (t) => {

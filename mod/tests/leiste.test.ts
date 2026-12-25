@@ -237,3 +237,29 @@ test('Leiste und Fenster: lässt sich etwas nicht zeichnen, steht dort warum und
   expect(await text(fenster)).toContain('Der Harness kann hier nichts anzeigen')
   await fenster.unmount()
 })
+
+test('Leiste: ohne eigene Karte führt der Knopf zur Karte ihrer Agenten, bei mehreren ins Fenster; sind im Browser-Fenster alle Reiter belegt, fragt das Fenster', async ($, on) => {
+  const lokal = kopie(LOKAL)
+  lokal.karte = null
+  const karte = (nummer: number) => ({ nummer, titel: `Aufgabe ${nummer}`, projekt: 'rootwork-harness-mod', laeuft: false })
+  lokal.kartenDerSitzung = [karte(71)]
+  const w = await starte($, on, { lokal, reiter: Array.from({ length: 9 }, (_, i) => `https://seite-${i}.test`) })
+  const ui = await mountLeiste($, 'desktop')
+  expect(textVon(mitSchluessel(await ui.drawn(), 'leiste-karte-knopf'))).toBe('#71 Aufgabe 71')
+  await ui.press({ key: 'leiste-karte-knopf' })
+  // Das Fenster war zu; für die Wahl geht es auf, und die Frage steht ganz oben.
+  expect(w.log.geoeffnet.map(x => x.id)).toEqual([FENSTER_ID])
+  const fenster = await mountFenster($, 'desktop')
+  expect(textZeilen(await fenster.drawn())[0]).toBe(W.oeffnen.voll(9))
+  await fenster.press({ key: 'oeffnung-tab-1' })
+  expect(gibt(await fenster.drawn(), 'oeffnung')).toBe(false)
+  await fenster.unmount()
+  w.stand.lokal.kartenDerSitzung = [karte(71), karte(80)]
+  await $.turn.complete({ turnId: 't', reason: 'end_turn', messages: [] } as never)
+  await w.warte()
+  expect(textVon(mitSchluessel(await ui.drawn(), 'leiste-karte-knopf'))).toBe(W.leiste.karten(2))
+  const vorher = w.log.geoeffnet.length
+  await ui.press({ key: 'leiste-karte-knopf' })
+  expect(w.log.geoeffnet).toHaveLength(vorher + 1)
+  await ui.unmount()
+})

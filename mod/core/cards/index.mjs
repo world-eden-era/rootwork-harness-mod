@@ -4,11 +4,14 @@
 import path from "node:path";
 import { COLUMNS, ROLE_NAMES, TYPES } from "../lib/defaults.mjs";
 import { withLock } from "../lib/lock.mjs";
+import { someOf } from "../lib/names.mjs";
+import { pool } from "../lib/pool.mjs";
 import { HarnessError } from "../lib/result.mjs";
 import { runtimeDir } from "../lib/root.mjs";
 import { effective, value } from "../lib/settings.mjs";
 import { seitenId } from "../roadmap/page.mjs";
 import * as sessions from "../sessions/store.mjs";
+import * as cache from "./cache.mjs";
 import * as gitHub from "./github.mjs";
 import { howToQuote, namesCard, saidByOwner } from "./owner.mjs";
 import { builtBy, counts, demandProof, evidences, nextRound, reported, valid } from "./proof.mjs";
@@ -94,7 +97,7 @@ async function olderStatus(ctx, raw, projekt, records) {
   return (await Promise.all(missing.map((id) => gitHub.commentById(ctx, id, { projekt }).catch(() => null)))).filter(Boolean);
 }
 
-const address = (ctx, projekt, repo, nummer) => {
+export const address = (ctx, projekt, repo, nummer) => {
   const profile = settingFor(ctx, projekt, "profil");
   // Rootwork zeigt nur Karten angebundener Boards; zu jeder anderen führte sein Link ins Leere.
   const rootwork = settingFor(ctx, projekt, "kartenInRootwork") && ctx.settings.profile.find((entry) => entry.id === profile)?.dienste?.rootwork?.adresse;
@@ -108,8 +111,8 @@ const address = (ctx, projekt, repo, nummer) => {
 const BY_COLUMN = { Building: "bauer", QA: "tester", Review: "pruefer" };
 
 /** Eine Karte in der Form des Fensters (mod/types `Karte`), dazu Spalte, Text und die vier Punkte. */
-async function toCard(ctx, projekt, raw, spalte, records = sessions.all(ctx.harness)) {
-  const comments = [...raw.kommentare, ...(await olderStatus(ctx, raw, projekt, records))];
+async function toCard(ctx, projekt, raw, spalte, records = sessions.all(ctx.harness), aeltere = null) {
+  const comments = [...raw.kommentare, ...(aeltere ?? (await olderStatus(ctx, raw, projekt, records)))];
   const status = latestStatus(comments) ?? localStatus(records, cardKey(raw.repo, raw.nummer));
   const here = status && records.find((record) => record.id === status.mark.sitzung);
   const running = status && RUNNING.includes(status.mark.stand) && !here?.ende;
@@ -165,39 +168,66 @@ export async function listColumn(ctx, { projekt = ctx.project, spalte }) {
   return { spalte: column, karten, abgeschnitten: found.mehr, ...(board.unklar ? { hinweis: gitHub.unclearBoard(repo, board) } : {}) };
 }
 
-/** Die Karten in Arbeit: je Projekt mit Board die der Spalten aus `live.spalten`, dazu die, an denen hier eine Sitzung arbeitet. `unlesbar` nennt, was fehlt: { projekt, nummer }, ohne Nummer alle Karten des Projekts. */
-export async function listInWork(ctx) {
+/** Das Board eines Projekts, wie GitHub es gerade zeigt: { repo, karten: [{ spalte, karte, aeltere }], meldungen }. Ohne Repo oder Board sind es keine Karten. */
+async function readBoard(ctx, projekt, filter, records) {
+  const repo = await gitHub.repoOf(ctx, projekt).catch((error) => (error.code === "KEIN_REPO" ? null : Promise.reject(error)));
+  const board = repo && (await gitHub.boardOf(ctx, repo, { projekt }));
+  if (!board) return { repo, karten: [], meldungen: [] };
+  const max = ctx.settings.board.listeMax;
+  const found = await gitHub.boardItems(ctx, board.id, filter, { projekt, kommentare: true, max });
+  const karten = await pool(found.karten.filter((item) => item.karte.repo?.toLowerCase() === repo.toLowerCase()), cache.AT_ONCE, async (item) => ({ ...item, aeltere: await olderStatus(ctx, item.karte, projekt, records) }));
+  return { repo, karten, meldungen: [
+    ...(board.unklar ? [gitHub.unclearBoard(repo, board)] : []),
+    ...(found.mehr ? [`Auf dem Board von ${projekt} sind mehr als ${max} Karten in Arbeit; gezeigt werden nur so viele.`] : []),
+  ] };
+}
+
+/** Ein Satz je Grund, nicht einer je Projekt: Ist die Anmeldung abgelaufen, sind es sonst hundert gleiche. */
+function unreadable(errors) {
+  const reasons = new Map();
+  for (const { projekt, satz } of errors) reasons.set(satz, new Set([...(reasons.get(satz) ?? []), projekt]));
+  return [...reasons].map(([satz, names]) => `Die Karten von ${someOf([...names])} lassen sich nicht lesen: ${satz}`);
+}
+
+/**
+ * Die Karten in Arbeit: je Projekt mit Board die der Spalten aus `live.spalten`, dazu die, an denen hier eine Sitzung arbeitet. `unlesbar` nennt, was fehlt: { projekt, nummer }, ohne Nummer alle
+ * Karten des Projekts. `gemerkt`: Das Fenster fragt im Takt und nimmt für fremde Projekte, was es oder ein anderes Fenster gerade erst gelesen hat (cache.mjs).
+ */
+export async function listInWork(ctx, { gemerkt = false } = {}) {
   const records = sessions.all(ctx.harness);
   const working = records.filter((record) => !record.ende).flatMap((record) => sessions.cardsOf(record));
   const projects = [...new Set([ctx.project, ...Object.keys(ctx.settings.projekte), ...working.map((entry) => entry.projekt)].filter(Boolean))];
   const filter = statusFilter(ctx, ctx.settings.live.spalten);
-  const meldungen = [];
-  const unlesbar = [];
-  const report = (projekt, error, nummer = null) => {
-    unlesbar.push({ projekt, nummer });
-    meldungen.push(`Die Karten von ${projekt} lassen sich nicht lesen: ${error.message}`);
+  const fresh = gemerkt ? cache.due(ctx, projects, filter) : new Set(projects);
+  const errors = [];
+  let offline = null;
+  const look = async (projekt) => {
+    const zeit = Date.now();
+    let result;
+    try {
+      // Ist GitHub nicht zu erreichen, wartet nicht jedes weitere Projekt noch einmal darauf.
+      if (offline) throw offline;
+      result = { stand: await readBoard(ctx, projekt, filter, records) };
+    } catch (error) {
+      if (error.code === "KEIN_NETZ") { offline = error; return { fehler: error.message }; }
+      result = { fehler: error.message };
+    }
+    cache.remember(ctx, projekt, filter, zeit, result);
+    return result;
   };
-  const lists = await Promise.all(projects.map(async (projekt) => {
+  const boards = await pool(projects, cache.AT_ONCE, async (projekt) => ({ projekt, ...(fresh.has(projekt) ? await look(projekt) : cache.remembered(ctx, projekt, filter)) }));
+  for (const { projekt, fehler } of boards) if (fehler) errors.push({ projekt, nummer: null, satz: fehler });
+  const lists = await Promise.all(boards.flatMap(({ projekt, stand }) => (stand?.karten ?? []).map((item) => toCard(ctx, projekt, item.karte, item.spalte, records, item.aeltere))));
+  const karten = [...new Map(lists.map((card) => [card.url, card])).values()];
+  const elsewhere = [...new Map(working.filter(({ repo, nummer }) => !karten.some((card) => card.nummer === nummer && card.repo?.toLowerCase() === repo?.toLowerCase())).map((entry) => [cardKey(entry.repo, entry.nummer), entry])).values()];
+  await pool(elsewhere, cache.AT_ONCE, async ({ projekt, nummer }) => {
     try {
-      const repo = await gitHub.repoOf(ctx, projekt).catch((error) => (error.code === "KEIN_REPO" ? null : Promise.reject(error)));
-      if (!repo) return [];
-      const board = await gitHub.boardOf(ctx, repo, { projekt });
-      if (!board) return [];
-      if (board.unklar) meldungen.push(gitHub.unclearBoard(repo, board));
-      const { karten: items, mehr } = await gitHub.boardItems(ctx, board.id, filter, { projekt, kommentare: true, max: ctx.settings.board.listeMax });
-      if (mehr) meldungen.push(`Auf dem Board von ${projekt} sind mehr als ${ctx.settings.board.listeMax} Karten in Arbeit; gezeigt werden nur so viele.`);
-      return Promise.all(items.filter((item) => item.karte.repo?.toLowerCase() === repo.toLowerCase()).map((item) => toCard(ctx, projekt, item.karte, item.spalte, records)));
-    } catch (error) { report(projekt, error); return []; }
-  }));
-  const karten = [...new Map(lists.flat().map((card) => [card.url, card])).values()];
-  for (const { projekt, repo, nummer } of working) {
-    if (karten.some((card) => card.nummer === nummer && card.repo?.toLowerCase() === repo?.toLowerCase())) continue;
-    try {
+      if (offline) throw offline;
       const card = await readCard(ctx, { projekt, nummer });
       if (card.offen) karten.push(card);
-    } catch (error) { report(projekt, error, nummer); }
-  }
-  return { karten, meldungen: [...new Set(meldungen)], unlesbar };
+    } catch (error) { errors.push({ projekt, nummer, satz: error.message }); }
+  });
+  return { karten, meldungen: [...new Set([...boards.flatMap(({ stand }) => stand?.meldungen ?? []), ...unreadable(errors)])], unlesbar: errors.map(({ projekt, nummer }) => ({ projekt, nummer })) };
 }
 
 // --- Anlegen und Kommentieren -----------------------------------------------

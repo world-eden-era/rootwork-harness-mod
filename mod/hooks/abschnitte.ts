@@ -12,7 +12,7 @@ import { zeichneProfile } from './abschnitt-profile'
 import { ladeLokal, pruefeBoard } from './harness'
 import type { Angabe } from './symbole'
 import { W } from './woerter'
-import { setzeReiter } from './zustand'
+import { setzeOeffnung, setzeReiter } from './zustand'
 
 export const REITER: readonly { kennung: Reiter; name: string; angabe: Angabe }[] = [
   { kennung: 'live', name: W.reiter.live, angabe: 'live' },
@@ -24,6 +24,7 @@ export const REITER: readonly { kennung: Reiter; name: string; angabe: Angabe }[
 /** Wechselt den Reiter. Was nur ein Reiter braucht (die Import-Liste, ob es ein Board gibt), wird beim Wechsel dorthin gelesen. */
 export async function waehleReiter($: EngineInterface, reiter: Reiter): Promise<void> {
   await setzeReiter($, reiter)
+  await setzeOeffnung($, null)
   if (reiter === 'harness') $.clock.after(0, () => ladeLokal($))
   if (reiter === 'einstellungen') $.clock.after(0, () => pruefeBoard($))
 }

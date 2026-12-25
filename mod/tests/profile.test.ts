@@ -35,6 +35,7 @@ test('Profile: anlegen, umbenennen, ändern und löschen starten ihre Befehle; �
   await ui.press({ key: 'profil-privat-loeschen' })
   expect(await text(ui)).toContain(W.profile.inBenutzung('Privat', 'den Harness'))
   await ui.press({ key: 'profil-privat-nein' })
+  await ui.press({ key: 'profil-agent-klappe' })
   await ui.press({ key: 'profil-agent-loeschen' })
   await ui.press({ key: 'profil-agent-ja' })
   expect(befehle(w.log)).toEqual([mit('profil loeschen agent')])
@@ -46,6 +47,10 @@ test('Profile: bei Rootwork zählt die Adresse, bei Claude verwaltet Claude die 
   const ui = await oeffne($, w)
   await zuReiter(ui, 'profile')
   expect(textZeilen(mitSchluessel(await ui.drawn(), 'profil-privat-claude'))).toContain(W.profile.verwaltetClaude)
+  // Offen ist das Profil, das hier gilt; die anderen klappt der Mensch auf.
+  expect(gibt(await ui.drawn(), 'profil-firma-aendern')).toBe(false)
+  expect(textVon(mitSchluessel(await ui.drawn(), 'profil-firma-klappe'))).toBe(W.profile.kopf('Firma', 2))
+  await ui.press({ key: 'profil-firma-klappe' })
   await ui.press({ key: 'profil-firma-aendern' })
   await ui.input({ key: 'profil-firma-rootwork-adresse', text: 'https://neu.example' })
   expect(befehle(w.log)).toEqual([mit('profil dienst firma rootwork --adresse https://neu.example')])

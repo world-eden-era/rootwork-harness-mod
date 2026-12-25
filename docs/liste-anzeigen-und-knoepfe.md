@@ -23,6 +23,7 @@ Genau eine flache Zeile, rechts ausgerichtet, sie bricht nie um; die Knöpfe hab
 | links davon | Arbeitsweg | das Etikett der Karte, sonst der geltende Wert (Sitzung, Projekt, Harness) | nichts |
 | links davon | Modell und Aufwand | was die Sitzung wirklich benutzt hat (`turn.step`); vor der ersten Antwort nur, was der Harness wirklich einsetzt | nichts |
 | links davon | Karte mit Nummer und Titel, nur wenn es eine gibt | `karte`; der Titel auch aus `fenster karten` | öffnet die Karte (Abschnitt 9) |
+| am selben Platz | Hat die Sitzung selbst keine, aber ihre Agenten: deren Karte; bei mehreren „6 Karten“ | `kartenDerSitzung` | öffnet die eine Karte; bei mehreren das Fenster auf „Live“ |
 
 Lässt sich der Stand nicht lesen, steht links der Grund und rechts der Knopf „Neu laden“. Derselbe Haken an `turn.step` setzt Modell und Aufwand der eigenen Sitzung ein, wenn für die Ebene „Sitzung“ etwas eingestellt ist oder `modellEinsetzen` auf „alle“ steht; „aus“ setzt nie etwas ein.
 
@@ -51,11 +52,13 @@ Lässt sich der Stand nicht lesen, steht links der Grund und rechts der Knopf �
 | Anzeige oder Knopf | Quelle | Beim Klick |
 | --- | --- | --- |
 | Was der Sitzung zu ihrer Karte fehlt | `karte`, `hinweise` | „Karte öffnen“ |
-| Je Projekt ein Block mit seinem Namen und der Zahl seiner Karten in Arbeit. Das Projekt der Sitzung ist oben angeheftet, auch ohne Karte in Arbeit, und beginnt aufgeklappt; die anderen folgen nach Namen und beginnen zugeklappt | `fenster karten`; das Projekt der Sitzung: `karte.projekt`, sonst `start.projekt`, sonst `projekt` | klappt das Projekt auf oder zu; gilt, bis die Sitzung endet |
+| „Karten dieser Sitzung“: woran ihre Agenten arbeiten oder gearbeitet haben, soweit es unten nicht schon als Karte in Arbeit steht | `kartenDerSitzung` | „Öffnen“ (Abschnitt 9) |
+| Je Projekt ein Block mit seinem Namen und der Zahl seiner Karten in Arbeit. Das Projekt der Sitzung ist oben angeheftet, auch ohne Karte in Arbeit, und beginnt aufgeklappt | `fenster karten`; das Projekt der Sitzung: `karte.projekt`, sonst `start.projekt`, sonst `projekt` | klappt das Projekt auf oder zu; gilt, bis die Sitzung endet |
+| „Weitere Projekte“ mit ihrer Zahl und der ihrer Karten: eine Karte für alle anderen, nach Namen, zugeklappt; auch darin beginnt jedes Projekt zugeklappt. Hat die Sitzung kein Projekt, heißt sie „Projekte“ und beginnt aufgeklappt | `fenster karten` | klappt sie auf oder zu; gilt, bis die Sitzung endet |
 | Karten in Arbeit eines aufgeklappten Projekts, nach Spalte: Nummer, Titel, wer arbeitet, Weg, Plan als Kästchen, Zahl der Kommentare | `fenster karten` | nichts |
 | Lässt sich eine Karte oder ein ganzes Projekt nicht lesen: oben der Grund, und stehen bleibt, was vorher da war; ist vom Projekt der Sitzung keine Karte da, steht „nicht gelesen“ an seinem Kopf | `meldungen` und `unlesbar` aus `fenster karten` | nichts |
 | „keine Meldung seit …“ | `zuletzt` der Karte älter als `live.stillMinuten` | nichts |
-| „weitere zeigen“, je Projekt ab mehr als `live.hoechstens` Karten | `fenster karten` | zeigt mehr |
+| „weitere zeigen“, je Projekt ab mehr als `live.hoechstens` Karten, ebenso bei mehr Projekten | `fenster karten` | zeigt mehr |
 | Suche, ab insgesamt mehr als `live.hoechstens` Karten; klappt jedes Projekt mit Treffern auf | `fenster karten` | sucht über alle Projekte |
 | „In Rootwork öffnen“ oder „In Roadmap öffnen“ (nie beide) | nach Rootwork, wenn das geltende Profil des Projekts den Zugang Rootwork mit Adresse hat und sein Board dort angebunden ist (`kartenInRootwork`) | Abschnitt 9 |
 
@@ -119,4 +122,20 @@ Owner 21.12.2026: „lieber intern“, „es soll immer DIREKT das passende proj
 | Karte mit Rootwork | `<Rootwork>#/projects?karte=<id>` |
 | Projekt mit Rootwork | `<Rootwork>#/projects?projekt=<Name>` |
 
-Nach dem Öffnen schließt der Mod sein Fenster und holt die Seite nach vorne; der Knopf „Mod“ bringt es zurück. Schlägt das Öffnen fehl, bleibt das Fenster stehen, und ein Satz nennt die Adresse.
+Nach dem Öffnen schließt der Mod sein Fenster und holt die Seite nach vorne; der Knopf „Mod“ bringt es zurück. Schlägt das Öffnen fehl, bleibt das Fenster stehen, und der Satz steht direkt unter dem gedrückten Knopf (`mod/hooks/oeffnung.tsx`); solange die Ansicht entsteht, steht dort, dass sie lädt.
+
+Die App lässt je Sitzung neun Reiter im Browser-Fenster zu. Sind alle belegt, fragt der Mod unter dem Knopf, welcher zugehen soll, und öffnet danach die Karte. Von selbst schließt er nie einen. Aus der Leiste über dem Eingabefeld geht dafür das Fenster auf, und die Frage steht ganz oben.
+
+Ob ein Projekt schon importiert ist, spielt beim Öffnen keine Rolle: Was auf GitHub steht, kommt von dort. Die Projektdatei ergänzt nur, was GitHub nicht kennt. „Noch nicht importiert“ steht nur an einem Projekt, von dem auf GitHub noch keine Karte liegt.
+
+## 10. Lange Listen
+
+Mit hundert Projekten, Profilen, Sitzungen oder Meldungen bleibt jeder Reiter kurz (`mod/hooks/lange-listen.tsx`, geprüft in `mod/tests/skala.test.ts`):
+
+| Wo | Was gilt |
+| --- | --- |
+| Listen | die ersten Einträge, darunter „… gezeigt“ und „weitere zeigen“ |
+| Wahlfelder mit mehr als 60 Möglichkeiten | darüber eine Suche; das Gewählte steht immer da. Die App nimmt höchstens 64, vorher blieb das Fenster dann leer |
+| Profile | zugeklappt, bis auf das geltende und das, an dem gerade etwas geändert wird; fehlt darin eine Anmeldung, steht das schon am zugeklappten Kopf |
+| Karten von GitHub | höchstens acht Abfragen zugleich; das eigene Projekt bei jedem Takt, die anderen einmal je Takt für alle Fenster zusammen, ab zwölf Projekten seltener (fünf Sekunden je Projekt). Schreibt der Harness an einem Projekt, liest das nächste Fenster es neu |
+| Texte der Roadmap | nur die, die sich auf GitHub geändert haben |

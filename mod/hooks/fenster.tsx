@@ -13,10 +13,12 @@ import { fensterBreite } from './breite'
 import { neuLaden } from './harness'
 import { speicherKnapp } from './hinweise'
 import { zeichneKopfstreifen } from './kopfstreifen'
+import { LEISTE_KNOPF } from './oeffnen'
+import { zeichneOeffnung } from './oeffnung'
 import { ABSTAND, FEHLER_STIL, HINWEIS_STIL, OK_STIL, SCHRIFT, setzeAussehen, setzeRand } from './stil'
 import { knopf, setzeSymbole, symbol, symbolFuer, titel, zustandsZeichen } from './symbole'
 import { W } from './woerter'
-import { leseKarten, leseLokal, leseMeldung, leseReiter, leseStandFehler, setzeMeldung } from './zustand'
+import { leseKarten, leseLokal, leseMeldung, leseOeffnung, leseReiter, leseStandFehler, setzeMeldung } from './zustand'
 
 export async function baueFenster($: EngineInterface, e: RenderInput<'Pane'>) {
   // Gebaut und geprüft sind nur Desktop-App und Terminal (wie im alten Mod).
@@ -56,6 +58,8 @@ export async function baueFenster($: EngineInterface, e: RenderInput<'Pane'>) {
         {knopf($, e, 'meldung-zu-knopf', 'x', W.schliessen, () => setzeMeldung($, null), { platz })}
       </Box>
     ),
+    // Aus der Leiste über dem Chat geöffnet: Dort ist für die Antwort kein Platz.
+    zeichneOeffnung($, e, await leseOeffnung($), LEISTE_KNOPF, platz),
   ]
   if (lokal === null) {
     return (

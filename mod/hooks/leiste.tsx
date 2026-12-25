@@ -1,7 +1,8 @@
 // Die Leiste über dem Eingabefeld: genau eine flache Zeile, rechtsbündig (Owner 25.12.2026 zu den zwei Zeilen davor: „das nimmt immer noch zuviel platz ein“; 24.12.2026: „ich will oben rechts
 // harness daneben hinweis daneben mod darunter den rest“). Rechts stehen der Name mit der Version klein und grau daneben, der Hinweis, solange es einen gibt, und der Knopf „Mod“, der das
 // Seitenfenster öffnet. Links davon, statt darunter, der Rest: der Sitzungstyp (Owner 19.12.2026: „Meiner Meinung nach sollte da immer der Sitzungstyp stehen“), der Arbeitsweg, Modell und
-// Aufwand, mit denen die Sitzung wirklich läuft, und ihre Karte als Knopf, der sie öffnet: Dort steht der volle Titel. Ohne Karte steht dort nichts.
+// Aufwand, mit denen die Sitzung wirklich läuft, und ihre Karte als Knopf, der sie öffnet: Dort steht der volle Titel. Hat sie selbst keine, steht dort die, an der ihre Agenten
+// gearbeitet haben, bei mehreren ihre Zahl; der Knopf zeigt sie im Fenster. Hat niemand an einer gearbeitet, steht dort nichts.
 // Symbole statt Schrift (Owner 19.12.2026: „Viel Schrift, keine Symboliken.“): auf der Desktop-App steht vor jedem Wert das Symbol seiner Art. Das Wort dazu steht nur davor, wenn es eingestellt
 // ist (`aussehen.beschriftungApp`, auf dem Terminal, das keine Bilder zeichnet, `aussehen.beschriftungTerminal`) und die Zeile dafür Platz hat. Umgebrochen wird nie. Wird es eng, fällt zuerst
 // die Version weg, dann kürzt sich die Karte bis auf ihre Nummer, dann fallen Modell, Weg und Name weg, ganz statt als Wortrest, zuletzt kürzt sich der Hinweis (breite.ts, `passeEin`);
@@ -16,7 +17,7 @@ import { oeffneFenster } from './fensteroeffnen'
 import { neuLaden } from './harness'
 import { kurzeHinweise } from './hinweise'
 import { modellTyp, sitzungsEinsatz } from './modell'
-import { oeffne } from './oeffnen'
+import { LEISTE_KNOPF, oeffne } from './oeffnen'
 import { ABSTAND, HINWEIS_STIL, LEISTE, SCHRIFT, setzeAussehen } from './stil'
 import { knopf, knopfRand, setzeSymbole, symbol, symbolFuer, symbolRand } from './symbole'
 import type { SymbolName } from './symbole-daten'
@@ -28,8 +29,8 @@ type Angabe = { kennung: string; icon: SymbolName; was: string; wert: string; mi
 /** Was zuerst weicht, wenn es eng wird: die kleinste Zahl zuerst. Den Namen nennt der Owner vor dem Rest; der Hinweis sagt etwas, das man noch nicht weiß, und der Sitzungstyp soll immer dastehen. */
 const RANG = { version: 0, karte: 1, modell: 2, weg: 3, name: 4, hinweis: 5, typ: 6 } as const
 
-/** Der Hinweis führt dorthin, wo er im Wortlaut steht. */
-async function zeigeHinweis($: EngineInterface, reiter: Reiter | undefined): Promise<void> {
+/** Öffnet das Fenster dort, wo der Hinweis im Wortlaut steht oder die Karten der Sitzung. */
+async function zeigeFenster($: EngineInterface, reiter: Reiter | undefined): Promise<void> {
   if (reiter !== undefined) await setzeReiter($, reiter)
   await oeffneFenster($)
 }
@@ -115,7 +116,7 @@ export async function zeichneLeiste($: EngineInterface, e: RenderInput<'AbovePro
       {hinweisText != null &&
         (fehler !== null
           ? knopf($, e, 'leiste-neu-laden', 'refresh-cw', hinweisText, () => neuLaden($), { platz, ganz: hinweis, flach: true })
-          : knopf($, e, 'leiste-hinweis', HINWEIS_STIL.icon, hinweisText, () => zeigeHinweis($, lokal === null ? undefined : kurzeHinweise(lokal)[0]?.reiter), {
+          : knopf($, e, 'leiste-hinweis', HINWEIS_STIL.icon, hinweisText, () => zeigeFenster($, lokal === null ? undefined : kurzeHinweise(lokal)[0]?.reiter), {
               platz,
               zustand: HINWEIS_STIL,
               ganz: hinweis,
@@ -139,7 +140,8 @@ async function sammleAngaben($: EngineInterface, lokal: Lokal): Promise<Angabe[]
   const mitAufwand = lokal.modelle.find(m => modellKurz(m.wert) === modellKurz(modell ?? ''))?.mitAufwand ?? true
   const aufwandWort = aufwand === null || !mitAufwand ? null : (W.aufwand as Record<string, string>)[aufwand]
   // Die Liste der Karten ist jünger als der Stand der Sitzung, sobald das Fenster offen war.
-  const titel = (await leseKarten($))?.liste.find(k => k.nummer === karte?.nummer && k.projekt === karte.projekt)?.titel ?? karte?.titel
+  const liste = (await leseKarten($))?.liste ?? []
+  const titel = (eine: { nummer: number; projekt?: string | null; titel?: string | null }): string | null | undefined => liste.find(k => k.nummer === eine.nummer && k.projekt === eine.projekt)?.titel ?? eine.titel
   const angaben: Angabe[] = [
     { kennung: 'leiste-typ', icon: symbolFuer('typ'), was: W.leiste.typ, wert: W.agent[typ], mindestens: LEISTE.rest, rang: RANG.typ },
     // Ein Etikett an der Karte geht jeder Einstellung vor; die Karte kennt ihren Weg schon.
@@ -153,18 +155,21 @@ async function sammleAngaben($: EngineInterface, lokal: Lokal): Promise<Angabe[]
       rang: RANG.modell,
     },
   ]
-  if (karte === null) return angaben
-  const nummer = `#${karte.nummer}`
+  const karten = lokal.kartenDerSitzung ?? []
+  const eine = karte ?? (karten.length === 1 ? karten[0] : undefined)
+  const knopfKarte = { kennung: 'leiste-karte', icon: symbolFuer('karte'), was: W.leiste.karte, rang: RANG.karte }
+  if (eine === undefined) {
+    const wort = W.leiste.karten(karten.length)
+    return karten.length === 0 ? angaben : [...angaben, { ...knopfKarte, wert: wort, mindestens: zellen(wort), onPress: () => zeigeFenster($, 'live') }]
+  }
+  const nummer = `#${eine.nummer}`
   return [
     ...angaben,
     {
-      kennung: 'leiste-karte',
-      icon: symbolFuer('karte'),
-      was: W.leiste.karte,
-      wert: [nummer, titel].filter(Boolean).join(' '),
+      ...knopfKarte,
+      wert: [nummer, titel(eine)].filter(Boolean).join(' '),
       mindestens: zellen(`${nummer}…`),
-      rang: RANG.karte,
-      onPress: () => oeffne($, lokal, { nummer: karte.nummer, projekt: karte.projekt ?? lokal.projekt, adresse: karte.adresse?.rootwork }),
+      onPress: () => oeffne($, lokal, { nummer: eine.nummer, projekt: eine.projekt ?? lokal.projekt, adresse: eine.adresse?.rootwork }, LEISTE_KNOPF),
     },
   ]
 }

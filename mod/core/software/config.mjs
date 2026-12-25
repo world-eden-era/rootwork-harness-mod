@@ -6,6 +6,7 @@ import { boardOf, gh, githubRepo, KINDS, missingLabels, unclearBoard } from "../
 import { BOARD_WAYS, COLUMNS } from "../lib/defaults.mjs";
 import { run } from "../lib/exec.mjs";
 import { isDirectory, isFile, readJson, readText, writeJson, writeText } from "../lib/files.mjs";
+import { someOf } from "../lib/names.mjs";
 import { projectDir } from "../lib/root.mjs";
 import { effective } from "../lib/settings.mjs";
 import { boardFile } from "./local.mjs";
@@ -127,5 +128,5 @@ export function lacking(harness, settings) {
     return isDirectory(dir) && BOARD_WAYS.includes(effective(settings, { projekt: id }, "arbeitsweg").wert) && (!installedVersion(dir) || !boardFile(dir));
   }).sort();
   if (!projekte.length) return null;
-  return { projekte, satz: `es fehlt noch in ${projekte.length === 1 ? "einem Projekt" : `${projekte.length} Projekten`}: ${projekte.join(", ")}.`, befehl: ["software", "einrichten", "--projekt", projekte[0]] };
+  return { projekte, satz: `es fehlt noch in ${projekte.length === 1 ? "einem Projekt" : `${projekte.length} Projekten`}: ${someOf(projekte)}.`, befehl: ["software", "einrichten", "--projekt", projekte[0]] };
 }

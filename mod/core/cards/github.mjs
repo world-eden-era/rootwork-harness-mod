@@ -8,6 +8,7 @@ import { isFile, readJson } from "../lib/files.mjs";
 import { HarnessError } from "../lib/result.mjs";
 import { pluginRoot, projectDir } from "../lib/root.mjs";
 import { value } from "../lib/settings.mjs";
+import { outdated } from "./cache.mjs";
 
 /** Die Umgebung mit den Anmeldungen des Profils, das für dieses Projekt gilt; ohne den Bereich „profil“ die vorhandene. */
 async function environment(ctx, projekt) {
@@ -26,8 +27,17 @@ const PROBLEME = [
   [/dial tcp|no such host|i\/o timeout|connection (refused|reset)|TLS handshake/iu, "KEIN_NETZ", "GitHub ist gerade nicht erreichbar."],
 ];
 
-/** Ein Aufruf von gh; liefert die Ausgabe. */
-export async function gh(ctx, args, { cwd, input, projekt } = {}) {
+/** Ob ein Aufruf an Karten oder Board etwas ändert. */
+const writes = (args, input) => (args[1] === "graphql" ? /^\{"query":"mutation/u.test(input ?? "") : ["issue", "project", "pr"].includes(args[0]) && !["view", "list"].includes(args[1]));
+
+/** Ein Aufruf von gh; liefert die Ausgabe. Nach einer Änderung gilt der gemerkte Stand des Boards nicht mehr (cache.mjs). */
+export async function gh(ctx, args, options = {}) {
+  if (!writes(args, options.input)) return call(ctx, args, options);
+  try { return await call(ctx, args, options); }
+  finally { const projekt = options.projekt ?? ctx.project; if (projekt) outdated(ctx.harness, projekt); }
+}
+
+async function call(ctx, args, { cwd, input, projekt } = {}) {
   if (ctx.gh) return ctx.gh(args, { cwd, input });
   const result = await run("gh", args, { cwd: cwd ?? ctx.harness, env: await environment(ctx, projekt), input, timeoutMs: ctx.ghFristMs ?? 120000 });
   if (result.missing) throw new HarnessError("Auf diesem Rechner fehlt das Programm gh, mit dem der Harness mit GitHub spricht.", "GH_FEHLT");

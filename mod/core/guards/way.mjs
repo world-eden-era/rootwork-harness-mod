@@ -36,10 +36,10 @@ const HOW = "Gibt es die Karte schon, beginne sie mit „harness karte beginnen 
 const load = (file) => import(new URL(file, import.meta.url).href);
 const session = (ctx) => store.read(ctx.harness, ctx.session);
 
-/** Ein Satz, den Claude je Anlass nur einmal liest; im Fenster bleibt er stehen, bis die Sitzung an einer Karte arbeitet. */
-async function once(ctx, key, text) {
+/** Ein Satz, den Claude je Anlass nur einmal liest. Im Fenster steht bis zur nächsten begonnenen Karte `human`: dasselbe für den Menschen, ohne Befehle, die nur Claude eingibt. */
+async function once(ctx, key, text, human = text) {
   if (session(ctx)?.gesagt?.[key]) return null;
-  await store.update(ctx.harness, ctx.session, (record) => { record.gesagt = { ...record.gesagt, [key]: Date.now() }; record.hinweis = text; });
+  await store.update(ctx.harness, ctx.session, (record) => { record.gesagt = { ...record.gesagt, [key]: Date.now() }; record.kartenSatz = human; });
   return { hint: `Hinweis: ${text}` };
 }
 
@@ -62,9 +62,8 @@ async function impossible(ctx, projekt) {
 async function withoutCard(ctx, level, projekt, text) {
   const reason = await impossible(ctx, projekt);
   if (reason) return once(ctx, `ohne:${projekt ?? ""}`, reason);
-  if (level !== "sperre") return once(ctx, "keine", text);
-  await store.update(ctx.harness, ctx.session, (record) => { record.hinweis = text; });
-  return say(level, text);
+  // Angehalten heißt: Es ist nichts geschehen, und Claude weiß, was zu tun ist. Der Mensch liest davon nichts (Owner 25.12.2026: „das macht gar keinen sinn“).
+  return level === "sperre" ? say(level, text) : once(ctx, "keine", text, "Diese Sitzung arbeitet ohne Karte. Sag ihr im Chat, zu welcher Karte das gehört, oder lass sie eine anlegen.");
 }
 
 // ---------- Beim Arbeiten ----------
@@ -118,7 +117,7 @@ async function notItself(files, ctx, level, { projekt, nummer }) {
   if (!weg || !await anyKept(files)) return null;
   const text = `Hier gilt „${WAY_NAMES[weg]}“, und dabei baut diese Sitzung nicht selbst: Starte den Lauf mit „/super-board run“ (Skill board-abarbeiten) oder gib Karte ${nummer} einem Bauer (Agent „rootwork-harness:bauer“). `
     + `Soll diese Sitzung sie selbst bauen, entscheidet das der Mensch: Er stellt sie im Fenster auf „${WAY_NAMES.direkt}“${etikett ? "" : ` oder „${WAY_NAMES.einfach}“`}, oder er sagt „Direkt“ im Chat, und du gibst danach „harness sitzung art direkt${projekt ? ` --projekt ${projekt}` : ""}“ ein.`;
-  return level === "sperre" ? say(level, text) : once(ctx, key, text);
+  return level === "sperre" ? say(level, text) : once(ctx, key, text, `Hier gilt „${WAY_NAMES[weg]}“: Karte ${nummer} baut ein Bauer, nicht diese Sitzung. Soll sie die Karte selbst bauen, sag im Chat „Direkt“.`);
 }
 
 /** Ein Commit ohne Karte ist Arbeit ohne Karte: Dort zeigt sich auch, was ein eigenes Skript geschrieben hat. */
@@ -156,7 +155,9 @@ async function gaps(ctx, level, card, folder) {
   // Der Auftrag einer Unterkarte steht an ihrer Auftragskarte, die Schritte einer Auftragskarte sind ihre Unterkarten.
   const { punkte, plan } = (await load("../cards/text.mjs")).missing(full.text ?? "");
   const gaps = [...(plan && !full.unterkarten?.gesamt ? ["plan"] : []), ...(full.eltern ? [] : punkte)];
-  return gaps.length ? once(ctx, `fehlt:${key}`, `An der Karte ${card.nummer} fehlt noch: ${listed(gaps.map((name) => NAMES[name]))}. Trage das mit „harness karte ergaenzen ${card.nummer}“ nach.`) : null;
+  if (!gaps.length) return null;
+  const open = `An der Karte ${card.nummer} fehlt noch: ${listed(gaps.map((name) => NAMES[name]))}.`;
+  return once(ctx, `fehlt:${key}`, `${open} Trage das mit „harness karte ergaenzen ${card.nummer}“ nach.`, `${open} Sag der Sitzung im Chat, dass sie es nachtragen soll.`);
 }
 
 // ---------- Ausliefern ----------

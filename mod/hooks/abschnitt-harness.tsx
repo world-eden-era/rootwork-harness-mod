@@ -15,11 +15,13 @@ import { fensterBreite, imAbschnitt } from './breite'
 import { getippterText, leereFeld, tippe } from './eingaben'
 import { verbindungFuer } from './erbe'
 import { aendern, befehl, einstellenHarness, ladeLokal } from './harness'
+import { langeListen } from './lange-listen'
 import { oeffne, oeffneSeite } from './oeffnen'
+import { zeichneOeffnung } from './oeffnung'
 import { ABSCHNITT_BOX, ABSTAND, FEHLER_STIL, HINWEIS_STIL, OK_STIL, SCHRIFT } from './stil'
 import { knopf, symbolFuer, titel, zustandsZeichen, zustandsZeile } from './symbole'
 import { W } from './woerter'
-import { setzeMeldung } from './zustand'
+import { leseOeffnung, setzeMeldung } from './zustand'
 
 const ARTEN: readonly Aktualisierung[] = ['automatisch', 'handarbeit']
 
@@ -142,15 +144,18 @@ export async function zeichneHarness($: EngineInterface, e: RenderInput<'Pane'>,
   }
 
   // Fehler zuerst, dann die Hinweise.
-  const punkte = [...(selbstpruefung ?? [])].sort((a, b) => Number(a.stufe === 'hinweis') - Number(b.stufe === 'hinweis'))
+  const sortiert = [...(selbstpruefung ?? [])].sort((a, b) => Number(a.stufe === 'hinweis') - Number(b.stufe === 'hinweis'))
+  const punkte = (await langeListen($, e)).anfang('pruefpunkte', sortiert, platz)
+  const oeffnung = await leseOeffnung($)
   const importAbschnitt = await zeichneImport($, e, lokal)
   return (
     <Box key="harness" flexDirection="column" gap={ABSTAND.block}>
       <Box key="harness-pruefung" {...ABSCHNITT_BOX} flexDirection="column" gap={ABSTAND.zeile}>
         {titel($, e, symbolFuer('pruefung'), W.harness.pruefung, { schluessel: 'harness-pruefung-titel', weight: SCHRIFT.abschnitt })}
         {selbstpruefung == null && <Text dimColor>{W.harness.pruefungNie}</Text>}
-        {selbstpruefung != null && punkte.length === 0 && zustandsZeile($, e, OK_STIL, W.harness.pruefungOk, { schluessel: 'harness-pruefung-ok' })}
-        {punkte.map(punkt)}
+        {selbstpruefung != null && sortiert.length === 0 && zustandsZeile($, e, OK_STIL, W.harness.pruefungOk, { schluessel: 'harness-pruefung-ok' })}
+        {punkte.gezeigte.map(punkt)}
+        {punkte.mehr}
         <Box key="harness-pruefen-reihe" columnGap={ABSTAND.knoepfe}>
           {knopf($, e, 'harness-pruefen', 'refresh-cw', W.harness.pruefen, () => pruefe($), { platz })}
         </Box>
@@ -172,16 +177,18 @@ export async function zeichneHarness($: EngineInterface, e: RenderInput<'Pane'>,
           {W.harness.roadmapWie}
         </Text>
         <Box key="harness-roadmap-knopf" columnGap={ABSTAND.knoepfe}>
-          {knopf($, e, 'harness-roadmap-oeffnen', 'external-link', W.oeffnen.wo(verbindung.verbunden), () => oeffne($, lokal, { projekt }), { platz, variant: 'primary' })}
+          {knopf($, e, 'harness-roadmap-oeffnen', 'external-link', W.oeffnen.wo(verbindung.verbunden), () => oeffne($, lokal, { projekt }, 'harness-roadmap-oeffnen'), { platz, variant: 'primary' })}
         </Box>
+        {zeichneOeffnung($, e, oeffnung, 'harness-roadmap-oeffnen', platz)}
         {lokal.roadmap !== '' && (
           <Box key="harness-roadmap-geteilt" columnGap={ABSTAND.angaben} flexWrap="wrap" alignItems="center">
-            {knopf($, e, 'harness-roadmap-geteilt-oeffnen', 'external-link', W.harness.geteilt, () => oeffneSeite($, lokal.roadmap), { platz })}
+            {knopf($, e, 'harness-roadmap-geteilt-oeffnen', 'external-link', W.harness.geteilt, () => oeffneSeite($, lokal.roadmap, 'harness-roadmap-geteilt-oeffnen'), { platz })}
             <Text size={SCHRIFT.klein} dimColor wrap="wrap">
               {W.harness.geteiltSatz}
             </Text>
           </Box>
         )}
+        {zeichneOeffnung($, e, oeffnung, 'harness-roadmap-geteilt-oeffnen', platz)}
       </Box>
       {importAbschnitt}
     </Box>

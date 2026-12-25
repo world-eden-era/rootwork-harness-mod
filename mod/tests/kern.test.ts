@@ -26,6 +26,9 @@ test('Kern: jeder Zugang sagt seinen Zustand, die Tage bis zum Ablauf und warum 
   const w = await starte($, on, { lokal: lokal() })
   const ui = await oeffne($, w)
   await zuReiter(ui, 'profile')
+  // Zugeklappt sagt ein Profil schon, dass daran etwas fehlt.
+  expect(alleKnoten(mitSchluessel(await ui.drawn(), 'profil-kunde'), k => k.type === 'Svg').map(k => k.props?.alt)).toContain(W.profile.etwasFehlt)
+  for (const p of ['kunde', 'firma']) await ui.press({ key: `profil-${p}-klappe` })
   const b = await ui.drawn()
   const zeilen = (key: string) => textZeilen(mitSchluessel(b, key))
   const grund = 'Letzte Anmeldung: Die Anmeldung wurde im Browser abgelehnt; nichts wurde geschrieben.'
@@ -55,6 +58,7 @@ test('Kern: ein weiteres Konto entsteht mit einem Befehl, kommt ins gew√§hlte Pr
   await w.warte()
   expect(befehle(w.log)).toEqual(['konto login github --neues-konto Meine Firma --profil firma', 'konto warten github --konto meine-firma'].map(mit))
   expect(await text(ui)).toContain('Angemeldet als beispiel-firma.')
+  await ui.press({ key: 'profil-firma-klappe' })
   expect(textZeilen(mitSchluessel(await ui.drawn(), 'profil-firma-github'))).toEqual(['GitHub', 'meine-firma', 'angemeldet'])
   await ui.unmount()
 })
@@ -63,6 +67,7 @@ test('Kern: meldet der Mensch sich selbst im Terminal an, stehen die Zeilen daf√
   const w = await starte($, on, { lokal: lokal(), antworten: echt })
   const ui = await oeffne($, w)
   await zuReiter(ui, 'profile')
+  await ui.press({ key: 'profil-kunde-klappe' })
   await ui.press({ key: 'profil-kunde-vercel-anmelden' })
   await w.warte()
   expect(befehle(w.log)).toEqual([mit('konto login vercel --konto kunde')])

@@ -26,6 +26,10 @@ function harness(t, settings = {}) {
   write(path.join(dir, "docs", "roadmap", "projekt.json"), { ...PROJEKTDATEI, ID: "zweit", TITEL: "Alte Datei" });
 
   const github = fakeGitHub({ repo: "test/zweit" });
+  // Jedes Repo hat seine eigenen Karten; das nicht importierte Projekt hat auf „GitHub“ zuerst keine.
+  const beispielGitHub = fakeGitHub();
+  const zweitGh = github.gh;
+  github.gh = (args, options) => (/"n":"beispiel"|"I-beispiel-/u.test(options?.input ?? "") ? beispielGitHub.gh : zweitGh)(args, options);
   github.boards.push({ id: "P1", number: 1, title: "Zweites Projekt", readme: "## Problem\n\nZu wenig Platz.\n\n## Goal\n\nEin Raum.\n" });
   github.milestones.push({ number: 1, title: "Einzug", dueOn: "2027-05-01T00:00:00Z" });
   const phase = github.add({ titel: "Räume", labels: ["projektphase"], text: "**Beginn:** 2027-01-01\n**Ende:** 2027-04-30" });
@@ -36,7 +40,7 @@ function harness(t, settings = {}) {
   Object.assign(verworfen, { state: "CLOSED", stateReason: "NOT_PLANNED" });
   for (const child of [karte, abnahme]) child.parent = phase.number;
   abnahme.milestone = "Einzug";
-  return { ...h, github };
+  return { ...h, github, beispielGitHub };
 }
 
 test("Die Seite zeigt importierte Projekte aus GitHub und die übrigen aus ihrer Datei mit Hinweis", async (t) => {
@@ -63,6 +67,44 @@ test("Die Seite zeigt importierte Projekte aus GitHub und die übrigen aus ihrer
   assert.equal(zweit.KARTEN[0].stand, "1 von 2 Punkten erledigt");
   assert.equal((seite.match(/<script data-projekt-wahl>/gu) ?? []).length, 1);
   assert.deepEqual(stand(mit(h, h.github, {})).karten, 5);
+});
+
+test("Stehen die Karten eines Projekts schon auf GitHub, kommen sie von dort, auch ohne Import; aus der Projektdatei kommt nur, was GitHub nicht kennt", async (t) => {
+  const h = harness(t);
+  // Wie bei Oasis am 25.12.2026: Die Datei kennt zwei Karten, auf GitHub stehen inzwischen drei.
+  const dort = (nummer, mehr) => ({ issue: nummer, url: `https://github.com/test/beispiel/issues/${nummer}`, spalte: "Backlog", ...mehr });
+  write(path.join(h.dir, "docs", "roadmap", "projekt.json"), {
+    ...PROJEKTDATEI,
+    PROJEKTPHASEN: [...PROJEKTDATEI.PROJEKTPHASEN, { id: "p4", name: "Betrieb", beginn: "2027-03-02", ende: "2027-04-01" }, { id: "raeume", name: "Räume", beginn: "2027-01-01", ende: "2027-02-01" }],
+    KARTEN: [dort(1, { titel: "Alter Titel", phase: "a", stand: "alt", fragen: ["f1"] }), dort(2, { titel: "Fenster", phase: "p4" }), dort(99, { titel: "Gelöscht", phase: "a" }), ...PROJEKTDATEI.KARTEN.slice(1)],
+    FRAGEN: [{ id: "f1", frage: "Welche Farbe?" }], BELEGE: [{ aussage: "Zwei Karten", ergebnis: "2" }], ANSICHTEN: [{ id: "bild", titel: "Bild", code: "bild.js" }],
+  });
+  write(path.join(h.dir, "docs", "roadmap", "bild.js"), "ansicht({})");
+  h.beispielGitHub.board({ readme: "## Problem\n\nVon GitHub.\n" });
+  h.beispielGitHub.add({ titel: "Wände", text: "- [x] Erste\n- [ ] Zweite", status: "Building" });
+  h.beispielGitHub.add({ titel: "Fenster" });
+  h.beispielGitHub.add({ titel: "✨ Kostenplan aufstellen", status: "Ready" });
+  h.beispielGitHub.add({ titel: "Räume", labels: ["projektphase"], text: "**Beginn:** 2027-01-05\n**Ende:** 2027-02-05" });
+  const result = await bauen(mit(h, h.github, {}));
+  assert.deepEqual(result.bericht.find((z) => z.projekt === "beispiel"), { projekt: "beispiel", stand: "gelesen", quelle: "GitHub", karten: 4 });
+  const seite = fs.readFileSync(result.datei, "utf8");
+  const projekt = block(seite).PROJEKTE.find((p) => p.ID === "beispiel");
+  assert.deepEqual(projektFehler(projekt), []);
+  assert.equal(projekt.TITEL, "Beispielprojekt", "kein „noch nicht importiert“");
+  assert.deepEqual(projekt.KARTEN.map((k) => [k.issue ?? null, k.titel, k.spalte, k.phase]), [
+    [1, "Wände", "Building", "a"], [2, "Fenster", "Backlog", "datei-p4"], [3, "✨ Kostenplan aufstellen", "Ready", "ohne-phase"], [null, "Geschichten einlesen", "Backlog", "b"],
+  ]);
+  assert.deepEqual([projekt.KARTEN[0].stand, projekt.KARTEN[0].fragen], ["1 von 2 Punkten erledigt", ["f1"]]);
+  assert.deepEqual(projekt.PROJEKTPHASEN.map((p) => [p.id, p.name]), [["p4", "Räume"], ["a", "Grundlagen"], ["b", "Ausbau"], ["datei-p4", "Betrieb"], ["ohne-phase", "Ohne Projektphase"]]);
+  assert.deepEqual(projekt.BESCHREIBUNG.map((b) => b.text), ["Von GitHub.", "Ausgedachtes Intent", "Ausgedachtes Goal", "Ausgedachtes Scope"]);
+  assert.deepEqual([projekt.FRAGEN.length, projekt.BELEGE.length, projekt.ANSICHTEN.length], [1, 1, 1]);
+  assert.match(seite, /__RW_ANSICHTEN__/u);
+
+  // Ohne Übergangszeit steht nur da, was GitHub weiß.
+  const nur = harness(t, { roadmap: { uebergang: false } });
+  nur.beispielGitHub.add({ titel: "Wände" });
+  const allein = block(fs.readFileSync((await bauen(mit(nur, nur.github, {}))).datei, "utf8")).PROJEKTE.find((p) => p.ID === "beispiel");
+  assert.deepEqual([allein.KARTEN.length, allein.PROJEKTPHASEN.map((p) => p.id)], [1, ["ohne-phase"]]);
 });
 
 test("Zuständige stehen mit ihrem Namen auf der Seite, nicht als frühere Person; zwei Boards mit gleichem Namen bleiben zu unterscheiden", async (t) => {

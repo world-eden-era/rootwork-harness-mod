@@ -54,8 +54,10 @@ export type Protokoll = {
 export type Welt = {
   /** Lässt das Fenster sich nicht öffnen: die Antwort `{ isPlaced: false, reason }`. */
   ablehnen?: string
-  /** Eine App ohne Browser-Fenster: `preview_start` wird abgewiesen; `'ohneReiter'`: eine, die ihre Reiter nicht nennt. */
-  browserAus?: boolean | 'ohneReiter'
+  /** Eine App ohne Browser-Fenster: `preview_start` wird abgewiesen; `'ohneReiter'`: eine, die ihre Reiter nicht nennt; `'schliesstNicht'`: eine, die keinen Reiter schließt. */
+  browserAus?: boolean | 'ohneReiter' | 'schliesstNicht'
+  /** Was im Browser-Fenster der Sitzung schon offen ist; ohne Angabe eine Seite. */
+  reiter?: string[]
   /** Was `fenster lokal` und `fenster karten` liefern; ohne Angabe die Beispieldaten. */
   lokal?: Lokal
   karten?: Karte[]
@@ -126,7 +128,7 @@ export async function starte($: Engine, on: On, welt: Welt = {}) {
   })
   // Die Werkzeuge der App, die ein Knopf zum Öffnen ruft. Die Reiter ihres Browser-Fensters verhalten sich wie gemessen: Eine neue Seite kommt hinter die, die vorne ist; dieselbe noch
   // einmal lädt in ihrem Reiter neu und kommt nach vorne.
-  const reiter = [{ tabId: 'tab-1', origin: 'https://beispiel.test', isActive: true }]
+  const reiter = (welt.reiter ?? ['https://beispiel.test']).map((origin, i) => ({ tabId: `tab-${i + 1}`, origin, isActive: i === 0 }))
   on('tool.call', (_, e) => {
     const ruf = e as unknown as Record<string, unknown>
     const name = String(ruf.tool).replace('mcp__Claude_Browser__', '')
@@ -139,12 +141,18 @@ export async function starte($: Engine, on: On, welt: Welt = {}) {
       return { result: {} as never, text: `Fronted tab ${String(ruf.tabId)}.` }
     }
     log.werkzeuge.push(ruf)
+    if (name === 'tabs_close') {
+      if (welt.browserAus === 'schliesstNicht') return { deny: 'Werkzeug fehlt' }
+      reiter.splice(reiter.findIndex(t => t.tabId === ruf.tabId), 1)
+    }
     if (name === 'preview_start') {
       if (welt.browserAus === true) return { deny: 'Werkzeug fehlt' }
       const adresse = String(ruf.url)
       const origin = adresse.startsWith('file:') ? adresse.replace(/[?#].*$/, '') : new URL(adresse).origin
       const schonOffen = reiter.find(t => t.origin === origin)
-      if (schonOffen === undefined) reiter.push({ tabId: `tab-${reiter.length + 1}`, origin, isActive: false })
+      // Der zehnte Reiter geht nicht mehr auf (gemessen am 25.12.2026 in der App 2.1.358).
+      if (schonOffen === undefined && reiter.length >= 9) return { result: {} as never, isError: true, text: `${adresse} was not opened: the Browser pane is at its tab cap.` }
+      if (schonOffen === undefined) reiter.push({ tabId: `tab-neu-${reiter.length + 1}`, origin, isActive: false })
       else vorne(schonOffen)
     }
     return { result: {} as never, text: '' }

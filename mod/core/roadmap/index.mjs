@@ -1,15 +1,17 @@
-// Baut die Roadmap-Seite des Harness und die Ansicht davon, die das Fenster im Browser der App öffnet. Ein importiertes Projekt kommt nur aus GitHub; ein noch nicht importiertes zeigt bis dahin seine Projektdatei mit dem Hinweis
-// „noch nicht importiert“ (abschaltbar mit roadmap.uebergang). Je Projekt gilt immer genau eine Quelle. Die Vorlage der Seite liegt neben diesem Modul (template.html, mit
+// Baut die Roadmap-Seite des Harness und die Ansicht davon, die das Fenster im Browser der App öffnet. Die Karten kommen aus GitHub. Hat ein Projekt noch
+// eine Projektdatei und ist nicht importiert, kommt aus ihr dazu, was GitHub nicht kennt (model.mjs, mitProjektdatei; abschaltbar mit roadmap.uebergang). Nur wenn auf GitHub noch keine Karte
+// von ihm steht, zeigt die Seite allein die Projektdatei, mit dem Hinweis „noch nicht importiert“. Die Vorlage der Seite liegt neben diesem Modul (template.html, mit
 // ausgedachten Beispielwerten). Veröffentlicht wird die Seite von einer Sitzung.
 import fs from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { isDirectory, isFile, readJson, readText, writeJson, writeText } from "../lib/files.mjs";
+import { pool } from "../lib/pool.mjs";
 import { HarnessError } from "../lib/result.mjs";
 import { projectDir, projectsDir, runtimeDir } from "../lib/root.mjs";
 import { value } from "../lib/settings.mjs";
 import { githubRepo, readIssues } from "./github.mjs";
-import { projektAusGithub, PUNKTE } from "./model.mjs";
+import { mitProjektdatei, projektAusGithub, PUNKTE } from "./model.mjs";
 import { ansichtEinsetzen, ansichtenLesen, blockEinsetzen, blockLesen, projektdateiFinden, projektFehler, seitenId } from "./page.mjs";
 
 export const HINWEIS_NICHT_IMPORTIERT = " (noch nicht importiert)";
@@ -47,10 +49,9 @@ function ausDatei(ctx, eintrag) {
   try { projekt = JSON.parse(readText(datei)); } catch (error) { return { stand: "fehlerhaft", grund: `kein gültiges JSON (${error.message.split("\n")[0]})` }; }
   const fehler = projektFehler(projekt);
   if (fehler.length) return { stand: "fehlerhaft", grund: fehler.join("; ") };
-  if (!value(ctx.settings, "roadmap.uebergang")) return { projekt: leer(projekt.ID, `${projekt.TITEL}${HINWEIS_NICHT_IMPORTIERT}`, "Noch nicht importiert."), skripte: [], stand: "gelesen", meldungen: [] };
+  if (!value(ctx.settings, "roadmap.uebergang")) return { projekt: leer(projekt.ID, projekt.TITEL, "Noch nicht importiert."), skripte: [], stand: "gelesen", meldungen: [] };
   const eigene = ansichtenLesen(projekt, datei);
   if (eigene.ansichten.length) projekt.ANSICHTEN = eigene.ansichten; else delete projekt.ANSICHTEN;
-  projekt.TITEL = `${projekt.TITEL}${HINWEIS_NICHT_IMPORTIERT}`;
   return { projekt, skripte: eigene.skripte, stand: projekt.KARTEN.length ? "gelesen" : "leer", meldungen: eigene.bericht };
 }
 
@@ -62,7 +63,7 @@ async function ausGithub(ctx, eintrag) {
   try {
     const daten = await readIssues(ctx, repo);
     const projekt = projektAusGithub({ id, titel: daten.boards[0]?.title ?? eintrag.id, daten, settings: ctx.settings });
-    return { projekt, skripte: [], stand: projekt.KARTEN.length ? "gelesen" : "leer", meldungen: [] };
+    return { projekt, repo, skripte: [], stand: projekt.KARTEN.length ? "gelesen" : "leer", meldungen: [] };
   } catch (error) {
     if (!(error instanceof HarnessError)) throw error;
     return { projekt: leer(id, `${eintrag.id} (GitHub nicht erreichbar)`, "GitHub war beim Bauen der Seite nicht erreichbar."), skripte: [], stand: "nicht erreichbar", grund: error.message };
@@ -75,26 +76,40 @@ function harnessKopf(ctx) {
   return { name: path.basename(ctx.harness), version: ctx.version, art };
 }
 
-/** Liest ein Projekt aus seiner Quelle. Was von GitHub kam, bleibt liegen: `zeigen` nimmt es für die Projekte, nach denen gerade niemand fragt, und wenn GitHub nicht erreichbar ist. */
+/** Liest ein Projekt aus GitHub. Was von dort kam, bleibt liegen: `zeigen` nimmt es für die Projekte, nach denen gerade niemand fragt, und wenn GitHub nicht erreichbar ist. */
 async function lesen(ctx, eintrag, jetzt) {
-  const kopf = { quelle: eintrag.datei && !eintrag.importiert ? "Projektdatei" : "GitHub", gelesen: jetzt.toISOString() };
-  if (kopf.quelle === "Projektdatei") return { ...kopf, ...ausDatei(ctx, eintrag) };
-  const ergebnis = { ...kopf, ...(await ausGithub(ctx, eintrag)) };
+  const ergebnis = { quelle: "GitHub", gelesen: jetzt.toISOString(), ...(await ausGithub(ctx, eintrag)) };
   if (ergebnis.projekt && ergebnis.stand !== "nicht erreichbar") writeJson(zwischenDatei(ctx.harness, eintrag.id), { ...ergebnis, fassung: ctx.version });
   return ergebnis;
 }
 
 /** Was von einem Projekt zuletzt gelesen wurde, oder null. Eine kaputte Datei und eine aus einer anderen Fassung des Harness zählen nicht. */
 function gemerkt(ctx, eintrag) {
-  if (eintrag.datei && !eintrag.importiert) return null;
   try {
     const alt = readJson(zwischenDatei(ctx.harness, eintrag.id));
     return alt?.fassung === ctx.version ? alt : null;
   } catch { return null; }
 }
 
+/** Zu dem, was GitHub weiß, seine Projektdatei, solange das Projekt nicht importiert ist: Sie ergänzt die Karten von dort. Allein steht sie nur da, wenn GitHub keine hat oder nicht erreichbar ist. */
+function mitDatei(ctx, eintrag, ergebnis) {
+  if (!eintrag.datei || eintrag.importiert) return ergebnis;
+  const datei = { quelle: "Projektdatei", gelesen: ergebnis.gelesen, ...ausDatei(ctx, eintrag) };
+  if (ergebnis.stand === "gelesen") {
+    if (!datei.projekt) return { ...ergebnis, meldungen: [`Die Projektdatei fehlt auf der Seite: ${datei.grund}`] };
+    if (!value(ctx.settings, "roadmap.uebergang")) return ergebnis;
+    return { ...ergebnis, projekt: mitProjektdatei(ergebnis.projekt, datei.projekt, ergebnis.repo), skripte: datei.skripte, meldungen: datei.meldungen };
+  }
+  if (ergebnis.stand === "nicht erreichbar") return datei.projekt ? { ...datei, veraltet: ergebnis.grund } : ergebnis;
+  return datei.projekt ? { ...datei, projekt: { ...datei.projekt, TITEL: `${datei.projekt.TITEL}${HINWEIS_NICHT_IMPORTIERT}` } } : datei;
+}
+
+/** So viele Projekte werden zugleich gelesen. */
+const ZUGLEICH = 8;
+
 /** Dasselbe aus der zuletzt gebauten Seite: für einen Rechner, der noch keinen Zwischenspeicher hat. */
 function ausSeite(ctx, eintrag) {
+  if (eintrag.datei && !eintrag.importiert) return null; // dafür gibt es die Projektdatei
   const { datei, gebaut } = stand(ctx);
   if (!datei || !gebaut) return null;
   const projekt = blockLesen(readText(datei))?.PROJEKTE?.find((p) => p.ID === seitenId(eintrag.id) && p.KARTEN.length);
@@ -140,8 +155,7 @@ function seiteAus(ctx, gelesen, jetzt) {
 
 export async function bauen(ctx, { jetzt = new Date() } = {}) {
   vorlageFinden(ctx);
-  const gelesen = [];
-  for (const eintrag of projektListe(ctx)) gelesen.push([eintrag, await lesen(ctx, eintrag, jetzt)]);
+  const gelesen = await pool(projektListe(ctx), ZUGLEICH, async (eintrag) => [eintrag, mitDatei(ctx, eintrag, await lesen(ctx, eintrag, jetzt))]);
   const { text, projekte, bericht } = seiteAus(ctx, gelesen, jetzt);
   const datei = seitenDatei(ctx.harness);
   writeText(datei, text);
@@ -162,7 +176,9 @@ function wunschProjekt(liste, { genannt, hier, karte }) {
 function wunschKarte(name, ergebnis, nummer) {
   const { projekt, quelle, veraltet } = ergebnis;
   if (projekt.KARTEN.some((k) => k.issue === nummer)) return { nummer, satz: "" };
-  if (quelle === "Projektdatei") return { nummer: null, satz: `Karte ${nummer} steht noch nicht auf der Roadmap: „${name}“ ist noch nicht importiert, die Seite zeigt bis dahin seine Projektdatei. Importiere das Projekt im Reiter „Harness“.` };
+  if (quelle === "Projektdatei") {
+    return { nummer: null, satz: `Karte ${nummer} steht nicht in der Projektdatei von „${name}“${veraltet ? "." : ", und auf GitHub hat das Projekt noch keine Karte. Importiere es im Reiter „Harness“."}` };
+  }
   if (projekt.PROJEKTPHASEN.some((p) => p.id === `p${nummer}` || p.abnahme?.issue === nummer)) return { nummer: null, satz: `Karte ${nummer} ist eine Projektphase oder ihre Abnahme; du findest sie in der Roadmap des Projekts.` };
   const grund = veraltet ? `${veraltet} Im letzten Stand fehlt sie noch.` : "Es gibt sie nicht, oder sie wurde verworfen.";
   throw new HarnessError(`Karte ${nummer} steht nicht auf der Roadmap von „${name}“. ${grund}`, "KARTE_UNBEKANNT");
@@ -178,18 +194,18 @@ export async function zeigen(ctx, { projekt = null, karte = null, jetzt = new Da
   if (nummer !== null && !(Number.isSafeInteger(nummer) && nummer > 0)) throw new HarnessError(`„${karte}“ ist keine Kartennummer. Nenne nur die Zahl, zum Beispiel --karte 12.`, "KARTE_FALSCH");
   const liste = projektListe(ctx);
   const wunsch = wunschProjekt(liste, { genannt: projekt, hier: ctx.project, karte });
-  const gelesen = [];
-  for (const eintrag of wunsch ? [wunsch, ...liste.filter((e) => e !== wunsch)] : liste) {
+  const gelesen = await pool(wunsch ? [wunsch, ...liste.filter((e) => e !== wunsch)] : liste, ZUGLEICH, async (eintrag) => {
     let ergebnis = (eintrag !== wunsch && gemerkt(ctx, eintrag)) || (await lesen(ctx, eintrag, jetzt));
     if (ergebnis.stand === "nicht erreichbar") {
       const alt = gemerkt(ctx, eintrag) ?? ausSeite(ctx, eintrag);
       if (alt) ergebnis = { ...alt, veraltet: ergebnis.grund };
-      else if (eintrag === wunsch) throw new HarnessError(`${ergebnis.grund} Von „${eintrag.id}“ gibt es noch keine ältere Ansicht. Versuch es gleich noch einmal.`, "NICHT_ERREICHBAR");
     }
-    if (eintrag === wunsch && !ergebnis.projekt) throw new HarnessError(`Von „${eintrag.id}“ gibt es nichts zu zeigen: ${ergebnis.grund}.`, "NICHTS_ZU_ZEIGEN");
-    gelesen.push([eintrag, ergebnis]);
-  }
-  const ergebnis = wunsch ? gelesen[0][1] : { quelle: "GitHub", gelesen: gelesen.map(([, e]) => e.gelesen).sort()[0] ?? jetzt.toISOString(), veraltet: gelesen.map(([, e]) => e.veraltet).find(Boolean) };
+    return [eintrag, mitDatei(ctx, eintrag, ergebnis)];
+  });
+  const [, eigenes] = wunsch ? gelesen[0] : [];
+  if (eigenes?.stand === "nicht erreichbar") throw new HarnessError(`${eigenes.grund} Von „${wunsch.id}“ gibt es noch keine ältere Ansicht. Versuch es gleich noch einmal.`, "NICHT_ERREICHBAR");
+  if (eigenes && !eigenes.projekt) throw new HarnessError(`Von „${wunsch.id}“ gibt es nichts zu zeigen: ${eigenes.grund}.`, "NICHTS_ZU_ZEIGEN");
+  const ergebnis = eigenes ?? { quelle: "GitHub", gelesen: gelesen.map(([, e]) => e.gelesen).sort()[0] ?? jetzt.toISOString(), veraltet: gelesen.map(([, e]) => e.veraltet).find(Boolean) };
   const gefunden = nummer === null ? { nummer: null, satz: "" } : wunschKarte(wunsch.id, ergebnis, nummer);
   const zeit = alsZeit(new Date(ergebnis.gelesen));
   const { text } = seiteAus(ctx, gelesen, jetzt);
@@ -198,7 +214,7 @@ export async function zeigen(ctx, { projekt = null, karte = null, jetzt = new Da
     ziel: wunsch ? [ergebnis.projekt.ID, gefunden.nummer].filter(Boolean).join("/") : "",
     hinweis: `Ansicht aus ${ergebnis.quelle === "GitHub" ? "GitHub" : "der Projektdatei"}, Stand ${zeit}. Änderungen hier werden nicht gespeichert.`,
   }));
-  const alt = ergebnis.veraltet ? `${ergebnis.veraltet} Die Roadmap zeigt den Stand vom ${zeit}.` : "";
+  const alt = !ergebnis.veraltet ? "" : `${ergebnis.veraltet} Die Roadmap zeigt ${ergebnis.quelle === "Projektdatei" ? "so lange die Projektdatei" : `den Stand vom ${zeit}`}.`;
   const satz = [alt || "Die Roadmap ist bereit.", gefunden.satz].filter(Boolean).join(" ");
   // Die Zahl hinter „?“ macht jede Adresse neu: Sonst zeigt der Browser beim zweiten Klick die Seite, die er schon offen hat.
   return { satz, adresse: `${pathToFileURL(datei).href}?stand=${Date.now()}`, projekt: wunsch?.id ?? null, karte: gefunden.nummer, stand: ergebnis.gelesen, hinweis: [alt, gefunden.satz].filter(Boolean).join(" ") || null };
@@ -209,4 +225,9 @@ export function stand(ctx) {
   const datei = seitenDatei(ctx.harness);
   const info = isFile(datei) ? readJson(standDatei(ctx.harness)) : null;
   return { adresse: value(ctx.settings, "roadmap.adresse") || null, datei: isFile(datei) ? datei : null, gebaut: info?.gebaut ?? null, projekte: info?.projekte ?? null, karten: info?.karten ?? null };
+}
+
+/** Die Titel der Karten eines Projekts aus dem, was zuletzt gelesen wurde, ohne Netz: Map von der Nummer zum Titel; leer, wenn noch nichts gelesen ist. */
+export function bekannteTitel(harness, id) {
+  try { return new Map(readJson(zwischenDatei(harness, id)).projekt.KARTEN.filter((karte) => karte.issue).map((karte) => [karte.issue, karte.titel])); } catch { return new Map(); }
 }

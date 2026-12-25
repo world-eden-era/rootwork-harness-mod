@@ -85,6 +85,8 @@ export const W = {
     speicherKnapp: 'Arbeitsspeicher knapp',
     ohneKarte: 'Arbeitet ohne Karte',
     karteUnfertig: 'An der Karte fehlt etwas',
+    /** Eine Sitzung ohne eigene Karte, die an mehreren gearbeitet hat. */
+    karten: (n: number): string => `${n} Karten`,
     alterHarness: 'Alter Harness läuft noch',
     /** Mehr Hinweise, als in die Zeile passen: der wichtigste und die Zahl der übrigen. */
     undMehr: (erster: string, weitere: number): string => `${erster} +${weitere}`,
@@ -107,6 +109,12 @@ export const W = {
     wo: (verbunden: boolean): string => (verbunden ? 'In Rootwork öffnen' : 'In Roadmap öffnen'),
     laedt: 'Roadmap wird geladen …',
     nicht: (adresse: string): string => `Das Browser-Fenster der App ließ sich nicht öffnen. Öffne die Seite selbst in deinem Browser: ${adresse}`,
+    /** Alle Reiter des Browser-Fensters sind belegt; darunter steht je Reiter ein Knopf, der ihn schließt. */
+    voll: (n: number): string => `Im Browser-Fenster dieser Sitzung sind schon ${n} Reiter offen, und mehr lässt die Claude-App nicht zu. Welcher darf zu? Danach geht die Seite gleich auf.`,
+    reiter: (platz: number, name: string): string => `Reiter ${platz}${name === '' ? '' : `: ${name}`}`,
+    reiterBleibt: (name: string): string => `${name} ließ sich nicht schließen. Schließe im Browser-Fenster selbst einen Reiter und klicke dann noch einmal.`,
+    /** Der Knopf, der alle Reiter offen lässt. */
+    keinen: 'Keinen',
   },
   live: {
     keine: 'Gerade arbeitet niemand an einer Karte.',
@@ -122,16 +130,34 @@ export const W = {
     projekt: (projekt: string, n: number, sucht = false): string => `${projekt} · ${n === 0 ? (sucht ? 'keine passt' : 'keine Karte') : n === 1 ? '1 Karte' : `${n} Karten`}`,
     /** Der Kopf eines Projekts, von dem keine Karte da ist, weil sie gerade nicht zu lesen waren; warum, steht darüber. */
     nichtGelesen: (projekt: string): string => `${projekt} · nicht gelesen`,
-    /** Was das Zeichen am Kopf eines Projekts bedeutet, für ein Vorleseprogramm; den Namen liest es daneben. */
-    klapp: (offen: boolean): string => (offen ? 'aufgeklappt' : 'zugeklappt'),
     diesesProjekt: 'Projekt dieser Sitzung',
+    /** Der Kopf der Karte mit allen anderen Projekten; gehört die Sitzung zu keinem, sind es alle. */
+    weitereProjekte: (neben: boolean, projekte: number, karten: number): string =>
+      `${neben ? 'Weitere Projekte' : 'Projekte'} · ${projekte === 1 ? '1 Projekt' : `${projekte} Projekte`}, ${karten === 1 ? '1 Karte' : `${karten} Karten`}`,
+    projekteGezeigt: (n: number, alle: number): string => `${n} von ${alle} Projekten`,
+    /** Karten, an denen die Sitzung oder ihre Agenten gearbeitet haben und die gerade nicht in Arbeit sind. */
+    kartenDerSitzung: 'Karten dieser Sitzung',
+    saetzeGezeigt: (n: number, alle: number): string => `${n} von ${alle} Meldungen`,
     hierKeine: 'Hier arbeitet gerade niemand an einer Karte.',
-    suche: 'Suchen',
     sucheFeld: 'Nummer, Titel, Projekt',
     nichtsGefunden: (gesucht: string): string => `Keine Karte passt zu „${gesucht}“.`,
     gezeigt: (n: number, alle: number): string => `${n} von ${alle} Karten`,
-    weitere: (n: number): string => (n === 1 ? '1 weitere zeigen' : `${n} weitere zeigen`),
     eigeneOeffnen: 'Karte öffnen',
+  },
+
+  /** Lange Listen und Wahlfelder (lange-listen.tsx). */
+  listen: {
+    suche: 'Suchen',
+    sucheFeld: 'Teil des Namens',
+    sucheIn: (feld: string): string => `${feld} suchen`,
+    gezeigt: (n: number, alle: number): string => `${n} von ${alle}`,
+    weitere: (n: number): string => (n === 1 ? '1 weitere zeigen' : `${n} weitere zeigen`),
+    zurWahl: (n: number, alle: number): string => `${n} von ${alle} stehen zur Wahl. Die übrigen findest du mit der Suche.`,
+    nichts: (gesucht: string): string => `Nichts passt zu „${gesucht}“.`,
+    /** Was das Zeichen am Kopf eines Blocks bedeutet, für ein Vorleseprogramm; das Wort liest es daneben. */
+    klapp: (offen: boolean): string => (offen ? 'aufgeklappt' : 'zugeklappt'),
+    /** Namen in einem Satz: die ersten und die Zahl der übrigen. */
+    namen: (alle: readonly string[], hoechstens = 5): string => (alle.length <= hoechstens + 1 ? alle.join(', ') : `${alle.slice(0, hoechstens).join(', ')} und ${alle.length - hoechstens} weitere`),
   },
 
   rechner: {
@@ -268,6 +294,12 @@ export const W = {
 
   profile: {
     neu: 'Neues Profil',
+    /** Der Kopf eines Profils: sein Name und wie viele Zugänge es hat. */
+    kopf: (name: string, zugaenge: number): string => `${name} · ${zugaenge === 1 ? '1 Zugang' : `${zugaenge} Zugänge`}`,
+    giltHier: 'gilt in dieser Sitzung',
+    /** Das Zeichen an einem zugeklappten Profil, für ein Vorleseprogramm. */
+    etwasFehlt: 'Hier fehlt eine Anmeldung oder läuft bald ab',
+    gezeigt: (n: number, alle: number): string => `${n} von ${alle} Profilen`,
     aendern: 'Ändern',
     umbenennen: 'Umbenennen',
     loeschen: 'Löschen',

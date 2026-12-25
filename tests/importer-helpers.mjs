@@ -19,16 +19,24 @@ export function fakeGitHub({ repo = "test/beispiel", org = true, spalten = COLUM
   const labels = new Set();
   const [owner, name] = repo.split("/");
   const byId = (id) => issues.find((i) => i.id === id);
+  // Wie GitHub: Ändert ein Test den Text einer Karte, ist sie danach später geändert.
+  const staende = new Map();
+  const geaendert = (i) => {
+    const alt = staende.get(i.id);
+    if (alt?.text !== i.body) staende.set(i.id, { text: i.body, mal: (alt?.mal ?? 0) + 1 });
+    return new Date(Date.UTC(2026, 10, 1, 10, staende.get(i.id).mal)).toISOString();
+  };
   const add = ({ titel, text = "", labels: marks = [], status = null }) => {
     const number = issues.length + 1;
-    const issue = { id: `I${number}`, number, title: titel, body: text, url: `https://github.com/${repo}/issues/${number}`, state: "OPEN", stateReason: null, lastEditedAt: null, labels: [...marks], assignees: [], parent: null, milestone: null, dates: {}, status, subs: [] };
+    // Die Kennung ist wie bei GitHub über alle Repos hinweg eindeutig.
+    const issue = { id: `I-${name}-${number}`, number, title: titel, body: text, url: `https://github.com/${repo}/issues/${number}`, state: "OPEN", stateReason: null, lastEditedAt: null, labels: [...marks], assignees: [], parent: null, milestone: null, dates: {}, status, subs: [] };
     issues.push(issue);
     return issue;
   };
   const board = (extra = {}) => { const made = { id: `P${boards.length + 1}`, number: boards.length + 1, title: name, readme: "", ...extra }; boards.push(made); return made; };
   const felderVon = (b) => { b.field ??= { id: `F-${b.id}`, options: optionen(spalten) }; return b.field; };
   const raw = (i) => i && ({
-    id: i.id, number: i.number, title: i.title, url: i.url, state: i.state, stateReason: i.stateReason, body: i.body, lastEditedAt: i.lastEditedAt ?? null, issueType: null, repository: { nameWithOwner: repo },
+    id: i.id, number: i.number, title: i.title, url: i.url, state: i.state, stateReason: i.stateReason, body: i.body, updatedAt: geaendert(i), lastEditedAt: i.lastEditedAt ?? null, issueType: null, repository: { nameWithOwner: repo },
     parent: i.parent ? { number: i.parent, title: issues[i.parent - 1].title, repository: { nameWithOwner: repo }, labels: { nodes: [] } } : null, milestone: i.milestone ? { title: i.milestone } : null,
     labels: { nodes: i.labels.map((label) => ({ name: label })) }, assignees: { nodes: i.assignees.map((login) => ({ login })) }, comments: { totalCount: 0, nodes: [] }, subIssuesSummary: { total: 0, completed: 0 },
     issueFieldValues: { nodes: Object.entries(i.dates).map(([field, value]) => ({ value, field: { name: field } })) },
@@ -67,6 +75,7 @@ export function fakeGitHub({ repo = "test/beispiel", org = true, spalten = COLUM
       const start = v.after ? Number(v.after) : 0;
       return { data: { repository: { projectsV2: { nodes: boards }, milestones: { nodes: milestones }, issues: { pageInfo: { hasNextPage: issues.length > start + 100, endCursor: String(start + 100) }, nodes: issues.slice(start, start + 100).filter((i) => !i.weg).map(raw) } } } };
     }
+    if (query.includes("nodes(ids:$ids)")) return { data: { nodes: v.ids.map((id) => ({ id, body: byId(id).body })) } };
     if (query.includes("issueFields(first")) return { data: { organization: org ? { issueFields: { nodes: [{ id: "F1", name: "Start date" }, { id: "F2", name: "Target date" }] } } : null } };
     if (query.includes("projectsV2(first:20)")) return { data: { repository: { projectsV2: { nodes: boards.map((b) => ({ ...b, url: `https://github.com/orgs/${owner}/projects/${b.number}`, field: felderVon(b) })) } } } };
     if (query.includes("issue(number:$i)")) { const issue = issues[v.i - 1]; return issue && !issue.weg ? { data: { repository: { issue: raw(issue) } } } : { errors: [{ message: `Could not resolve to an Issue with the number of ${v.i}.` }] }; }

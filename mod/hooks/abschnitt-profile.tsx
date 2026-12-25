@@ -6,17 +6,20 @@
 // Darunter stehen die Anmeldungen, die es auf diesem Rechner gibt, auch ohne Profil: Aus jeder lässt sich ein Profil machen, und ein weiteres Konto bekommt hier seinen Namen und meldet sich an
 // (Owner 24.12.2026: „profile werden nicht angezeigt“; Fehler 35). Leer ist der Reiter nie.
 // Aufbau nach dem Raster (raster.tsx): jedes Profil ist ein Abschnitt über die ganze Breite, darin steht jeder Zugang als graues Feld, je nach Breite zu zweit bis viert nebeneinander.
+// Offen steht, was gerade zählt: das Profil, das in dieser Sitzung gilt, zuerst, und das, woran der Mensch arbeitet. Die anderen sind zugeklappt und sagen, wie viele Zugänge sie haben und ob
+// daran etwas fehlt; zehn Profile waren sonst 269 Zeilen lang (gemessen am 25.12.2026).
 // Gelöscht wird nur ein Profil, das auf keiner Ebene mehr gewählt ist; sonst nennt der Abschnitt, wo es noch gilt.
 import type { EngineInterface, RenderInput } from 'claude-code'
 
 import type { Anmeldung, Lokal, Profil } from '../types'
 import { fensterBreite, imAbschnitt, imFeld } from './breite'
 import { getippterText, leereFeld, tippe } from './eingaben'
-import { profilGiltFuer } from './erbe'
+import { geltend, profilGiltFuer, zielDerSitzung } from './erbe'
 import { aendern, anmelden, befehl, ladeLokal } from './harness'
+import { langeListen } from './lange-listen'
 import { type RasterEintrag, zeichneRaster } from './raster'
-import { ABSCHNITT_BOX, ABSTAND, FELD_BOX, MIN_BREITE, SCHRIFT, dienstStil } from './stil'
-import { knopf, symbolFuer, titel, zustandsZeile } from './symbole'
+import { ABSCHNITT_BOX, ABSTAND, FEHLER_STIL, FELD_BOX, MIN_BREITE, OK_STIL, SCHRIFT, dienstStil } from './stil'
+import { knopf, symbolFuer, titel, zustandsZeichen, zustandsZeile } from './symbole'
 import { W, zugangName, zustandsWort } from './woerter'
 import { leseKontoDienst, leseKontoProfil, leseProfilArbeit, setzeKontoDienst, setzeKontoProfil, setzeMeldung, setzeProfilArbeit } from './zustand'
 
@@ -86,7 +89,8 @@ async function weiteresKontoMit($: EngineInterface, name: string, dienst: string
 }
 
 export async function zeichneProfile($: EngineInterface, e: RenderInput<'Pane'>, lokal: Lokal) {
-  const { Box, Text, Select, Input } = $.ui.resolve(e)
+  const { Box, Text, Input } = $.ui.resolve(e)
+  const listen = await langeListen($, e)
   const arbeit = await leseProfilArbeit($)
   const breite = fensterBreite(e)
   const innen = imAbschnitt(breite)
@@ -125,18 +129,17 @@ export async function zeichneProfile($: EngineInterface, e: RenderInput<'Pane'>,
               onSubmit={wert => (wert.trim() === '' ? undefined : aendereDienst($, p.id, d, ['--adresse', wert.trim()]))}
             />
           )}
-          {aendern && (zugang?.konten.length ?? 0) > 0 && (
-            <Select
-              key={`${schluessel}-konto`}
-              label={W.profile.konto}
-              options={[
+          {aendern &&
+            (zugang?.konten.length ?? 0) > 0 &&
+            listen.wahl(`${schluessel}-konto`, {
+              label: W.profile.konto,
+              optionen: [
                 ...(z.konto === null ? [{ value: KEIN_KONTO, label: W.keinKonto }] : []),
                 ...(zugang?.konten ?? []).map(k => ({ value: k, label: zugang?.namen[k] === undefined ? k : `${k} (${zugang.namen[k]})` })),
-              ]}
-              value={z.konto ?? KEIN_KONTO}
-              onSelect={wert => (wert === KEIN_KONTO ? undefined : aendereDienst($, p.id, d, ['--konto', wert]))}
-            />
-          )}
+              ],
+              wert: z.konto ?? KEIN_KONTO,
+              onSelect: wert => (wert === KEIN_KONTO ? undefined : aendereDienst($, p.id, d, ['--konto', wert])),
+            })}
           {(aendern || anmeldbar) && (
             <Box key={`${schluessel}-knoepfe`} columnGap={ABSTAND.knoepfe} flexWrap="wrap">
               {aendern && knopf($, e, `${schluessel}-entfernen`, 'trash-2', W.profile.entfernen, () => aendereDienst($, p.id, d, ['--entfernen']), { platz: imFeld(b) })}
@@ -161,7 +164,7 @@ export async function zeichneProfile($: EngineInterface, e: RenderInput<'Pane'>,
           </Text>
           <Text wrap="wrap">{a.dienste.map(d => d.text).join(', ')}</Text>
           <Text size={SCHRIFT.klein} dimColor wrap="wrap">
-            {namen.length > 0 ? W.profile.inProfilen(namen.join(', ')) : W.profile.inKeinem}
+            {namen.length > 0 ? W.profile.inProfilen(W.listen.namen(namen)) : W.profile.inKeinem}
           </Text>
           {namen.length === 0 && (
             <Box key={`${schluessel}-knoepfe`} columnGap={ABSTAND.knoepfe}>
@@ -194,21 +197,25 @@ export async function zeichneProfile($: EngineInterface, e: RenderInput<'Pane'>,
         onInput={text => tippe(KONTO_FELD, text)}
         onSubmit={text => weiteresKontoMit($, text, dienst, insProfil)}
       />
-      <Select key="konto-dienst" label={W.profile.dienst} options={anmeldbare.map(z => ({ value: z.id, label: z.name }))} value={dienst} onSelect={wert => setzeKontoDienst($, wert)} />
-      {lokal.profile.length > 0 && (
-        <Select
-          key="konto-profil"
-          label={W.profile.insProfil}
-          options={[{ value: KEIN_PROFIL, label: W.profile.inKeins }, ...lokal.profile.map(p => ({ value: p.id, label: p.name }))]}
-          value={insProfil ?? KEIN_PROFIL}
-          onSelect={wert => setzeKontoProfil($, wert === KEIN_PROFIL ? '' : wert)}
-        />
-      )}
+      {listen.wahl('konto-dienst', { label: W.profile.dienst, optionen: anmeldbare.map(z => ({ value: z.id, label: z.name })), wert: dienst, onSelect: wert => setzeKontoDienst($, wert) })}
+      {lokal.profile.length > 0 &&
+        listen.wahl('konto-profil', {
+          label: W.profile.insProfil,
+          optionen: [{ value: KEIN_PROFIL, label: W.profile.inKeins }, ...lokal.profile.map(p => ({ value: p.id, label: p.name }))],
+          wert: insProfil ?? KEIN_PROFIL,
+          onSelect: wert => setzeKontoProfil($, wert === KEIN_PROFIL ? '' : wert),
+        })}
       <Box key="konto-neu-reihe" columnGap={ABSTAND.knoepfe}>
         {knopf($, e, 'konto-anlegen', 'log-in', W.profile.anlegenUndAnmelden, () => weiteresKonto($, dienst, insProfil), { platz: innen, variant: 'primary' })}
       </Box>
     </Box>
   )
+
+  const gilt = geltend<string>(lokal, zielDerSitzung(lokal), x => x.profil).wert
+  // Woran der Mensch gerade arbeitet, muss dastehen, auch wenn es weit hinten in der Liste liegt.
+  const rang = (p: Profil): number => (p.id === gilt ? 0 : p.id === arbeit.id ? 1 : 2)
+  const profile = listen.anfang('profile', [...lokal.profile].sort((a, b) => rang(a) - rang(b)), breite, { von: W.profile.gezeigt })
+  const anmeldungen = listen.anfang('anmeldungen', lokal.anmeldungen, innen)
 
   return (
     <Box key="profile" flexDirection="column" gap={ABSTAND.block}>
@@ -220,31 +227,46 @@ export async function zeichneProfile($: EngineInterface, e: RenderInput<'Pane'>,
           {W.profile.keine}
         </Text>
       )}
-      {lokal.profile.map(p => {
+      {profile.gezeigte.map(p => {
         const aktiv = arbeit.id === p.id ? arbeit.modus : 'keiner'
+        const { offen, kopf } = listen.klappe(`profil-${p.id}`, W.profile.kopf(p.name, Object.keys(p.dienste).length), p.id === gilt || aktiv !== 'keiner', innen)
+        const schlecht = Object.values(p.dienste).map(dienstStil).filter(s => s !== OK_STIL)
+        const zeichen = schlecht.includes(FEHLER_STIL) ? FEHLER_STIL : schlecht[0]
+        if (!offen) {
+          return (
+            <Box key={`profil-${p.id}`} {...ABSCHNITT_BOX} columnGap={ABSTAND.angaben} flexWrap="wrap" alignItems="center">
+              {kopf}
+              {zeichen !== undefined && zustandsZeichen($, e, zeichen, W.profile.etwasFehlt, `profil-${p.id}-zeichen`)}
+            </Box>
+          )
+        }
         const orte = profilGiltFuer(lokal, p.id)
         const dienste = Object.keys(p.dienste)
+        const zugaenge = listen.anfang(`profil-${p.id}-zugaenge`, dienste, innen)
         const frei = lokal.zugaenge.filter(z => p.dienste[z.id] === undefined)
         const fertig = () => setzeProfilArbeit($, { modus: 'keiner', id: null })
         return (
           <Box key={`profil-${p.id}`} {...ABSCHNITT_BOX} flexDirection="column" gap={ABSTAND.zeile}>
-            {titel($, e, symbolFuer('profile'), p.name, { schluessel: `profil-${p.id}-titel`, weight: SCHRIFT.abschnitt })}
+            <Box key={`profil-${p.id}-kopf`} columnGap={ABSTAND.angaben} flexWrap="wrap" alignItems="center">
+              {kopf}
+              {p.id === gilt && titel($, e, 'pin', W.profile.giltHier, { schluessel: `profil-${p.id}-gilt`, klein: true })}
+            </Box>
             {dienste.length === 0 ? (
               <Text dimColor wrap="wrap">
                 {W.profile.keinZugang}
               </Text>
             ) : (
-              zeichneRaster($, e, `profil-${p.id}-raster`, innen, MIN_BREITE.feld, dienste.map(d => zugangsFeld(p, d, aktiv === 'aendern')))
+              zeichneRaster($, e, `profil-${p.id}-raster`, innen, MIN_BREITE.feld, zugaenge.gezeigte.map(d => zugangsFeld(p, d, aktiv === 'aendern')))
             )}
+            {zugaenge.mehr}
             {aktiv === 'aendern' &&
               (frei.length > 0 ? (
-                <Select
-                  key={`profil-${p.id}-zugang-neu`}
-                  label={W.profile.zugangHinzufuegen}
-                  options={[{ value: NEUER_ZUGANG, label: W.profile.zugangWaehlen }, ...frei.map(z => ({ value: z.id, label: z.name }))]}
-                  value={NEUER_ZUGANG}
-                  onSelect={wert => (wert === NEUER_ZUGANG ? undefined : aendereDienst($, p.id, wert))}
-                />
+                listen.wahl(`profil-${p.id}-zugang-neu`, {
+                  label: W.profile.zugangHinzufuegen,
+                  optionen: [{ value: NEUER_ZUGANG, label: W.profile.zugangWaehlen }, ...frei.map(z => ({ value: z.id, label: z.name }))],
+                  wert: NEUER_ZUGANG,
+                  onSelect: wert => (wert === NEUER_ZUGANG ? undefined : aendereDienst($, p.id, wert)),
+                })
               ) : (
                 <Text size={SCHRIFT.klein} dimColor wrap="wrap">
                   {W.profile.alleDrin}
@@ -278,7 +300,7 @@ export async function zeichneProfile($: EngineInterface, e: RenderInput<'Pane'>,
             )}
             {aktiv === 'loeschen' && (
               <Box key={`profil-${p.id}-frage`} flexDirection="column" gap={ABSTAND.zeile}>
-                <Text wrap="wrap">{orte.length > 0 ? W.profile.inBenutzung(p.name, orte.join(', ')) : W.profile.loeschenFrage(p.name)}</Text>
+                <Text wrap="wrap">{orte.length > 0 ? W.profile.inBenutzung(p.name, W.listen.namen(orte)) : W.profile.loeschenFrage(p.name)}</Text>
                 <Box key={`profil-${p.id}-frage-knoepfe`} columnGap={ABSTAND.knoepfe} flexWrap="wrap">
                   {orte.length === 0 && knopf($, e, `profil-${p.id}-ja`, 'trash-2', W.profile.jaLoeschen, () => loescheProfil($, p.id), { platz: innen, variant: 'primary' })}
                   {knopf($, e, `profil-${p.id}-nein`, 'x', W.profile.abbrechen, fertig, { platz: innen })}
@@ -288,6 +310,7 @@ export async function zeichneProfile($: EngineInterface, e: RenderInput<'Pane'>,
           </Box>
         )
       })}
+      {profile.mehr}
       <Box key="anmeldungen" {...ABSCHNITT_BOX} flexDirection="column" gap={ABSTAND.zeile}>
         {titel($, e, symbolFuer('profile'), W.profile.anmeldungen, { schluessel: 'anmeldungen-titel', weight: SCHRIFT.abschnitt })}
         {lokal.anmeldungen.length === 0 ? (
@@ -295,8 +318,9 @@ export async function zeichneProfile($: EngineInterface, e: RenderInput<'Pane'>,
             {W.profile.keineAnmeldung}
           </Text>
         ) : (
-          zeichneRaster($, e, 'anmeldungen-raster', innen, MIN_BREITE.feld, lokal.anmeldungen.map(kontoFeld))
+          zeichneRaster($, e, 'anmeldungen-raster', innen, MIN_BREITE.feld, anmeldungen.gezeigte.map(kontoFeld))
         )}
+        {anmeldungen.mehr}
       </Box>
       {weiteres}
     </Box>
