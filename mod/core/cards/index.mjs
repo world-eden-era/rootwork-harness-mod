@@ -10,9 +10,9 @@ import { effective, value } from "../lib/settings.mjs";
 import * as sessions from "../sessions/store.mjs";
 import * as gitHub from "./github.mjs";
 import { howToQuote, namesCard, saidByOwner } from "./owner.mjs";
-import { builtBy, demandProof, evidences, nextRound, reported, valid } from "./proof.mjs";
+import { builtBy, counts, demandProof, evidences, nextRound, reported, valid } from "./proof.mjs";
 import { quality } from "./quality.mjs";
-import { addSteps, checklist, fromOwner, markOf, missing, points, supplement, tickLine, withMark, withoutMarks } from "./text.mjs";
+import { addSteps, checklist, fromOwner, markOf, missing, points, saysNothing, supplement, tickLine, withMark, withoutMarks } from "./text.mjs";
 import { labelLook, mayLabel, onBoard, wayLabel, wayOf, waysOn } from "./way.mjs";
 
 const WHO = { bauer: "builder", tester: "qa", pruefer: "reviewer", orchestrator: "orchestrator", planer: "orchestrator", sitzung: "builder" };
@@ -142,6 +142,9 @@ export async function readCard(ctx, { projekt = ctx.project, nummer }) {
 
 const statusFilter = (ctx, columns) => `status:${columns.map((column) => columnName(ctx, column)).map((name) => (/[\s,]/u.test(name) ? `"${name}"` : name)).join(",")}`;
 
+/** Ob der Mensch diese Karte beauftragt hat: an ihr selbst oder an der Auftragskarte darüber. Die Liste zeigt es, die Freigabe verlangt es (demandRelease). */
+const ordered = ({ text, labels, eltern }) => fromOwner(text, labels) || Boolean(eltern && fromOwner(eltern.text, eltern.labels));
+
 /** Die offenen Karten einer Spalte im Repo des Projekts, je mit Zuständigen und dem, was zur Arbeit fehlt. */
 export async function listColumn(ctx, { projekt = ctx.project, spalte }) {
   const column = demandColumn(ctx, spalte);
@@ -155,7 +158,7 @@ export async function listColumn(ctx, { projekt = ctx.project, spalte }) {
     const { weg, danach } = wayFor(ctx, projekt, card);
     // Eine Auftragskarte wird nicht selbst gebaut; geprüft werden ihre Unterkarten.
     const guete = card.unterkarten.gesamt ? { fehler: [], hinweise: [] } : quality(card.text, { board: onBoard(danach) });
-    return { nummer: card.nummer, titel: card.titel, weg, zustaendige: card.zustaendige, fehlt: gaps.punkte, inSpec: gaps.inSpec, beauftragt: Boolean(card.eltern) || fromOwner(card.text, card.labels), plan: checklist(card.text).length, guete, unterkarten: card.unterkarten, url: card.url };
+    return { nummer: card.nummer, titel: card.titel, weg, zustaendige: card.zustaendige, fehlt: gaps.punkte, inSpec: gaps.inSpec, beauftragt: ordered(card), plan: checklist(card.text).length, guete, unterkarten: card.unterkarten, url: card.url };
   });
   return { spalte: column, karten, abgeschnitten: found.mehr, ...(board.unklar ? { hinweis: gitHub.unclearBoard(repo, board) } : {}) };
 }
@@ -281,12 +284,11 @@ async function mayProve(ctx, { raw, projekt, typ, art }) {
   if (agents && test.wer === actor(ctx)) throw new HarnessError(`Karte ${raw.nummer} hast du selbst getestet; auf diesem Weg prüft sie ein zweiter Agent.`, "SELBST_GEPRUEFT");
 }
 
-const NOTHING = /^(?:(?:es ist |ist )?(?:nichts|nix|keine?s?|nein|none|nothing)(?: (?:mehr|weiter|offen|übrig|punkte?|left|open)){0,3}|alles (?:erledigt|fertig|getan)|[-–—/]+|n\/a)[.!]?$/iu;
 /** Ein Bericht im Format von super-board. Mit `getestet` gilt er als Test, mit `geprueft` als Prüfung der Karte; steht darin noch etwas Offenes, gilt er als keins von beiden. */
 export async function report(ctx, { projekt = ctx.project, nummer, getestet, geprueft, getan, offen, typ }) {
   const one = (text) => String(text ?? "").replace(/\s+/gu, " ").trim();
   const [did, checked, tested, said] = [getan, geprueft, getestet, offen].map(one);
-  const left = NOTHING.test(said) ? "" : said;
+  const left = saysNothing(said) ? "" : said;
   if (!did && !checked && !tested) throw new HarnessError("Es fehlt, was getan (--getan), getestet (--getestet) oder geprüft (--geprueft) wurde.", "TEXT_FEHLT");
   if (checked && tested) throw new HarnessError("Test und Prüfung sind zwei Berichte: erst --getestet, danach ein eigener mit --geprueft.", "ZWEI_BERICHTE");
   const { raw } = await readRaw(ctx, projekt, nummer);
@@ -301,7 +303,7 @@ export async function report(ctx, { projekt = ctx.project, nummer, getestet, gep
   await writeComment(ctx, { raw, projekt, art: "bericht", typ: type, werte: { test: art === "test" ? "ja" : null, pruefung: art === "pruefung" ? "ja" : "nein", offen: left ? "ja" : null }, text: lines.join("\n") });
   if (art === "pruefung" && !left) await waiting(ctx, raw);
   await forget(ctx);
-  return { nummer: raw.nummer, test: art === "test" && !left, pruefung: art === "pruefung" && !left };
+  return { nummer: raw.nummer, test: art === "test" && !left, pruefung: art === "pruefung" && !left, offen: Boolean(art && left) };
 }
 
 // --- Status und Abhaken ------------------------------------------------------
@@ -349,14 +351,21 @@ export function findStep(plan, schritt) {
   const plain = (text) => String(text ?? "").replaceAll("\u2060", "").trim();
   const steps = plan.map((step) => ({ ...step, text: plain(step.text) }));
   const wanted = plain(schritt);
+  // Eine Zahl ist immer die Nummer des Schritts: Gibt es sie nicht, meint sie keinen Schritt, der zufällig so heißt oder in dessen Text sie vorkommt.
   const byNumber = /^\d+$/u.test(wanted);
   if (byNumber && steps[Number(wanted) - 1]) return Number(wanted) - 1;
-  const exact = steps.findIndex((step) => step.text === wanted);
+  const exact = byNumber ? -1 : steps.findIndex((step) => step.text === wanted);
   if (exact >= 0) return exact;
-  // Eine Nummer, die es nicht gibt, meint keinen Schritt, in dessen Text sie zufällig vorkommt.
   const partial = byNumber ? [] : steps.flatMap((step, index) => (wanted && step.text.toLowerCase().includes(wanted.toLowerCase()) ? [index] : []));
   if (partial.length === 1) return partial[0];
   throw new HarnessError(`Diesen Schritt gibt es nicht eindeutig: „${wanted}“. Die Schritte: ${steps.map((step, index) => `${index + 1}. ${step.text}`).join(" | ")}`, "SCHRITT_UNBEKANNT");
+}
+
+/** Wo ein schon gefundener Schritt nach einer fremden Änderung steht: an derselben Stelle, sonst dort, wo sein Text genau einmal vorkommt; -1, wenn das nicht mehr klar ist. */
+function sameStep(steps, { index, text }) {
+  if (steps[index]?.text === text) return index;
+  const found = steps.flatMap((step, at) => (step.text === text ? [at] : []));
+  return found.length === 1 ? found[0] : -1;
 }
 
 /** An einer Karte mit Zuständigen ändert nur er den Text (Frage 32). */
@@ -373,18 +382,20 @@ export async function tickStep(ctx, { projekt = ctx.project, nummer, schritt, ty
   const card = number(nummer);
   const me = await gitHub.account(ctx, { projekt });
   const result = await locked(ctx, repo, card, async () => {
-    let wanted = [schritt].flat();
+    let wanted = null;
     for (let attempt = 1; attempt <= 3; attempt += 1) {
       const raw = await gitHub.readIssue(ctx, repo, card, { projekt });
       ownCard(ctx, projekt, raw, me, "hakt ab");
       const steps = checklist(raw.text);
-      const found = wanted.map((entry) => findStep(steps, entry));
+      const found = wanted ? wanted.map((entry) => sameStep(steps, entry)) : [schritt].flat().map((entry) => findStep(steps, entry));
+      if (found.includes(-1)) throw new HarnessError(`Der Plan an Karte ${card} hat sich gerade geändert, und der Schritt ist nicht mehr eindeutig. Sieh ihn mit „harness karte zeigen ${card}“ an und hak dann noch einmal ab.`, "SCHRITT_UNBEKANNT");
       const missingTicks = found.filter((index) => !steps[index].done);
       if (!missingTicks.length) return { steps, index: found.at(-1), versuche: attempt };
-      wanted = found.map((index) => steps[index].text);
+      wanted = found.map((index) => ({ index, text: steps[index].text }));
       await gitHub.setBody(ctx, repo, card, missingTicks.reduce((text, index) => tickLine(text, steps[index].zeile), raw.text), { projekt });
       const after = checklist((await gitHub.readIssue(ctx, repo, card, { projekt })).text);
-      if (wanted.every((text) => after.some((step) => step.text === text && step.done))) return { steps: after, index: after.findIndex((step) => step.text === wanted.at(-1)), versuche: attempt };
+      const ticked = wanted.map((entry) => sameStep(after, entry));
+      if (ticked.every((index) => after[index]?.done)) return { steps: after, index: ticked.at(-1), versuche: attempt };
     }
     throw new HarnessError(`Der Haken an Karte ${card} ist dreimal wieder verschwunden: Jemand anderes schreibt gerade an der Karte. Versuch es später noch einmal.`, "HAKEN_WEG");
   });
@@ -479,7 +490,7 @@ export function demandRelease(ctx, { projekt, card, column }) {
   const at = columnKey(ctx, column) ?? "Backlog";
   if (rule === "person") throw new HarnessError(`Karte ${card.nummer} ist noch nicht freigegeben: Nach Ready zieht hier nur ein Mensch, auf dem Board oder im Fenster.`, "NUR_PERSON");
   if (!from.includes(at)) throw new HarnessError(`Karte ${card.nummer} ist noch nicht freigegeben: Aus der Spalte ${at} zieht sie hier nur ein Mensch nach Ready, auf dem Board oder im Fenster; du darfst das nur aus ${from.join(", ")}.`, "READY_AUS");
-  if (rule === "herkunft" && !fromOwner(card.text, card.labels) && !namesCard(ctx, card.nummer)) {
+  if (rule === "herkunft" && !ordered(card) && !namesCard(ctx, card.nummer)) {
     throw new HarnessError(`Karte ${card.nummer} ist noch nicht freigegeben: An ihr steht kein Auftrag des Menschen, den der Harness in einem Gespräch wiederfindet, und er hat sie hier im Chat nicht beauftragt. ${howToQuote(ctx, card.nummer)}`, "HERKUNFT");
   }
 }
@@ -568,7 +579,10 @@ async function landed(ctx, { projekt, raw }) {
   if (!pulls.length || pulls.some((pull) => pull.state !== "MERGED")) return false;
   const typ = sessions.pluginType(ctx.agentType) ?? sessions.cardsOf(record).find((entry) => ctx.agent && entry.agent === ctx.agent)?.typ;
   if (ctx.agent && typ === "pruefer") return true;
-  for (const pull of pulls) if ((await gitHub.pullComments(ctx, repo, pull.number, { projekt })).some((body) => /^\[reviewer\] \[report\] ✅/u.test(withoutMarks(body)))) return true;
+  for (const pull of pulls) {
+    const found = evidences(ctx, { repo, nummer, pull: pull.number }, await gitHub.pullComments(ctx, repo, pull.number, { projekt }));
+    if (found.some((entry) => entry.art === "pruefung" && counts(entry, "pruefer"))) return true;
+  }
   return false;
 }
 

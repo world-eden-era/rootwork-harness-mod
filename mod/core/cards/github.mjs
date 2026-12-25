@@ -71,14 +71,14 @@ const split = (repo) => { const [o, n] = repo.split("/"); return { o, n }; };
 const STATUS = "fieldValueByName(name:$status){... on ProjectV2ItemFieldSingleSelectValue{name}}";
 const COMMENT = "id body createdAt updatedAt author{login}";
 // Die Auftragskarte darüber, die Unterkarten darunter und wann der Text zuletzt geändert wurde (jeder Haken ändert ihn).
-const FAMILY = "lastEditedAt parent{number title repository{nameWithOwner} labels(first:20){nodes{name}}} subIssuesSummary{total completed}";
+const FAMILY = "lastEditedAt parent{number title body repository{nameWithOwner} labels(first:20){nodes{name}}} subIssuesSummary{total completed}";
 const ISSUE = `id number title url state body repository{nameWithOwner} assignees(first:10){nodes{login}} labels(first:20){nodes{name}} ${FAMILY} comments(last:20){totalCount nodes{${COMMENT}}}`;
 
 const toIssue = (raw) => ({
   id: raw.id, nummer: raw.number, titel: String(raw.title ?? ""), url: raw.url, offen: raw.state === "OPEN", text: String(raw.body ?? ""),
   repo: raw.repository?.nameWithOwner ?? null, zustaendige: (raw.assignees?.nodes ?? []).map((a) => a.login), labels: (raw.labels?.nodes ?? []).map((l) => l.name),
   geaendert: raw.lastEditedAt ?? null,
-  eltern: raw.parent ? { nummer: raw.parent.number, titel: String(raw.parent.title ?? ""), repo: raw.parent.repository?.nameWithOwner ?? null, labels: (raw.parent.labels?.nodes ?? []).map((l) => l.name) } : null,
+  eltern: raw.parent ? { nummer: raw.parent.number, titel: String(raw.parent.title ?? ""), text: String(raw.parent.body ?? ""), repo: raw.parent.repository?.nameWithOwner ?? null, labels: (raw.parent.labels?.nodes ?? []).map((l) => l.name) } : null,
   unterkarten: { gesamt: raw.subIssuesSummary?.total ?? 0, fertig: raw.subIssuesSummary?.completed ?? 0 },
   kommentare: (raw.comments?.nodes ?? []).filter(Boolean), mehrKommentare: (raw.comments?.totalCount ?? 0) > (raw.comments?.nodes?.length ?? 0),
 });
@@ -239,8 +239,8 @@ export async function pullsOf(ctx, repo, nummer, options) {
   return [...new Map(linked.map((pull) => [pull.number, pull])).values()].filter((pull) => pull.state !== "CLOSED");
 }
 
-/** Die Kommentare an einem Pull Request, nur ihr Text. */
-export const pullComments = async (ctx, repo, nummer, options) => JSON.parse(await gh(ctx, ["pr", "view", String(nummer), "-R", repo, "--json", "comments"], options)).comments.map(({ body }) => body);
+/** Die Kommentare an einem Pull Request: [{ body, createdAt, author }]. */
+export const pullComments = async (ctx, repo, nummer, options) => JSON.parse(await gh(ctx, ["pr", "view", String(nummer), "-R", repo, "--json", "comments"], options)).comments;
 
 /** Das Konto, mit dem gh für dieses Projekt angemeldet ist. */
 export const account = async (ctx, options) => (await gh(ctx, ["api", "user", "-q", ".login"], options)).trim();

@@ -48,7 +48,7 @@ export function fakeGitHub({ repo = "acme/alpha", board = true, login = "ich", c
   const node = (issue) => ({
     id: issue.id, number: issue.nummer, title: issue.titel, url: `https://github.com/${repo}/issues/${issue.nummer}`, state: issue.offen ? "OPEN" : "CLOSED", body: issue.body,
     repository: { nameWithOwner: repo }, assignees: { nodes: issue.zustaendige.map((l) => ({ login: l })) }, labels: nodes(issue.labels), lastEditedAt: issue.geaendert,
-    parent: issue.eltern ? { number: issue.eltern, title: issues.get(issue.eltern).titel, repository: { nameWithOwner: repo }, labels: nodes(issues.get(issue.eltern).labels) } : null,
+    parent: issue.eltern ? { number: issue.eltern, title: issues.get(issue.eltern).titel, body: issues.get(issue.eltern).body, repository: { nameWithOwner: repo }, labels: nodes(issues.get(issue.eltern).labels) } : null,
     subIssuesSummary: { total: children(issue).length, completed: children(issue).filter((child) => !child.offen).length },
     comments: { totalCount: issue.comments.length, nodes: issue.comments.slice(-20).map((id) => ({ ...comments.get(id) })) },
   });

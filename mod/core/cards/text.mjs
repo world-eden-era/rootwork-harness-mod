@@ -97,6 +97,17 @@ const wordsIn = (order) => order.split("\n").filter((line) => !/^\s*(?:[-*]\s+)?
 /** Der Wortlaut im Auftrag, absatzweise und ohne Zitatzeichen. */
 export const ownerWords = (body) => wordsIn(section(body, "auftrag") ?? "");
 
+// „Nichts offen“ ist nur, was ganz aus diesen Wörtern besteht: „keine offenen Punkte“, „nichts, alles erledigt“. „Nichts unter Safari getestet“ und „nichts erledigt“ sagen, dass etwas fehlt.
+const OF_NOTHING = /^(?:es|ist|sind|steht|stehen|bleibt|bleiben|gibt|nichts|nix|gar|keine?[ns]?|nein|none|nothing|no|mehr|weiter|weitere[ns]?|sonst|noch|offen|offene[ns]?|übrig|fehlt|punkte?|fragen?|aufgaben?|schritte?|alles|alle|erledigt|fertig|getan|abgehakt|bekannt|bekannte[ns]?|restpunkte|zu|tun|leer|left|open|items?|todo|n|a)$/u;
+export function saysNothing(said) {
+  const words = said.toLowerCase().match(/\p{L}+/gu) ?? [];
+  const has = (...names) => names.some((name) => words.includes(name));
+  const line = words.join(" ");
+  if (!words.length) return !/[1-9]/u.test(said);
+  if (words.some((word) => !OF_NOTHING.test(word)) || /\d/u.test(said) || /(?:nichts|nix|keine?[ns]?)(?: \p{L}+){0,3} (?:erledigt|fertig|getan|abgehakt)/u.test(line.replace(/alle[s]?.*/u, "")) || /alles (?:ist |noch )*offen|alle(?: \p{L}+)? offen|alles fehlt/u.test(line)) return false;
+  return has("nichts", "nix", "nein", "none", "nothing", "no") || words.some((word) => /^keine?[ns]?$/u.test(word)) || (has("alles", "alle") && has("erledigt", "fertig", "getan", "abgehakt")) || ["n a", "leer"].includes(line);
+}
+
 /** Schreibt an den Auftrag, dass sein Wortlaut nicht belegt ist: Die Karte zählt dann nicht als Auftrag des Menschen. */
 export function unproven(body) {
   const lines = String(body).split("\n");

@@ -229,7 +229,7 @@ export const commands = {
     hilfe: `<Nummer> [--getan <Was>] [--getestet <Je Punkt: getan, gesehen>] [--geprueft <Woran und womit>] [--offen <Was fehlt>] ${TYPE} ${PROJECT}  mit --getestet gilt er als Test, danach ein zweiter mit --geprueft als Prüfung`,
     async run(ctx, args) {
       const made = await report(ctx, { ...card(ctx, args), getan: args.getan, getestet: args.getestet, geprueft: args.geprueft, offen: args.offen });
-      return done(`Der Bericht steht an Karte ${made.nummer}${made.test ? " und gilt als Test" : made.pruefung ? " und gilt als Prüfung" : ""}.`, made);
+      return done(`Der Bericht steht an Karte ${made.nummer}${made.test ? " und gilt als Test" : made.pruefung ? " und gilt als Prüfung" : ""}.${made.offen ? " Weil darin noch etwas offen ist, schließt die Karte erst nach einem neuen Bericht ohne Offenes." : ""}`, made);
     },
   },
   spalte: {

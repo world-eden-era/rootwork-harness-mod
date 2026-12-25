@@ -12,23 +12,38 @@ const KNOWLEDGE = whole(
   "(?:aktueller? )?(?:stand|status)", "(?:wie|was) (?:ist|war|lautet|steht|sieht) (?:.* )?(?:stand|status|zwischenstand)(?: .*)?", "wie weit (?:bist|seid|ist|sind) .+", "wie (?:viele?|lange|spät) .+", "was ist eine? .+",
   "was (?:bedeutet|bedeuten|heißt) .+", "was ist der unterschied .+", "wer (?:ist|war|sind) .+", "wo (?:liegt|liegen|finde ich|finden wir) .+", "wann (?:ist|war|kommt|läuft|startet) .+", "(?:bist du|seid ihr) (?:schon |bald )?(?:fertig|bereit|da)",
 );
-const SOON = "(?:(?:bitte|jetzt|heute|noch|erst ?(?:ein ?)?mal|vorerst|lieber|besser|doch|auch|mehr|damit|wieder) )*";
-const LATER = "(?: (?:bitte|jetzt|heute|mehr|erst ?(?:ein ?)?mal|vorerst))*";
-const BUILD = "(?:bau|mach|änder|beginn|start|fang|leg|tu|arbeit|setz|nimm|fass|rühr|lösch|schreib|sortier|programmier|entwickel|implementier|füg|erstell|führ|zieh|gib|fix|reparier)";
-const BUILDING = "(?:(?:um|an)?(?:bauen|machen|anfangen|beginnen|starten|umsetzen|ändern|anfassen)|(?:gebaut|gemacht|begonnen|angefangen|gestartet|umgesetzt|geändert)(?: werden)?)";
+// Eine Absage sagt Claude, was es lassen soll: „bau das nicht“, „das machen wir nicht“, „hör auf damit“. Wer beschreibt, was etwas nicht tut oder was er nicht kann („startet nicht“, „ich kann
+// den Namen nicht ändern“), meldet einen Mangel, und das ist ein Auftrag.
+const SOON = "(?:(?:bitte|jetzt|heute|noch|erst ?(?:ein ?)?mal|mal|vorerst|lieber|besser|doch|auch|mehr|damit|dafür|davon|daran|da|hier|wieder|einfach|bloß|ja|so|wirklich) )*";
+const LATER = "(?: (?:bitte|jetzt|heute|mehr|machen|tun|haben|erst ?(?:ein ?)?mal|vorerst|dafür|damit|davon|daran|dran))*";
+const BUILD = "(?:bau|mach|änder|beginn|start|fang|leg|tu|arbeit|setz|nimm|fass|rühr|lösch|schreib|sortier|programmier|entwickel|implementier|füg|erstell|führ|zieh|gib|fix|reparier)e?";
+const DOING = "(?:bauen|machen|ändern|beginnen|starten|umsetzen|einbauen|umbauen|anfangen|anfassen|brauchen|wollen|möchten|nehmen|löschen)";
+const DONE = "(?:gebaut|gemacht|begonnen|angefangen|gestartet|umgesetzt|geändert)";
+const IT = "(?:das|es|die|den|sie|ihn|dies|diese[nrs]?|so ?was|davon nichts)";
+const THING = `(?:${IT}|(?:den|die|das|diese[nrs]?) [\\p{L}\\p{N}]+|karte \\d+|punkt \\d+)`; // „die Quersumme“
 const REFUSAL = whole(
-  "(?:nein|nee|ne|nö|no|stopp?|halt|auf keinen fall|niemals)(?: (?:nein|stopp?|halt|bitte|jetzt|sofort|mal))*", "(?:warte|moment)(?: (?:mal|noch|kurz|bitte|damit))*", "(?:bitte )?(?:abbrechen|vergiss (?:es|das|(?:die|den) \\p{L}+)(?: wieder)?)",
-  "(?:bitte )?(?:lass|lasst|lassen wir) (?:es|das|die|den|sie|ihn)(?: bitte)?", `(?:bitte )?(?:lass|lasst|lassen wir) (?:[\\p{L}\\p{N}]+ ){1,6}?${SOON}(?:sein|bleiben|liegen|in ruhe|so(?: wie (?:es|sie|er) ist)?|bitte|erst ?(?:ein ?)?mal|vorerst)`,
-  `${SOON}${BUILD}e?t? (?:[\\p{L}\\p{N}]+ ){0,6}?nicht(?: (?:an|ein|um|weiter))?${LATER}`,
-  "(?:[\\p{L}\\p{N}]+ ){0,6}?(?:brauch(?:e|en|t|st)?|will|wollen|möchten?) (?:[\\p{L}\\p{N}]+ ){0,4}?nicht(?: (?:mehr|jetzt|heute|haben))*",
-  `(?:[\\p{L}\\p{N}]+ ){0,8}?nicht ${BUILDING}`, `${SOON}nicht${LATER}`, "wie (?:es|sie|er|das) (?:jetzt )?(?:ist|war)", "(?:(?:das|es|die|der) )?(?:\\p{L}+ )?ist (?:doch |jetzt )?nicht (?:mehr )?(?:nötig|notwendig|gewünscht|gewollt)",
+  "(?:nein|nee|ne|nö|no|stopp?|halt|auf (?:gar )?keinen fall|keinesfalls|niemals|unnötig|abbruch|aufhören|finger weg)(?: (?:nein|stopp?|halt|bitte|jetzt|sofort|mal|danke|davon|damit))*",
+  "(?:wart|warte|wartet|moment)(?: (?:mal|noch|kurz|bitte|damit))*", "(?:bitte )?(?:abbrechen|vergiss (?:es|das|(?:die|den) \\p{L}+)(?: (?:wieder|mit .+))?)",
+  "(?:bitte )?(?:hör|hört) (?:(?:bitte|jetzt|endlich|sofort|mal) )*auf(?: (?:damit|jetzt|bitte|sofort))*", "(?:bitte )?(?:brich|brecht) (?:(?:das|es|den lauf|bitte|jetzt) )*ab",
+  "(?:bitte )?(?:lass|lasst|lassen wir) (?:es|das|die|den|sie|ihn|mal|gut|stecken)(?: (?:mal|bitte|gut|sein|stecken))*", `(?:bitte )?(?:lass|lasst|lassen wir) (?:[\\p{L}\\p{N}]+ ){1,6}?${SOON}(?:sein|bleiben|liegen|in ruhe|so(?: wie (?:es|sie|er) ist)?|bitte|erst ?(?:ein ?)?mal|vorerst)`,
+  `${THING} lassen wir(?: (?:sein|bleiben|liegen|lieber|mal|erst ?(?:ein ?)?mal|vorerst|so))*`, `${IT} kannst du (?:dir )?(?:lassen|sparen)`,
+  `${SOON}${BUILD} (?!.*(?<!\\p{L})(?:geht|gehen|funktionier\\p{L}*|klappt|läuft|passt|stimmt)(?!\\p{L}))(?:[\\p{L}\\p{N}]+ ){0,6}?nicht(?: (?:an|ein|um|weiter))?${LATER}`, `${SOON}(?:baut|fangt|fasst) (?:${IT} )?${SOON}nicht(?: (?:an|ein|um))?${LATER}`, `${SOON}(?:mach|tu|bau|änder)e? ${SOON}nichts${LATER}`,
+  // „das machen wir nicht“, „wir brauchen die Quersumme doch nicht“, „brauch ich nicht“
+  `(?:${THING} )?(?:${DOING}|brauche?|will|möchte|mache?|baue?) (?:wir|ich) ${SOON}nicht${LATER}`, `(?:wir|ich) (?:${DOING}|brauche?|will|möchte|mache?|baue?) ${IT} ${SOON}nicht${LATER}`,
+  `wir brauchen ${THING} ${SOON}nicht${LATER}`, `(?:${THING} )?(?:brauchst|musst|sollst|darfst) du (?:${IT} )?${SOON}nicht${LATER}(?: (?:um|ein|an)?${DOING})?`, `du (?:sollst|darfst|musst|brauchst) (?:${IT} )?${SOON}nicht(?: (?:um|ein|an)?${DOING})?${LATER}`,
+  // „bitte nicht bauen“, „den Import nicht umbauen“, „das soll nicht gebaut werden“
+  `(?:${THING} )?${SOON}nicht ${DOING}`, `(?:${IT} )?(?:(?:soll|darf|wird) )?${SOON}nicht ${DONE}(?: werden)?`, `${SOON}nicht${LATER}`,
+  "keine? neue[ns]? (?:karten?|projekte?)(?: (?:dafür|dazu|bitte|nicht|anlegen|mehr))*", "wie (?:es|sie|er|das) (?:jetzt )?(?:ist|war)", "(?:(?:das|es|die|der) )?(?:\\p{L}+ )?ist (?:doch |jetzt )?(?:nicht (?:mehr )?(?:nötig|notwendig|gewünscht|gewollt)|unnötig)",
 );
-const LEAD = /^(?:nein|nee|ne|nö|stopp?|halt) /iu;
+const LEAD = /^(?:ja )?(?:(?:nein|nee|ne|nö|stopp?|halt|danke) )+/iu;
+// Anrede und Fluchen ändern nichts am Sinn.
+const TALK = /(?<!\p{L})(?:digg(?:er|a|ah)|bruder|bro|junge|alter|mann|ey|wtf|lol|man|hä+e*)(?!\p{L})/giu;
 // Steckt in Dank oder Frage selbst schon eine Bitte oder ein Mangel, ist es mehr als das.
 const WANTS = /(?<!\p{L})(?:bitte|mach|kann|könn|soll|muss|müss|will|woll|möcht|brauch|bau|änder|beheb|reparier|lösch|prüf|schreib|zeig|weiter|kaputt|falsch|fehl|nicht|kein)\p{L}*/iu;
 
 const parts = (text) => String(text ?? "").split(/[.!?;,:\n–—]+/u).map((part) => part.replace(/[^\p{L}\p{N}]+/gu, " ").trim()).filter(Boolean);
-const idle = (part) => GREETING.test(part) || REFUSAL.test(part) || REFUSAL.test(part.replace(LEAD, "")) || ([THANKS, KNOWLEDGE].some((kind) => kind.test(part)) && !WANTS.test(part));
+const refused = (part) => { const plain = part.replace(TALK, " ").replace(/ +/gu, " ").trim(); return plain !== "" && [plain, plain.replace(LEAD, "")].some((one) => REFUSAL.test(one)); };
+const idle = (part) => GREETING.test(part) || refused(part) || ([THANKS, KNOWLEDGE].some((kind) => kind.test(part)) && !WANTS.test(part));
 
 export function isOrder(text) {
   const all = parts(text);

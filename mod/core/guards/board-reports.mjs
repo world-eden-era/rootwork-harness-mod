@@ -22,7 +22,7 @@ const HERE_STRING = /@(["'])\n([\s\S]*?)\n\1@/gu;
 const QUOTED = /["'][ \t]*(\[(?:qa|reviewer)\] \[report\][^\n"'\\]*)/gu;
 const PRINTS = new Set(["echo", "printf", "write-output"]);
 const BIG = 1024 * 1024;
-const KEPT = 40;
+const KEPT = 400;
 
 const load = (file) => import(new URL(file, import.meta.url).href);
 
@@ -33,7 +33,7 @@ export const values = (words, ...names) => words.flatMap((word, i) => {
   return name ? [word.slice(name.length).replace(/^=/u, "")] : [];
 });
 
-/** Was ein Aufruf als Kommentar an eine Karte schreibt: { repo, nummer, texte, dateien, spaeter } oder null. `dateien` nennt „-“ für die Standardeingabe; `spaeter`: Der Text steckt woanders im Befehl. */
+/** Was ein Aufruf als Kommentar an eine Karte oder einen Pull Request (`pull`) schreibt: { repo, nummer, pull, texte, dateien, spaeter } oder null. `dateien` nennt „-“ für die Standardeingabe; `spaeter`: Der Text steckt woanders im Befehl. */
 function posting(command) {
   const call = readGh(command, VALUED);
   if (!call) return null;
@@ -44,16 +44,22 @@ function posting(command) {
     const place = { repo: link?.[1] ?? call.flag("-R", "--repo"), nummer: Number(link?.[2] ?? /^#?(\d+)$/u.exec(target)?.[1]) || null };
     return verb === "comment" ? { ...place, texte: values(rest, "-b", "--body"), dateien: values(rest, "-F", "--body-file") } : { ...place, texte: values(rest, "-c", "--comment"), dateien: [] };
   }
+  if (area === "pr" && ["comment", "review", "close", "reopen"].includes(verb)) {
+    const link = /github\.com\/([^/]+\/[^/]+)\/pull\/(\d+)/iu.exec(target);
+    const place = { repo: link?.[1] ?? call.flag("-R", "--repo"), nummer: null, pull: Number(link?.[2] ?? /^#?(\d+)$/u.exec(target)?.[1]) || null };
+    return ["close", "reopen"].includes(verb) ? { ...place, texte: values(rest, "-c", "--comment"), dateien: [] } : { ...place, texte: values(rest, "-b", "--body"), dateien: values(rest, "-F", "--body-file") };
+  }
   if (area !== "api") return null;
-  const graphql = verb === "graphql" && /\b(?:addComment|updateIssueComment)\b/u.test(rest.join(" "));
+  const graphql = verb === "graphql" && /\b(?:addComment|updateIssueComment|addPullRequestReview\w*|submitPullRequestReview)\b/u.test(rest.join(" "));
   const at = /\/issues\/(?:([^/\s]+)\/comments|comments\/[^/\s]+)\/?(?:\?.*)?$/u.exec(verb);
-  if (!graphql && !at) return null;
+  const review = /\/pulls\/(\d+)\/(?:reviews|comments)(?:\/[^\s?]*)?(?:\?.*)?$/u.exec(verb);
+  if (!graphql && !at && !review) return null;
   // Nur -F und --field lesen eine Datei hinter „@“; -f nimmt den Text, wie er dasteht.
   const typed = values(rest, "-F", "--field");
   const given = [...typed, ...values(rest, "-f", "--raw-field")].map((field) => ({ name: field.slice(0, field.indexOf("=")), wert: field.slice(field.indexOf("=") + 1), datei: typed.includes(field) && /^[^=]*=@/u.test(field) }))
     .filter(({ name }) => graphql || name === "body");
   return {
-    repo: /repos\/([\w.-]+\/[\w.-]+)\/issues\//u.exec(verb)?.[1] ?? null, nummer: Number(at?.[1]) || null, spaeter: graphql,
+    repo: /repos\/([\w.-]+\/[\w.-]+)\/(?:issues|pulls)\//u.exec(verb)?.[1] ?? null, nummer: Number(at?.[1]) || null, ...(review ? { pull: Number(review[1]) } : {}), spaeter: graphql,
     texte: given.filter((field) => !field.datei).map((field) => field.wert), dateien: [...given.filter((field) => field.datei).map((field) => field.wert.slice(1)), ...values(rest, "--input")],
   };
 }
@@ -130,10 +136,19 @@ export async function placeOf(ctx, repo, cwd) {
 const texts = (value) => (typeof value === "string" ? [value] : value && typeof value === "object" ? Object.values(value).flatMap(texts) : []);
 /** Dasselbe wie `posting` für das Werkzeug einer Verbindung zu GitHub. Wie es und seine Felder heißen, ist je Verbindung anders; darum zählt jeder Text, den es bekommt. */
 function toolPosting(tool, input) {
-  if (!/^mcp__/u.test(tool ?? "") || READS.test(tool) || !(input?.repo || typeof input?.query === "string")) return null;
-  const repo = !input.repo ? null : String(input.repo).includes("/") ? input.repo : input.owner ? `${input.owner}/${input.repo}` : null;
-  const nummer = Number(Object.entries(input).find(([name]) => /^(?:issue_?)?number$/iu.test(name))?.[1]) || null;
-  return { repo, nummer, spaeter: false, texte: [...texts(input), ...[...String(input.query ?? "").matchAll(QUOTED)].map((match) => match[1])], dateien: [] };
+  if (!/^mcp__/u.test(tool ?? "") || READS.test(tool) || !input || typeof input !== "object") return null;
+  const field = (name) => Object.entries(input).find(([key]) => name.test(key))?.[1];
+  // Eine Abfrage ohne „mutation“ liest nur; dasselbe Feld heißt bei Datenbanken auch so.
+  const query = typeof input.query === "string" && /\bmutation\b/u.test(input.query) ? input.query : null;
+  const link = /github\.com\/([^/\s]+\/[^/\s]+)\/(issues|pull)\/(\d+)/iu.exec(String(field(/(?:^|_)(?:url|link)$/iu) ?? ""));
+  const name = field(/^(?:item_?)?repo(?:sitory)?(?:_?name)?$/iu);
+  const repo = link?.[1] ?? (typeof name !== "string" ? null : name.includes("/") ? name : input.owner ? `${input.owner}/${name}` : null);
+  if (!repo && !query) return null;
+  let given = input.variables;
+  if (typeof given === "string") try { given = JSON.parse(given); } catch { /* dann zählt er als Text */ }
+  const nummer = Number(field(/^(?:issue_?)?number$/iu) ?? (link?.[2] === "issues" ? link[3] : 0)) || null;
+  const pull = Number(field(/^pull_?(?:request_?)?number$/iu) ?? (link?.[2] === "pull" ? link[3] : 0)) || null;
+  return { repo, nummer, ...(pull ? { pull } : {}), spaeter: false, texte: [...texts({ ...input, variables: given }), ...[...(query ?? "").matchAll(QUOTED)].map((match) => match[1])], dateien: [] };
 }
 
 /** Prüft jeden Kommentar, den ein Befehl oder das Werkzeug einer Verbindung schreibt, und merkt sich die Berichte, die durchgehen. Liefert den Satz, warum einer nicht geht, oder null. */
@@ -152,17 +167,19 @@ export async function wrongReport(ctx, { line, list, tool, input, level }) {
     const { repo, projekt } = place;
     const record = store.read(ctx.harness, ctx.session);
     const mine = store.cardOf(record, ctx.agent);
-    const nummer = post.nummer ?? (mine?.repo?.toLowerCase() === repo.toLowerCase() ? mine.nummer : null);
+    // Ein Pull Request nennt seine Karte selbst; dort steht der Bericht des Prüfers von super-board.
+    const ofPull = post.pull ? await github.readPull(ctx, repo, post.pull, { cwd: command.cwd, projekt }).then(({ karten }) => karten[0] ?? null, () => null) : null;
+    const nummer = post.nummer ?? ofPull ?? (mine?.repo?.toLowerCase() === repo.toLowerCase() ? mine.nummer : null);
     let card = null;
     if (nummer) try { card = await github.readIssue(ctx, repo, nummer, { projekt }); } catch { /* Dann gilt der eingestellte Weg. */ }
     // Nur auf den Wegen von super-board müssen Test und Prüfung von eigenen Agenten kommen.
     if (!ways.onBoard(ways.wayOf(ctx, { labels: card?.labels, eltern: card?.eltern?.labels, projekt }).danach)) continue;
-    const gebaut = builtBy(record, { repo, nummer: post.nummer }, ctx.agent);
+    const gebaut = builtBy(record, { repo, nummer: post.nummer ?? ofPull }, ctx.agent);
     for (const { rolle, zeile } of reports) {
       const text = objection(ctx, { rolle, nummer, record, gebaut });
       wrong ??= text;
       if (text && level === "sperre") continue;
-      await store.update(ctx.harness, ctx.session, (entry) => { entry.berichte = [{ repo: repo.toLowerCase(), nummer, rolle, zeile, agent: ctx.agent ?? null, zeit: Date.now() }, ...(entry.berichte ?? [])].slice(0, KEPT); });
+      await store.update(ctx.harness, ctx.session, (entry) => { entry.berichte = [{ repo: repo.toLowerCase(), nummer, rolle, zeile, agent: ctx.agent ?? null, zeit: Date.now() }, ...(entry.berichte ?? []).filter((old) => !(old.nummer === nummer && old.zeile === zeile && old.agent === (ctx.agent ?? null)))].slice(0, KEPT); });
     }
   }
   return wrong;
@@ -213,6 +230,34 @@ function hides(command, { line, list, env }) {
   return [...sent.texte, ...files.map(textOf), ...(later ? [line] : [])].some((text) => HIDDEN.test(text ?? "")) ? sent : null;
 }
 
+const NEVER_SAID = "Im Auftrag dieser Karte steht ein Satz als Wortlaut des Menschen, den er in keinem Gespräch dieses Harness geschrieben hat. Damit gälte sie als von ihm beauftragt. Nimm seinen genauen Wortlaut, oder lass den Satz weg: Dann bleibt die Karte im Backlog, bis er sie freigibt.";
+/** Was ein Aufruf als Text einer Karte schreibt: { texte, repo, nummer }; `nummer` ist null bei einer neuen. */
+function cardText(command, { line, list, env }) {
+  const call = readGh(command, VALUED);
+  const [area, verb = "", target = ""] = call?.verbs ?? [];
+  const at = area === "api" ? /repos\/([^/\s]+\/[^/\s]+)\/issues(?:\/(\d+))?\/?$/u.exec(verb) : null;
+  if (!(area === "issue" && ["create", "new", "edit"].includes(verb)) && !at) return null;
+  const sent = sending(command);
+  if (!sent) return null;
+  const place = { cwd: command.cwd, env };
+  const files = sent.dateien.map((name) => fileAt(name, place));
+  const later = sent.texte.some((text) => LATER.test(text)) || files.some((file) => !file);
+  const texte = [...sent.texte.map((text) => text.replace(/^body=/u, "")), ...files.filter(Boolean).flatMap(contents), ...(later ? inCommand(line, list) : [])];
+  return { texte, repo: at?.[1] ?? sent.repo, nummer: Number(at?.[2] ?? /(?:^#?|\/issues\/)(\d+)$/u.exec(verb === "edit" ? target : "")?.[1]) || null };
+}
+
+/** Ob dieser Text eine Karte mit einem Auftrag freigäbe, den der Mensch nie geschrieben hat. Steht er an der Karte schon, ändert das Schreiben daran nichts. */
+async function invented(ctx, { texte, repo, nummer }, cwd) {
+  const [{ fromOwner, ownerWords }, { isOrder }, { saidByOwner }] = await Promise.all([load("../cards/text.mjs"), load("../cards/order.mjs"), load("../cards/owner.mjs")]);
+  const claims = texte.filter((text) => fromOwner(text)).map((text) => ownerWords(text).filter(isOrder)).filter((words) => words.length && !words.some((word) => saidByOwner(ctx, word)));
+  if (!claims.length) return false;
+  const place = await placeOf(ctx, repo, cwd);
+  if (!place) return false;
+  const github = await load("../cards/github.mjs");
+  const card = nummer ? await github.readIssue(ctx, place.repo, nummer, { projekt: place.projekt }).catch(() => null) : null;
+  return !(card && fromOwner(card.text, card.labels));
+}
+
 /** Warum ein Befehl oder das Werkzeug einer Verbindung so nichts an eine Karte schreiben darf, oder null. */
 export async function forgedMark(ctx, { line, list, tool, input }) {
   for (const command of list) {
@@ -220,8 +265,12 @@ export async function forgedMark(ctx, { line, list, tool, input }) {
     if (sent && await placeOf(ctx, sent.repo, command.cwd)) return FORGED;
     const label = orders(command);
     if (label && await placeOf(ctx, label.repo, command.cwd)) return ORDERED_TEXT;
+    const card = cardText(command, { line, list, env: ctx.env });
+    if (card && await invented(ctx, card, command.cwd)) return NEVER_SAID;
   }
   if (list.length || !input?.repo || READS.test(tool ?? "")) return null;
   const reason = HIDDEN.test(JSON.stringify(input)) ? FORGED : [input.labels].flat().some((label) => ORDERED.test(label?.name ?? label ?? "")) ? ORDERED_TEXT : null;
-  return reason && await placeOf(ctx, String(input.repo).includes("/") ? input.repo : `${input.owner}/${input.repo}`, ctx.cwd) ? reason : null;
+  const repo = String(input.repo).includes("/") ? input.repo : `${input.owner}/${input.repo}`;
+  if (reason && await placeOf(ctx, repo, ctx.cwd)) return reason;
+  return typeof input.body === "string" && await invented(ctx, { texte: [input.body], repo, nummer: Number(input.issue_number ?? input.issueNumber ?? input.number) || null }, ctx.cwd) ? NEVER_SAID : null;
 }

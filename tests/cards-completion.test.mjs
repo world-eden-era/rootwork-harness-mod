@@ -127,6 +127,9 @@ test("liste --spalte zeigt die offenen Karten der Spalte mit Zuständigen, Auftr
     "#3 Ticket zur Spec · Weg: erweitert · zuständig: ich, du · Auftrag: in der Spec · Plan: fehlt · Güte: Der Abschnitt „## Blocked by“ fehlt oder ist nicht zu lesen: Es gehört „- None.“ hinein oder je Zeile „- #12 — warum“. Sonst beginnt super-board die Karte nie.",
   ].join("\n"));
   assert.equal(found.daten.abgeschnitten, false);
+  // Eine Unterkarte gilt als beauftragt, wenn es ihre Auftragskarte ist; darunter zu hängen allein reicht nicht.
+  const ofParent = async (labels) => { const over = s.github.add({ titel: "Oben", body: "x", labels }); const under = s.github.add({ titel: "Unten", body: "x", eltern: over, spalte: "Ready" }); return (await s.run(["karte", "liste", "--spalte", "Ready"])).daten.karten.find((card) => card.nummer === under).beauftragt; };
+  assert.deepEqual([await ofParent([]), await ofParent(["herkunft:owner"])], [false, true]);
   // „da“ heißt: Der Mensch hat sie beauftragt. Problem, Intent, Goal und Scope schreibt eine Sitzung auch selbst.
   const own = s.github.issues.get(1);
   const before = own.body;

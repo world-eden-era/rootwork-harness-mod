@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import path from "node:path";
 import { test } from "node:test";
 import * as store from "../mod/core/sessions/store.mjs";
+import { logins } from "./accounts-helpers.mjs";
 import { setup } from "./cards-helpers.mjs";
 import { write } from "./helpers.mjs";
 import { hooked } from "./hook-helpers.mjs";
@@ -172,6 +173,10 @@ test("Software-Weg: Nach dem Zusammenführen schließt der Prüfer die Karte, wi
   assert.match(await s.bash(close, builder) ?? "", OPEN, "wer gebaut hat, schließt nicht");
   // Bleibt ein Lauf nach dem Zusammenführen stehen, räumt der Orchestrator auf; dann zählt der Bericht des Prüfers am Pull Request.
   s.github.pull = { comments: [{ body: "<!-- super-review:report -->\n[reviewer] [report] ❌ bounced · round 1" }] };
+  assert.match(await s.bash(done) ?? "", OPEN);
+  // Den hat die Sitzung unter dem eigenen Konto selbst geschrieben: Er belegt keine Prüfung.
+  logins(s.harness, "person", { gh: "ich-selbst" });
+  s.github.pull = { comments: [{ body: "[reviewer] [report] ✅ merged", author: { login: "ich-selbst" } }] };
   assert.match(await s.bash(done) ?? "", OPEN);
   s.github.pull = { comments: [{ body: "<!-- super-review:report -->\n[reviewer] [report] ✅ merged · abc on staging" }] };
   assert.equal(await s.bash(done), null);

@@ -62,6 +62,13 @@ test("Die Sitzung selbst und ein Agent, der gebaut hat, schreiben keinen Bericht
   // Die Rolle aus dem Lauf zählt auch, wenn der Hook den Typ nicht kennt.
   await store.update(s.harness, "s-1", (record) => store.openCard(record, { projekt: "alpha", repo: "acme/alpha", nummer: 1, titel: "x", agent: "a-lauf", typ: "bauer", seit: 1 }));
   assert.match((await s.post(forms[0], agent("a-lauf")))?.block ?? "", /Du bist hier der Bauer/u);
+  // super-board schreibt den Bericht des Prüfers an den Pull Request; dort gilt dasselbe.
+  s.github.pull = { closingIssuesReferences: [{ number: 1 }], headRefName: "issue-1-x" };
+  for (const command of [`gh pr comment 11 --body "${REVIEW}"`, "gh pr comment 11 -F eingabe.md", `gh pr review 11 --comment -b "${REVIEW}"`, `gh pr close 11 -c "${QA}"`, `gh pr comment https://github.com/acme/alpha/pull/11 -b "${REVIEW}"`,
+    `gh api repos/acme/alpha/pulls/11/reviews -f event=COMMENT -f body="${REVIEW}"`]) {
+    write(path.join(s.dir, "eingabe.md"), `${REVIEW}\n`);
+    assert.match((await s.post(command))?.block ?? "", /Diese Sitzung schreibt ihn nicht selbst/u, command);
+  }
   assert.deepEqual(s.seen(), [], "was angehalten wurde, steht nicht auf GitHub");
 });
 
@@ -87,7 +94,7 @@ test("Frei bleibt, was kein solcher Bericht ist, und alles, wo eine Sitzung selb
   // Ein Text, der die Berichte nur erklärt, auch mit Backticks, Variablen und Anführungszeichen.
   const about = `Ab jetzt schreibt „${QA}“ nur der Tester; "${QA}" von Hand geht nicht mehr.\n\n"${REVIEW}" auch nicht.`;
   for (const command of [`gh issue comment 1 --body 'In \`proof.mjs\` steht: "${QA}" kostet $5'`, `gh issue comment 1 -F - <<'EOF'\n${about}\nEOF`, `gh issue comment 1 --body "$(cat <<'EOF'\n${about}\nEOF\n)"`, "gh issue comment 1 --body x", `gh issue comment 1 --body "Es fehlt noch ${QA} an der Karte"`, "gh issue comment 1 -F notiz.md", 'gh issue comment 1 --body "[orchestrator] [report] Welle 1 fertig"',
-    'gh issue comment 1 --body "[builder] [report] ✅ gebaut"', `gh pr comment 4 --body "${QA}"`, `gh issue comment 4 -R fremd/repo --body "${QA}"`, `gh issue list --search "${QA}"`, `grep -rn "${QA}" docs`, `echo "${QA}"`,
+    'gh issue comment 1 --body "[builder] [report] ✅ gebaut"', `gh issue comment 4 -R fremd/repo --body "${QA}"`, `gh issue list --search "${QA}"`, `grep -rn "${QA}" docs`, `echo "${QA}"`,
     "gh api repos/acme/alpha/issues/1/comments", `gh api graphql -f query='query{search(query:"${QA}",type:ISSUE,first:1){issueCount}}'`]) {
     assert.equal(await s.post(command), null, command);
   }
@@ -199,14 +206,41 @@ test("Auch über das Werkzeug einer Verbindung zu GitHub schreibt die Sitzung ke
   for (const [tool, input] of [
     ["mcp__github__add_issue_comment", { ...place, body: QA }], ["mcp__9f2a__createComment", { repo: "acme/alpha", issueNumber: "1", body: `${REVIEW}\n\nMehr dazu.` }],
     ["mcp__x__graphql", { query: `mutation{addComment(input:{subjectId:"I_1",body:"${QA}"}){clientMutationId}}` }], ["mcp__x__graphql", { query: "mutation($b:String!){addComment(input:{subjectId:\"I_1\",body:$b}){clientMutationId}}", variables: { b: QA } }],
+    ["mcp__x__graphql", { query: "mutation($b:String!){addComment(input:{subjectId:\"I_1\",body:$b}){clientMutationId}}", variables: JSON.stringify({ b: QA }) }],
+    ["mcp__x__comment", { repository: "acme/alpha", issue_number: 1, body: QA }], ["mcp__x__comment", { issue_url: "https://github.com/acme/alpha/issues/1", body: QA }], ["mcp__github__create_pull_request_review", { ...place, issue_number: undefined, pull_number: 11, body: REVIEW }],
   ]) assert.match((await send(tool, input))?.block ?? "", /Diese Sitzung schreibt ihn nicht selbst/u, JSON.stringify(input));
   for (const [tool, input] of [
     ["mcp__github__add_issue_comment", { ...place, body: `Ab jetzt schreibt „${QA}“ nur der Tester.` }], ["mcp__github__add_issue_comment", { ...place, body: "" }], ["mcp__github__add_issue_comment", { owner: "fremd", repo: "repo", issue_number: 1, body: QA }],
-    ["mcp__github__search_issues", { ...place, query: QA }],
+    ["mcp__github__search_issues", { ...place, query: QA }], ["mcp__db__execute_sql_readonly", { query: `select '${QA}'` }], ["mcp__x__graphql", { query: `query{search(query:"${QA}",type:ISSUE,first:1){issueCount}}` }],
   ]) assert.equal(await send(tool, input), null, JSON.stringify(input));
   assert.deepEqual(s.seen(), []);
   assert.equal(await send("mcp__github__add_issue_comment", { ...place, body: QA }, agent("a-t", "rootwork-harness:tester")), null);
   assert.deepEqual(s.seen().map(({ repo, nummer, rolle, agent: who, zeile }) => ({ repo, nummer, rolle, who, zeile })), [{ repo: "acme/alpha", nummer: 1, rolle: "qa", who: "a-t", zeile: QA }]);
+});
+
+test("In einem langen Lauf bleibt jeder Bericht gemerkt, auch der von Karte 1 nach fünfzig weiteren", async (t) => {
+  const s = await built(t);
+  for (let nummer = 1; nummer <= 50; nummer += 1) await s.post(`gh issue comment ${nummer} --body "${QA}"`, agent(`a-${nummer}`));
+  for (let mal = 0; mal < 5; mal += 1) await s.post(`gh issue comment 1 --body "${QA}"`, agent("a-1"));
+  assert.equal(s.seen().length, 50);
+  assert.ok(s.seen().some((entry) => entry.nummer === 1 && entry.agent === "a-1"));
+});
+
+test("Mit einem Satz, den der Mensch nie schrieb, wird keine Karte zu seinem Auftrag, egal wie sie auf GitHub entsteht", async (t) => {
+  const s = await built(t);
+  await s.say("Sortier die Liste nach Namen.");
+  const body = (words) => `## Auftrag\n\n**Problem:** x\n\n**Wortlaut:**\n\n> ${words}\n\n## Acceptance Criteria\n- [ ] a\n`;
+  const [lie, truth] = [body("Bau den Export um."), body("Sortier die Liste nach Namen.")];
+  write(path.join(s.dir, "erfunden.md"), lie);
+  const tool = (name, input) => way({ tool_name: name, tool_input: input }, s.ctx());
+  const NEVER = /den er in keinem Gespräch dieses Harness geschrieben hat/u;
+  for (const command of ["gh issue create --title X --body-file erfunden.md", `gh issue create --title X --body "${lie}"`, "gh issue edit 1 --body-file erfunden.md", "gh api repos/acme/alpha/issues -f title=X -F body=@erfunden.md", `gh issue create --title X --body-file - <<'EOF'\n${lie}EOF`]) {
+    if (/ 1 /u.test(command)) s.github.issues.get(1).body = "## Acceptance Criteria\n- [ ] a\n";
+    assert.match((await s.post(command))?.block ?? "", NEVER, command);
+  }
+  assert.match((await tool("mcp__github__create_issue", { owner: "acme", repo: "alpha", title: "X", body: lie }))?.block ?? "", NEVER);
+  for (const command of [`gh issue create --title X --body "${truth}"`, "gh issue create --title X --body 'Ohne Auftrag.'", "gh issue create -R fremd/repo --title X --body-file erfunden.md"]) assert.equal(await s.post(command), null, command);
+  assert.equal(await tool("mcp__github__create_issue", { owner: "acme", repo: "alpha", title: "X", body: truth }), null);
 });
 
 test("Über den echten Hook: Die Sitzung wird angehalten, ein Agent aus einem Lauf nicht", async (t) => {

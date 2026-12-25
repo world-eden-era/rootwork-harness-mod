@@ -1,7 +1,7 @@
 // Jeder Befehl des Bereichs „karte“ gegen das Ersatz-GitHub.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { checklist, points } from "../mod/core/cards/text.mjs";
+import { checklist, points, saysNothing } from "../mod/core/cards/text.mjs";
 import { switchesOf } from "../mod/core/lib/switches.mjs";
 import { current } from "../mod/core/sessions/index.mjs";
 import * as store from "../mod/core/sessions/store.mjs";
@@ -135,6 +135,23 @@ test("schreibt jemand dazwischen, wird der Haken wiederholt; nach drei Mal melde
   assert.match(s.github.issues.get(1).body, /- \[x\] Erster Schritt[\s\S]*Fremder Satz/u);
   s.github.afterWrite = (issue) => { issue.body = original; };
   await fails(s.run(["karte", "haken", "1", "2"]), "HAKEN_WEG");
+});
+
+test("eine Nummer meint nur den Schritt an dieser Stelle; auch nach einer fremden Änderung bleibt es derselbe Schritt", async (t) => {
+  const s = setup(t);
+  await s.run(s.karte([], ["Gleicher Text", "Gleicher Text", "7"]));
+  const done = () => checklist(s.github.issues.get(1).body).map((step) => step.done);
+  await fails(s.run(["karte", "haken", "1", "7"]), "SCHRITT_UNBEKANNT");
+  assert.deepEqual(done(), [false, false, false], "ein Schritt, der „7“ heißt, ist nicht Schritt 7");
+  // Beim ersten Schreiben kommt jemand dazwischen: Der zweite Versuch meint noch den zweiten Schritt.
+  const original = s.github.issues.get(1).body;
+  let writes = 0;
+  s.github.afterWrite = (issue) => { writes += 1; if (writes === 1) issue.body = `${original}\nFremder Satz\n`; };
+  assert.equal((await s.run(["karte", "haken", "1", "2"])).daten.versuche, 2);
+  assert.deepEqual(done(), [false, true, false]);
+  // Fällt der Schritt dabei weg, wird kein anderer abgehakt.
+  s.github.afterWrite = (issue) => { issue.body = original.replace("- [ ] 7", "- [ ] Neu"); };
+  await fails(s.run(["karte", "haken", "1", "3"]), "SCHRITT_UNBEKANNT", /nicht mehr eindeutig/u);
 });
 
 test("nur der Zuständige hakt ab und beginnt", async (t) => {
@@ -296,6 +313,26 @@ test("auf dem einfachen Weg testet und prüft die Sitzung selbst, in zwei Berich
   await fails(s.run(["karte", "bericht", "1", "--geprueft", "Ergebnis angesehen."]), "KEIN_TEST");
   await s.run(["karte", "bericht", "1", "--getestet", "Ergebnis geöffnet."]);
   await s.run(["karte", "bericht", "1", "--geprueft", "Ergebnis angesehen."]);
+  await s.run(["karte", "abschliessen", "1"]);
+  assert.equal(s.github.issues.get(1).offen, false);
+});
+
+test("Offenes hält die Karte offen, bis ein neuer Bericht ohne Offenes dasteht; „nichts“ in jeder üblichen Form ist nichts Offenes", async (t) => {
+  for (const said of ["nichts", "Keine offenen Punkte.", "Es steht nichts offen", "nichts, alles erledigt", "gar nichts", "es fehlt nichts", "-", "n/a"]) assert.equal(saysNothing(said), true, said);
+  for (const said of ["Safari fehlt noch", "nichts unter Firefox getestet", "nichts erledigt", "alles offen", "alle Punkte offen", "alles erledigt außer dem Export", "keine Punkte geprüft", "noch 2"]) assert.equal(saysNothing(said), false, said);
+  const s = setup(t, EINFACH);
+  await s.run(s.karte([], ["Nur ein Schritt"]));
+  await s.run(["karte", "haken", "1", "1"]);
+  const report = (...args) => s.run(["karte", "bericht", "1", ...args]);
+  await report("--getestet", "a gesehen");
+  await report("--geprueft", "b gelesen");
+  assert.match((await report("--getestet", "noch einmal", "--offen", "Der Export stürzt ab")).satz, /schließt die Karte erst nach einem neuen Bericht ohne Offenes/u);
+  await fails(s.run(["karte", "abschliessen", "1"]), "KEIN_TEST", /Der Export stürzt ab/u);
+  await report("--getestet", "Export geht", "--offen", "Keine offenen Punkte.");
+  await fails(s.run(["karte", "abschliessen", "1"]), "KEINE_PRUEFUNG");
+  await report("--geprueft", "b gelesen", "--offen", "Kontrast nicht gemessen");
+  await fails(s.run(["karte", "abschliessen", "1"]), "KEINE_PRUEFUNG", /Kontrast nicht gemessen/u);
+  await report("--geprueft", "Kontrast gemessen");
   await s.run(["karte", "abschliessen", "1"]);
   assert.equal(s.github.issues.get(1).offen, false);
 });

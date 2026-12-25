@@ -280,6 +280,9 @@ const AUFTRAEGE = [
   "wieso ist die Liste leer", "Karte 5", "danke für nichts, mach es neu", "danke für die Liste kannst du sie noch sortieren", "Weiter so mit der Liste", "Okay", "mach",
   // Ein „nicht“ ist noch keine Absage: ein Mangel, ein Wunsch, eine Berichtigung.
   "Die Suche geht nicht", "das speichert nicht", "Der Knopf soll nicht rot sein", "mach die Schrift nicht so groß", "Bau das nicht hier, sondern oben ein", "lass den Knopf weg", "Stopp, nimm die andere Liste", "Nein, nimm lieber Blau",
+  // Was jemand nicht kann oder was etwas nicht tut, ist ein Mangel.
+  "Ich kann die Einstellungen nicht ändern.", "Die App will nicht starten.", "Startet immer noch nicht!", "Ich will diese Popups nicht mehr.", "ich kann mit der karte nicht anfangen", "das brauchen wir nicht nur hier sondern überall",
+  "das machen wir nicht hier sondern im projekt", "mach die mod wieder an die geht nicht", "hör auf die leiste doppelt anzuzeigen", "fang nicht bei null an sondern nimm den plan",
   "nein sortier sie nach Namen", "funktioniert nicht", "lass uns die Liste sortieren", "Ich will nicht, dass die Liste leer ist", "Bau das nicht. Mach stattdessen die Suche fertig.", "lass die Liste nach Namen sortieren", "der Import wird nicht gestartet, wenn ich drücke",
 ];
 const KEINE = [
@@ -288,6 +291,8 @@ const KEINE = [
   "wie viele Karten sind offen", "Was ist ein Worktree?", "was bedeutet Backlog", "wie spät ist es", "wo liegt die Datei", "wann ist das fertig?",
   "Nein, lass die Quersumme erst einmal.", "Bau das bitte nicht.", "Stopp!", "Das brauchen wir nicht.", "Nein.", "Nein, danke", "lass das", "Lass die Liste bitte so, wie sie ist", "mach das erstmal nicht", "noch nicht", "Fass die Liste nicht an", "vergiss es",
   "warte mal", "das ist nicht mehr nötig", "Karte 5 bitte noch nicht bauen", "Fang damit noch nicht an", "das will ich nicht", "das soll noch nicht gebaut werden", "nein lass das", "halt stopp", "Okay, nein",
+  "Nein das bauen wir nicht.", "das machen wir nicht", "HÖR AUF DAMIT", "das kannst du lassen", "nein danke", "ne lass mal", "digger nein", "brich ab", "wir machen das heute nicht", "nee das brauchst du nicht machen", "die quersumme brauchen wir doch nicht",
+  "den import brauchen wir nicht mehr", "DU SOLLST DAS NICHT BAUEN", "mach da jetzt nichts mehr dran", "keine neue karte dafür",
 ];
 
 test("Der Wortlaut an einer Karte ist ein Auftrag: Gruß, Dank, Absage und reine Wissensfragen zählen nicht, alles andere schon", () => {
