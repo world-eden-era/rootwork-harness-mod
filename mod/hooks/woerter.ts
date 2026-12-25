@@ -119,10 +119,9 @@ export const W = {
     sitzungArbeitet: 'Die Sitzung arbeitet selbst',
     anzahl: (n: number): string => (n === 1 ? '1 Karte in Arbeit' : `${n} Karten in Arbeit`),
     /** Der Kopf eines Projekts: sein Name und wie viele seiner Karten in Arbeit sind; beim Suchen, wie viele passen. */
-    projekt: (projekt: string, n: number): string => `${projekt} · ${n === 0 ? 'keine Karte' : n === 1 ? '1 Karte' : `${n} Karten`}`,
-    /** Der Kopf eines Projekts, dessen Karten noch nie zu lesen waren; warum, steht darüber. */
+    projekt: (projekt: string, n: number, sucht = false): string => `${projekt} · ${n === 0 ? (sucht ? 'keine passt' : 'keine Karte') : n === 1 ? '1 Karte' : `${n} Karten`}`,
+    /** Der Kopf eines Projekts, von dem keine Karte da ist, weil sie gerade nicht zu lesen waren; warum, steht darüber. */
     nichtGelesen: (projekt: string): string => `${projekt} · nicht gelesen`,
-    keinePasst: (projekt: string): string => `${projekt} · keine passt`,
     /** Was das Zeichen am Kopf eines Projekts bedeutet, für ein Vorleseprogramm; den Namen liest es daneben. */
     klapp: (offen: boolean): string => (offen ? 'aufgeklappt' : 'zugeklappt'),
     diesesProjekt: 'Projekt dieser Sitzung',

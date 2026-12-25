@@ -134,7 +134,10 @@ test("Fenster: ein Projekt ohne Zugang meldet sich, die anderen kommen trotzdem"
   const found = await cards(ctx);
   assert.equal(found.karten.length, 1);
   assert.deepEqual(found.meldungen, ["Die Karten von beta lassen sich nicht lesen: GitHub ist nicht angemeldet. Melde dein Konto an."]);
-  assert.deepEqual(found.unlesbar, ["beta"]);
+  assert.deepEqual(found.unlesbar, [{ projekt: "beta", nummer: null }]);
+  // Fehlt nur die Karte einer Sitzung, gilt nicht das ganze Projekt als ungelesen: Sonst blieben fertige Karten im Fenster stehen.
+  await store.update(s.harness, "s-2", (record) => { record.karten = [{ projekt: "alpha", repo: "acme/alpha", nummer: 99 }]; });
+  assert.deepEqual((await cards(s.ctx())).unlesbar.filter((entry) => entry.projekt === "alpha"), [{ projekt: "alpha", nummer: 99 }]);
 });
 
 test("Import: createCard und das Board aus core/cards", async (t) => {

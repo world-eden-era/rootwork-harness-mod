@@ -3,6 +3,7 @@ import { expect } from 'claude-code/testing'
 
 import { passeEin, zellen } from '../hooks/breite'
 import { FENSTER_ID } from '../hooks/kennung'
+import { KNOPF } from '../hooks/stil'
 import { W } from '../hooks/woerter'
 import { lege, reihenBreite } from './auslegung'
 import { alleKnoten, gibt, mitSchluessel, schluessel, textVon, textZeilen } from './baum'
@@ -103,6 +104,20 @@ test('Leiste: bei keiner Breite ist sie zu breit, und nie fehlt etwas, das noch 
       else if (jetzt !== text) expect(frei, `${platz}: ${text}`).toBeLessThanOrEqual(1)
     })
   }
+})
+
+test('Leiste: ihre Knöpfe haben auf der Desktop-App statt des Rahmens der App einen eigenen grauen Grund, der unter dem Mauszeiger heller wird', async ($, on) => {
+  await starte($, on)
+  const ui = await mountLeiste($, 'desktop')
+  const knopf = mitSchluessel(await ui.drawn(), 'leiste-fenster-knopf')
+  await ui.unmount()
+  expect(knopf?.props?.plain).toBe(true)
+  // Eine ältere Fassung von Claude zeichnet im Knopf nur ein Wort; dann steht das Symbol daneben, und einen Grund gibt es nicht.
+  if (!gibt(knopf, 'leiste-fenster-knopf-zeile')) return
+  const grund = mitSchluessel(knopf, 'leiste-fenster-knopf-zeile')?.props as { paddingX?: number; backgroundColor?: string; hover?: { backgroundColor?: string } }
+  expect(grund.paddingX).toBe(KNOPF.flach)
+  expect(grund.backgroundColor).toBeTruthy()
+  expect(grund.hover?.backgroundColor).not.toBe(grund.backgroundColor)
 })
 
 test('Leiste: steht das Wort eines Knopfs gekürzt da, sagt sein Symbol es einem Vorleseprogramm ganz', async ($, on) => {

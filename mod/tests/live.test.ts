@@ -5,10 +5,10 @@ import { expect } from 'claude-code/testing'
 import { FENSTER_ID } from '../hooks/kennung'
 import { SUCHE_WARTET_MS } from '../hooks/stil'
 import { W } from '../hooks/woerter'
-import type { Karte, Lokal, Spalte } from '../types'
+import type { Karte, KartenStand, Lokal, Spalte } from '../types'
 import { alleKnoten, gibt, mitSchluessel, schluessel, textVon, textZeilen } from './baum'
 import { KARTEN, LOKAL, ROOTWORK } from './beispiel'
-import { ZEIT, ansicht, befehle, browserRufe, kopie, mit, oeffne, rufe, starte, text } from './welt'
+import { type Antwort, ZEIT, ansicht, befehle, browserRufe, kopie, mit, oeffne, rufe, starte, text } from './welt'
 import { test } from './zeit'
 
 const ANSICHT_12 = ansicht(['--projekt', 'rootwork-harness-mod', '--karte', '12'])
@@ -52,8 +52,10 @@ test('Live: jedes Projekt lässt sich auf- und zuklappen; das der Sitzung beginn
     await ui.press({ key: klappe('rootwork') })
     expect(await offen(), surface).toEqual(['karte-rootwork-harness-mod-12', 'karte-rootwork-66'])
     expect(await zeichen('rootwork'), surface).toBe(surface === 'desktop' ? 'aufgeklappt' : '▾ rootwork · 1 Karte')
-    // Auch das eigene klappt zu; sein Kopf bleibt oben stehen.
-    await ui.press({ key: klappe('rootwork-harness-mod') })
+    // Auch das eigene klappt zu; sein Kopf bleibt oben stehen. Zwei Klicks, bevor neu gezeichnet ist, zählen beide.
+    await Promise.all([ui.press({ key: klappe('rootwork-harness-mod') }), ui.press({ key: klappe('rootwork') })])
+    expect(await offen(), surface).toEqual([])
+    await ui.press({ key: klappe('rootwork') })
     await w.uhr.advance(60_000)
     await w.warte()
     expect(await offen(), surface).toEqual(['karte-rootwork-66'])
@@ -89,6 +91,12 @@ test('Live: das Projekt der Sitzung steht immer oben, auch ohne Karte in Arbeit,
   // Gehört die Sitzung zu keinem Projekt, ist keines angeheftet.
   await oben(l => { l.projekt = null })
   expect(await text(ui)).not.toContain(W.live.diesesProjekt)
+  // Auch ein einziges Projekt beginnt dann zugeklappt: Sonst klappte es zu, sobald ein zweites dazukommt.
+  w.stand.karten = KARTEN.filter(k => k.projekt === 'rootwork')
+  await w.uhr.advance(60_000)
+  await w.warte()
+  expect(await koepfe(ui)).toEqual(['rootwork · 1 Karte'])
+  expect(gibt(await ui.drawn(), 'karte-rootwork-66')).toBe(false)
   await ui.unmount()
 })
 
@@ -223,26 +231,33 @@ test('Live: arbeitet die Sitzung ohne Karte, steht das da; fehlt an ihrer Karte 
 
 test('Live: lassen sich die Karten eines Projekts nicht lesen, bleiben die von vorher stehen; gab es noch keine, behauptet das Fenster nicht, dass dort niemand arbeitet', async ($, on) => {
   const satz = 'Die Karten von rootwork lassen sich nicht lesen: GitHub ist gerade nicht erreichbar.'
-  let unlesbar: string[] = ['rootwork-harness-mod']
-  const w = await starte($, on, {
-    antworten: args =>
-      args[1] === 'karten' && unlesbar.length > 0 ? { ok: true, satz, daten: { karten: KARTEN.filter(k => !unlesbar.includes(k.projekt)), meldungen: [satz], unlesbar } } : undefined,
-  })
+  const alles = (projekt: string) => ({ projekt, nummer: null as number | null })
+  const eigene = KARTEN.find(k => k.projekt === 'rootwork-harness-mod')!
+  let antwort: Antwort | undefined = { ok: false, satz: 'GitHub antwortet nicht.' }
+  const w = await starte($, on, { antworten: args => (args[1] === 'karten' ? antwort : undefined) })
   const ui = await oeffne($, w)
-  const lade = async (neu: string[]) => {
-    unlesbar = neu
+  const lade = async (karten: Karte[], unlesbar: KartenStand['unlesbar']) => {
+    antwort = { ok: true, satz, daten: { karten, meldungen: unlesbar.length > 0 ? [satz] : [], unlesbar } }
     await w.uhr.advance(60_000)
     await w.warte()
   }
-  // Das Projekt der Sitzung war noch nie zu lesen.
-  expect((await koepfe(ui))[0]).toBe('rootwork-harness-mod · nicht gelesen')
-  expect(await text(ui)).not.toContain(W.live.hierKeine)
-  // Einmal gelesen, bleiben seine Karten stehen, solange GitHub schweigt, und keine steht doppelt da.
-  await lade([])
+  // Vom Projekt der Sitzung war noch nie etwas zu lesen: erst scheitert alles, dann nur dieses Projekt.
+  for (const nochmal of [false, true]) {
+    if (nochmal) await lade(KARTEN.filter(k => k !== eigene), [alles('rootwork-harness-mod')])
+    expect((await koepfe(ui))[0]).toBe('rootwork-harness-mod · nicht gelesen')
+    expect(await text(ui)).not.toContain(W.live.hierKeine)
+  }
+  // Einmal gelesen, bleiben die Karten stehen, solange GitHub schweigt, und keine steht doppelt da.
+  await lade([...KARTEN, { ...eigene, nummer: 13 }], [])
   const vorher = await koepfe(ui)
-  await lade(['rootwork-harness-mod', 'rootwork'])
+  expect(vorher[0]).toBe('rootwork-harness-mod · 2 Karten')
+  await lade([eigene], [alles('rootwork-harness-mod'), alles('rootwork')])
   expect(await koepfe(ui)).toEqual(vorher)
   expect(await text(ui)).toContain(satz)
+  // Fehlt nur eine einzelne Karte, bleibt nur sie stehen; eine erledigte verschwindet.
+  await lade(KARTEN.filter(k => k !== eigene), [{ projekt: 'rootwork-harness-mod', nummer: eigene.nummer }])
+  expect((await koepfe(ui))[0]).toBe('rootwork-harness-mod · 1 Karte')
+  expect(gibt(await ui.drawn(), `karte-rootwork-harness-mod-${eigene.nummer}`)).toBe(true)
   await ui.unmount()
 })
 

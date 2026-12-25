@@ -188,8 +188,8 @@ export type Lokal = {
 }
 
 /** Die Karten in Arbeit, wie `fenster karten` sie liefert; `fehler`: der Satz, warum es nicht ging. */
-/** `unlesbar`: die Projekte, von denen beim letzten Lesen nicht alle Karten zu bekommen waren; ihre Karten sind die von davor. */
-export type KartenStand = { liste: Karte[]; meldungen: string[]; unlesbar: string[]; fehler: string | null }
+/** `unlesbar`: was beim letzten Lesen nicht zu bekommen war, eine einzelne Karte oder (ohne Nummer) alle eines Projekts; in der Liste steht davon, was vorher da war. */
+export type KartenStand = { liste: Karte[]; meldungen: string[]; unlesbar: { projekt: string; nummer: number | null }[]; fehler: string | null }
 
 /** Welche Ebene die Einstellungen im Fenster zeigen und für welches Projekt und welche Sitzung; leer: das Projekt und die Sitzung des Fensters. */
 export type Wahl = { ebene: Ebene; projekt: string; sitzung: string }

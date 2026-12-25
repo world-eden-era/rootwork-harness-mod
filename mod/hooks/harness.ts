@@ -67,12 +67,13 @@ export async function neuLaden($: EngineInterface): Promise<void> {
   await ladeLokal($)
 }
 
-/** Liest die Karten in Arbeit von GitHub neu; was sich nicht lesen lässt, ein Projekt oder alles, bleibt stehen, wie es war, mit dem Satz dazu. */
+/** Liest die Karten in Arbeit von GitHub neu; was sich nicht lesen lässt, eine Karte, ein Projekt oder alles, bleibt stehen, wie es war, mit dem Satz dazu. */
 export async function ladeKarten($: EngineInterface): Promise<void> {
   const antwort = await befehl($, ['fenster', 'karten'])
   if (antwort.ok) {
-    const { karten, meldungen, unlesbar } = antwort.daten as { karten: KartenStand['liste']; meldungen: string[]; unlesbar: string[] }
-    const alte = ((await leseKarten($))?.liste ?? []).filter(a => unlesbar.includes(a.projekt) && !karten.some(k => k.projekt === a.projekt && k.nummer === a.nummer))
+    const { karten, meldungen, unlesbar } = antwort.daten as { karten: KartenStand['liste'] } & Pick<KartenStand, 'meldungen' | 'unlesbar'>
+    const fehlt = (a: KartenStand['liste'][number]): boolean => unlesbar.some(u => u.projekt === a.projekt && (u.nummer ?? a.nummer) === a.nummer)
+    const alte = ((await leseKarten($))?.liste ?? []).filter(a => fehlt(a) && !karten.some(k => k.projekt === a.projekt && k.nummer === a.nummer))
     await setzeKarten($, { liste: [...karten, ...alte], meldungen, unlesbar, fehler: null })
   } else {
     const alt = await leseKarten($)

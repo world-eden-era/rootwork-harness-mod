@@ -102,7 +102,7 @@ export const knopfRand = (e: Quelle, flach = false): number => (flach && e.surfa
 
 /**
  * Ein Knopf mit Symbol und Wort: auf der Desktop-App beides im Knopf, auf dem Terminal nur das Wort; `zustand` färbt ihn wie das Zeichen dieses Zustands. Ein Knopf bricht nicht um; darum
- * kürzt sich sein Wort auf `platz` (Zellen für den ganzen Knopf). Hat der Aufrufer schon gekürzt oder sagt das Symbol mehr als das Wort, nennt `ganz`, was ein Vorleseprogramm sagen soll.
+ * kürzt sich sein Wort auf `platz` (Zellen für den ganzen Knopf). Hat der Aufrufer schon gekürzt, nennt `ganz` das volle Wort; sagt das Symbol mehr als das Wort, nennt `dazu` es für ein Vorleseprogramm.
  * `flach`: auf der Desktop-App ohne den Rahmen der App, nur eine Zeile Text hoch auf grauem Grund, der unter dem Mauszeiger heller wird (die Leiste über dem Chat).
  * Ältere Fassungen von Claude (gemessen: 2.1.332) nehmen im Knopf nur Text an und zeichneten sonst die ganze Leiste nicht. Dort steht das Symbol neben dem Knopf.
  */
@@ -113,12 +113,13 @@ export function knopf(
   icon: SymbolName,
   wort: string,
   onPress: () => unknown,
-  { platz, variant, dahinter = false, zustand, ganz = wort, flach = false }: { platz: number; variant?: 'primary' | 'secondary'; dahinter?: boolean; zustand?: ZustandStil; ganz?: string; flach?: boolean },
+  { platz, variant, dahinter = false, zustand, ganz = wort, dazu, flach = false }: { platz: number; variant?: 'primary' | 'secondary'; dahinter?: boolean; zustand?: ZustandStil; ganz?: string; dazu?: string; flach?: boolean },
 ) {
   const { Box, Text, Button } = $.ui.resolve(e)
   const text = kuerze(wort, platz - knopfRand(e, flach))
   // Sein Wort steht daneben, und ein Vorleseprogramm soll es nicht zweimal sagen; nur ein gekürztes sagt das Symbol ganz.
-  const zeichen = symbol($, e, icon, text === ganz ? ' ' : ganz, { farbe: zustand?.iconFarbe, schluessel: `${schluessel}-symbol` })
+  const gesagt = [text === ganz ? undefined : ganz, dazu].filter(s => s !== undefined).join(', ')
+  const zeichen = symbol($, e, icon, gesagt || ' ', { farbe: zustand?.iconFarbe, schluessel: `${schluessel}-symbol` })
   if (zeichen === null) {
     return (
       <Button key={schluessel} variant={variant} onPress={onPress}>
