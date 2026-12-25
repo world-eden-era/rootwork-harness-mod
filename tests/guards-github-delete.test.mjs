@@ -113,3 +113,23 @@ test("die Stufe entscheidet: hinweis sagt es nur, aus schweigt", async (t) => {
   const off = setup(t, { settings: { sperren: { loeschschutz: "aus" } } });
   assert.equal(await handle(off.call("gh repo delete a/b"), off.ctx), null);
 });
+
+test("ein ganzes Repo, ein geschützter Zweig und ein Name aus einem gewöhnlichen Wort: nur ausdrücklich, und nie ein Ort auf diesem Rechner", async (t) => {
+  const s = setup(t);
+  const [repo, main, feature, label] = [s.call("gh repo delete example/produkt --yes"), s.call("git push origin --delete main"), s.call("git push origin --delete feature"), s.call("gh label delete bug --yes")];
+  const wrong = [];
+  const check = async (entries, call, free) => {
+    write(path.join(s.harness, "runtime", "harness", "freigaben.json"), {});
+    s.say(...entries);
+    if (((await handle(call, s.ctx)) === null) !== free) wrong.push(`${entries.at(-1).message.content}: ${call.tool_input.command}`);
+  };
+  for (const [text, call, free] of [
+    ["lösch das repo", repo, false], ["lösch das repo produkt", repo, true], ["lösch das repo produkt auf meinem pc", repo, false], ["lösch das repo produkt von der platte", repo, false], ["lösch das repo produkt aus der liste", repo, false], ["lösch das repo produkt aus der roadmap", repo, false],
+    ["lösch die karte im repo produkt", repo, false], ["lösch das im repo produkt", repo, false], ["Das Repo produkt behalten, die alten Einträge löschen.", repo, false],
+    ["lösch den zweig", main, false], ["lösch alle zweige", main, false], ["lösch den zweig main", main, true], ["lösch den zweig", feature, true],
+    ["lösch das feature", feature, false], ["das feature kann weg", feature, false], ["lösch den zweig feature", feature, true], ["lösch den bug", label, false], ["lösch bug", label, false], ["lösch das etikett bug", label, true],
+  ]) await check([said(text)], call, free);
+  await check([claude("Soll ich das Repo löschen?"), said("ja")], repo, false);
+  await check([claude("Soll ich das Repo example/produkt auf GitHub löschen?"), said("ja")], repo, true);
+  assert.deepEqual(wrong, []);
+});

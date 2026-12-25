@@ -3,7 +3,7 @@
 // Angehalten werden: Zweige oder Tags löschen (--delete, :ref, --mirror, --prune), geteilte Zweige (freigabe.zweige) erzwungen überschreiben,
 // jedes `gh … delete` (Repo, Release und seine Dateien, Karte, Board, Etikett, Geheimnis …), `gh pr close --delete-branch`, `gh api -X DELETE` und die Löschbefehle über graphql. Verbindungen zu Diensten: Repos,
 // Dateien, Zweige und Projekte. Beim Zusammenführen den fertigen Zweig zu löschen gehört zum Zusammenführen (release.mjs). Grenze: Löschen in eigenen Skripten sieht die Sperre nicht.
-import { branchesOf, permit, refusal } from "./approval.mjs";
+import { ask, branchesOf } from "./approval.mjs";
 import { gitOf } from "./release.mjs";
 import { answer, branchOf, commands, followBranches, readApi, readGh, readPush, withAliases } from "./shell.mjs";
 
@@ -12,20 +12,20 @@ const GH_VALUE_FLAGS = ["-X", "--method", "-f", "-F", "--field", "--raw-field", 
 const GH_FREE = new Set(["cache", "run", "alias"]);
 const DELETING_TOOL = /__(?:delete_(branch|project|repository|repo|file|ref|issue|release|tag)|pause_(project))$/u;
 
-// Die Sachen, die sich löschen lassen: wie die Frage sie nennt und welche Wörter der Person sie meinen.
+// Die Sachen, die sich löschen lassen: wie die Frage sie nennt, welche Wörter der Person sie meinen und worin sie liegen („lösch app.zip aus dem Release“).
 const THINGS = {
   repo: ["das Repo", "repos?|repository|repositories"], branch: ["den Zweig", "\\p{L}*-?(?:zweige?n?|branch(?:es)?)"], tag: ["den Tag", "tags?|version(?:en)?"],
   release: ["das Release", "releases?|veröffentlichung(?:en)?|version(?:en)?"], issue: ["die Karte", "karten?|issues?|tickets?|aufgaben?"], board: ["das Board", "boards?"],
-  label: ["das Etikett", "etikett(?:en)?|labels?"], comment: ["den Kommentar", "kommentare?"], file: ["die Datei", "datei(?:en)?|assets?|anhang|anhänge"], project: ["das Projekt", "projekte?|project"],
-  secret: ["das Geheimnis", "geheimnis(?:se)?|secrets?"], variable: ["die Variable", "\\p{L}*variablen?"], key: ["den Schlüssel", "\\p{L}*-?(?:schlüssel|keys?)"], field: ["das Feld", "felder?n?|spalten?"],
+  label: ["das Etikett", "etikett(?:en)?|labels?"], comment: ["den Kommentar", "kommentare?", "karten?|issues?"], file: ["die Datei", "datei(?:en)?|assets?|anhang|anhänge", "releases?|version"], project: ["das Projekt", "projekte?|project"],
+  secret: ["das Geheimnis", "geheimnis(?:se)?|secrets?"], variable: ["die Variable", "\\p{L}*variablen?"], key: ["den Schlüssel", "\\p{L}*-?(?:schlüssel|keys?)"], field: ["das Feld", "felder?n?|spalten?", "boards?"],
 };
 const PRONOUNS = { das: "es|das", den: "ihn|den", die: "sie|die" };
 const AREAS = { repo: "repo", release: "release", issue: "issue", label: "label", project: "board", "deploy-key": "key", "ssh-key": "key", "gpg-key": "key" };
-/** Eine Löschung: { kind, target, thing }. `names`: jeder Name, unter dem die Person die Sache nennen kann; `pronoun`: das Fürwort dafür („lösch ihn“). */
+/** Eine Löschung: { kind, target, thing }. `names`: jeder Name, unter dem die Person die Sache nennen kann; `byName`: nur mit einem davon (ein ganzes Repo, ein geschützter Zweig, eine Datei: „lösch die alten Dateien“ meint die auf diesem Rechner); `pronoun`: das Fürwort dafür („lösch ihn“). */
 function deletion(type, target, ...names) {
-  const [article, words] = THINGS[type] ?? [`„${type}“`, literal(type)];
-  const known = names.filter(Boolean).map(String);
-  return { kind: "delete", target, thing: { words: `(?:${words})`, names: known, pronoun: PRONOUNS[article.split(" ")[0]], question: `Soll ich ${[article, known[0]].filter(Boolean).join(" ")} auf GitHub löschen?` } };
+  const [article, words, places] = THINGS[type] ?? [`„${type}“`, literal(type)];
+  const known = names.filter(Boolean).map(String).flatMap((name) => (/^v\d/u.test(name) ? [name, name.slice(1)] : [name]));
+  return { kind: "delete", target, thing: { words: `(?:${words})`, names: known, places, byName: type === "repo" || type === "file", pronoun: PRONOUNS[article.split(" ")[0]], question: `Soll ich ${[article, known[0]].filter(Boolean).join(" ")} auf GitHub löschen?` } };
 }
 const literal = (text) => text.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
 const bare = (ref) => ref.replace(/^\+?:?/u, "").replace(/^refs\/(?:heads|tags)\//u, "");
@@ -89,8 +89,10 @@ function ghDeletes(command) {
 
 function byTool(name, { tool_name: tool, tool_input: given = {} }) {
   const type = { repository: "repo", ref: "branch" }[name] ?? name;
-  const called = [given.name, given.branch, given.repo, given.path && given.path.split("/").at(-1), given.issue_number, given.tag].find((entry) => typeof entry === "string" || typeof entry === "number");
-  return deletion(type, `${tool} ${JSON.stringify(given)}`, called);
+  const called = [given.path?.split("/").at(-1), given.name, given.branch, given.repo, given.issue_number, given.tag].find((entry) => typeof entry === "string" || typeof entry === "number");
+  const action = deletion(type, `${tool} ${JSON.stringify(given)}`, called);
+  if (given.branch_id) action.thing.places = "datenbank|supabase";
+  return name === "project" && /pause/u.test(tool) ? { ...action, thing: { ...action.thing, verb: "pausier", question: "Soll ich das Projekt pausieren?" } } : action;
 }
 
 export async function handle(input, ctx) {
@@ -102,7 +104,8 @@ export async function handle(input, ctx) {
   const actions = typeof line === "string" ? followBranches(await withAliases(commands(line, ctx.cwd), gitOf(ctx.env).alias)).flatMap((command) => [...pushDeletes(command, branches), ...ghDeletes(command)])
     : tool ? [byTool(tool[1] ?? tool[2], input)] : [];
   if (!actions.length) return null;
+  for (const { kind, thing } of actions) if (kind === "delete") thing.byName ||= thing.names.some((name) => branches.includes(name));
   if (level === "hinweis") return answer(level, "Hinweis: Dieser Schritt löscht oder überschreibt etwas auf GitHub oder bei einem Dienst.");
-  const result = await permit(ctx, actions, { transcript: input.transcript_path, call: input.tool_use_id });
-  return result.ok ? null : answer(level, refusal(result, ctx.settings));
+  const missing = await ask(ctx, actions, { transcript: input.transcript_path, call: input.tool_use_id });
+  return missing && answer(level, missing);
 }

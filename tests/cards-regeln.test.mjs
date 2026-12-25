@@ -283,6 +283,8 @@ const AUFTRAEGE = [
   // Was jemand nicht kann oder was etwas nicht tut, ist ein Mangel.
   "Ich kann die Einstellungen nicht ändern.", "Die App will nicht starten.", "Startet immer noch nicht!", "Ich will diese Popups nicht mehr.", "ich kann mit der karte nicht anfangen", "das brauchen wir nicht nur hier sondern überall",
   "das machen wir nicht hier sondern im projekt", "mach die mod wieder an die geht nicht", "hör auf die leiste doppelt anzuzeigen", "fang nicht bei null an sondern nimm den plan",
+  // Wörter, die einem vertippten „nicht“ nur ähnlich sehen, bleiben, was sie sind.
+  "Mach das Licht im Flur dunkler", "Nix geht mehr", "Das Fenster ist nicht dicht",
   "nein sortier sie nach Namen", "funktioniert nicht", "lass uns die Liste sortieren", "Ich will nicht, dass die Liste leer ist", "Bau das nicht. Mach stattdessen die Suche fertig.", "lass die Liste nach Namen sortieren", "der Import wird nicht gestartet, wenn ich drücke",
 ];
 const KEINE = [
@@ -292,6 +294,7 @@ const KEINE = [
   "Nein, lass die Quersumme erst einmal.", "Bau das bitte nicht.", "Stopp!", "Das brauchen wir nicht.", "Nein.", "Nein, danke", "lass das", "Lass die Liste bitte so, wie sie ist", "mach das erstmal nicht", "noch nicht", "Fass die Liste nicht an", "vergiss es",
   "warte mal", "das ist nicht mehr nötig", "Karte 5 bitte noch nicht bauen", "Fang damit noch nicht an", "das will ich nicht", "das soll noch nicht gebaut werden", "nein lass das", "halt stopp", "Okay, nein",
   "Nein das bauen wir nicht.", "das machen wir nicht", "HÖR AUF DAMIT", "das kannst du lassen", "nein danke", "ne lass mal", "digger nein", "brich ab", "wir machen das heute nicht", "nee das brauchst du nicht machen", "die quersumme brauchen wir doch nicht",
+  "Bau das nciht.", "bau das bitte nich", "Stpo!", "das brauchen wir nihct", "nien", "kien neue karte dafür", // vertippt
   "den import brauchen wir nicht mehr", "DU SOLLST DAS NICHT BAUEN", "mach da jetzt nichts mehr dran", "keine neue karte dafür",
 ];
 

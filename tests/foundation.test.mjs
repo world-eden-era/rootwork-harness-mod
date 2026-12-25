@@ -7,6 +7,7 @@ import { pathToFileURL } from "node:url";
 import { defaults, HARNESS_FIELDS } from "../mod/core/lib/defaults.mjs";
 import { effective, effectiveAgent, fieldOf, readOwn, readSettings, setField, settingsFile, updateOwn, value } from "../mod/core/lib/settings.mjs";
 import { withLock } from "../mod/core/lib/lock.mjs";
+import { run } from "../mod/core/lib/exec.mjs";
 import { forTerminal, terminalCommand } from "../mod/core/lib/root.mjs";
 import { parseArgs } from "../mod/core/cli.mjs";
 import { git, makeHarness, makeRepo, read, tempDir, write } from "./helpers.mjs";
@@ -203,4 +204,33 @@ test("Ein Befehl für das eigene Terminal steht ganz da: node, Pfad, Wörter; Er
   assert.equal(forTerminal("Sonst: harness konto run --konto wee --anmelden -- vercel login"), `Sonst: ${start} konto run --konto wee --anmelden -- vercel login`);
   assert.equal(forTerminal("harness konto login claude --konto wee --jahr"), `${start} konto login claude --konto wee --jahr`);
   assert.equal(forTerminal("(harness konto run setzt --global-config X)"), "(harness konto run setzt --global-config X)");
+});
+
+test("Hook: Das Ja der Person ist erst verbraucht, wenn keine Sperre den Befehl anhält; scheitert das Buchen, wird angehalten", async (t) => {
+  const { harness, base, plugin } = makeHarness(t);
+  const { handle } = await import(pathToFileURL(path.join(plugin, "core", "hook.mjs")).href);
+  const transcript = write(path.join(base, "s.jsonl"), `${JSON.stringify({ type: "user", uuid: "u-1", origin: { kind: "human" }, message: { role: "user", content: "Stell die Seite live." } })}\n`);
+  const store = path.join(harness, "runtime", "harness", "freigaben.json");
+  const guards = path.join(plugin, "core", "guards");
+  write(path.join(guards, "haelt.mjs"), "export const handle = () => ({ block: 'Erst die Karte.' });\n");
+  write(path.join(guards, "bucht-falsch.mjs"), "export const handle = (e, ctx) => { ctx.booking.run = async () => { throw new Error('Platte voll'); }; return null; };\n");
+  const run = async (command, ...files) => (await handle({ hook_event_name: "PreToolUse", tool_name: "Bash", tool_input: { command }, cwd: harness, session_id: "s", transcript_path: transcript },
+    { env: {}, handlers: { PreToolUse: files.map((file) => ({ file: `guards/${file}.mjs`, outward: true })) } }))?.hookSpecificOutput ?? null;
+  const LIVE = "vercel --prod";
+  assert.equal((await run(LIVE, "release", "haelt")).permissionDecisionReason, "Erst die Karte.");
+  assert.equal(fs.existsSync(store), false, "der Befehl lief nicht, also ist nichts verbraucht");
+  assert.equal(await run(LIVE, "github-delete", "release"), null);
+  assert.equal(Object.keys(read(store)).length, 1);
+  assert.match((await run("vercel promote abc", "release")).permissionDecisionReason, /verbraucht/u);
+  assert.equal((await run(LIVE, "bucht-falsch")).permissionDecision, "deny");
+  assert.match(fs.readFileSync(path.join(harness, "runtime", "harness", "log", "hooks.log"), "utf8"), /Platte voll/u);
+});
+
+test("Kein Test startet das echte gh: Im Suchpfad steht ein Ersatz ohne Netz vorn, auch in der Umgebung der Tests", async (t) => {
+  for (const env of [process.env, makeHarness(t).env]) {
+    assert.doesNotMatch((await run("gh", ["--version"], { env })).stdout, /^gh version/u); // zuerst, damit auch ein Fehler hier nichts ins Netz schickt
+    const { stdout, code, missing } = await run("gh", ["pr", "view", "3"], { env });
+    assert.deepEqual([stdout, missing], ["", false]);
+    assert.notEqual(code, 0);
+  }
 });
