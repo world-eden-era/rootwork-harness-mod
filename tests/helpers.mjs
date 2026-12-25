@@ -8,6 +8,20 @@ import { fileURLToPath } from "node:url";
 export const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 export const source = path.join(repo, "mod");
 
+/**
+ * Ein gh ohne Netz steht im Suchpfad ganz vorn, für diesen Prozess und alles, was er startet: Kein Test startet das echte gh. Unter Windows findet „spawn“ nur eine gh.exe; dort ist es
+ * Node unter anderem Namen, das die Wörter des Aufrufs für eine Datei hält, sie nicht findet und mit einem Fehler endet. Wer Antworten braucht, gibt `ctx.gh` oder ein eigenes gh davor.
+ */
+function withoutRealGh() {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "rh-gh-"));
+  const file = path.join(dir, process.platform === "win32" ? "gh.exe" : "gh");
+  if (process.platform !== "win32") fs.writeFileSync(file, "#!/bin/sh\necho 'Kein Netz im Test' >&2\nexit 1\n", { mode: 0o755 });
+  else try { fs.linkSync(process.execPath, file); } catch { fs.copyFileSync(process.execPath, file); }
+  process.env.PATH = `${dir}${path.delimiter}${process.env.PATH}`;
+  process.on("exit", () => { try { fs.rmSync(dir, { recursive: true, force: true }); } catch { /* ein Kind läuft noch; der Ordner liegt im Ordner für Wegwerf-Dateien */ } });
+}
+withoutRealGh();
+
 export function tempDir(t, name = "rh-test-") {
   const dir = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), name)));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5 }));

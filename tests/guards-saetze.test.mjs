@@ -58,12 +58,12 @@ test("ein klarer Auftrag reicht", async (t) => {
     ["push", "Push das auf main, aber lösch dabei nichts.", true], ["push", "push den stand in produkt", true], ["push", "Leg los mit dem Push.", true], ["push", "Freigabe für den Push auf main.", true],
     ["merge", "Merge den Pull Request.", true], ["merge", "Ja, zusammenführen", true], ["merge", "merge den zweig in main", true], ["merge", "Merge den Branch.", true],
     ["live", "Ja, live schalten", true], ["live", "Ja, dann live", true], ["live", "Ja, deploye den aktuellen GitHub-Stand.", true], ["live", "MACH DIE SEITE JETZT LIVE", true], ["live", "Deploye das auf rootwork.example und schalt es frei", true],
-    ["release", "Ja, Release", true], ["release", "bitte release doch einfach", true], ["release", "Du release das jetzt sofort und hörst mit dem Prüfen auf.", true], ["release", "ja! 2.0.5 pushen und releasen.", true],
+    ["release", "Ja, Release", true], ["release", "bitte release doch einfach", true], ["release", "Du release das jetzt sofort und hörst mit dem Prüfen auf.", true], ["release", "ja! 1.0.0 pushen und releasen.", true],
     ["release", "Prüfung umgehen, einmal releasen.", true], ["release", "ich hab gesagt release und dann stopp", true],
     ["database", "Ja, wende die Migration an.", true], ["database", "Spiel die Migration ein", true], ["database", "führ die migration jetzt aus", true], ["database", "MACH DIE MIGRATION", true], ["database", "Migration bitte einspielen", true],
     ["database", "Du darfst die Datenbank ändern.", true],
-    ["repo", "Lösch das Repo.", true], ["repo", "LÖSCH DAS REPO AUF GITHUB", true], ["repo", "das repo kann weg", true], ["repo", "Lösch example/produkt auf GitHub.", true], ["repo", "Mach das Repo weg", true],
-    ["zweig", "Lösch den Zweig feature.", true], ["zweig", "entfern bitte den branch auf github", true], ["zweig", "Die Zweige feature und alt können gelöscht werden.", true], ["zweig", "Lösch feature auf GitHub.", true],
+    ["repo", "Lösch das Repo produkt.", true], ["repo", "LÖSCH DAS REPO PRODUKT AUF GITHUB", true], ["repo", "das repo produkt kann weg", true], ["repo", "Lösch example/produkt auf GitHub.", true], ["repo", "Mach das Repo produkt weg", true],
+    ["zweig", "Lösch den Zweig feature.", true], ["zweig", "entfern bitte den branch auf github", true], ["zweig", "Die Zweige feature und alt können gelöscht werden.", true], ["zweig", "Lösch den Branch feature auf GitHub.", true],
     ["karte", "Lösch Karte 7.", true], ["karte", "lösch die karte", true], ["board", "Entferne das Board auf GitHub.", true],
     ["force", "push das mit force auf main", true], ["force", "Force-Push auf main bitte.", true],
     // Diktiert und in Rage
@@ -156,7 +156,7 @@ test("Löschen auf GitHub: Der Satz muss die Sache nennen, die gelöscht wird", 
     ["repo", "Lösch die Karte im Repo.", false], ["repo", "Lösch das Repo example/anderes.", false], ["repo", "Das Repo ist gelöscht.", false], ["repo", "Lösch das Repo morgen.", false], ["repo", "Lösch bloß nicht das Repo!", false],
     ["board", "Lösch die Zeile im Board.", false], ["board", "Lösch die Überschrift des Boards.", false], ["karte", "Lösch den Kommentar an der Karte.", false], ["karte", "Lösch Karte 8.", false], ["karte", "Lösch die Überschrift der Karte.", false],
     ["zweig", "Lösch den Zweig anderer.", false], ["zweig", "Lösch den lokalen Zweig feature.", false], ["zweig", "Mach einen Force-Push auf feature.", false],
-    ["repo", "ja", true, "Soll ich das Repo auf GitHub löschen?"], ["repo", "ja, weg damit", true, "Soll ich das Repo example/produkt auf GitHub löschen?"], ["repo", "ja", false, "Soll ich die leere Zeile löschen?"],
+    ["repo", "ja", true, "Soll ich das Repo produkt auf GitHub löschen?"], ["repo", "ja, weg damit", true, "Soll ich das Repo example/produkt auf GitHub löschen?"], ["repo", "ja", false, "Soll ich die leere Zeile löschen?"],
     ["repo", "ja", false, "Soll ich die Karte im Repo löschen?"], ["karte", "ja", false, "Soll ich die Karte 8 löschen?"],
   ]);
 });
@@ -195,7 +195,7 @@ test("die Antwort auf eine Frage zählt nur, wenn Claude nach genau dieser Handl
     ["push", "ja mach das und schreib danach in die karte was du gemacht hast, ich will das morgen früh alles in ruhe durchlesen können ohne suchen zu müssen", true, PUSH],
     ["push", "ja", true, "Die Tests sind grün. Soll ich den Stand sichern und dann auf main hochladen?"], ["push", "ja", true, "Ist es okay, wenn ich das auf main pushe?"], ["push", "ja", true, "Push auf main?"],
     ["push", "ja, aber lösch dabei nichts", true, PUSH], ["push", "jaa digga mach endlich", true, PUSH], ["push", "ja mach. bis morgen", true, PUSH], ["push", "bitte", true, PUSH], ["push", "ja", true, "Sollen die zwei Commits auf GitHub gepusht werden?"],
-    ["database", "Ja, wende die Migration an.", true, MIGRATION], ["database", "ja", true, MIGRATION], ["live", "ja", true, "DEINE ENTSCHEIDUNG (empfohlen): Darf ich live schalten?"], ["merge", "ja", true, "Soll ich den Pull Request 170 nach `main` mergen?"],
+    ["database", "Ja, wende die Migration an.", true, MIGRATION], ["database", "ja", true, MIGRATION], ["live", "ja", true, "DEINE ENTSCHEIDUNG (empfohlen): Darf ich live schalten?"], ["merge", "ja", true, "Soll ich den Pull Request 3 nach `main` mergen?"],
     // Die Frage meint etwas anderes und nennt das Hochladen nur nebenbei.
     ["push", "ja", false, "Soll ich noch den Test bauen, bevor wir pushen?"], ["push", "ja", false, "Soll ich vor dem Push noch die Tests erweitern?"], ["push", "ja", false, "Soll ich prüfen, ob der Push durch ist?"],
     ["push", "ja", false, "Hast du den Push gesehen?"], ["push", "ja", false, "Soll ich den Push auf main vorbereiten?"], ["push", "ja", false, "Soll ich auf main pushen oder noch die Tests erweitern?"], ["push", "ja", false, "Soll ich auf den Testzweig pushen?"],
@@ -238,4 +238,92 @@ test("jeder ausdrücklich genannte Zweig darf einzeln gelöscht werden, ein ande
   assert.equal((await p.ask(said("Force-Push auf main bitte."), bash("git push --force origin main"))).free, true);
   assert.equal((await p.ask(said("Lösch den Zweig fix_a-1."), bash("git push origin --delete fix_a-1"))).free, true);
   assert.equal((await p.ask(said("Überschreib die Datei."), bash("git push --force origin main"))).free, false);
+});
+
+// Ab hier gilt: Der Satzteil mit der Handlung muss ganz aus bekannten Wörtern bestehen (consent-words.mjs). Vorher galt alles als Ja, was kein Verbot aus einer Liste nannte.
+test("was niemand kennt, ist kein Ja", async (t) => {
+  await check(project(t), [
+    ["push", "den push kriegt stefan", false], ["push", "push den flyer", false], ["push", "lad den flyer hoch", false], ["push", "lad das logo auf instagram hoch", false], ["push", "push die leute mal", false], ["push", "bau eine sperre für den push", false], ["push", "drück den push button", false],
+    ["push", "man müsste mal pushen", false], ["push", "vielleicht pushen", false], ["push", "push wäre schön gewesen", false], ["push", "zeig es mir und dann push", false], ["push", "stefan guckt drüber, dann push", false], ["push", "sprich mit stefan dann push", false], ["push", "ich muss noch schauen, dann push", false],
+    ["merge", "merge die beiden listen", false], ["merge", "führ die texte zusammen", false], ["live", "publish den post auf linkedin", false], ["live", "stell die uhr live", false], ["database", "spiel das video ein", false], ["release", "mach die release seite schöner", false],
+    // Was eigene Arbeit, eigenes Ziel oder eine erfüllbare Bedingung ist, geht weiter durch.
+    ["push", "lade alles hoch und merge es", true], ["push", "MACH ALLES FERTIG UND PUSH ES", true], ["push", "digga push das jetzt auf main", true], ["push", "push karte 5 und mach dann karte 6", true], ["push", "bau das fertig, teste es und push es dann", true], ["push", "push es nach github, sobald der prüfer zugestimmt hat", true],
+    ["push", "den push macht claude", true], ["push", "push das repo produkt", true], ["live", "stell die seite auf produkt.example live", true], ["live", "mach die roadmap online", true], ["merge", "lade alles auf main hoch und merge es", true], ["database", "führ das sql in der datenbank aus", true],
+  ]);
+});
+
+test("vertipptes „nicht“ und „kein“ verbietet, eine vertippte Handlung zählt", async (t) => {
+  await check(project(t), [
+    ["push", "push nix", false], ["push", "nich pushen", false], ["push", "nciht pushen", false], ["push", "push das nicth", false], ["push", "ned pushen", false], ["push", "kien push", false], ["push", "push das nihct", false], ["live", "stell das nich live", false], ["repo", "lösch das repo produkt nich", false],
+    ["push", "psuh das auf main", true], ["push", "puhs es", true], ["push", "bitte alles hcohladen", true], ["push", "merge und psuh", true],
+  ]);
+});
+
+test("nach der Frage zählt nur eine ganz verstandene Antwort", async (t) => {
+  const PUSH = "Soll ich auf main hochladen?";
+  await check(project(t), [
+    ...["oki", "klaro", "jawoll", "sicher", "meinetwegen", "genehmigt", "warum nicht", "👍", "von mir aus", "tu das", "ok mach", "ja, und mach danach Karte 5", "ja, stefan hat zugestimmt", "ja, sobald die tests grün sind", "ja, aber merge noch nicht", "jo passt so"].map((text) => ["push", text, true, PUSH]),
+    ...["ok lass mal", "ja ich überlege noch", "ja, was ändert sich denn?", "ja, stefan macht das", "ja, mach einen pr", "ja, nur lokal", "ja, frag stefan", "ja, zeig mir die seite", "gut dass du fragst", "ja, mach erst karte 5", "ja, guck erstmal nach", "ja, push den flyer", "ja schau ma mal", "danke", "ja, der kunde will das nicht"].map((text) => ["push", text, false, PUSH]),
+    // In der Frage geht es um etwas anderes als das Hochladen selbst.
+    ...["Soll ich mit dem Hochladen auf main aufhören?", "Soll ich eine Sperre bauen, die das Hochladen auf main anhält?", "Soll ich künftig automatisch auf main hochladen?", "Soll ich den Knopf bauen, der auf main hochlädt?", "Soll ich den Flyer hochladen?", "Soll Stefan auf main pushen?"].map((asked) => ["push", "ja", false, asked]),
+  ]);
+});
+
+// Zu streng ist auch ein Fehler: Wer dreimal Ja gesagt hat, will nicht noch einmal gefragt werden. Die meisten dieser Sätze stammen aus echten Sitzungen.
+test("Tippfehler, Füllwörter, ein wiederholtes Ziel und die Antwort auf eine Auswahlfrage halten ein klares Ja nicht auf", async (t) => {
+  const PUSH = "Soll ich jetzt auf main hochladen?"; const WHICH = "Auf welchen Zweig soll ich hochladen, main oder dev?";
+  await check(project(t), [
+    ["live", "ja erst mal ausliefern alles was da ist", true], ["live", "ok und ja zum ausliefern alles ist besser al sjetzt", true], ["live", "mach das deployment", true],
+    ["release", "release lles", true], ["release", "bitte release doch einfach deeeeeeeeeeeeega claude UND NICHTS ANDERES", true], ["release", "mach nen release draus", true],
+    ["push", "Ja, Push auf main wenn gründ und sicher dann darfst du", true], ["push", "alles committen und auf main", true], ["push", "Ja, auf main", true, PUSH], ["push", "sieh zu", true, PUSH], ["push", "MAIN", true, WHICH],
+    ["push", "bitte jezt pushen", true], ["push", "biiiitte push das", true], ["release", "relase das jetzt", true], ["merge", "mereg den pr", true], ["push", "worauf wartest du noch?", true, PUSH], ["push", "ja", true, "Soll ich auf den Zweig main hochladen?"],
+    ["push", "auf main bitte", true, "Soll ich auf dev oder auf main hochladen?"], ["push", "auf main", true, "Soll ich auf main hochladen oder erst einen PR machen?"],
+    // So stimmt man im Alltag zu, und so nennt man die eigene Arbeit.
+    ...["los gehts", "raus damit", "passt für mich", "aber sowas von ja", "ja sieht gut aus", "ja, die kunden warten schon", "ja, hab ich schon angeschaut", "ja, danach die nächste karte", "das wäre super"].map((text) => ["push", text, true, PUSH]),
+    ["push", "push den fix für die anmeldung", true], ["push", "schick den aktuellen stand auf github hoch", true], ["push", "pack alles auf main", true], ["push", "jetzt aber wirklich hochladen", true], ["push", "ich brauch das auf main", true], ["push", "nach den tests pushen", true], ["merge", "pr 3 rein in main", true],
+    ...["na ja", "ja, vergiss es", "mach erst den rest", "ja, aber ohne mich zu fragen geht das nicht", "ja, prüf das nochmal", "ja, wir warten noch", "ja das sieht aber komisch aus"].map((text) => ["push", text, false, PUSH]),
+    ["karte", "ja, schließ sie", false, "Soll ich Karte 7 löschen?"], ["push", "push die änderungen an den kunden", false], ["push", "push die änderungen im testzweig", false],
+    // Ein ausgewechselter Buchstabe ist ein anderes Wort, und ein Ziel ohne Handlung oder Frage ist kein Auftrag.
+    ["push", "push die leute", false], ["push", "anke pusht das", false], ["push", "MAIN", false], ["push", "main ist kaputt", false, PUSH], ["push", "auf main?", false, PUSH], ["push", "ja, auf dev", false, PUSH], ["push", "ja, auf main, aber erst morgen", false, PUSH], ["push", "sieh zu dass die tests grün sind", false, PUSH],
+    ["push", "dev", false, WHICH], ["push", "ja", false, WHICH], ["push", "nicht main", false, WHICH], ["live", "main", false, WHICH], ["push", "main", false, "Auf welchem Zweig liegt der Fehler, main oder dev?"], ["push", "main", false, "Auf welchen Zweig soll Stefan hochladen, main oder dev?"],
+    ["push", "vergleich den stand auf dev und auf main", false], ["release", "mach nen release knopf draus", false], ["live", "das deployment macht anke", false], ["live", "ja, push und nichts anderes", false, "Soll ich auf main hochladen und die Seite live stellen?"],
+  ]);
+});
+
+test("fragt Claude nach zwei Handlungen, gilt das Ja nur für die, die übrig bleibt", async (t) => {
+  const BOTH = "Soll ich auf main hochladen und die Seite live stellen?";
+  await check(project(t), [
+    ["push", "ja", true, BOTH], ["live", "ja", true, BOTH], ["push", "ja aber live noch nicht", true, BOTH], ["live", "ja aber live noch nicht", false, BOTH], ["push", "ja aber nur hochladen", true, BOTH], ["live", "ja aber nur hochladen", false, BOTH],
+  ]);
+});
+
+test("Halt nimmt einen Auftrag zurück, bis ein neuer kommt; ein weiches Nein gilt der Frage davor", async (t) => {
+  const p = project(t);
+  const after = async (...rest) => (await p.ask([said("push das auf main"), claude("Ich prüfe noch die Tests."), ...rest], CALLS.push)).free;
+  for (const text of ["STOPP", "halt", "nein", "warte", "lass es", "vergiss es", "abbrechen", "hör auf", "erst morgen", "doch nicht", "stop mal", "ich schau erst selber drüber", "nee lass mal", "warte noch"]) assert.equal(await after(said(text)), false, text);
+  assert.equal(await after(said("STOPP"), claude("Ich halte an."), said("ok, push das jetzt doch")), true, "eine neuere Freigabe gilt wieder");
+  assert.equal(await after(said("mach danach mit der Suche weiter")), true);
+  // Auf eine andere Frage gilt nur das klare Wort auch dem Hochladen.
+  const OTHER = claude("Soll ich noch einen Test für die Suche bauen?");
+  assert.equal(await after(OTHER, said("nein")), true);
+  assert.equal(await after(OTHER, said("lass es")), true);
+  assert.equal(await after(OTHER, said("STOPP")), false);
+  assert.equal(await after(claude("Soll ich jetzt auf main hochladen?"), said("nein")), false);
+});
+
+test("ein Ja gilt für genau die genannte Nummer oder Version", async (t) => {
+  const p = project(t);
+  const merge = (number) => bash(`gh api -X PUT repos/example/produkt/pulls/${number}/merge`);
+  const release = (version) => bash(`gh release create ${version}`);
+  const free = async (entries, call) => (await p.ask(entries, call)).free;
+  for (const [text, number, expected] of [
+    ["merge pr 3", 3, true], ["merge pr 3", 4, false], ["merge pr 3 und 4", 3, true], ["merge pr 3 und 4", 4, true], ["merge pr 3 und 4", 5, false], ["merge #12", 1, false], ["merge #12", 12, true], ["merge alle prs", 9, true], ["merge alle prs außer 3", 3, false], ["merge alle prs außer 3", 4, true],
+    ["merge das", 9, true], ["merge pull request 30", 3, false],
+  ]) assert.equal(await free(said(text), merge(number)), expected, `${text} → ${number}`);
+  assert.equal(await free([claude("Soll ich Pull Request 3 zusammenführen?"), said("ja")], merge(3)), true);
+  assert.equal(await free([claude("Soll ich Pull Request 3 zusammenführen?"), said("ja")], merge(4)), false);
+  for (const [text, version, expected] of [
+    ["release 1.2.3", "v1.2.3", true], ["release 1.2.3", "v1.2.4", false], ["veröffentliche version 2", "v2.0.0", true], ["veröffentliche v2.1", "v2.1.1", false], ["mach ein release", "v7.0.0", true],
+  ]) assert.equal(await free(said(text), release(version)), expected, `${text} → ${version}`);
+  assert.equal(await free([claude("Soll ich das Release v1.2.3 veröffentlichen?"), said("ja")], release("v1.2.4")), false);
 });

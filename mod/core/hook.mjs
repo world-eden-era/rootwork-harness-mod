@@ -77,7 +77,7 @@ export async function handle(input, { env = process.env, handlers = HANDLERS, lo
   const replaced = (script) => old && (!env.CLAUDE_PROJECT_DIR || comparable(env.CLAUDE_PROJECT_DIR) === comparable(harness)) && oldHarnessActive(harness, script);
   // Läuft die Sitzung im Ordner des Harness, gilt das Projekt, das für sie gewählt ist (sessions/kind.mjs).
   const projectAt = (dir) => projectOf(harness, dir) ?? settings.sitzungen[input.session_id]?.projekt ?? null;
-  const ctx = { harness, cwd, env, settings, pluginRoot: root, version: version(), session: input.session_id ?? null, agent: input.agent_id ?? null, agentType: input.agent_type ?? null, project: projectAt(cwd), oldHarness: old };
+  const ctx = { harness, cwd, env, settings, pluginRoot: root, version: version(), session: input.session_id ?? null, agent: input.agent_id ?? null, agentType: input.agent_type ?? null, project: projectAt(cwd), oldHarness: old, booking: {} };
   const hints = []; const contexts = [];
   let updatedInput = null; let toolInput = input.tool_input;
   for (const entry of list) {
@@ -91,7 +91,7 @@ export async function handle(input, { env = process.env, handlers = HANDLERS, lo
       answer = await (await load(file)).handle({ ...input, tool_name: seen.name, tool_input: seen.input }, seen.cwd ? { ...ctx, cwd: seen.cwd, project: projectAt(seen.cwd) } : ctx);
     } catch (error) {
       logError(harness, entry.file, error);
-      if (entry.outward) return deny(event, "Eine Schutzprüfung des Harness ist abgebrochen, darum wird dieser Schritt nicht ausgeführt. Der Grund steht in runtime/harness/log/hooks.log.");
+      if (entry.outward) return deny(event, BROKEN);
       if (entry.name) hints.push(`${entry.name} ist abgebrochen und prüft diesen Schritt nicht. Sag das dem Menschen; der Grund steht in runtime/harness/log/hooks.log.`);
       continue;
     }
@@ -101,6 +101,11 @@ export async function handle(input, { env = process.env, handlers = HANDLERS, lo
     if (answer.context) contexts.push(answer.context);
     if (answer.updatedInput) { updatedInput = answer.updatedInput; toolInput = answer.updatedInput; }
   }
+  // Erst wenn keine Sperre angehalten hat, ist das Ja der Person verbraucht (guards/approval.mjs, ask).
+  try {
+    const spent = await ctx.booking.run?.();
+    if (spent) return deny(event, spent);
+  } catch (error) { logError(harness, "Freigabe buchen", error); return deny(event, BROKEN); }
   // Eine geänderte Eingabe gilt auch ohne „allow“ (gemessen am 21.12.2026 mit claude -p); mit „allow“ entfiele die Rückfrage der App.
   const text = [...contexts, ...hints].join("\n\n");
   if (!text && !updatedInput) return null;
@@ -108,6 +113,7 @@ export async function handle(input, { env = process.env, handlers = HANDLERS, lo
   return { hookSpecificOutput: { hookEventName: event, ...(text ? { additionalContext: text } : {}), ...(updatedInput ? { updatedInput } : {}) } };
 }
 
+const BROKEN = "Eine Schutzprüfung des Harness ist abgebrochen, darum wird dieser Schritt nicht ausgeführt. Der Grund steht in runtime/harness/log/hooks.log.";
 function deny(event, reason) {
   if (event === "PreToolUse") return { hookSpecificOutput: { hookEventName: event, permissionDecision: "deny", permissionDecisionReason: reason } };
   return { decision: "block", reason };

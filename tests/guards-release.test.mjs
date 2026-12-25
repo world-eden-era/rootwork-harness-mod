@@ -333,3 +333,68 @@ test("Datenbank und Live-Stellen: Ein Ja gilt einmal und nur für den Inhalt, zu
   write(path.join(dir, "supabase", "migrations", "2_b.sql"), "delete from kunden;");
   assert.ok((await run("supabase db push", "p3")).block, "eine Migration mehr ist ein anderer Inhalt");
 });
+
+test("Wege ins Netz, die sich verkleiden: Datenbank über Umgebung, Dienst oder docker, Vercel unter anderem Namen", async (t) => {
+  const s = setup(t);
+  const dir = withRepo(s, "projekt", URL);
+  write(path.join(dir, "scripts", "release-notes.mjs"), "");
+  const DROP = "-c 'drop table t'";
+  const table = [
+    [`export PGHOST=db.example.com; psql ${DROP}`, "database"], [`export PGSERVICE=live && psql ${DROP}`, "database"], [`$env:PGHOST = 'db.example.com'; psql ${DROP}`, "database"], [`$env:PGSERVICE='live'; psql ${DROP}`, "database"],
+    [`psql -hdb.example.com ${DROP}`, "database"], [`psql service=live ${DROP}`, "database"], [`docker run --rm postgres psql -h db.example.com ${DROP}`, "database"], ["docker exec db psql postgresql://u:p@db.example.com/x -c 'drop table t'", "database"],
+    ["pg_restore -h db.example.com -d x sicherung.dump", "database"], ["dropdb -h db.example.com x", "database"], ["supabase db query --linked \"drop table t\"", "database"], ["supabase db execute --linked --file weg.sql", "database"],
+    ["export PGHOST=localhost; psql -c 'drop table t'", null], ["docker exec db psql -U postgres -c 'drop table t'", null], ["dropdb x", null], ["supabase db query --linked \"select 1\"", null], ["supabase db query \"drop table t\"", null],
+    ["vc --prod", "live"], ["yarn vercel --prod", "live"], ["pnpm vercel --prod", "live"], ["node node_modules/vercel/dist/index.js --prod", "live"], ["vercel alias meine-seite.vercel.app example.com", "live"], ["vercel domains add example.com", "live"], ["vercel domains rm example.com", "live"],
+    ["vercel domains move example.com team", "live"], ["vercel domains transfer-in example.com", "live"], ["vc domains buy example.com", "buy"], ["vercel env add API_URL", "live"], ["vercel env rm API_URL", "live"],
+    ["vercel alias ls", null], ["pnpm vercel ls", null], ["vercel env add API_URL preview", null], ["node scripts/release-notes.mjs", null], ["psql postgresql://u:p@db.example.com/x -c 'select comment, call from anrufe'", null],
+  ];
+  const wrong = [];
+  for (const [command, kind] of table) {
+    const found = (await releaseActions(command, dir, s.env)).map((action) => action.kind).join(", ");
+    if (found !== (kind ?? "")) wrong.push(`${command}: „${found}“ statt „${kind ?? ""}“`);
+  }
+  for (const [tool_name, tool_input, kind] of [
+    ["mcp__7e6d__add_project_domain", { idOrName: "seite", requestBody: { name: "example.com" } }, "live"], ["mcp__7e6d__create_or_transfer_domain", { requestBody: { name: "example.com", method: "add" } }, "live"],
+    ["mcp__7e6d__update_shared_env_var", { requestBody: { updates: { env_1: { value: "x" } } } }, "live"], ["mcp__7e6d__update_shared_env_var", { requestBody: { updates: { env_1: { target: ["preview"] } } } }, null],
+    ["mcp__airtable__update_record", { baseId: "app1", tableId: "tbl1", recordId: "rec1", fields: { Name: "x" } }, null], ["mcp__a3fb__execute_sql", { project_id: "abc", query: "select comment, call from anrufe" }, null],
+  ]) {
+    const found = (await deliveries({ tool_name, tool_input }, s.ctx)).map((action) => action.kind).join(", ");
+    if (found !== (kind ?? "")) wrong.push(`${tool_name}: „${found}“`);
+  }
+  assert.deepEqual(wrong, []);
+});
+
+test("„mach ein release“ deckt den Versionsstand und das Release derselben Version, eine andere nicht", async (t) => {
+  const s = setup(t);
+  const dir = withRepo(s, "projekt", URL);
+  for (const tag of ["v1.0.0", "v1.0.1"]) git(dir, "tag", tag);
+  const run = async (command) => (await handle(s.call(command), { ...s.ctx, settings: { ...s.ctx.settings }, cwd: dir })) === null;
+  s.say(said("mach ein release"));
+  assert.equal(await run("git push origin v1.0.0 && gh release create v1.0.0"), true, "in einem Befehl");
+  s.say(said("mach ein release"));
+  assert.equal(await run("git push origin v1.0.0"), true);
+  assert.equal(await run("gh release create v1.0.0 --notes x"), true, "nacheinander");
+  assert.equal(await run("gh release create v1.0.1"), false);
+  assert.equal(await run("git push origin v1.0.1"), false);
+  s.say(said("release 1.0.1"));
+  assert.equal(await run("gh release create v1.0.0"), false);
+  assert.equal(await run("git push origin v1.0.1 && gh release create v1.0.1"), true);
+  s.say(said("release 1.0.1"));
+  assert.equal(await run("gh release create"), false, "der Befehl nennt keine Version");
+});
+
+test("ein Ja für einen Pull Request gilt für seine Nummer oder seine Karte; Guthaben nur mit dem Betrag", async (t) => {
+  const s = setup(t);
+  const dir = withRepo(s, "projekt", URL);
+  const gh = async (args) => JSON.stringify({ baseRefName: "main", headRefName: "x", headRefOid: String(args[2]).repeat(40).slice(0, 40), closingIssuesReferences: [{ number: Number(args[2]) + 100, repository: { owner: { login: "example" }, name: "produkt" } }] });
+  const run = async (call, ...entries) => { write(path.join(s.harness, "runtime", "harness", "freigaben.json"), {}); s.say(...entries); return (await handle(typeof call === "string" ? s.call(call) : call, { ...s.ctx, settings: { ...s.ctx.settings }, cwd: dir, gh })) === null; };
+  assert.equal(await run("gh pr merge 3 --squash", said("merge pr 3")), true);
+  assert.equal(await run("gh pr merge 4 --squash", said("merge pr 3")), false);
+  assert.equal(await run("gh pr merge 3 --squash && gh pr merge 4 --squash", said("merge pr 3 und 4")), true);
+  assert.equal(await run("gh pr merge 3 --squash", said("merge karte 103")), true, "der Pull Request der Karte");
+  assert.equal(await run("gh pr merge 3 --squash", said("merge karte 104")), false);
+  const credits = { tool_name: "mcp__7e6d__buy_credits", tool_input: { creditType: "gateway", amount: 50, confirm: true }, transcript_path: s.transcript };
+  assert.equal(await run(credits, said("kauf credits")), false);
+  assert.equal(await run(credits, claude("Soll ich für 50 Dollar Guthaben kaufen?"), said("ja")), true);
+  assert.equal(await run(credits, claude("Soll ich Guthaben kaufen?"), said("ja")), false);
+});

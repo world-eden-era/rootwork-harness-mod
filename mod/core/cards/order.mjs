@@ -1,5 +1,6 @@
 // Ob ein Wortlaut des Menschen ein Auftrag ist: Nur ein Auftrag gibt eine Karte frei. Abgelehnt wird allein, was eindeutig keiner ist: ein Gruß, ein Dank, eine reine Wissensfrage
 // („wie ist der Stand?“) oder eine Absage („Bau das bitte nicht.“); ein Mangel („Die Suche geht nicht“) ist keine. Eine Bitte als Frage, eine Aufzählung von Fehlern, ein Wunsch und alles Unklare zählen; eine unnötige Rückfrage stört mehr als ein Grenzfall, der durchgeht.
+import { spelled } from "../lib/spelling.mjs";
 
 const whole = (...parts) => new RegExp(`^(?:${parts.join("|")})$`, "iu");
 const TO = "(?: (?:claude|zusammen|alle|allerseits|leute|team|dir|euch|auch|noch|erst ?mal))*";
@@ -44,7 +45,7 @@ const TALK = /(?<!\p{L})(?:digg(?:er|a|ah)|bruder|bro|junge|alter|mann|ey|wtf|lo
 // Steckt in Dank oder Frage selbst schon eine Bitte oder ein Mangel, ist es mehr als das.
 const WANTS = /(?<!\p{L})(?:bitte|mach|kann|könn|soll|muss|müss|will|woll|möcht|brauch|bau|änder|beheb|reparier|lösch|prüf|schreib|zeig|weiter|kaputt|falsch|fehl|nicht|kein)\p{L}*/iu;
 
-const parts = (text) => String(text ?? "").split(/[.!?;,:\n–—]+/u).map((part) => part.replace(/[^\p{L}\p{N}]+/gu, " ").trim()).filter(Boolean);
+const parts = (text) => spelled(text).split(/[.!?;,:\n–—]+/u).map((part) => part.replace(/[^\p{L}\p{N}]+/gu, " ").trim()).filter(Boolean);
 const refused = (part) => { const plain = part.replace(TALK, " ").replace(/ +/gu, " ").trim(); return plain !== "" && [plain, plain.replace(LEAD, "")].some((one) => REFUSAL.test(one)); };
 const idle = (part) => GREETING.test(part) || refused(part) || ([THANKS, KNOWLEDGE].some((kind) => kind.test(part)) && !WANTS.test(part));
 
@@ -52,4 +53,25 @@ export function isOrder(text) {
   const all = parts(text);
   const rest = all.filter((part) => !idle(part));
   return rest.some((part) => !FILLER.test(part)) || (rest.length > 0 && rest.length === all.length);
+}
+
+// Ein Aufschub allein und ein eigener Blick davor halten auch an: „erst morgen“, „ich schau erst selber drüber“, „ich muss erst Stefan fragen“.
+const DELAY = whole(
+  "lass", "(?:(?:erst|vielleicht|lieber|besser|mach (?:es|das|wir)) )*(?:morgen|übermorgen|später|nachher|(?:heute|heut|morgen) (?:abend|mittag|früh|nachmittag)|nächste woche|am \\p{L}+tag|irgendwann)(?: (?:erst|früh|dann|mal))*", "(?:noch|erst|jetzt|heute) nicht(?: (?:jetzt|heute|mehr))*",
+  "(?:ich|wir) (?:muss|müssen|will|wollen|möchte|schaue?|schauen|gucke?|gucken|lese?|teste?|prüfe?|frage?|überlege?|kläre?|rede?|spreche?|brauche?)(?: [\\p{L}\\p{N}]+){0,5}? (?:erst|erstmal|vorher|zuerst|noch|selbst|selber)(?: [\\p{L}\\p{N}]+){0,6}",
+);
+// Diese Wörter halten immer an, auch wenn dahinter noch steht, was zuerst kommt; „stopp den Server“ meint dagegen den Server.
+const HARD = /^(?:stopp?|halt|abbruch|aufhören|abbrechen|finger weg|warte?|moment|(?:hör|hört) .*auf|(?:brich|brecht) .*ab)(?!\p{L})(?! (?:den|die|das|dem|der|alle|mit|auf|bis|dich|dir) )/iu;
+const BEFORE = /^(?:(?:ja|ok|okay|gut|ach|oh|och|na|naja|hm+|äh+|aber|und|doch|dann|bitte|so|nein|nee|ne|nö|sorry) )+/iu;
+
+const NO = /^(?:nein|nee|ne|nö|doch nicht)(?: (?:nein|nee|doch|nicht|danke))*$/iu;
+
+/** Ob eine Äußerung nur Halt sagt oder damit beginnt: „hard“ (Stopp, abbrechen, warte), „soft“ (nein, lass es, erst morgen) oder null. */
+export function halt(text) {
+  const said = parts(text).map((part) => part.replace(TALK, " ").replace(/ +/gu, " ").trim()).filter((part) => part && !GREETING.test(part) && !FILLER.test(part));
+  const forms = said.map((part) => [part, part.replace(BEFORE, "")]);
+  if (!forms.length) return null;
+  if (forms[0].some((part) => HARD.test(part))) return "hard";
+  if (!forms.every((both) => both.some((part) => refused(part) || DELAY.test(part) || HARD.test(part)))) return NO.test(said[0]) ? "soft" : null;
+  return forms.some((both) => both.some((part) => HARD.test(part))) ? "hard" : "soft";
 }

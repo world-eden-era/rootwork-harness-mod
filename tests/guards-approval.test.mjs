@@ -2,8 +2,8 @@
 import assert from "node:assert/strict";
 import path from "node:path";
 import test from "node:test";
-import { findTranscript, permit } from "../mod/core/guards/approval.mjs";
-import { write } from "./helpers.mjs";
+import { ask, findTranscript, permit, storeFile } from "../mod/core/guards/approval.mjs";
+import { read, write } from "./helpers.mjs";
 import { claude, protocol, queued, result, said, setup, tool, window } from "./guards-helpers.mjs";
 
 const PUSH = { kind: "push", target: "push github.com/a/b", commit: "c1" };
@@ -164,4 +164,49 @@ test("ohne Protokoll gibt es kein Ja; das Protokoll wird über die Sitzungsnumme
   assert.equal(findTranscript(s.ctx, "abc-123"), file);
   assert.equal(findTranscript(s.ctx, "../abc-123"), null);
   assert.equal((await permit(s.ctx, [PUSH], { session: "abc-123" })).ok, true);
+});
+
+test("ein Halt gilt für jede Handlung und nimmt ein früheres Ja zurück, auch ein schon verwendetes", async (t) => {
+  const s = setup(t);
+  const yes = [said("Push das auf main und stell es live."), claude("Mache ich.")];
+  const live = { kind: "live", target: "live vercel x", content: "vercel --prod" };
+  assert.equal(await granted(s, yes), true);
+  for (const text of ["STOPP", "halt mal", "hör auf", "lass es", "ich schau erst selber drüber"]) for (const action of [PUSH, live]) assert.equal(await granted(s, [...yes, said(text)], action), false, text);
+  assert.equal(await granted(s, [...yes, said("stopp"), claude("Gut."), said("Doch, push das auf main.")], { ...PUSH, commit: "c2" }), true);
+});
+
+test("ein neuer Commit im selben Pull Request braucht ein neues Ja, auch nach einem Fehlschlag; ohne Nummer geht kein anderer durch", async (t) => {
+  const s = setup(t);
+  const merge = (nummer, head) => ({ kind: "merge", target: `merge github.com/a/b ${nummer ?? "?"}`, head, pull: { repo: "a/b", nummer, karten: [] }, content: "gh pr merge" });
+  const failed = { ...result("Fehler", "m1") }; failed.message.content[0].is_error = true;
+  const allowed = async (action, call) => (await permit(s.ctx, [action], { transcript: s.transcript, call })).ok;
+  for (const text of ["Merge PR 3.", "Merge das."]) {
+    const yes = said(text);
+    s.say(yes);
+    assert.equal(await allowed(merge(3, "h1"), "m1"), true, text);
+    s.say(yes, failed);
+    assert.equal(await allowed(merge(3, "h1"), "m2"), true, "derselbe Stand nach dem Fehlschlag");
+    assert.equal(await allowed(merge(3, "h2"), "m3"), false, "ein neuer Commit");
+    assert.equal(await allowed(merge(3, null), "m4"), false, "GitHub sagt den Stand nicht");
+    assert.equal(await allowed(merge(4, "h9"), "m5"), false, "ein anderer Pull Request");
+  }
+  // Der Befehl nennt keine Nummer: Ein Ja zu einer bestimmten passt nie.
+  s.say(said("Merge PR 3."));
+  assert.equal(await allowed(merge(null, "h1")), false);
+});
+
+test("die Sperren fragen erst nur; gebucht wird am Ende, zwei gleichzeitige Aufrufe bekommen nicht dasselbe Ja", async (t) => {
+  const s = setup(t);
+  s.say(said("Push das auf main."));
+  const [one, two] = [{ ...s.ctx, booking: {} }, { ...s.ctx, booking: {} }];
+  assert.equal(await ask(one, [PUSH], { transcript: s.transcript }), null);
+  assert.equal(await ask(two, [{ ...PUSH, commit: "c2" }], { transcript: s.transcript }), null, "noch ist nichts verbraucht");
+  assert.throws(() => read(storeFile(s.harness)), "vor dem Buchen steht nichts da");
+  const answers = await Promise.all([one.booking.run(), two.booking.run()]);
+  assert.equal(answers.filter((answer) => answer === null).length, 1, "nur einer bekommt es");
+  assert.match(answers.find(Boolean), /verbraucht/u);
+  // Ohne hook.mjs (im Git-Hook und in Tests) bucht die Frage selbst.
+  s.say(said("Push auch das auf main."));
+  assert.equal(await ask(s.ctx, [{ ...PUSH, commit: "c3" }], { transcript: s.transcript }), null);
+  assert.match(await ask(s.ctx, [{ ...PUSH, commit: "c4" }], { transcript: s.transcript }), /verbraucht/u);
 });

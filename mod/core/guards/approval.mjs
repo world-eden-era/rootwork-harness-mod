@@ -123,8 +123,12 @@ function outcome(protocol, call) {
 }
 
 /** Ob ein schon verwendetes Ja diese Handlung noch deckt. */
-function covered(used, { target, commit = null, after = null, parents = [], content = null }, { git, protocol }) {
+function covered(used, { kind, target, commit = null, after = null, parents = [], content = null, head = null }, { git, protocol }) {
   if (used.target !== target) return false;
+  // Ein neuer Commit im selben Pull Request ist etwas anderes; sagt GitHub den Stand nicht, ist es auch nicht belegt.
+  if (kind === "merge" && (!head || used.head !== head)) return false;
+  // Den Versionsstand hochladen und das Release anlegen ist zusammen eine Sache; nur einer der beiden Befehle kennt den Commit.
+  if (kind === "release" && content === null) return !commit || !used.commit || commit === used.commit;
   if (commit) {
     // Der Git-Hook sieht nur die Zweige, die sich wirklich ändern; ein Teil des freigegebenen Stands ist damit gedeckt.
     if (used.commit) return commit.split(" ").every((sha) => used.commit.split(" ").includes(sha));
@@ -145,12 +149,12 @@ function covered(used, { target, commit = null, after = null, parents = [], cont
 const sameContent = (used, { commit = null, head = null }) => Boolean((head && used.commit?.split(" ").includes(head)) || (commit && commit === used.head));
 
 /**
- * Ob jede der Handlungen `{ kind, target, commit, after, parents, content, head, thing }` durch ein Wort der Person gedeckt ist; wenn ja, ist dieses Wort damit verbraucht. `kind` steht in
- * consent.mjs (KINDS), `commit` ist der Stand, der hinausgeht, `after` der Stand vor einem Befehl, der ihn erst macht, `content` der Inhalt, wenn `target` ihn nicht schon sagt (SQL, Befehl),
+ * Ob jede der Handlungen `{ kind, target, commit, after, parents, content, head, pull, version, thing }` durch ein Wort der Person gedeckt ist; wenn ja, ist dieses Wort damit verbraucht, außer
+ * `book` ist aus: Dann wird nur gefragt. `kind` steht in consent-words.mjs (KINDS), `commit` ist der Stand, der hinausgeht, `after` der Stand vor einem Befehl, der ihn erst macht, `content` der Inhalt, wenn `target` ihn nicht schon sagt (SQL, Befehl),
  * `head` der letzte Commit eines Pull Requests, `thing` beim Löschen und Kaufen die Sache. `call` ist die Kennung des Werkzeugaufrufs. Dieselbe Handlung am selben Stand darf wiederholt werden,
  * damit die Sperre vor dem Befehl und der Git-Hook (`git`) sich nicht gegenseitig das Ja wegnehmen.
  */
-export async function permit(ctx, actions, { transcript = null, session = ctx.session, call = null, git = false } = {}) {
+export async function permit(ctx, actions, { transcript = null, session = ctx.session, call = null, git = false, book = true } = {}) {
   const file = transcript && isFile(transcript) ? transcript : findTranscript(ctx, session);
   if (!file) return { ok: false, why: "unreadable", action: actions[0] };
   const protocol = fs.readFileSync(file, "utf8");
@@ -177,9 +181,21 @@ export async function permit(ctx, actions, { transcript = null, session = ctx.se
         ...(content === null ? {} : git ? { ...used, git: digest(content) } : { ...used, content: digest(content), call }) };
     }
     const fresh = Object.fromEntries(Object.entries(spent).filter(([, value]) => Date.now() - Date.parse(value.at) < KEEP_MS));
-    writeJson(storeFile(ctx.harness), { ...fresh, ...taken });
+    if (book) writeJson(storeFile(ctx.harness), { ...fresh, ...taken });
     return { ok: true };
   });
+}
+
+/**
+ * Die Frage der Sperren vor einem Befehl: null, wenn alles gedeckt ist, sonst der Satz, der ihn anhält. Führt hook.mjs die Sperren aus (`ctx.booking`), wird erst gebucht, wenn auch keine
+ * danach angehalten hat: Ein Befehl, der nicht läuft, verbraucht kein Ja. Gebucht wird mit einer neuen Prüfung, damit zwei gleichzeitige Aufrufe nicht dasselbe Ja bekommen.
+ */
+export async function ask(ctx, actions, options) {
+  const all = [...(ctx.booking?.actions ?? []), ...actions];
+  const decide = async (book) => { const result = await permit(ctx, all, { ...options, book }); return result.ok ? null : refusal(result, ctx.settings); };
+  const why = await decide(!ctx.booking);
+  if (ctx.booking && !why) Object.assign(ctx.booking, { actions: all, run: () => decide(true) });
+  return why;
 }
 
 /** Der Anfang des Satzes je Art der Handlung. */
@@ -196,8 +212,8 @@ export const WHAT = {
 };
 // Die Frage, auf die ein Ja reicht; beim Löschen und Kaufen sagt sie die Sache selbst (github-delete.mjs, release.mjs).
 const QUESTION = {
-  push: ([branch]) => `Soll ich auf ${branch} hochladen?`, branch: () => "Soll ich den Zweig der Karte hochladen?", merge: ([branch]) => `Soll ich in ${branch} zusammenführen?`,
-  release: () => "Soll ich das Release veröffentlichen?", live: () => "Soll ich das live stellen?", database: () => "Soll ich die Datenbank ändern?", buy: () => "Soll ich das kaufen?",
+  push: ([branch]) => `Soll ich auf ${branch} hochladen?`, branch: () => "Soll ich den Zweig der Karte hochladen?", merge: ([branch], { pull }) => `Soll ich ${pull?.nummer ? `Pull Request ${pull.nummer} ` : ""}in ${branch} zusammenführen?`,
+  release: (branches, { version }) => `Soll ich das Release ${version ? `${version} ` : ""}veröffentlichen?`, live: () => "Soll ich das live stellen?", database: () => "Soll ich die Datenbank ändern?", buy: () => "Soll ich das kaufen?",
 };
 const MISSING = {
   none: "und in den letzten Nachrichten steht keins",
@@ -208,5 +224,5 @@ export function refusal({ why, action }, settings) {
   const branches = branchesOf(settings);
   const start = WHAT[action.kind](branches);
   if (why === "unreadable") return `${start}, und das Protokoll dieser Sitzung ließ sich nicht lesen, darum führt den Befehl nur ein Mensch in seinem eigenen Terminal aus.`;
-  return `${start}, ${MISSING[why]}: Frag im Chat „${action.thing?.question ?? QUESTION[action.kind](branches)}“, sag dazu, was sich ändert, und führ den Befehl nach dem Ja noch einmal aus.`;
+  return `${start}, ${MISSING[why]}: Frag im Chat „${action.thing?.question ?? QUESTION[action.kind](branches, action)}“, sag dazu, was sich ändert, und führ den Befehl nach dem Ja noch einmal aus.`;
 }
