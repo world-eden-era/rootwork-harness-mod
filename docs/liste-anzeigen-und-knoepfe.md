@@ -12,12 +12,12 @@
 
 ## 2. Leiste über dem Eingabefeld
 
-Zwei flache Zeilen, rechts ausgerichtet: oben „Harness“, Hinweis und „Mod“, darunter der Rest. Sie brechen nie um; die Knöpfe haben auf der Desktop-App keinen eigenen Rahmen. Wird es eng, fallen oben Version und Name weg, unten Modell und Weg; erst danach kürzen sich Hinweis und Karte, und nur um ganze Wörter. „Mod“ und der Sitzungstyp bleiben immer stehen.
+Zwei flache Zeilen, rechts ausgerichtet: oben „Harness“, Hinweis und „Mod“, darunter der Rest. Sie brechen nie um; die Knöpfe haben auf der Desktop-App keinen eigenen Rahmen. Wird es eng, fallen oben Version und Name weg, unten Modell und Weg; erst danach kürzen sich Hinweis und Karte, und nur um ganze Wörter; bliebe so nur eine Nummer stehen, steht das erste Wort angefangen da. „Mod“ und der Sitzungstyp bleiben immer stehen.
 
 | Platz | Anzeige oder Knopf | Quelle (`fenster lokal`, wenn nicht anders genannt) | Beim Klick |
 | --- | --- | --- | --- |
 | oben | „Harness“, Version klein daneben | `fassung.installiert` | nichts |
-| oben | Hinweis mit seinem Grund; passen nicht alle, der wichtigste und die Zahl der übrigen; nur, wenn es einen gibt | `hinweise`, `pruefung`, `speicher` unter `untergrenzeGb` | öffnet das Fenster dort, wo er im Wortlaut steht |
+| oben | Hinweis mit seinem Grund; passen nicht alle, die wichtigsten und die Zahl der übrigen; nur, wenn es einen gibt | `hinweise`, `pruefung`, `speicher` unter `untergrenzeGb` | öffnet das Fenster dort, wo er im Wortlaut steht |
 | oben, ganz rechts | Knopf „Mod“ | | öffnet das Fenster; ging es nicht, sagt eine Meldung warum |
 | darunter | Sitzungstyp | `sitzungen`, die eigene (`agententyp`) | nichts |
 | darunter | Arbeitsweg | das Etikett der Karte, sonst der geltende Wert (Sitzung, Projekt, Harness) | nichts |

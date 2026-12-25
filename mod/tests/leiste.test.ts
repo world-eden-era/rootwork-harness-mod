@@ -1,7 +1,7 @@
 // Tests der Leiste über dem Eingabefeld: zwei flache Zeilen, rechtsbündig, in jeder Breite (Owner 24.12.2026: „oben rechts harness daneben hinweis daneben mod darunter den rest“), nur lesbare Wörter (Owner 25.12.2026: „man kann absolut NICHTS ABLESEN“), der volle Kartentitel hinter einem Klick, und ein Satz mit Knopf, wenn sich der Stand nicht lesen lässt.
 import { expect } from 'claude-code/testing'
 
-import { passeEin, zellen } from '../hooks/breite'
+import { kuerzeWorte, passeEin, zellen } from '../hooks/breite'
 import { FENSTER_ID } from '../hooks/kennung'
 import { KNOPF } from '../hooks/stil'
 import { W } from '../hooks/woerter'
@@ -72,13 +72,17 @@ test('Leiste: wird es eng, fallen oben Version und Name weg, unten Modell und We
   expect(await zeile('oben', 63)).toEqual([W.leisteName, '0.2.0', kurz, 'Mod'])
   expect(await zeile('oben', 52)).toEqual([W.leisteName, kurz, 'Mod'])
   expect(await zeile('oben', 40)).toEqual([kurz, 'Mod'])
-  expect(await zeile('oben', 32)).toEqual(['Arbeitsspeicher…', 'Mod'])
+  expect(await zeile('oben', 36)).toEqual(['Arbeitsspeicher… +2', 'Mod'])
+  // Es stehen so viele ausgeschrieben da, wie passen.
+  expect(await zeile('oben', 80)).toEqual([W.leisteName, 'Arbeitsspeicher knapp · 3 Dateien nicht gesichert +1', 'Mod'])
   const titel = '#12 Frontend-Prototyp des Plugins'
   expect(await zeile('unten', 100)).toEqual(['Bauer', 'Einfacher Weg', 'Sonnet · Hoch', titel])
   expect(await zeile('unten', 75)).toEqual(['Bauer', 'Einfacher Weg', titel])
   expect(await zeile('unten', 50)).toEqual(['Bauer', titel])
   expect(await zeile('unten', 44)).toEqual(['Bauer', '#12 Frontend-Prototyp des…'])
-  expect(await zeile('unten', 24)).toEqual(['Bauer', '#12…'])
+  // Nur die Nummer sagt nichts: Dann steht das erste Wort angefangen da.
+  expect(await zeile('unten', 30)).toEqual(['Bauer', expect.stringMatching(/^#12 Fron.*…$/)])
+  expect([kuerzeWorte('#1234 Lüftungsanlagenberechnung', 20), kuerzeWorte('3 Dateien nicht gesichert', 8), kuerzeWorte('An der Karte fehlt etwas', 20)]).toEqual(['#1234 Lüftungsanlag…', '3 Datei…', 'An der Karte fehlt…'])
   w.stand.lokal.karte = null
   const fenster = await oeffne($, w)
   await fenster.unmount()
@@ -99,6 +103,18 @@ test('Leiste: bei der Breite, bei der „#1 🐛 [fix…“ dastand, ist jetzt a
   expect(textZeilen(mitSchluessel(baum, 'leiste-oben'))).toEqual([W.leisteName, '3 Dateien nicht gesichert', 'Mod'])
   expect(textZeilen(mitSchluessel(baum, 'leiste-unten'))).toEqual(['Bauer', '#1 Harness reparieren und hier einrichten'])
   await ui.unmount()
+})
+
+test('Leiste: eine Version ohne den Namen davor steht nie da', async ($, on) => {
+  const lokal = kopie(LOKAL)
+  lokal.fassung = { ...lokal.fassung!, installiert: '1.0.0' }
+  await starte($, on, { lokal })
+  for (let breite = 24; breite <= 90; breite += 3) {
+    const ui = await mountLeiste($, 'desktop', breite)
+    const oben = textZeilen(mitSchluessel(await ui.drawn(), 'leiste-oben'))
+    if (oben.includes('1.0.0')) expect(oben[0], String(breite)).toBe(W.leisteName)
+    await ui.unmount()
+  }
 })
 
 test('Leiste: bei keiner Breite ist sie zu breit, und nie fehlt etwas, das noch hineinpasste', () => {
@@ -123,7 +139,7 @@ test('Leiste: bei keiner Breite ist sie zu breit, und nie fehlt etwas, das noch 
       else if (jetzt !== text) {
         const stamm = jetzt.slice(0, -1)
         const naechstes = text.slice(stamm.length).match(/^ ?\S+/u)?.[0] ?? ''
-        if (stamm.includes(' ')) expect(naechstes.startsWith(' '), `${platz}: ${jetzt}`).toBe(true)
+        if (/\p{L}.* /u.test(stamm)) expect(naechstes.startsWith(' '), `${platz}: ${jetzt}`).toBe(true)
         expect(frei, `${platz}: ${text}`).toBeLessThan(Math.max(2, zellen(naechstes)))
       }
     })
@@ -160,7 +176,7 @@ test('Leiste: steht das Wort eines Knopfs gekürzt da, sagt sein Symbol es einem
   expect(karteGanz).toBe(`#12 ${lokal.karte.titel}`)
   const [hinweis, hinweisGanz] = await sagt(32, 'leiste-hinweis')
   expect(hinweis).toContain('…')
-  expect(hinweisGanz).toContain('Arbeitsspeicher knapp')
+  expect(hinweisGanz).toBe(ALLE_HINWEISE)
   // Ausgeschrieben sagt es nur das Wort.
   expect((await sagt(140, 'leiste-hinweis'))[1]).toBe(' ')
   expect(w.log.verboten).toEqual([])
@@ -237,6 +253,9 @@ test('Leiste: lässt sich der Stand beim ersten Lesen nicht lesen, sagt sie es u
   const w = await starte($, on, { antworten: args => (kaputt && args[1] === 'lokal' ? { ok: false, satz: 'Die Einstellungen sind kein gültiges JSON.' } : undefined) })
   const ui = await mountLeiste($, 'desktop')
   expect(await text(ui)).toContain(W.leiste.standFehlt('Die Einstellungen sind kein gültiges JSON.'))
+  const schmal = await mountLeiste($, 'desktop', 50)
+  expect(textZeilen(mitSchluessel(await schmal.drawn(), 'leiste-unten'))).toEqual(['Der Stand ließ sich nicht lesen: Die…'])
+  await schmal.unmount()
   expect(textVon(mitSchluessel(await ui.drawn(), 'leiste-neu-laden'))).toBe(W.leiste.neuLaden)
   kaputt = false
   await ui.press({ key: 'leiste-neu-laden' })

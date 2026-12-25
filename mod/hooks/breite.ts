@@ -25,12 +25,13 @@ export function kuerze(text: string, platz: number): string {
   return platz < 1 ? '' : `${kurz.trimEnd()}…`
 }
 
-/** Wie `kuerze`, aber nur um ganze Wörter: „Harness reparieren…“, nie „Harness repar…“. Ein einzelnes zu langes Wort bricht mittendrin ab. */
+/** Wie `kuerze`, aber nur um ganze Wörter: „Harness reparieren…“, nie „Harness repar…“. Bliebe so nur eine Nummer stehen („#12…“, „3…“), steht das erste Wort lieber angefangen da. */
 export function kuerzeWorte(text: string, platz: number): string {
   const kurz = kuerze(text, platz)
   const stamm = kurz.slice(0, -1)
   if (kurz === text || !stamm.includes(' ') || text[stamm.length] === ' ') return kurz
-  return `${stamm.slice(0, stamm.lastIndexOf(' ')).trimEnd()}…`
+  const worte = stamm.slice(0, stamm.lastIndexOf(' ')).trimEnd()
+  return /\p{L}/u.test(worte) ? `${worte}…` : kurz
 }
 
 /** Ein Stück einer Zeile: sein Text, was es daneben noch braucht (Symbol, Rand eines Knopfes), wann es dran ist, wenn es eng wird (0 zuerst), und wie viel von ihm stehen bleibt (0: ganz oder gar nicht). */

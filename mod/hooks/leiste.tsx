@@ -12,7 +12,7 @@
 import type { EngineInterface, RenderInput } from 'claude-code'
 
 import type { Lokal, Reiter } from '../types'
-import { type Stueck, passeEin, zellen } from './breite'
+import { type Stueck, kuerzeWorte, passeEin, zellen } from './breite'
 import { geltend, geltendAgent, zielDerSitzung } from './erbe'
 import { oeffneFenster } from './fensteroeffnen'
 import { neuLaden } from './harness'
@@ -40,11 +40,13 @@ async function zeigeFenster($: EngineInterface, reiter: Reiter | undefined): Pro
   await oeffneFenster($)
 }
 
-/** Alle Hinweise in einem Knopf: ausgeschrieben, wenn sie passen, sonst der wichtigste und die Zahl der übrigen. */
-function hinweisWort(lokal: Lokal, platz: number): string {
+/** Alle Hinweise in einem Knopf: so viele ausgeschrieben, wie in `platz` passen, die wichtigsten zuerst, und die Zahl der übrigen. Passt nicht einmal einer, kürzt er sich auf `ganzerPlatz`. */
+function hinweisWort(lokal: Lokal, platz: number, ganzerPlatz: number): string {
   const alle = kurzeHinweise(lokal).map(h => h.kurz)
-  const ganz = alle.join(' · ')
-  return alle.length < 2 || zellen(ganz) <= platz ? ganz : W.leiste.undMehr(alle[0] ?? '', alle.length - 1)
+  const mit = (n: number, text = alle.slice(0, n).join(' · ')): string => (n < alle.length ? W.leiste.undMehr(text, alle.length - n) : text)
+  for (let n = alle.length; n > 0; n--) if (zellen(mit(n)) <= platz) return mit(n)
+  const erster = alle[0] ?? ''
+  return erster === '' ? '' : mit(1, kuerzeWorte(erster, ganzerPlatz - zellen(mit(1, ''))))
 }
 
 /** Die Leiste als Element. Immer sichtbar; zeichnet nur. */
@@ -61,9 +63,9 @@ export async function zeichneLeiste($: EngineInterface, e: RenderInput<'AbovePro
   const nebenMod = platz - zellen(W.leiste.fensterOeffnen) - knopfRand(e, true) - LEISTE.abstand
   const name: Stueck = { text: W.leisteName, rand: 0, rang: OBEN.name, mindestens: 0 }
   const version: Stueck = { text: lokal?.fassung?.installiert ?? '', rand: 0, rang: OBEN.version, mindestens: 0 }
-  // Ausgeschrieben stehen alle Hinweise nur, wenn der Name daneben noch Platz hat.
-  const hinweisPlatz = nebenMod - zellen(W.leisteName) - LEISTE.abstand - knopfRand(e, true)
-  const hinweis = fehler !== null ? (lokal === null ? W.leiste.neuLaden : W.leiste.veraltet) : lokal === null ? '' : hinweisWort(lokal, hinweisPlatz)
+  // Mehr als einer steht nur ausgeschrieben da, solange der Name daneben noch Platz hat.
+  const hinweisPlatz = nebenMod - knopfRand(e, true)
+  const hinweis = fehler !== null ? (lokal === null ? W.leiste.neuLaden : W.leiste.veraltet) : lokal === null ? '' : hinweisWort(lokal, hinweisPlatz - zellen(W.leisteName) - LEISTE.abstand, hinweisPlatz)
   const oben = [name, version, { text: hinweis, rand: knopfRand(e, true), rang: OBEN.hinweis, mindestens: LEISTE.rest }]
   const obenTexte = passeEin(oben.filter(s => s.text !== ''), nebenMod, LEISTE.abstand)
   const [nameText, versionText, hinweisText] = oben.map(s => (s.text === '' ? null : (obenTexte.shift() ?? null)))
@@ -83,7 +85,7 @@ export async function zeichneLeiste($: EngineInterface, e: RenderInput<'AbovePro
             {nameText}
           </Text>
         )}
-        {versionText != null && (
+        {nameText != null && versionText != null && (
           <Text key="leiste-version" size={SCHRIFT.klein} dimColor wrap="truncate-end">
             {versionText}
           </Text>
@@ -94,7 +96,7 @@ export async function zeichneLeiste($: EngineInterface, e: RenderInput<'AbovePro
             : knopf($, e, 'leiste-hinweis', HINWEIS_STIL.icon, hinweisText, () => zeigeFenster($, lokal === null ? undefined : kurzeHinweise(lokal)[0]?.reiter), {
                 platz,
                 zustand: HINWEIS_STIL,
-                ganz: hinweis,
+                ganz: lokal === null ? hinweis : kurzeHinweise(lokal).map(h => h.kurz).join(' · '),
                 flach: true,
               }))}
         {knopf($, e, 'leiste-fenster-knopf', 'panel-right-close', W.leiste.fensterOeffnen, () => oeffneFenster($), { dahinter: true, platz, flach: true })}
@@ -102,7 +104,7 @@ export async function zeichneLeiste($: EngineInterface, e: RenderInput<'AbovePro
       <Box key="leiste-unten" columnGap={LEISTE.abstand} alignItems="center" justifyContent="flex-end">
         {lokal === null && (
           <Text key="leiste-stand" color={fehler === null ? undefined : 'error'} dimColor={fehler === null} wrap="truncate-end">
-            {fehler === null ? W.liest : W.leiste.standFehlt(fehler)}
+            {fehler === null ? W.liest : kuerzeWorte(W.leiste.standFehlt(fehler), platz)}
           </Text>
         )}
         {angaben.map((a, i) => {
