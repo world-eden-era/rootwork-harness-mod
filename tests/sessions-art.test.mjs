@@ -133,6 +133,9 @@ test("Wer nur steuert, behält die Karten seiner Agenten: Das Fenster nennt sie,
   const dort = setup(t, { settings: { harness: { profil: "p", kartenInRootwork: true }, profile: [{ id: "p", name: "p", dienste: { rootwork: { adresse: "https://rootwork.test" } } }] } });
   await store.update(dort.harness, "s-1", (record) => { record.status = { "acme/ordner#3": "A" }; });
   assert.deepEqual((await local(dort.ctx(), { sitzungen: PARTS.sitzungen })).kartenDerSitzung.map((k) => [k.projekt, k.adresse.rootwork]), [[null, "https://rootwork.test/#/projects?karte=acme/ordner/3"]]);
+  // Gleiche Nummer aus zwei Repos ohne Projekt: zwei Karten.
+  await store.update(dort.harness, "s-1", (record) => { record.status = { "acme/ordner#3": "A", "acme/anderes#3": "B" }; });
+  assert.equal((await local(dort.ctx(), { sitzungen: PARTS.sitzungen })).kartenDerSitzung.length, 2);
 });
 
 test("Das Modell des Bauers richtet sich nach der Schwere der Karte", async (t) => {

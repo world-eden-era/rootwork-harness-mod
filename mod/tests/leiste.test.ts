@@ -1,4 +1,4 @@
-// Tests der Leiste über dem Eingabefeld: genau eine flache Zeile, rechtsbündig, in jeder Breite (Owner 25.12.2026 zu den zwei Zeilen davor: „das nimmt immer noch zuviel platz ein“), der volle Kartentitel hinter einem Klick, und ein Satz mit Knopf, wenn sich der Stand nicht lesen lässt.
+// Tests der Leiste über dem Eingabefeld: zwei flache Zeilen, rechtsbündig, in jeder Breite (Owner 24.12.2026: „oben rechts harness daneben hinweis daneben mod darunter den rest“), nur lesbare Wörter (Owner 25.12.2026: „man kann absolut NICHTS ABLESEN“), der volle Kartentitel hinter einem Klick, und ein Satz mit Knopf, wenn sich der Stand nicht lesen lässt.
 import { expect } from 'claude-code/testing'
 
 import { passeEin, zellen } from '../hooks/breite'
@@ -11,9 +11,10 @@ import { LOKAL, ROOTWORK } from './beispiel'
 import { OBERFLAECHEN, ansicht, befehle, browserRufe, kopie, mit, mountFenster, mountLeiste, oeffne, rufe, starte, strom, text } from './welt'
 import { test } from './zeit'
 
+const ALLE_HINWEISE = 'Arbeitsspeicher knapp · 3 Dateien nicht gesichert · 2 Funde im Benutzerordner'
 const ohneHinweis = () => ({ ...kopie(LOKAL), hinweise: [], speicher: { freeGb: 12, totalGb: 32 } })
 
-test('Leiste: in einer Zeile Sitzungstyp, Arbeitsweg, Modell und Karte, rechts daneben Name mit Version, Hinweis und „Mod“', async ($, on) => {
+test('Leiste: oben Name mit Version, Hinweis und „Mod“, darunter Sitzungstyp, Arbeitsweg, Modell und Karte', async ($, on) => {
   const w = await starte($, on)
   expect(w.log.befehle).toEqual(['rootwork-harness'])
   // Beim Start liest der Mod den Stand ohne Netz; die Karten erst, wenn das Fenster offen ist.
@@ -22,16 +23,17 @@ test('Leiste: in einer Zeile Sitzungstyp, Arbeitsweg, Modell und Karte, rechts d
   for (const surface of OBERFLAECHEN) {
     const ui = await mountLeiste($, surface)
     const baum = await ui.drawn()
-    const zeilen = textZeilen(mitSchluessel(baum, 'leiste'))
-    expect(zeilen.slice(0, 3), surface).toEqual(['Bauer', 'Einfacher Weg', 'Sonnet'])
-    expect(zeilen[3], surface).toMatch(/^#12 Frontend/)
-    expect(zeilen.slice(4).filter(z => z !== '0.2.0'), surface).toEqual([W.leisteName, 'Arbeitsspeicher knapp · 2 Hinweise', 'Mod'])
+    expect(textZeilen(mitSchluessel(baum, 'leiste-oben')), surface).toEqual([W.leisteName, '0.2.0', ALLE_HINWEISE, 'Mod'])
+    const werte = ['Bauer', 'Einfacher Weg', 'Sonnet', '#12 Frontend-Prototyp des Plugins']
+    // Auf dem Terminal gibt es keine Symbole; dort steht vor jedem Wert, was es ist.
+    const woerter = [W.leiste.typ, W.leiste.weg, W.leiste.modell, W.leiste.karte]
+    expect(textZeilen(mitSchluessel(baum, 'leiste-unten')), surface).toEqual(surface === 'desktop' ? werte : werte.flatMap((wert, i) => [woerter[i]!, wert]))
     await ui.unmount()
   }
   expect(w.log.verboten).toEqual([])
 })
 
-test('Leiste: genau eine Zeile, die in jeder Breite in ihren Platz passt, mit flachen Knöpfen, auch mit langem Titel und vielen Hinweisen; nichts bricht um', async ($, on) => {
+test('Leiste: genau zwei Zeilen, die in jeder Breite in ihren Platz passen, mit flachen Knöpfen, auch mit langem Titel und vielen Hinweisen; nichts bricht um', async ($, on) => {
   const lokal = kopie(LOKAL)
   lokal.karte = { ...lokal.karte!, titel: 'Der Import der Partner-Termine aus dem alten Kalender übernimmt auch Wiederholungen und Ausnahmen' }
   lokal.kartenHinweis = 'An der Karte #12 fehlt der Plan.'
@@ -42,13 +44,12 @@ test('Leiste: genau eine Zeile, die in jeder Breite in ihren Platz passt, mit fl
       const ui = await mountLeiste($, surface, breite)
       const leiste = mitSchluessel(await ui.drawn(), 'leiste')
       const wo = `${surface} bei ${breite} Zellen: ${textZeilen(leiste).join(' | ')}`
-      expect(leiste.props?.flexDirection, wo).not.toBe('column')
-      expect(lege(leiste, breite, []), wo).toBe(1)
-      // Auf der Desktop-App hat kein Knopf den Rahmen der App: So ist die Zeile nicht höher als ihr Text.
+      expect(lege(leiste, breite, []), wo).toBe(2)
+      // Auf der Desktop-App hat kein Knopf den Rahmen der App: So ist keine Zeile höher als ihr Text.
       for (const k of alleKnoten(leiste, x => x.type === 'Button')) expect(k.props?.plain, `${wo}: ${schluessel(k)}`).toBe(surface === 'desktop' ? true : undefined)
       expect(alleKnoten(leiste, k => k.props?.paddingY !== undefined || k.props?.borderStyle !== undefined), wo).toHaveLength(0)
       expect(alleKnoten(leiste, k => k.props?.flexWrap === 'wrap' || k.props?.gap !== undefined || k.props?.rowGap !== undefined), wo).toHaveLength(0)
-      expect(reihenBreite(leiste), wo).toBeLessThanOrEqual(breite)
+      for (const zeile of ['leiste-oben', 'leiste-unten']) expect(reihenBreite(mitSchluessel(leiste, zeile)), `${wo}: ${zeile}`).toBeLessThanOrEqual(breite)
       // „Mod“ und der Sitzungstyp stehen in jeder Breite da (Owner 19.12.2026: „Meiner Meinung nach sollte da immer der Sitzungstyp stehen“).
       expect(textVon(mitSchluessel(leiste, 'leiste-fenster-knopf')), wo).toContain('Mod')
       expect(textZeilen(mitSchluessel(leiste, 'leiste-typ')).at(-1), wo).toBe('Bauer')
@@ -57,28 +58,46 @@ test('Leiste: genau eine Zeile, die in jeder Breite in ihren Platz passt, mit fl
   }
 })
 
-test('Leiste: wird es eng, fällt zuerst die Version weg, dann kürzt sich die Karte, dann fallen Modell, Weg und Name ganz weg, nie bleibt ein Wortrest; ohne Karte steht dort nichts', async ($, on) => {
+test('Leiste: wird es eng, fallen oben Version und Name weg, unten Modell und Weg, dann kürzt sich die Karte um ganze Wörter, nie bleibt ein Wortrest; ohne Karte steht dort nichts', async ($, on) => {
   const w = await starte($, on)
   await strom($)
-  const unten = async (breite: number): Promise<string[]> => {
+  const zeile = async (welche: 'oben' | 'unten', breite: number): Promise<string[]> => {
     const ui = await mountLeiste($, 'desktop', breite)
-    const zeilen = textZeilen(mitSchluessel(await ui.drawn(), 'leiste'))
+    const zeilen = textZeilen(mitSchluessel(await ui.drawn(), `leiste-${welche}`))
     await ui.unmount()
     return zeilen
   }
-  const kurz = 'Arbeitsspeicher knapp +1'
-  expect(await unten(160)).toEqual(['Bauer', 'Einfacher Weg', 'Sonnet · Hoch', '#12 Frontend-Prototyp des Plugins', W.leisteName, '0.2.0', 'Arbeitsspeicher knapp · 2 Hinweise', 'Mod'])
-  expect(await unten(120)).toEqual(['Bauer', 'Einfacher Weg', 'Sonnet · Hoch', expect.stringMatching(/^#12 F.*…$/), W.leisteName, 'Arbeitsspeicher knapp · 2 Hinweise', 'Mod'])
-  const karte = expect.stringMatching(/^#12.*…$/)
-  expect(await unten(100)).toEqual(['Bauer', 'Einfacher Weg', karte, W.leisteName, kurz, 'Mod'])
-  expect(await unten(80)).toEqual(['Bauer', karte, W.leisteName, kurz, 'Mod'])
-  expect(await unten(60)).toEqual(['Bauer', karte, kurz, 'Mod'])
+  const kurz = 'Arbeitsspeicher knapp +2'
+  expect(await zeile('oben', 160)).toEqual([W.leisteName, '0.2.0', ALLE_HINWEISE, 'Mod'])
+  expect(await zeile('oben', 63)).toEqual([W.leisteName, '0.2.0', kurz, 'Mod'])
+  expect(await zeile('oben', 52)).toEqual([W.leisteName, kurz, 'Mod'])
+  expect(await zeile('oben', 40)).toEqual([kurz, 'Mod'])
+  expect(await zeile('oben', 32)).toEqual(['Arbeitsspeicher…', 'Mod'])
+  const titel = '#12 Frontend-Prototyp des Plugins'
+  expect(await zeile('unten', 100)).toEqual(['Bauer', 'Einfacher Weg', 'Sonnet · Hoch', titel])
+  expect(await zeile('unten', 75)).toEqual(['Bauer', 'Einfacher Weg', titel])
+  expect(await zeile('unten', 50)).toEqual(['Bauer', titel])
+  expect(await zeile('unten', 44)).toEqual(['Bauer', '#12 Frontend-Prototyp des…'])
+  expect(await zeile('unten', 24)).toEqual(['Bauer', '#12…'])
   w.stand.lokal.karte = null
   const fenster = await oeffne($, w)
   await fenster.unmount()
-  expect(await unten(100)).toEqual(['Bauer', 'Einfacher Weg', 'Sonnet · Hoch', W.leisteName, kurz, 'Mod'])
+  expect(await zeile('unten', 100)).toEqual(['Bauer', 'Einfacher Weg', 'Sonnet · Hoch'])
   const ui = await mountLeiste($, 'desktop')
   expect(gibt(await ui.drawn(), 'leiste-karte')).toBe(false)
+  await ui.unmount()
+})
+
+test('Leiste: bei der Breite, bei der „#1 🐛 [fix…“ dastand, ist jetzt alles zu lesen: der Name der Karte ohne Art und Zeichen, der Hinweis mit seinem Grund', async ($, on) => {
+  const lokal = ohneHinweis()
+  lokal.karte = { ...lokal.karte!, nummer: 1, titel: '🐛 [fix] Harness reparieren und hier einrichten' }
+  lokal.fassung = { ...lokal.fassung!, installiert: '1.0.0-alpha.8' }
+  lokal.hinweise = [{ art: 'ungesichert', grund: '3 Dateien nicht gesichert', satz: 'Nicht gesichert: a, b, c.' }] as never
+  await starte($, on, { lokal })
+  const ui = await mountLeiste($, 'desktop', 63)
+  const baum = await ui.drawn()
+  expect(textZeilen(mitSchluessel(baum, 'leiste-oben'))).toEqual([W.leisteName, '3 Dateien nicht gesichert', 'Mod'])
+  expect(textZeilen(mitSchluessel(baum, 'leiste-unten'))).toEqual(['Bauer', '#1 Harness reparieren und hier einrichten'])
   await ui.unmount()
 })
 
@@ -100,8 +119,13 @@ test('Leiste: bei keiner Breite ist sie zu breit, und nie fehlt etwas, das noch 
     stuecke.forEach(({ text, rand, mindestens }, i) => {
       const jetzt = texte[i] ?? null
       if (jetzt === null) expect(frei - 2 - rand, `${platz}: ${text}`).toBeLessThan(mindestens || zellen(text))
-      // Ein Leerzeichen vor dem „…“ fällt weg, darum darf eine Zelle übrig sein.
-      else if (jetzt !== text) expect(frei, `${platz}: ${text}`).toBeLessThanOrEqual(1)
+      // Gekürzt wird um ganze Wörter: Das nächste passte nicht mehr hinein.
+      else if (jetzt !== text) {
+        const stamm = jetzt.slice(0, -1)
+        const naechstes = text.slice(stamm.length).match(/^ ?\S+/u)?.[0] ?? ''
+        if (stamm.includes(' ')) expect(naechstes.startsWith(' '), `${platz}: ${jetzt}`).toBe(true)
+        expect(frei, `${platz}: ${text}`).toBeLessThan(Math.max(2, zellen(naechstes)))
+      }
     })
   }
 })
@@ -131,10 +155,10 @@ test('Leiste: steht das Wort eines Knopfs gekürzt da, sagt sein Symbol es einem
     await ui.unmount()
     return [textVon(mitSchluessel(baum, knopf)), alleKnoten(mitSchluessel(baum, `${knopf}-zeile`), k => k.type === 'Svg')[0]?.props?.alt]
   }
-  const [karte, karteGanz] = await sagt(100, 'leiste-karte-knopf')
+  const [karte, karteGanz] = await sagt(60, 'leiste-karte-knopf')
   expect(karte).toContain('…')
   expect(karteGanz).toBe(`#12 ${lokal.karte.titel}`)
-  const [hinweis, hinweisGanz] = await sagt(40, 'leiste-hinweis')
+  const [hinweis, hinweisGanz] = await sagt(32, 'leiste-hinweis')
   expect(hinweis).toContain('…')
   expect(hinweisGanz).toContain('Arbeitsspeicher knapp')
   // Ausgeschrieben sagt es nur das Wort.
@@ -200,7 +224,7 @@ test('Leiste: arbeitet die Sitzung ohne Karte oder ist die Startfrage offen, ste
   })
   expect(frage).toBe(`${W.start.frage} · ${W.leiste.ohneKarte}`)
   // Wird es eng, bleibt der wichtigste und die Zahl der übrigen.
-  const schmal = await mountLeiste($, 'desktop', 70)
+  const schmal = await mountLeiste($, 'desktop', 50)
   expect(textVon(mitSchluessel(await schmal.drawn(), 'leiste-hinweis'))).toBe(W.leiste.undMehr(W.start.frage, 1))
   await schmal.unmount()
   await ui.press({ key: 'leiste-hinweis' })

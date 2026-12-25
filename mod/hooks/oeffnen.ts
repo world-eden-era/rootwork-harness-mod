@@ -178,8 +178,10 @@ async function zeigeRoadmap($: EngineInterface, wunsch: Wunsch, bei: string): Pr
 /** Öffnet die Karte oder das Projekt dort, wo es steht: in Rootwork, wenn es verbunden ist, sonst in der Roadmap. `bei` ist der Knopf, auf den geklickt wurde. Wirft nie. */
 export async function oeffne($: EngineInterface, lokal: Lokal, wunsch: Wunsch, bei: string): Promise<void> {
   const { adresse } = verbindungFuer(lokal, wunsch.projekt)
-  if (adresse === null) return await zeigeRoadmap($, wunsch, bei)
+  // Eine Karte ohne Projekt findet nur der Link nach Rootwork, den der Kern ihr mitgibt; die Roadmap nähme das Projekt der Sitzung und öffnete dort eine fremde mit derselben Nummer.
+  const nurDort = wunsch.projekt === null && Boolean(wunsch.adresse)
+  if (adresse === null && !nurDort) return await zeigeRoadmap($, wunsch, bei)
   // Auch hier gilt der letzte Klick: Eine Roadmap, die noch lädt, schiebt sich nicht später davor.
   klick = null
-  await oeffneSeite($, wunsch.adresse || rootworkSeite(adresse, wunsch.projekt), bei)
+  await oeffneSeite($, wunsch.adresse || rootworkSeite(adresse ?? '', wunsch.projekt), bei)
 }

@@ -25,6 +25,14 @@ export function kuerze(text: string, platz: number): string {
   return platz < 1 ? '' : `${kurz.trimEnd()}…`
 }
 
+/** Wie `kuerze`, aber nur um ganze Wörter: „Harness reparieren…“, nie „Harness repar…“. Ein einzelnes zu langes Wort bricht mittendrin ab. */
+export function kuerzeWorte(text: string, platz: number): string {
+  const kurz = kuerze(text, platz)
+  const stamm = kurz.slice(0, -1)
+  if (kurz === text || !stamm.includes(' ') || text[stamm.length] === ' ') return kurz
+  return `${stamm.slice(0, stamm.lastIndexOf(' ')).trimEnd()}…`
+}
+
 /** Ein Stück einer Zeile: sein Text, was es daneben noch braucht (Symbol, Rand eines Knopfes), wann es dran ist, wenn es eng wird (0 zuerst), und wie viel von ihm stehen bleibt (0: ganz oder gar nicht). */
 export type Stueck = { text: string; rand: number; rang: number; mindestens: number }
 
@@ -41,7 +49,7 @@ export function passeEin(stuecke: readonly Stueck[], platz: number, abstand: num
   const reihe = stuecke.map((s, i) => ({ i, rang: s.rang, mindestens: s.mindestens })).sort((a, b) => a.rang - b.rang)
   const kuerzen = (i: number, mindestens: number): void => {
     const text = texte[i] ?? ''
-    if (zuviel() > 0) texte[i] = mindestens === 0 ? null : kuerze(text, Math.max(mindestens, zellen(text) - zuviel()))
+    if (zuviel() > 0) texte[i] = mindestens === 0 ? null : kuerzeWorte(text, Math.max(mindestens, zellen(text) - zuviel()))
   }
   for (const { i, mindestens } of reihe) kuerzen(i, mindestens)
   for (const { i } of reihe.slice(0, -1)) if (zuviel() > 0) texte[i] = null
@@ -51,7 +59,7 @@ export function passeEin(stuecke: readonly Stueck[], platz: number, abstand: num
     const { text, rand } = stuecke[i]!
     const jetzt = texte[i] ?? null
     const platzDafuer = jetzt === null ? -zuviel() - abstand - rand : zellen(jetzt) - zuviel()
-    if (zellen(text) <= platzDafuer || (mindestens > 0 && platzDafuer >= mindestens)) texte[i] = kuerze(text, platzDafuer)
+    if (zellen(text) <= platzDafuer || (mindestens > 0 && platzDafuer >= mindestens)) texte[i] = kuerzeWorte(text, platzDafuer)
   }
   return texte
 }

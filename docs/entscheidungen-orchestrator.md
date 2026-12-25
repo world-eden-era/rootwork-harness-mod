@@ -543,11 +543,11 @@ Die Sperre steht bei einem neuen Harness auf „Sperre“ statt auf „Hinweis�
 **Warum:** Deine Worte vom 24.12.2026: „wenn karten nicht erstellt oder gepflegt werden BRICHT DAS GANZE ROOTWORK SYSTEM ZUSAMMEN“ und „wir brauchen EINEN DIREKTEN WEG ZUM ERZWINGEN SONST WERDEN AKRTEN ZUR ARBEIT AN KARTEN ERSTELLT“. Dein älteres Wort „Ansonsten blockieren wir ja das komplette System“ (09.12.2026) gilt weiter: darum hält sie nur an, wo eine Karte möglich ist.
 **Zurücknehmen:** Die Stufe stellst du im Fenster um.
 
-## Änderung D: Die Leiste hat eine flache Zeile, rechts ausgerichtet (ersetzt Frage 10)
+## Änderung D: Die Leiste hat zwei flache Zeilen, rechts ausgerichtet (ersetzt Frage 10)
 
-Rechts stehen „Harness“, daneben der Hinweis, daneben der Knopf „Mod“; links davon in derselben Zeile der Rest (Sitzungstyp, Weg, Modell, Karte), der bei wenig Platz kürzer wird statt umzubrechen. Die Knöpfe haben keinen eigenen Rahmen mehr, damit die Zeile nicht höher ist als ihr Text.
+Oben stehen „Harness“, daneben der Hinweis mit seinem Grund, daneben der Knopf „Mod“; darunter der Rest (Sitzungstyp, Weg, Modell, Karte). Wird es eng, fallen ganze Angaben weg, und der Name der Karte bleibt am längsten stehen. Die Knöpfe haben keinen eigenen Rahmen, damit keine Zeile höher ist als ihr Text.
 
-**Warum:** Dein Wort vom 24.12.2026: „die mod topleiste überm chat nimmt viel zu viel platz ein. ich will oben rechts harness daneben hinweis daneben mod darunter den rest“, und vom 25.12.2026 zu den zwei Zeilen, die daraus wurden: „das nimmt immer noch zuviel platz ein“.
+**Warum:** Dein Wort vom 24.12.2026: „die mod topleiste überm chat nimmt viel zu viel platz ein. ich will oben rechts harness daneben hinweis daneben mod darunter den rest“, und vom 25.12.2026 zu den zwei hohen Zeilen, die daraus wurden: „das nimmt immer noch zuviel platz ein“. Danach hatte ich alles in eine Zeile gelegt; das war nicht deine Anordnung, und du schriebst dazu: „man kann absolut NICHTS ABLESEN“ und „ich hatte dir klare regeln zur anordnung gegeben“.
 **Zurücknehmen:** Jede Angabe lässt sich einzeln herausnehmen.
 
 ## Änderung E: Der Installer richtet nur noch den neuen Harness ein (ersetzt Frage 36)

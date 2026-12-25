@@ -269,6 +269,18 @@ test('Live: klickt der Mensch, während die Roadmap lädt, auf eine Karte in Roo
   await ui.unmount()
 })
 
+test('Live: eine Karte ohne Projekt öffnet ihr Link nach Rootwork, auch wenn nur das Projekt der Sitzung dort angebunden ist; nie die Roadmap mit einer fremden gleichen Nummer', async ($, on) => {
+  const lokal = kopie(LOKAL)
+  lokal.kartenDerSitzung = [{ nummer: 3, titel: 'Von woanders', projekt: null, laeuft: false, adresse: { rootwork: `${ROOTWORK}#/projects?karte=acme/anderes/3`, roadmap: '' } }]
+  const w = await starte($, on, { lokal })
+  const ui = await oeffne($, w)
+  await ui.press({ key: 'live-sitzung-ohne-3-oeffnen' })
+  await w.warte()
+  expect(rufe(w.log)).toEqual(browserRufe(`${ROOTWORK}#/projects?karte=acme/anderes/3`))
+  expect(befehle(w.log)).toEqual([])
+  await ui.unmount()
+})
+
 test('Live: wechselt der Mensch den Reiter, während die Roadmap lädt, kommt die Antwort dort; klickt er auf eine andere Karte, geht die auf', async ($, on) => {
   const fertig: (() => void)[] = []
   const w = await starte($, on, {

@@ -43,7 +43,6 @@ export const W = {
   /** Die Hinweise im Wortlaut, jeder mit dem, was dagegen zu tun ist. */
   hinweise: {
     titel: 'Hinweise',
-    anzahl: (n: number): string => (n === 1 ? '1 Hinweis' : `${n} Hinweise`),
     /** Die kleine Form nennt die Zahl und den ersten Grund. */
     anzahlMitGrund: (n: number, grund: string): string => `${n === 1 ? '1 Hinweis' : `${n} Hinweise`}: ${grund}`,
     sichern: 'Jetzt sichern',

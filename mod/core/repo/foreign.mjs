@@ -33,6 +33,9 @@ function markdownFiles(dir, base = dir) {
   });
 }
 
+/** „synced“ legt Claude selbst an: Darin liegen je Konto die Skills von claude.ai, mit einem Verzeichnis (manifest.json). Ein eigener Skill mit diesem Namen hat seine SKILL.md gleich im Ordner. */
+const claudesOwn = (dir) => path.basename(dir) === "synced" && !fs.existsSync(path.join(dir, "SKILL.md"));
+
 const FOLDERS = [["rules", "Regeldatei", "Regeldateien"], ["agents", "Agent", "Agenten"], ["commands", "Befehl", "Befehle"]];
 /** Jeder einzelne Fund mit einem Schlüssel, an dem er sich wiedererkennen lässt; nie sein Inhalt. */
 function materialEntries({ harness, env }) {
@@ -40,7 +43,7 @@ function materialEntries({ harness, env }) {
   const own = ownSkills(harness, env);
   return [
     ...FOLDERS.flatMap(([folder]) => markdownFiles(path.join(user, folder)).map((file) => ({ folder, key: `${folder}/${file.name}`, ...file }))),
-    ...entries(path.join(user, "skills")).filter((entry) => !own.has(entry.name) && !entry.name.startsWith(".")).map((entry) => ({ folder: "skills", key: `skills/${entry.name}`, name: entry.name })),
+    ...entries(path.join(user, "skills")).filter((entry) => !own.has(entry.name) && !entry.name.startsWith(".") && !claudesOwn(path.join(user, "skills", entry.name))).map((entry) => ({ folder: "skills", key: `skills/${entry.name}`, name: entry.name })),
   ];
 }
 

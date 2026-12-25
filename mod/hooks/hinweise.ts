@@ -18,6 +18,7 @@ export function kurzeHinweise(lokal: Lokal): KurzHinweis[] {
     ...(fehler > 0 ? [{ kurz: W.hinweise.fehlerZahl(fehler), reiter: 'harness' as const }] : []),
     ...(speicherKnapp(lokal) ? [{ kurz: W.leiste.speicherKnapp }] : []),
     ...(lokal.alterHarness ? [{ kurz: W.leiste.alterHarness }] : []),
-    ...(lokal.hinweise.length > 0 ? [{ kurz: W.hinweise.anzahl(lokal.hinweise.length) }] : []),
+    // Der Grund, nicht nur die Zahl: „1 Hinweis“ sagt nichts.
+    ...lokal.hinweise.map(h => ({ kurz: h.grund })),
   ]
 }

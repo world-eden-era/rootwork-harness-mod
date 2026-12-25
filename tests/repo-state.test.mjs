@@ -68,6 +68,13 @@ test("Fremdmaterial: Regeln und fremde Skills im Benutzerordner, eigene bleiben 
   const ctx = { harness: h.harness, env: h.env, settings: defaults(), cwd: h.harness };
   assert.deepEqual(foreignMaterial(ctx), []);
   assert.equal(sessionStart({}, ctx), null);
+  // Die Skills von claude.ai legt Claude selbst dorthin; die sind nicht fremd (am 25.12.2026 stand darum dauernd „1 Hinweis“ in der Leiste).
+  const synced = path.join(h.home, ".claude", "skills", "synced");
+  write(path.join(synced, "konto", "docx", "SKILL.md"), "x\n");
+  assert.deepEqual(foreignMaterial(ctx), []);
+  const own = write(path.join(synced, "SKILL.md"), "x\n");
+  assert.equal(foreignMaterial(ctx).length, 1, "ein Skill, der nur so heißt, zählt");
+  fs.rmSync(own);
   const rule = write(path.join(h.home, ".claude", "rules", "alt", "regel.md"), "# alt\n");
   write(path.join(h.home, ".claude", "skills", "fremd", "SKILL.md"), "x\n");
   write(path.join(h.home, ".claude", "skills", "meiner", "SKILL.md"), "x\n");

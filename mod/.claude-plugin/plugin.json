@@ -1,6 +1,6 @@
 {
   "name": "rootwork-harness",
-  "version": "1.0.0-alpha.8",
+  "version": "1.0.0-alpha.9",
   "description": "Der Rootwork Harness für Claude: Arbeitswege mit Karten auf GitHub, Agententypen mit eigenem Modell, Zugangs-Profile, Schutz für alles, was nach außen geht, Roadmap, und ein Fenster, in dem man alles sieht und einstellt.",
   "author": { "name": "World Eden Era" },
   "types": "./types/index.d.ts",

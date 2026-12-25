@@ -144,7 +144,7 @@ export const RASTER = {
 export const KNOPF = { rand: 4, symbol: 3, flach: 1 } as const
 
 /**
- * Die Leiste über dem Eingabefeld: genau eine flache Zeile (Owner 25.12.2026 zu den zwei Zeilen davor: „das nimmt immer noch zuviel platz ein“). `abstand`: Zellen zwischen ihren Angaben,
+ * Die Leiste über dem Eingabefeld: zwei flache Zeilen (Owner 25.12.2026 zu den höheren davor: „das nimmt immer noch zuviel platz ein“). `abstand`: Zellen zwischen ihren Angaben,
  * immer nur nebeneinander (`columnGap`). `rest`: So viele Zeichen bleiben von einem gekürzten Wort mindestens stehen.
  */
 export const LEISTE = { abstand: 2, rest: 6 } as const

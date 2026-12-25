@@ -37,7 +37,7 @@ async function workedCards(ctx, record) {
     const home = projekt ?? named(repo) ?? projectWith(ctx.harness, projects, repo);
     return { nummer, titel, projekt: home, laeuft, adresse: address(ctx, home, repo, nummer) };
   }).filter((card) => card.projekt || card.adresse.rootwork);
-  return found.filter((card, index) => found.findIndex((other) => other.projekt === card.projekt && other.nummer === card.nummer) === index).map((card) => {
+  return found.filter((card, index) => found.findIndex((other) => other.nummer === card.nummer && (card.projekt ? other.projekt === card.projekt : other.adresse.rootwork === card.adresse.rootwork)) === index).map((card) => {
     const { projekt } = card;
     if (!card.titel && projekt && !titles.has(projekt)) titles.set(projekt, bekannteTitel(ctx.harness, projekt));
     return { ...card, titel: card.titel ?? titles.get(projekt)?.get(card.nummer) ?? null };

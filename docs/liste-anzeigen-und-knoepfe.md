@@ -12,20 +12,20 @@
 
 ## 2. Leiste über dem Eingabefeld
 
-Genau eine flache Zeile, rechts ausgerichtet, sie bricht nie um; die Knöpfe haben auf der Desktop-App keinen eigenen Rahmen. Wird es eng, fällt zuerst die Version weg, dann kürzt sich die Karte bis auf ihre Nummer, dann fallen Modell, Weg und Name weg, zuletzt kürzt sich der Hinweis; was danach frei ist, füllt sich wieder. „Mod“ und der Sitzungstyp bleiben immer stehen.
+Zwei flache Zeilen, rechts ausgerichtet: oben „Harness“, Hinweis und „Mod“, darunter der Rest. Sie brechen nie um; die Knöpfe haben auf der Desktop-App keinen eigenen Rahmen. Wird es eng, fallen oben Version und Name weg, unten Modell und Weg; erst danach kürzen sich Hinweis und Karte, und nur um ganze Wörter. „Mod“ und der Sitzungstyp bleiben immer stehen.
 
 | Platz | Anzeige oder Knopf | Quelle (`fenster lokal`, wenn nicht anders genannt) | Beim Klick |
 | --- | --- | --- | --- |
-| rechts | „Harness“, Version klein daneben | `fassung.installiert` | nichts |
-| rechts | Hinweis: der wichtigste und die Zahl der übrigen; nur, wenn es einen gibt | `hinweise`, `pruefung`, `speicher` unter `untergrenzeGb` | öffnet das Fenster dort, wo er im Wortlaut steht |
-| ganz rechts | Knopf „Mod“ | | öffnet das Fenster; ging es nicht, sagt eine Meldung warum |
-| links davon | Sitzungstyp | `sitzungen`, die eigene (`agententyp`) | nichts |
-| links davon | Arbeitsweg | das Etikett der Karte, sonst der geltende Wert (Sitzung, Projekt, Harness) | nichts |
-| links davon | Modell und Aufwand | was die Sitzung wirklich benutzt hat (`turn.step`); vor der ersten Antwort nur, was der Harness wirklich einsetzt | nichts |
-| links davon | Karte mit Nummer und Titel, nur wenn es eine gibt | `karte`; der Titel auch aus `fenster karten` | öffnet die Karte (Abschnitt 9) |
+| oben | „Harness“, Version klein daneben | `fassung.installiert` | nichts |
+| oben | Hinweis mit seinem Grund; passen nicht alle, der wichtigste und die Zahl der übrigen; nur, wenn es einen gibt | `hinweise`, `pruefung`, `speicher` unter `untergrenzeGb` | öffnet das Fenster dort, wo er im Wortlaut steht |
+| oben, ganz rechts | Knopf „Mod“ | | öffnet das Fenster; ging es nicht, sagt eine Meldung warum |
+| darunter | Sitzungstyp | `sitzungen`, die eigene (`agententyp`) | nichts |
+| darunter | Arbeitsweg | das Etikett der Karte, sonst der geltende Wert (Sitzung, Projekt, Harness) | nichts |
+| darunter | Modell und Aufwand | was die Sitzung wirklich benutzt hat (`turn.step`); vor der ersten Antwort nur, was der Harness wirklich einsetzt | nichts |
+| darunter | Karte mit Nummer und Titel, ohne Zeichen und Art davor („🐛 [fix]“), nur wenn es eine gibt | `karte`; der Titel auch aus `fenster karten` | öffnet die Karte (Abschnitt 9) |
 | am selben Platz | Hat die Sitzung selbst keine, aber ihre Agenten: deren Karte; bei mehreren „6 Karten“ | `kartenDerSitzung` | öffnet die eine Karte; bei mehreren das Fenster auf „Live“ |
 
-Lässt sich der Stand nicht lesen, steht links der Grund und rechts der Knopf „Neu laden“. Derselbe Haken an `turn.step` setzt Modell und Aufwand der eigenen Sitzung ein, wenn für die Ebene „Sitzung“ etwas eingestellt ist oder `modellEinsetzen` auf „alle“ steht; „aus“ setzt nie etwas ein.
+Lässt sich der Stand nicht lesen, steht unten der Grund und oben der Knopf „Neu laden“. Derselbe Haken an `turn.step` setzt Modell und Aufwand der eigenen Sitzung ein, wenn für die Ebene „Sitzung“ etwas eingestellt ist oder `modellEinsetzen` auf „alle“ steht; „aus“ setzt nie etwas ein.
 
 ## 3. Kopf des Fensters, immer sichtbar
 
