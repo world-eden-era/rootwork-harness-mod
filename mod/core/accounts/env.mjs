@@ -161,8 +161,8 @@ export function belegZeit(cliId, ordner, optionen = {}) {
 
 export const KONTO_NAME = /^[a-z0-9](?:[a-z0-9_-]{0,38}[a-z0-9])?$/u;
 
-/** Das GitHub-Konto des Zugangs-Profils, das für den ganzen Harness gilt, oder null. */
-function kontoDesHarnessProfils(wurzel) {
+/** Das GitHub-Konto des Zugangs-Profils, das ohne eigene Wahl von Projekt oder Sitzung gilt, oder null. */
+function kontoDesGewaehltenProfils(wurzel) {
   const settings = readSettings(wurzel);
   const konto = settings.profile.find((profil) => profil.id === settings.harness.profil)?.dienste?.github?.konto;
   return istText(konto) && KONTO_NAME.test(konto) ? konto : null;
@@ -170,7 +170,7 @@ function kontoDesHarnessProfils(wurzel) {
 
 /**
  * Das Standardkonto, das ein Start ohne Kontoname nimmt. Reihenfolge: 1. `standard` in accounts.json; 2. die Einstellung konten.standard; 3. abgeleitet aus dem Konten-Ordner:
- * das einzige Konto mit einer Anmeldung (gh oder claude), bei mehreren das GitHub-Konto des Harness-Profils, sonst „person“, sonst das erste nach Namen;
+ * das einzige Konto mit einer Anmeldung (gh oder claude), bei mehreren das GitHub-Konto des gewählten Profils, sonst „person“, sonst das erste nach Namen;
  * ohne Anmeldung das Konto des Profils, sonst „person“. Rückgabe { slug, grund, abgeleitet, vorgabe }; `vorgabe` heißt: Es gibt noch kein Konto, an dem etwas hängt.
  */
 export function standardKonto(wurzel, optionen = {}) {
@@ -186,13 +186,13 @@ export function standardKonto(wurzel, optionen = {}) {
     const dir = kontenOrdner(wurzel, name, { einstellungen, register: kontenRegister });
     return ["gh", "claude"].some((id) => { try { return belegPruefen(id, cliOrdner(dir, cliEintrag(register, id)), { register }).angemeldet === true; } catch { return false; } });
   });
-  const profil = kontoDesHarnessProfils(wurzel);
+  const profil = kontoDesGewaehltenProfils(wurzel);
   if (mitLogin.length === 1) return { slug: mitLogin[0], grund: "das einzige Konto mit einer Anmeldung", abgeleitet: true };
   if (mitLogin.length > 1) {
     const slug = profil && mitLogin.includes(profil) ? profil : mitLogin.includes("person") ? "person" : mitLogin[0];
     return { slug, grund: `mehrere Konten mit Anmeldung (${mitLogin.join(", ")}); festlegen: harness konto anlegen <Name> --standard`, abgeleitet: true };
   }
-  if (profil) return { slug: profil, grund: "das Zugangs-Profil des Harness nennt dieses Konto", abgeleitet: true };
+  if (profil) return { slug: profil, grund: "das Zugangs-Profil auf der Ebene Profil nennt dieses Konto", abgeleitet: true };
   return { slug: einstellungen.standard, grund: "keine Anmeldung im Konten-Ordner: Vorgabe", abgeleitet: true, vorgabe: true };
 }
 

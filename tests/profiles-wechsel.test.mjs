@@ -168,7 +168,7 @@ test("umbenennen und löschen: nur ein nicht gewähltes Profil wird gelöscht", 
   assert.equal(h.cli(["profil", "umbenennen", "privat", "Zuhause"]).ok, true);
   const refused = h.cli(["profil", "loeschen", "privat"]);
   assert.equal(refused.code, "PROFIL_GEWAEHLT");
-  assert.match(refused.satz, /beim ganzen Harness/u);
+  assert.match(refused.satz, /auf der Ebene Profil für alles ohne eigene Wahl/u);
   assert.equal(h.cli(["profil", "loeschen", "buero-firma"]).ok, true);
   assert.deepEqual(h.cli(["profil", "liste"]).daten.profile.map((profile) => profile.name), ["Zuhause"]);
   assert.ok(fs.existsSync(path.join(ghDir(h, "firma"), "hosts.yml")), "Anmeldungen bleiben");

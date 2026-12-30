@@ -17,9 +17,9 @@ import { aendereStartArbeit, aendereWahl } from './zustand'
 
 export const ART_SYMBOL: Readonly<Record<Sitzungsart, SymbolName>> = { neu: 'plus', bestehend: 'folder', recherche: 'search', direkt: 'zap' }
 
-/** Die Untergrenze stellt man bei den Einstellungen des Harness ein; der Knopf führt dorthin. */
+/** Die Untergrenze stellt man bei den Einstellungen auf der Ebene Profil ein; der Knopf führt dorthin. */
 async function zeigeUntergrenze($: EngineInterface): Promise<void> {
-  await aendereWahl($, { ebene: 'harness' })
+  await aendereWahl($, { ebene: 'profil' })
   await waehleReiter($, 'einstellungen')
 }
 

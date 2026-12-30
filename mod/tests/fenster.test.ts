@@ -46,7 +46,7 @@ test('Kopf: Arbeitsspeicher, Version, Repo und Art der Sitzung, jede mit ihrem K
   // Die Untergrenze stellt man bei den Einstellungen des Harness ein; der Knopf führt dorthin.
   await ui.press({ key: 'kopf-untergrenze' })
   await ui.input({ key: 'einst-untergrenze-zahl', text: '3' })
-  expect(befehle(w.log)).toEqual([mit('einstellung setzen --feld untergrenzeGb --wert 3 --ebene harness')])
+  expect(befehle(w.log)).toEqual([mit('einstellung setzen --feld untergrenzeGb --wert 3 --ebene profil')])
   await ui.unmount()
   expect(w.log.verboten).toEqual([])
 })
@@ -183,7 +183,7 @@ function voll(): Lokal {
     { id: 'b', stufe: 'hinweis', satz: 'Ollama ist nicht installiert.', tun: 'Installiere Ollama von ollama.com.' },
   ]
   lokal.profile[0]!.dienste.vercel = { konto: 'person', zustand: 'fehlt', anmelden: 'anleitung', grund: 'Im Browser hat niemand zugestimmt.' }
-  lokal.werte.harness.readyAus = ['Backlog', 'Done']
+  lokal.werte.profile[0]!.werte.readyAus = ['Backlog', 'Done']
   return lokal
 }
 
@@ -205,7 +205,7 @@ test('Breiten: in keinem Reiter, auf keiner Ebene und in keinem Schritt ist etwa
       await ui.press({ key: 'start-abbrechen' })
       await zuReiter(ui, 'einstellungen')
       await w.warte()
-      for (const ebene of ['projekt', 'sitzung', 'harness']) {
+      for (const ebene of ['projekt', 'sitzung', 'profil']) {
         await ui.press({ key: `ebene-${ebene}` })
         await pruefe(`Einstellungen ${ebene}`)
       }

@@ -1,5 +1,5 @@
 // Modell und Aufwand der eigenen Sitzung. Der Harness setzt sie ein, wenn für genau diese Sitzung etwas eingestellt ist (Ebene „Sitzung“) oder `modellEinsetzen` auf „alle“ steht; auf „aus“ nie.
-// Was für Harness und Projekt steht, gilt sonst nur für das, was der Harness startet (core/models/pre-tool.mjs). Ein lokales Modell kann die eigene Sitzung nicht benutzen.
+// Was für Profil und Projekt steht, gilt sonst nur für das, was der Harness startet (core/models/pre-tool.mjs). Ein lokales Modell kann die eigene Sitzung nicht benutzen.
 import type { EngineInterface } from 'claude-code'
 
 import type { Agententyp, Aufwand, Lokal, Sitzung } from '../types'

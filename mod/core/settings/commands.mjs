@@ -6,25 +6,29 @@ import { effective, fieldOf, placeWords, setField, value } from "../lib/settings
 import { demandProject, demandSession, projectOfSession } from "../sessions/kind.mjs";
 import { ownCard, read } from "../sessions/store.mjs";
 
-const LEVELS = ["harness", "projekt", "sitzung"];
+const LEVELS = ["profil", "projekt", "sitzung"];
 
 /** Ebene und Kennung aus den Schaltern: --ebene, sonst die genaueste genannte. Was es nicht gibt, ist ein Fehler: Ein Wert dafür gälte nie. */
 export function targetOf(ctx, args) {
-  const ebene = typeof args.ebene === "string" ? args.ebene : typeof args.sitzung === "string" ? "sitzung" : typeof args.projekt === "string" ? "projekt" : "harness";
-  if (!LEVELS.includes(ebene)) throw new HarnessError(`Die Ebene „${ebene}“ gibt es nicht. Es gibt: harness, projekt, sitzung.`, "EBENE_UNBEKANNT");
+  const ebene = typeof args.ebene === "string" ? args.ebene : typeof args.sitzung === "string" ? "sitzung" : typeof args.projekt === "string" ? "projekt" : "profil";
+  if (!LEVELS.includes(ebene)) throw new HarnessError(`Die Ebene „${ebene}“ gibt es nicht. Es gibt: profil, projekt, sitzung.`, "EBENE_UNBEKANNT");
   if (ebene === "sitzung") return { ebene, id: ctx.session && demandSession(ctx, ctx.session) };
   if (ebene === "projekt") return { ebene, id: typeof args.projekt === "string" ? demandProject(ctx, args.projekt) : ctx.project };
-  return { ebene, id: null };
+  // Das genannte Profil, sonst das, das hier gilt; ohne eines gilt der Wert dort, wo kein Profil gilt.
+  const named = typeof args.profil === "string" ? args.profil : effective(ctx.settings, { sitzung: ctx.session, projekt: ctx.project }, "profil").wert;
+  const profile = ctx.settings.profile.find((entry) => entry.id === named);
+  if (typeof args.profil === "string" && !profile) throw new HarnessError(`Ein Zugangs-Profil mit der Kennung „${args.profil}“ gibt es nicht.`, "PROFIL_UNBEKANNT");
+  return { ebene, id: profile?.id ?? null, ...(profile ? { name: profile.name } : {}) };
 }
 
 /**
  * Was super-board von einer Änderung mitbekommen muss, als Satz. Ein Projekt, das auf einen seiner Wege gestellt wird, bekommt es gleich eingerichtet; das Fenster ruft das Einrichten selbst auf, weil
- * es länger dauert als seine Frist fürs Speichern. Gilt der Weg für den ganzen Harness, steht da, in welchen Projekten es noch fehlt: Alle auf einmal einzurichten dauerte zu lange.
+ * es länger dauert als seine Frist fürs Speichern. Gilt der Weg für ein Profil, steht da, in welchen Projekten es noch fehlt: Alle auf einmal einzurichten dauerte zu lange.
  */
 async function prepare(ctx, settings, { feld, ebene, id }, weg) {
   if (["board.agentenkonto", "board.gleichzeitig"].includes(feld)) return (await import("../software/commands.mjs")).refreshAll({ ...ctx, settings });
   if (feld !== "arbeitsweg" || !BOARD_WAYS.includes(weg)) return "";
-  if (ebene === "harness") {
+  if (ebene === "profil") {
     const lack = (await import("../software/config.mjs")).lacking(ctx.harness, settings);
     return lack ? ` Dieser Weg braucht super-board, und ${lack.satz} ${lack.projekte.length === 1 ? "Einrichten" : "Ein Projekt nach dem anderen einrichten"}: harness ${lack.befehl.join(" ")}` : "";
   }
@@ -58,25 +62,27 @@ export const commands = {
     },
   },
   setzen: {
-    hilfe: "--feld <Name> --wert <Wert> | --von-oben [--ebene harness|projekt|sitzung] [--projekt <Name>] [--sitzung <Kennung>]",
+    hilfe: "--feld <Name> --wert <Wert> | --von-oben [--ebene profil|projekt|sitzung] [--profil <Kennung>] [--projekt <Name>] [--sitzung <Kennung>]",
     async run(ctx, args) {
-      const { ebene, id } = targetOf(ctx, args);
+      const target = targetOf(ctx, args);
+      const { ebene, id } = target;
       const feld = args.feld;
       if (typeof feld !== "string") throw new HarnessError("Es fehlt, welche Einstellung geändert werden soll (--feld).", "FELD_FEHLT");
       const field = fieldOf(feld, ebene);
+      // Felder ohne Ebene gelten für alle Profile, und welches Profil ohne eigene Wahl gilt, steht an keinem Profil.
+      const own = HARNESS_FIELDS[feld] ? { ebene: "harness", id: null } : ebene === "profil" && feld === "profil" ? { ebene, id: null } : target;
       if (field?.person && !ctx.person) {
         const change = args["von-oben"] ? ["--von-oben"] : ["--wert", String(args.wert ?? "<Wert>")];
-        throw new HarnessError(`„${feld}“ stellt nur ein Mensch um: im Fenster des Harness oder in seinem eigenen Terminal mit ${terminalCommand(["einstellung", "setzen", "--feld", feld, ...change, "--ebene", ebene, ...(id ? [`--${ebene}`, id] : [])])}`, "NUR_PERSON");
+        throw new HarnessError(`„${feld}“ stellt nur ein Mensch um: im Fenster des Harness oder in seinem eigenen Terminal mit ${terminalCommand(["einstellung", "setzen", "--feld", feld, ...change, "--ebene", ebene, ...(own.id ? [`--${ebene}`, own.id] : [])])}`, "NUR_PERSON");
       };
       // Ein Wert für ein ausgetragenes Projekt trüge es wieder ein, aber ohne seine Sperren in Git.
       if (ebene === "projekt" && id && !ctx.settings.projekte[id]) throw new HarnessError(`Das Projekt ${id} ist im Harness nicht eingetragen. Zuerst: harness projekt eintragen --projekt ${id}`, "NICHT_EINGETRAGEN");
       const reset = Boolean(args["von-oben"]);
       if (!reset && args.wert === undefined) throw new HarnessError("Es fehlt der neue Wert (--wert) oder --von-oben.", "WERT_FEHLT");
       const settings = await setField(ctx.harness, { ebene, id, feld, wert: reset ? null : args.wert });
-      const own = { ebene, id };
-      const now = HARNESS_FIELDS[feld] ? { ...own, wert: value(settings, feld) } : effective(settings, ebene === "sitzung" ? { sitzung: id, projekt: projectOfSession(ctx, id) } : ebene === "projekt" ? { projekt: id } : {}, feld);
+      const now = HARNESS_FIELDS[feld] ? { ...own, wert: value(settings, feld) } : effective(settings, ebene === "sitzung" ? { sitzung: id, projekt: projectOfSession(ctx, id) } : ebene === "projekt" ? { projekt: id } : { profil: own.id }, feld);
       const mine = ctx.env.CLAUDE_CODE_SESSION_ID ?? null;
-      const what = reset && ebene !== "harness" ? `kommt jetzt von oben. Es gilt ${inWords(now.wert)}${now.ebene ? ` (eingestellt ${placeWords(now, mine)})` : ""}` : `ist jetzt ${inWords(now.wert)}`;
+      const what = reset && ebene !== "profil" ? `kommt jetzt von oben. Es gilt ${inWords(now.wert)}${now.ebene ? ` (eingestellt ${placeWords(now, mine)})` : ""}` : `ist jetzt ${inWords(now.wert)}`;
       return done(`Gespeichert ${placeWords(own, mine)}: ${feld} ${what}.${await prepare(ctx, settings, { feld, ebene, id }, now.wert)}`, { feld, ...own, ...now });
     },
   },

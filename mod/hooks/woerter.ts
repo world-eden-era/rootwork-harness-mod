@@ -171,6 +171,10 @@ export const W = {
     arbeitsweg: 'Arbeitsweg',
     profil: 'Zugangs-Profil',
     keinProfil: 'kein Profil',
+    /** Auf der Ebene Profil: welches gilt, wenn weder Projekt noch Sitzung eines wählen. */
+    standardProfil: 'Profil, wenn nichts anderes gewählt ist',
+    profilWaehlen: 'Profil wählen …',
+    alleProfile: 'Erinnerungen, Speichergrenze, die Zahlen des Boards, „Diese Modelle gelten“ und die Sperren stehen hier, gelten aber für alle Profile.',
     profilAbWann: 'Gilt für Befehle des Harness sofort, für Sitzungen ab ihrem nächsten Start.',
     allgemein: 'Allgemein',
     erinnernDateien: 'Erinnern ab so vielen ungesicherten Dateien',
@@ -210,7 +214,7 @@ export const W = {
     gilt: (wert: string, herkunft: string): string => `gilt: ${wert} · ${herkunft}`,
     /** Nach der Wahl eines Modells für eine andere Sitzung (hooks/modell.ts). */
     abWannDort: (sitzung: string): string => `In der Sitzung „${sitzung}“ gilt das spätestens, wenn sie das nächste Mal eine Antwort beendet hat; erst dann liest sie ihre Einstellungen neu.`,
-    nurHarness: 'Die Sperren gelten für den ganzen Harness; darum stehen sie nur auf der Ebene Harness.',
+    nurProfil: 'Die Sperren gelten für alle Profile; darum stehen sie nur auf der Ebene Profil.',
     keinWert: 'kein Wert',
   },
 
@@ -251,10 +255,10 @@ export const W = {
     runden: 'Runden bis zur Rückfrage',
   },
 
-  ebene: { harness: 'Harness', projekt: 'Projekt', sitzung: 'Sitzung' } satisfies Record<Ebene, string>,
+  ebene: { profil: 'Profil', projekt: 'Projekt', sitzung: 'Sitzung' } satisfies Record<Ebene, string>,
   /** Woher ein geltender Wert kommt, als Nachsatz zu „gilt:“. */
   herkunft: {
-    harness: 'vom Harness',
+    profil: (name: string): string => (name === '' ? 'von der Ebene Profil' : `vom Profil ${name}`),
     projekt: (name: string): string => `vom Projekt ${name}`,
     sitzung: (name: string): string => `von der Sitzung ${name}`,
   },

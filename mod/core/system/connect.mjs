@@ -288,7 +288,7 @@ async function profiles(ctx, { accounts, main, offered, open, rootwork, steps })
   let chosen = own.harness?.profil ?? null;
   if (!list.some((profile) => profile.id === chosen)) {
     chosen = (list.find((profile) => main && Object.values(profile.dienste ?? {}).some((entry) => entry?.konto === main.slug)) ?? (list.length === 1 ? list[0] : null))?.id ?? null;
-    if (chosen) steps.push(`Das Zugangs-Profil „${list.find((profile) => profile.id === chosen).name}“ gilt für den ganzen Harness`);
+    if (chosen) steps.push(`Das Zugangs-Profil „${list.find((profile) => profile.id === chosen).name}“ gilt jetzt überall, wo Projekt und Sitzung kein anderes wählen`);
   }
   const active = list.find((profile) => profile.id === chosen);
   // Eine genannte Adresse gilt immer, die des alten Harness nur, solange keine da ist und nur einmal.
@@ -313,8 +313,8 @@ async function takeOld({ harness, person }, fields, { main, offered, taken, poin
   for (const { feld, wert } of fields) {
     // Das Agentenkonto darf nie das Konto des Menschen sein.
     if (feld === "board.agentenkonto" && same(wert, main?.github)) continue;
-    if (fieldOf(feld, "harness")?.person && !person) { points.push(pendingPoint(harness, { feld, wert })); continue; }
-    try { await setField(harness, { ebene: "harness", feld, wert }); taken.push(feld); offered.add(`feld:${feld}`); }
+    if (fieldOf(feld, "profil")?.person && !person) { points.push(pendingPoint(harness, { feld, wert })); continue; }
+    try { await setField(harness, { ebene: "profil", feld, wert, alle: true }); taken.push(feld); offered.add(`feld:${feld}`); }
     catch (error) { notes.push(`Die Einstellung „${feld}“ des alten Harness ließ sich nicht übernehmen: ${error.message}`); }
   }
 }
@@ -323,7 +323,7 @@ async function takeOld({ harness, person }, fields, { main, offered, taken, poin
 async function settingsOf(ctx, { accounts, main, named, offered, steps, takeRest }) {
   const { harness } = ctx;
   // Eine Kennung je Einstellung, gleich woher der Wert kam: Was ein Mensch danach leert, bleibt leer.
-  const set = async (feld, wert, words) => { await setField(harness, { ebene: "harness", feld, wert }); offered.add(`feld:${feld}`); steps.push(words); };
+  const set = async (feld, wert, words) => { await setField(harness, { ebene: "profil", feld, wert }); offered.add(`feld:${feld}`); steps.push(words); };
   if (named.roadmap && stored(readOwn(harness), "roadmap.adresse") !== named.roadmap) await set("roadmap.adresse", named.roadmap, `Adresse der Roadmap eingetragen: ${named.roadmap}`);
   if (named.agentenkonto && stored(readOwn(harness), "board.agentenkonto") !== named.agentenkonto) await set("board.agentenkonto", named.agentenkonto, `Agentenkonto eingetragen: ${named.agentenkonto}`);
 

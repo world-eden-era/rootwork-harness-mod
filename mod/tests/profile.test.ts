@@ -33,7 +33,7 @@ test('Profile: anlegen, umbenennen, ändern und löschen starten ihre Befehle; �
   expect(befehle(w.log)).toEqual(['profil dienst privat rootwork', 'profil dienst privat github --konto firma', 'profil dienst privat vercel --entfernen'].map(mit))
   await ui.press({ key: 'profil-privat-fertig' })
   await ui.press({ key: 'profil-privat-loeschen' })
-  expect(await text(ui)).toContain(W.profile.inBenutzung('Privat', 'den Harness'))
+  expect(await text(ui)).toContain(W.profile.inBenutzung('Privat', 'alles ohne eigene Wahl (Ebene Profil)'))
   await ui.press({ key: 'profil-privat-nein' })
   await ui.press({ key: 'profil-agent-klappe' })
   await ui.press({ key: 'profil-agent-loeschen' })

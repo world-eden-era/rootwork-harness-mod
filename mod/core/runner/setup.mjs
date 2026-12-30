@@ -66,7 +66,7 @@ async function catchUp(job) {
 }
 
 /**
- * Sorgt dafür, dass in den Sitzungen des Projekts kein fremdes Konto gilt. Kommt ein solches Profil vom ganzen Harness, bekommt das Projekt ein eigenes, das nur das Konto des Agenten nennt;
+ * Sorgt dafür, dass in den Sitzungen des Projekts kein fremdes Konto gilt. Kommt ein solches Profil von der Ebene Profil, bekommt das Projekt ein eigenes mit denselben Einstellungen, das nur das Konto des Agenten nennt;
  * was jemand am Projekt selbst gewählt hat, bleibt und ist dann ein Fehler.
  */
 async function placeProfile(job) {
@@ -82,7 +82,9 @@ async function placeProfile(job) {
       own.profile ??= [];
       const free = (n) => !own.profile.some(({ id }) => id === `agent-${slug}${n}`);
       const end = free("") ? "" : `-${Array.from({ length: own.profile.length + 1 }, (_, n) => n + 2).find((n) => free(`-${n}`))}`;
-      chosen = { id: `agent-${slug}${end}`, name: `Agent (${slug})${end.replace("-", " ")}`, dienste: { github: { konto: slug }, claude: { konto: slug } } };
+      // Es ersetzt das bisher geltende Profil nur beim Konto: Was dort eingestellt ist, bleibt für das Projekt.
+      const before = own.profile.find((profile) => profile.id === foreign.id)?.werte;
+      chosen = { id: `agent-${slug}${end}`, name: `Agent (${slug})${end.replace("-", " ")}`, dienste: { github: { konto: slug }, claude: { konto: slug } }, ...(before ? { werte: structuredClone(before) } : {}) };
       own.profile.push(chosen);
     }
     ((own.projekte ??= {})[repo] ??= {}).profil = chosen.id;
@@ -95,7 +97,7 @@ async function placeProfile(job) {
 async function placeAgent({ ctx, out, env, place }) {
   if (value(ctx.settings, "board.agentenkonto")) return;
   const login = ghBenutzerLesen(place.gh) ?? (await githubIdentity(out, env)).login;
-  await setField(ctx.harness, { ebene: "harness", feld: "board.agentenkonto", wert: login });
+  await setField(ctx.harness, { ebene: "profil", feld: "board.agentenkonto", wert: login });
   ctx.reload();
 }
 

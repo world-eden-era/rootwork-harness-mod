@@ -70,7 +70,7 @@ test("Ist noch niemand angemeldet, steht das einmal da, nicht zweimal in anderen
 test("Braucht der Weg eines Projekts super-board und es fehlt dort, nennt die Selbstprüfung alle diese Projekte und den Befehl", async (t) => {
   const { box } = ready(t);
   for (const id of ["zwei", "drei"]) makeRepo(path.join(box.harness, "user-projects", id));
-  const way = (wert, id = null) => setField(box.harness, { ebene: id ? "projekt" : "harness", id, feld: "arbeitsweg", wert });
+  const way = (wert, id = null) => setField(box.harness, { ebene: id ? "projekt" : "profil", id: id ?? "person", feld: "arbeitsweg", wert });
   const found = () => byId(command(box, ["rechner", "pruefen"]).daten.punkte)["super-board"];
   await setField(box.harness, { ebene: "projekt", id: "zwei", feld: "zweigeHochladen", wert: false });
   await way("einfach", "drei");
@@ -78,7 +78,7 @@ test("Braucht der Weg eines Projekts super-board und es fehlt dort, nennt die Se
   assert.equal(found()?.stufe, "hinweis");
   assert.equal(found().satz, "Der Arbeitsweg braucht super-board, und es fehlt noch in 2 Projekten: app, zwei. Dort beginnt kein Lauf, bis es eingerichtet ist.");
   assert.match(found().tun, /software einrichten --projekt app$/u);
-  // Es zählt der Weg, der im Projekt gilt, nicht nur der des ganzen Harness.
+  // Es zählt der Weg, der im Projekt gilt, nicht nur der des Profils.
   await way("einfach");
   assert.equal(found(), undefined);
   await way("erweitert", "drei");

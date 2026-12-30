@@ -1,8 +1,8 @@
 // Die Vorgaben des Harness und die Beschreibung jeder Einstellung. Nichts davon steht noch einmal im Code: Wer eine Schwelle braucht, liest sie mit `value(settings, "speicher.befehle")`.
-// Die Werte je Ebene (Harness, Projekt, Sitzung) stehen in LEVEL_FIELDS; leer (null) heißt: von der Ebene darüber. Alles andere gilt für den ganzen Harness.
+// Die Werte je Ebene (Profil, Projekt, Sitzung) stehen in LEVEL_FIELDS; leer (null) heißt: von der Ebene darüber. Alles andere gilt für alle Profile.
 // `person: true` heißt: Nur ein Mensch ändert es, im Fenster oder in seinem Terminal; eine Sitzung nie (core/guards/settings.mjs hält sie an).
 // Die vier Arbeitswege. „direkt“ erledigt nur Arbeit an einer Karte, die es schon gibt; darum gibt es ihn an der Karte (Etikett weg:direkt) und für eine Sitzung, nie als Vorgabe
-// für ein Projekt oder den Harness.
+// für ein Projekt oder ein Profil.
 export const WAYS = ["direkt", "einfach", "erweitert", "software"];
 export const WAY_NAMES = { direkt: "Direkter Weg", einfach: "Einfacher Weg", erweitert: "Erweiterter Weg", software: "Software-Weg" };
 /** Die Wege, auf denen super-board mit eigenen Agenten ein Board abarbeitet. */
@@ -18,8 +18,8 @@ export const LEVELS = ["aus", "hinweis", "sperre"];
 export const READY = ["weg", "herkunft", "jeder", "person"];
 export const COLUMNS = ["Backlog", "Ready", "Building", "QA", "Review", "Blocked", "Done"];
 
-/** Die Fassung der Einstellungsdatei. 2: Der frühere Weg „direkt“ heißt „einfach“, „allgemein“ heißt „erweitert“ (settings.mjs zieht ältere Dateien nach). */
-export const SETTINGS_VERSION = 2;
+/** Die Fassung der Einstellungsdatei. 2: Der frühere Weg „direkt“ heißt „einfach“, „allgemein“ heißt „erweitert“. 3: Die oberste Ebene ist das Zugangs-Profil (settings.mjs zieht ältere Dateien nach). */
+export const SETTINGS_VERSION = 3;
 
 /** Eine leere Ebene: alles kommt von oben. */
 export const emptyLevel = () => ({
@@ -34,6 +34,7 @@ export const emptyLevel = () => ({
 
 export const defaults = () => ({
   version: SETTINGS_VERSION,
+  // Die Vorgaben der obersten Ebene. `harness.profil` nennt das Zugangs-Profil, das ohne eigene Wahl gilt; in der Datei stehen unter `harness` außerdem die Werte, solange kein Profil gilt.
   harness: {
     arbeitsweg: "erweitert",
     profil: null,
@@ -113,7 +114,7 @@ export const LEVEL_FIELDS = {
   "agenten.bauer.schwer": { art: "modell", text: "Das Modell des Bauers für schwere Karten; für alle anderen gilt sein Modell." },
 };
 
-/** Die Einstellungen, die es einmal für den ganzen Harness gibt. */
+/** Die Einstellungen, die es einmal für alle Profile gibt. */
 export const HARNESS_FIELDS = {
   untergrenzeGb: { art: "zahl", min: 1, max: 64, person: true, text: "So viel Arbeitsspeicher bleibt frei; große Prozesse warten sonst." },
   "sperren.loeschschutz": { werte: LEVELS, person: true, text: "Löschen und Überschreiben auf GitHub nur mit deinem Wort." },

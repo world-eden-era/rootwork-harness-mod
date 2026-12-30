@@ -9,7 +9,7 @@ import { isEnabled, missingFolders } from "../lib/enable.mjs";
 import { comparable, isDirectory, isFile, readJson, writeJson } from "../lib/files.mjs";
 import { someOf } from "../lib/names.mjs";
 import { OLD_CARD_LOCK, oldHarnessActive, projectsDir, runtimeDir } from "../lib/root.mjs";
-import { readSettings, settingsFile, value, withDefaults } from "../lib/settings.mjs";
+import { effective, readSettings, settingsFile, value, withDefaults } from "../lib/settings.mjs";
 import { newRepos } from "../projects/index.mjs";
 import { onlyHere, work } from "../switch/only-here.mjs";
 import { isOldHarness } from "../switch/old.mjs";
@@ -64,7 +64,7 @@ function access({ harness, settings }) {
 
   const active = settings.profile.find((profile) => profile.id === settings.harness.profil) ?? null;
   if (!settings.profile.length) points.push(point("profil-fehlt", "fehler", "Es gibt noch kein Zugangs-Profil. Es sagt, welches Konto je Dienst gilt.", main ? command("rechner", "anschliessen") : "Es entsteht von selbst, sobald du angemeldet bist."));
-  else if (!active) points.push(point("profil-wahl", "fehler", "Für den Harness ist kein Zugangs-Profil gewählt.", command("einstellung", "setzen", "--feld", "profil", "--wert", settings.profile.length === 1 ? settings.profile[0].id : "<Kennung>")));
+  else if (!active) points.push(point("profil-wahl", "fehler", "Auf der Ebene Profil ist noch kein Zugangs-Profil gewählt.", command("einstellung", "setzen", "--feld", "profil", "--wert", settings.profile.length === 1 ? settings.profile[0].id : "<Kennung>")));
   else {
     points.push(...missingLogins(harness, accounts, active));
     if (!active.dienste?.rootwork?.adresse) points.push(point("rootwork-adresse", "hinweis", "Die Adresse von Rootwork fehlt.", command("rechner", "anschliessen", "--rootwork", "<Adresse>")));
@@ -72,7 +72,10 @@ function access({ harness, settings }) {
 
   const agent = String(settings.board.agentenkonto ?? "").trim();
   const own = accounts.konten.find((account) => account.slug === active?.dienste?.github?.konto)?.github ?? main?.github ?? null;
-  const onBoard = [["der ganze Harness", settings.harness.arbeitsweg], ...Object.entries(settings.projekte).map(([id, level]) => [`das Projekt ${id}`, level.arbeitsweg])].filter(([, way]) => BOARD_WAYS.includes(way)).map(([name]) => name);
+  // Oben zählen die Profile, die irgendwo gewählt sind; ohne gewähltes Profil die Werte ohne Profil.
+  const chosen = [settings.harness.profil, ...Object.values(settings.projekte).map((level) => level.profil)];
+  const above = [...(settings.profile.some((profile) => profile.id === settings.harness.profil) ? [] : [["die Ebene Profil", settings.harness.arbeitsweg]]), ...settings.profile.filter((profile) => chosen.includes(profile.id)).map((profile) => [`das Profil ${profile.name}`, profile.werte.arbeitsweg])];
+  const onBoard = [...above, ...Object.entries(settings.projekte).map(([id, level]) => [`das Projekt ${id}`, level.arbeitsweg])].filter(([, way]) => BOARD_WAYS.includes(way)).map(([name]) => name);
   const stufe = onBoard.length ? "fehler" : "hinweis";
   const why = onBoard.length ? ` Der eingestellte Arbeitsweg braucht es (${onBoard.join(", ")}).` : "";
   // Arbeitet hier nur ein Agent, wie auf einem Firmenrechner, ist sein eigenes Konto das richtige.
@@ -120,7 +123,7 @@ const READY_MEANS = {
 };
 /** „ready“ übernahm der Harness früher aus dem alten, ohne zu sagen, was es bewirkt. Der Wert bleibt, bis ein Mensch ihn ändert. */
 function takenReady({ harness, settings }) {
-  const words = READY_MEANS[settings.harness.ready];
+  const words = READY_MEANS[effective(settings, {}, "ready").wert];
   try { if (!words || !cameFromOld(harness, "ready")) return []; } catch { return []; /* die kaputte Datei ist schon ein eigener Punkt */ }
   return [point("ready-uebernommen", "hinweis", `${words} Diese Einstellung („ready“) kam ursprünglich aus dem alten Harness. Sonst gilt hier: Nach Ready ziehst du die Karte selbst, nur auf dem einfachen Weg genügt dein Auftrag im Chat.`, ownCommand(harness, ["einstellung", "setzen", "--feld", "ready", "--wert", "weg"]))];
 }

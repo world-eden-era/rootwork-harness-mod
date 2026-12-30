@@ -10,7 +10,7 @@ import type { ImportArbeit, KartenStand, Lauf, ListenAnsicht, Lokal, Oeffnung, P
 // Ändert sich die Form eines Wertes, wird die Kennung hochgezählt: eine frühere Fassung gespeicherter Werte gilt dann als nicht vorhanden.
 const lokalAtom = atom({ plugin: 'rootwork-harness', key: 'lokal' } as const, null as Lokal | null, { shape: 'lokal-2' })
 const kartenAtom = atom({ plugin: 'rootwork-harness', key: 'karten' } as const, null as KartenStand | null, { shape: 'karten-2' })
-const wahlAtom = atom({ plugin: 'rootwork-harness', key: 'wahl' } as const, { ebene: 'harness', projekt: '', sitzung: '' } as Wahl, { shape: 'wahl-2' })
+const wahlAtom = atom({ plugin: 'rootwork-harness', key: 'wahl' } as const, { ebene: 'profil', projekt: '', sitzung: '', profil: '' } as Wahl, { shape: 'wahl-3' })
 // Je Projekt, ob es ein Board hat; ein Projekt ohne Eintrag ist noch nicht nachgesehen.
 const boardsAtom = atom({ plugin: 'rootwork-harness', key: 'boards' } as const, {} as Record<string, boolean>)
 // Je Projekt der Satz, ob beim Hochladen eines Zweigs Prüfläufe starten.

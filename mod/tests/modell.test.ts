@@ -74,7 +74,7 @@ test('Modell: das Fenster sagt, welche Wahl für die eigene Sitzung gilt, auch a
   const satz = 'auf dem einfachen und dem direkten Weg ist das der Orchestrator'
   expect(await text(ui)).toContain(satz)
   w.stand.lokal.werte.modellEinsetzen = 'alle'
-  await ui.press({ key: 'ebene-harness' })
+  await ui.press({ key: 'ebene-profil' })
   await ui.select({ key: 'agenten-einsatz-wahl', value: 'alle' })
   expect(await text(ui)).toContain(satz)
   expect(await text(ui)).not.toContain('bleibt deine Wahl in Claude')
@@ -83,7 +83,7 @@ test('Modell: das Fenster sagt, welche Wahl für die eigene Sitzung gilt, auch a
 
 test('Modell: vor der ersten Antwort nennt die Leiste das Modell, das in Claude gewählt ist, nicht das aus den Einstellungen', async ($, on) => {
   const lokal = kopie(LOKAL)
-  lokal.werte.harness.agenten.bauer = { ...lokal.werte.harness.agenten.bauer, modell: 'claude-opus' }
+  lokal.werte.profile[0]!.werte.agenten.bauer = { ...lokal.werte.profile[0]!.werte.agenten.bauer, modell: 'claude-opus' }
   await starte($, on, { lokal })
   const leiste = await mountLeiste($, 'desktop')
   expect(textZeilen(await leiste.drawn())).toContain('Sonnet')

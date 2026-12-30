@@ -1,11 +1,11 @@
-// Der Reiter „Einstellungen“: Arbeitsweg, Zugangs-Profil, Board und je Agententyp Modell und Aufwand gelten auf drei Ebenen, Harness, Projekt und Sitzung; was auf einer Ebene leer bleibt,
-// kommt von der Ebene darüber (Owner 17.12.2026: „Es wird immer aus der darüber Ebene gelesen und es ist trotzdem alles variabel für mich.“). Oben der Umschalter „Gilt für: Harness | Projekt |
-// Sitzung“ (Owner 18.12.2026: „Umschalter oben (Empfehlung)“), darunter jede Einstellung genau einmal für die gewählte Ebene. Auf Projekt und Sitzung gibt es ein Wahlfeld mit der Liste,
-// vorbelegt mit dem Projekt und der Sitzung des offenen Fensters (Owner 18.12.2026: „A, aber mit B als Vorauswahl selbstverständlich!“). Gibt es dort keines, sagt der Reiter das und zeigt keine
+// Der Reiter „Einstellungen“: Arbeitsweg, Zugangs-Profil, Board und je Agententyp Modell und Aufwand gelten auf drei Ebenen, Profil, Projekt und Sitzung; was auf einer Ebene leer bleibt,
+// kommt von der Ebene darüber (Owner 17.12.2026: „Es wird immer aus der darüber Ebene gelesen und es ist trotzdem alles variabel für mich.“). Oben der Umschalter „Gilt für: Profil | Projekt |
+// Sitzung“ (Owner 18.12.2026: „Umschalter oben (Empfehlung)“), darunter jede Einstellung genau einmal für die gewählte Ebene. Auf jeder Ebene gibt es ein Wahlfeld mit der Liste,
+// vorbelegt mit dem Profil, dem Projekt und der Sitzung des offenen Fensters (Owner 18.12.2026: „A, aber mit B als Vorauswahl selbstverständlich!“). Gibt es dort keines, sagt der Reiter das und zeigt keine
 // Werte eines anderen. Ein leeres Feld heißt „von oben: …“ und zeigt, was es erbt; darunter steht klein und grau, was gilt und woher. Jede Wahl schreibt sofort `harness einstellung setzen`.
 // Aufbau nach dem Raster (raster.tsx; Owner 19.12.2026: „in so einem riesen Fenster wie Sperren, so eine lange Liste, vielleicht nochmal da drinne, das in eigene grau hinterlegte Felder
 // nochmal zu legen“): Abschnitte über die ganze Breite, jeder mit Titel, darin die Einstellungen als graue Felder, je nach Breite zu zweit, dritt oder viert nebeneinander. Die Sperren gelten für
-// den ganzen Harness und stehen nur auf der Ebene Harness; wer eine der vier Sperren nach außen abschwächt, drückt ein zweites Mal.
+// alle Profile und stehen nur auf der Ebene Profil; wer eine der vier Sperren nach außen abschwächt, drückt ein zweites Mal.
 import type { EngineInterface, RenderChildren, RenderInput } from 'claude-code'
 
 import type { Agententyp, Aufwand, Ebene, Lokal, ModellEinsetzen, Ready, Schwere, Sitzung, Spalte, SperrenName, Stufe, Wahl, Weg } from '../types'
@@ -25,9 +25,9 @@ import { aendereWahl, leseBoards, leseSperreWartet, leseWahl, leseZweigeSaetze, 
 const ERBT = '__erbt__'
 /** Der Wert eines Wahlfeldes für Projekt oder Sitzung, solange keines gewählt ist. */
 const KEINES = '__keines__'
-const EBENEN: readonly Ebene[] = ['harness', 'projekt', 'sitzung']
+const EBENEN: readonly Ebene[] = ['profil', 'projekt', 'sitzung']
 /** Der direkte Weg braucht eine Karte, die es schon gibt; darum ist er nur für eine Sitzung wählbar, sonst steht er als Etikett an der Karte. */
-const WEGE: Record<Ebene, readonly Weg[]> = { harness: ['einfach', 'erweitert', 'software'], projekt: ['einfach', 'erweitert', 'software'], sitzung: ['direkt', 'einfach', 'erweitert', 'software'] }
+const WEGE: Record<Ebene, readonly Weg[]> = { profil: ['einfach', 'erweitert', 'software'], projekt: ['einfach', 'erweitert', 'software'], sitzung: ['direkt', 'einfach', 'erweitert', 'software'] }
 const READY: readonly Ready[] = ['weg', 'herkunft', 'jeder', 'person']
 const SPALTEN: readonly Spalte[] = ['Backlog', 'Ready', 'Building', 'QA', 'Review', 'Blocked', 'Done']
 /** Aus diesen Spalten nimmt der Schritt nach Ready nichts Laufendes und nichts Fertiges zurück. */
@@ -41,11 +41,11 @@ const SPERREN: readonly SperrenName[] = ['loeschschutz', 'zugangsdaten', 'datens
 /** Die vier Sperren nach außen. */
 const NACH_AUSSEN: readonly SperrenName[] = ['loeschschutz', 'zugangsdaten', 'datenschutz', 'freigabe']
 
-/** Woher ein geltender Wert kommt, als Nachsatz: „hier eingestellt“ oder „vom Harness“, „vom Projekt …“, „von der Sitzung …“. */
+/** Woher ein geltender Wert kommt, als Nachsatz: „hier eingestellt“ oder „vom Profil …“, „vom Projekt …“, „von der Sitzung …“. */
 function herkunftText(g: Geltend<unknown>, ziel: Ziel): string {
   if (g.ebene === null) return W.einstellungen.keinWert
   if (g.ebene === ziel.ebene) return W.einstellungen.giltHier
-  if (g.ebene === 'harness') return W.herkunft.harness
+  if (g.ebene === 'profil') return W.herkunft.profil(g.name ?? '')
   return g.ebene === 'projekt' ? W.herkunft.projekt(g.name ?? '') : W.herkunft.sitzung(g.name ?? '')
 }
 
@@ -58,7 +58,7 @@ export function sitzungsName(s: Sitzung): string {
   return [s.name, karte, s.projekt, W.agent[s.agententyp], s.seit == null ? null : W.einstellungen.seit(zeitpunkt(s.seit))].filter(Boolean).join(' · ')
 }
 
-/** Speichert eine Zahl des ganzen Harness, aber nur eine ganze im erlaubten Bereich; sonst sagt das Fenster, was geht, und nichts ändert sich. */
+/** Speichert eine Zahl, die für alle Profile gilt, aber nur eine ganze im erlaubten Bereich; sonst sagt das Fenster, was geht, und nichts ändert sich. */
 async function setzeZahl($: EngineInterface, feld: string, name: string, eingabe: string, grenze: { von: number; bis: number } | undefined): Promise<void> {
   const text = eingabe.trim()
   if (grenze !== undefined && (!/^\d+$/.test(text) || Number(text) < grenze.von || Number(text) > grenze.bis)) await setzeMeldung($, W.einstellungen.keineGanzeZahl(text, name, grenze.von, grenze.bis))
@@ -87,9 +87,9 @@ async function bestaetigeSperre($: EngineInterface): Promise<void> {
  */
 async function waehleWeg($: EngineInterface, ziel: Ziel, projekt: string | null, wert: string | null): Promise<void> {
   const antwort = await einstellen($, ziel, 'arbeitsweg', wert)
-  // Bei „von oben“ nennt der Befehl den Weg, der danach gilt. Beim ganzen Harness steht in seinem Satz, in welchen Projekten super-board fehlt.
+  // Bei „von oben“ nennt der Befehl den Weg, der danach gilt. Auf der Ebene Profil steht in seinem Satz, in welchen Projekten super-board fehlt.
   const gilt = wert ?? (antwort.daten as { wert?: string } | undefined)?.wert
-  if (antwort.ok && (gilt === 'erweitert' || gilt === 'software') && ziel.ebene !== 'harness' && projekt !== null) await aendern($, ['software', 'einrichten', '--projekt', projekt], 'softwareSek')
+  if (antwort.ok && (gilt === 'erweitert' || gilt === 'software') && ziel.ebene !== 'profil' && projekt !== null) await aendern($, ['software', 'einrichten', '--projekt', projekt], 'softwareSek')
   // Gilt jetzt der Software-Weg, gehört zu „Zweige hochladen“ der Satz zu den Prüfläufen.
   await pruefeBoard($)
 }
@@ -101,7 +101,7 @@ async function waehleAgent($: EngineInterface, lokal: Lokal, ziel: Ziel, typ: Ag
   if (antwort.ok && dort !== null) await setzeMeldung($, `${antwort.satz} ${W.einstellungen.abWannDort(dort.name)}`)
 }
 
-/** Eine andere Ebene, ein anderes Projekt oder eine andere Sitzung; ob deren Projekt ein Board hat, wird danach nachgesehen. */
+/** Eine andere Ebene, ein anderes Profil, Projekt oder eine andere Sitzung; ob deren Projekt ein Board hat, wird danach nachgesehen. */
 async function waehleZiel($: EngineInterface, teil: Partial<Wahl>): Promise<void> {
   await aendereWahl($, teil)
   $.clock.after(0, () => pruefeBoard($))
@@ -116,7 +116,7 @@ export async function zeichneEinstellungen($: EngineInterface, e: RenderInput<'P
   const { werte } = lokal
   const wahl = await leseWahl($)
   const ziel = zielDerWahl(lokal, wahl)
-  const hoch = ziel.ebene !== 'harness'
+  const hoch = ziel.ebene !== 'profil'
   const hier = eigene(lokal, ziel)
   const klein = { size: SCHRIFT.klein, dimColor: true } as const
   const breite = fensterBreite(e)
@@ -172,7 +172,7 @@ export async function zeichneEinstellungen($: EngineInterface, e: RenderInput<'P
     ])
   }
 
-  // Der Umschalter der Ebene und das Wahlfeld daneben (Projekt oder Sitzung): zwei schmale Blöcke, die nebeneinander stehen, wenn das Fenster breit genug ist.
+  // Der Umschalter der Ebene und das Wahlfeld daneben (Profil, Projekt oder Sitzung): zwei schmale Blöcke, die nebeneinander stehen, wenn das Fenster breit genug ist.
   const ebenenLeiste: RasterEintrag[] = [
     {
       key: 'ebenen',
@@ -186,17 +186,18 @@ export async function zeichneEinstellungen($: EngineInterface, e: RenderInput<'P
       ),
     },
   ]
-  /** Das Wahlfeld für Projekt oder Sitzung; es steht nur da, wenn es etwas zu wählen gibt. */
-  const zielWahl = (art: 'projekt' | 'sitzung', wert: string, leer: string, zurWahl: { value: string; label: string }[]): void => {
+  /** Das Wahlfeld für Profil, Projekt oder Sitzung; es steht nur da, wenn es etwas zu wählen gibt. */
+  const zielWahl = (art: 'profil' | 'projekt' | 'sitzung', wert: string, leer: string, zurWahl: { value: string; label: string }[]): void => {
     if (zurWahl.length === 0) return
     ebenenLeiste.push({
       key: `wahl-${art}-block`,
       baue: () =>
-        auswahl(`wahl-${art}`, W.einstellungen[art], [...(wert === '' ? [{ value: KEINES, label: leer }] : []), ...zurWahl], wert === '' ? KEINES : wert, neu =>
+        auswahl(`wahl-${art}`, W.ebene[art], [...(wert === '' ? [{ value: KEINES, label: leer }] : []), ...zurWahl], wert === '' ? KEINES : wert, neu =>
           neu === KEINES ? undefined : waehleZiel($, { [art]: neu }),
         ),
     })
   }
+  if (ziel.ebene === 'profil') zielWahl('profil', ziel.profil ?? '', W.einstellungen.profilWaehlen, lokal.profile.map(p => ({ value: p.id, label: p.name })))
   if (ziel.ebene === 'projekt') zielWahl('projekt', ziel.projekt, W.einstellungen.projektWaehlen, lokal.projekte.map(p => ({ value: p.id, label: p.name })))
   if (ziel.ebene === 'sitzung') zielWahl('sitzung', ziel.sitzung, W.einstellungen.sitzungWaehlen, lokal.sitzungen.map(s => ({ value: s.id, label: sitzungsName(s) })))
   const umschalter = zeichneRaster($, e, 'einst-ebene', breite, MIN_BREITE.leiste, ebenenLeiste)
@@ -223,7 +224,7 @@ export async function zeichneEinstellungen($: EngineInterface, e: RenderInput<'P
     )
   }
 
-  // „Allgemein“: Arbeitsweg und Zugangs-Profil auf jeder Ebene, die Schwellen der Erinnerungen nur auf dem Harness.
+  // „Allgemein“: Arbeitsweg und Zugangs-Profil auf jeder Ebene, die Schwellen der Erinnerungen nur auf der Ebene Profil.
   const allgemein: RasterEintrag[] = [
     feld('einst-arbeitsweg', () => [
       auswahl(
@@ -241,7 +242,7 @@ export async function zeichneEinstellungen($: EngineInterface, e: RenderInput<'P
     feld('einst-profil', () => [
       auswahl(
         'einst-profil-wahl',
-        W.einstellungen.profil,
+        hoch ? W.einstellungen.profil : W.einstellungen.standardProfil,
         [
           { value: ERBT, label: hoch ? W.einstellungen.erbtVon(profilName(profilOben.wert)) : W.einstellungen.keinProfil },
           ...lokal.profile.map(p => ({ value: p.id, label: p.name })),
@@ -289,7 +290,7 @@ export async function zeichneEinstellungen($: EngineInterface, e: RenderInput<'P
     ]),
   )
 
-  // „Board“: wer nach Ready zieht, aus welchen Spalten, das Ja zum Hochladen von Zweigen und, für den ganzen Harness, die Zahlen des Boards.
+  // „Board“: wer nach Ready zieht, aus welchen Spalten, das Ja zum Hochladen von Zweigen und, für alle Profile, die Zahlen des Boards.
   const readyGilt = geltend<Ready>(lokal, ziel, x => x.ready)
   const readyOben = vonOben<Ready>(lokal, ziel, x => x.ready)
   const spaltenGilt = geltend<Spalte[]>(lokal, ziel, x => x.readyAus)
@@ -406,7 +407,7 @@ export async function zeichneEinstellungen($: EngineInterface, e: RenderInput<'P
         ]),
   ]
 
-  // „Agententypen“: wo diese Modelle gelten (nur Ebene Harness wählbar), dann je Typ ein Feld mit Modell und Aufwand; der Bauer hat dazu ein Modell für leichte und eines für schwere Karten.
+  // „Agententypen“: wo diese Modelle gelten (nur auf der Ebene Profil wählbar), dann je Typ ein Feld mit Modell und Aufwand; der Bauer hat dazu ein Modell für leichte und eines für schwere Karten.
   const modelle = lokal.modelle.map(m => ({ value: m.wert, label: m.name }))
   // Der Typ, als der die gewählte Sitzung selbst läuft: Ohne eigene Wahl gilt für sie, was in Claude gewählt ist (hooks/modell.ts).
   const selbst = ziel.ebene === 'sitzung' && werte.modellEinsetzen !== 'alle' ? modellTyp(lokal.sitzungen.find(s => s.id === ziel.sitzung)?.agententyp ?? 'orchestrator') : null
@@ -497,7 +498,7 @@ export async function zeichneEinstellungen($: EngineInterface, e: RenderInput<'P
     ...typen,
   ]
 
-  // „Sperren“ (nur Ebene Harness): je Sperre ein Feld mit der Stufe und dem Satz, was sie hält; darunter die Nachfrage beim Abschwächen.
+  // „Sperren“ (nur Ebene Profil): je Sperre ein Feld mit der Stufe und dem Satz, was sie hält; darunter die Nachfrage beim Abschwächen.
   const wartet = await leseSperreWartet($)
   const sperren: RasterEintrag[] = SPERREN.map(s =>
     feld(`sperre-${s}`, platz => [
@@ -534,13 +535,18 @@ export async function zeichneEinstellungen($: EngineInterface, e: RenderInput<'P
   return (
     <Box key="einstellungen" flexDirection="column" gap={ABSTAND.block}>
       {umschalter}
+      {!hoch && lokal.profile.length > 1 && (
+        <Text key="einst-alle-profile" {...klein} wrap="wrap">
+          {W.einstellungen.alleProfile}
+        </Text>
+      )}
       {abschnitt('einst-allgemein', 'einstellungen', W.einstellungen.allgemein, 'allgemein-raster', allgemein)}
       {abschnitt('einst-zugaenge', 'profile', W.einstellungen.zugaenge(profil?.name ?? W.einstellungen.keinProfil), 'zugaenge-raster', zugangsFelder, zugaenge.mehr)}
       {abschnitt('einst-board', 'board', W.board.titel, 'board-raster', board)}
       {abschnitt('einst-agenten', 'agenten', W.einstellungen.agenten, 'agenten-raster', agenten)}
       {hoch ? (
         <Text key="einst-sperren-hinweis" {...klein} wrap="wrap">
-          {W.einstellungen.nurHarness}
+          {W.einstellungen.nurProfil}
         </Text>
       ) : (
         abschnitt('einst-sperren', 'sperren', W.einstellungen.sperren, 'sperren-raster', sperren)

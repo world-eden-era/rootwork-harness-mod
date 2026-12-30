@@ -1,5 +1,5 @@
 // Zugangs-Profile: eine benannte Liste, die je Dienst sagt, welches Konto gilt. Die Anmeldungen bleiben in den Konten-Ordnern, niemand meldet sich neu an.
-// profile: [{ id, name, dienste: { github: { konto }, rootwork: { adresse } } }]; welches Profil gilt, steht als `profil` auf Harness, Projekt oder Sitzung.
+// profile: [{ id, name, dienste: { github: { konto }, rootwork: { adresse } } }]; welches Profil gilt, steht als `profil` auf der Ebene Profil, am Projekt oder an der Sitzung.
 import fs from "node:fs";
 import path from "node:path";
 import { baldigerAblauf } from "../accounts/ablauf.mjs";
@@ -13,7 +13,7 @@ import { effective } from "../lib/settings.mjs";
 
 const SLUG = /^[a-z0-9](?:[a-z0-9_-]{0,38}[a-z0-9])?$/u;
 
-/** Das geltende Zugangs-Profil (Sitzung vor Projekt vor Harness) oder null. */
+/** Das geltende Zugangs-Profil (Sitzung vor Projekt vor der Wahl auf der Ebene Profil) oder null. */
 export function profileFor(ctx, target = { sitzung: ctx.session, projekt: ctx.project }) {
   const id = effective(ctx.settings, target, "profil").wert;
   return ctx.settings.profile.find((profile) => profile.id === id) ?? null;

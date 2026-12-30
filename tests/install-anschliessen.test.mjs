@@ -46,7 +46,7 @@ test("Einrichten schließt Anmeldungen an, legt Profil und Git-Angaben an und ü
 
   const own = settingsOf(box);
   assert.equal(own.harness.profil, "person");
-  assert.deepEqual(own.profile, [{ id: "person", name: "Person", dienste: { github: { konto: "person" }, claude: { konto: "person" }, rootwork: { adresse: "https://rootwork.example.invalid" } } }]);
+  assert.deepEqual(own.profile, [{ id: "person", name: "Person", dienste: { github: { konto: "person" }, claude: { konto: "person" }, rootwork: { adresse: "https://rootwork.example.invalid" } }, werte: { arbeitsweg: "einfach" } }]);
   assert.equal(own.board.agentenkonto, "agent-konto");
   assert.equal(own.roadmap.adresse, "https://roadmap.example.invalid/a");
   assert.equal(own.harness.arbeitsweg, "einfach", "der Weg, den der Mensch zuletzt gewählt hat");
@@ -138,9 +138,10 @@ test("„ready“ aus einem alten Harness daneben kommt nicht mit; der Satz dazu
   assert.ok(first.daten.hinweise.some((note) => note.includes(`${box.harness.replaceAll("\\", "/")}/.rootwork-harness/plugin/rootwork-harness/core/cli.mjs" einstellung setzen --feld ready`)), JSON.stringify(first.daten.hinweise));
   assert.equal(installer(box, ["install"]).daten.hinweise.some((note) => note.includes("„ready“")), false);
 
-  // So hat es die vorige Fassung hinterlassen.
+  // So hat es die vorige Fassung hinterlassen: Fassung 2, die Werte unter „harness“, die Profile ohne eigene.
   const settings = path.join(box.harness, ".rootwork-harness", "settings.json"); const memory = path.join(box.harness, "runtime", "harness", "anschluss.json");
-  write(settings, { ...read(settings), harness: { ...read(settings).harness, ready: "jeder" } });
+  const left = read(settings);
+  write(settings, { ...left, version: 2, harness: { ...left.harness, ready: "jeder" }, profile: left.profile.map(({ werte, ...profile }) => profile) });
   write(memory, { ...read(memory), angeboten: [...read(memory).angeboten, "feld:ready"].sort() });
   assert.equal(installer(box, ["install"]).ok, true);
   assert.equal(settingsOf(box).harness.ready, "jeder", "Schon Übernommenes fasst niemand an");
@@ -185,7 +186,7 @@ test("Was ein Mensch danach ändert oder herausnimmt, kommt beim nächsten Einri
   const again = installer(box, ["install"]);
   assert.equal(again.daten.geaendert, false, again.satz);
   const own = settingsOf(box);
-  assert.equal(own.harness.arbeitsweg, "erweitert");
+  assert.equal(own.profile[0].werte.arbeitsweg, "erweitert");
   assert.equal(own.roadmap.adresse, "https://neu.example.invalid");
   assert.equal(own.board?.agentenkonto || "", "");
   assert.ok(ids(errors(again.daten.fehlt)).includes("agentenkonto"), "Der erweiterte Weg braucht es, also fehlt es jetzt als Fehler");
@@ -195,13 +196,13 @@ test("In einer Sitzung von Claude wird nur genannt, was ein Mensch einstellt, mi
   const { box } = complete(t);
   const answer = installer({ ...box, env: { ...box.env, CLAUDECODE: "1" } }, ["install"]);
   assert.equal(answer.ok, true, answer.satz);
-  assert.equal(settingsOf(box).harness?.arbeitsweg, undefined);
+  assert.equal(settingsOf(box).profile[0].werte?.arbeitsweg, undefined);
   const open = answer.daten.fehlt.find((entry) => entry.id === "alt-arbeitsweg");
   assert.match(open.tun, /einstellung setzen --feld arbeitsweg --wert einfach$/u);
   // Im eigenen Terminal des Menschen läuft der Befehl so, wie er dasteht; danach ist der Punkt weg.
   const ran = spawnSync(open.tun, { shell: true, cwd: box.base, env: box.env, encoding: "utf8" });
   assert.equal(ran.status, 0, ran.stderr);
-  assert.equal(settingsOf(box).harness.arbeitsweg, "einfach");
+  assert.equal(settingsOf(box).profile[0].werte.arbeitsweg, "einfach");
   assert.equal(ids(installer(box, ["doctor"]).daten.punkte).includes("alt-arbeitsweg"), false);
 });
 

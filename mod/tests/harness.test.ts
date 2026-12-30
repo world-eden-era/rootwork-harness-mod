@@ -14,7 +14,7 @@ test('Harness: der Schalter der Aktualisierung und die Roadmap beim Projekt der 
   await zuReiter(ui, 'harness')
   await w.warte()
   await ui.select({ key: 'harness-aktualisierung', value: 'automatisch' })
-  expect(befehle(w.log)).toEqual([mit('einstellung setzen --feld aktualisierung --wert automatisch --ebene harness')])
+  expect(befehle(w.log)).toEqual([mit('einstellung setzen --feld aktualisierung --wert automatisch --ebene profil')])
   await ui.press({ key: 'harness-roadmap-oeffnen' })
   expect(befehle(w.log)).toEqual([mit('roadmap zeigen --projekt rootwork-harness-mod')])
   expect(rufe(w.log)).toEqual(browserRufe(ansicht(['--projekt', 'rootwork-harness-mod'])))

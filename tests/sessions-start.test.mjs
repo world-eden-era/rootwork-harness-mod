@@ -72,7 +72,7 @@ test("Nicht gefragt wird in Untersitzungen, Agenten, Läufen ohne Bedienung und 
   s.env.CLAUDE_CODE_SESSION_ATTENDED = "0";
   assert.doesNotMatch(s.start({ session_id: "s-4" }) + s.say({ session_id: "s-4", prompt: "Hallo" }), /AskUserQuestion/u);
   delete s.env.CLAUDE_CODE_SESSION_ATTENDED;
-  await setField(s.harness, { ebene: "harness", feld: "startfrage", wert: false });
+  await setField(s.harness, { ebene: "profil", feld: "startfrage", wert: false });
   assert.doesNotMatch(s.start({ session_id: "s-5" }) + s.say({ session_id: "s-5", prompt: "Hallo" }), /AskUserQuestion/u);
 });
 
@@ -152,7 +152,7 @@ test("Eine Sitzung des Menschen erfährt mit der ersten Nachricht und nach dem Z
     assert.ok(has(said, role("orchestrator")));
     assert.doesNotMatch(said, /^name: orchestrator/mu, "ohne den Kopf der Datei");
   }
-  await setField(s.harness, { ebene: "harness", feld: "arbeitsweg", wert: "einfach" });
+  await setField(s.harness, { ebene: "profil", feld: "arbeitsweg", wert: "einfach" });
   s.start({ session_id: "s-2" });
   for (const said of [s.say({ session_id: "s-2", prompt: "Hallo" }), s.start({ source: "compact" })]) assert.ok(has(said, roleText("sitzung")));
   assert.match(roleText("sitzung"), /Karte zuerst.*einfachen Weg.*direkten Weg/su);
@@ -432,6 +432,6 @@ test("Das Konzept des Projekts wird genannt, wenn es eins gibt, auch nach der Wa
   s.start();
   await s.choose("bestehend", "alpha");
   assert.match(s.say({ prompt: "Weiter" }), /Das Konzept des Projekts alpha steht in/u);
-  await setField(s.harness, { ebene: "harness", feld: "regeln.konzept", wert: "PLAN.md" });
+  await setField(s.harness, { ebene: "profil", feld: "regeln.konzept", wert: "PLAN.md" });
   assert.doesNotMatch(s.start({}, s.dir), /Das Konzept/u);
 });
