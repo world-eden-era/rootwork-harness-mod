@@ -19,8 +19,9 @@ const OUTWARD = /^(Bash|PowerShell|Monitor|mcp__.*)$/u;
 const START = /^(Agent|Task|mcp__ccd_session__start_session)$/u;
 export const HANDLERS = {
   SessionStart: [
-    { file: "profiles/session-start.mjs", beside: true },
+    // Zuerst: Ein Seitenchat erbt hier sein Projekt, und dessen Zugangs-Profil gilt dann schon beim Start.
     { file: "sessions/session-start.mjs", beside: true },
+    { file: "profiles/session-start.mjs", beside: true },
     { file: "rules/session-start.mjs" },
     { file: "repo/session-start.mjs" },
     { file: "update/session-start.mjs", beside: true },

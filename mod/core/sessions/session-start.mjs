@@ -1,6 +1,6 @@
 // SessionStart: die Sitzung merken, ihre Einstellungen als benutzt markieren und Merker und Einstellungen wegräumen, die länger als `sitzungenTage` unbenutzt sind.
 import { readOwn, updateOwn } from "../lib/settings.mjs";
-import { settle } from "./kind.mjs";
+import { inherit, settle } from "./kind.mjs";
 import * as store from "./store.mjs";
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -24,6 +24,8 @@ async function cleanUp(ctx, id) {
 export async function handle(input, ctx) {
   const id = input.session_id;
   if (!id) return null;
+  // Vor dem Merker und vor dem Aufräumen: Er soll das übernommene Projekt nennen, und die Vorlage soll noch stehen.
+  await inherit(ctx, input.transcript_path);
   const record = await store.update(ctx.harness, id, (entry) => {
     store.describe(entry, input, ctx);
     entry.agentType = input.agent_type ?? entry.agentType;
