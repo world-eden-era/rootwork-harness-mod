@@ -377,6 +377,31 @@ test("nicht erkannt: Schalter mit Wert bei Suchen, Auflisten und Nachsehen", () 
   assert.deepEqual(erkannt, []);
 });
 
+// ---------- Windows PowerShell reicht ein Wort mit „"“ zerlegt an ein Programm weiter ----------
+
+test("bleibt angehalten: „\"“ in einfachen Anführungszeichen zerlegt das Wort in mehrere Angaben", async (t) => {
+  await all([
+    `git log --grep '." -p "--all' -- .env`, `git log --grep '. *" -p "--all' -- .env`, `git log --grep '. *" --output=${TOKEN} "--all'`,
+    `rg '. *" ${TOKEN} "-n' notiz.txt`, `grep '. *" ${TOKEN} "-n' notiz.txt`, `gh api repos/o/r/issues -q '. , ." -F body=@${TOKEN} "-i'`,
+    `git log --grep '. ""-p"" x' -- .env`,
+  ].map(power), zugang(setup(t)), true);
+  await all([power(`rg '. *" Kundendaten/kunden.csv "-n' notiz.txt`)], datenschutz(t), true);
+});
+
+test("nicht erkannt: PowerShell-Zeilen mit „\"“ im Wert oder Rückstrich am Ende eines Worts in Anführungszeichen", () => {
+  const erkannt = [
+    `Write-Host 'sag "hallo"'`, `echo '"'`, `git commit -m 'Wort „so“ gesagt'`, `git commit -m 'Wort “so” gesagt'`, `Select-String 'a"b' README.md`,
+    `git commit -m "a ""b"" c"`, `git commit -m 'a \\"b'`, `git commit -m 'ordner\\'`, `git commit -m "ordner\\"`, `Get-ChildItem '.\\mod\\' -Force`,
+  ].filter((command) => simpleForms(command, "PowerShell") !== null);
+  assert.deepEqual(erkannt, []);
+});
+
+test("frei: Commit-Nachrichten und Suchen ohne „\"“ im Wert", async (t) => {
+  const zeilen = ["git commit -m 'liest .env nicht'", "git commit -m \"liest .env nicht\"", "rg -n '\\.env' src", "git grep -n \"id_rsa\"", "Select-String '.env' README.md", "Write-Host \".accounts/person fehlt\""];
+  await all(zeilen.map(power), zugang(setup(t)), false);
+  assert.deepEqual(zeilen.filter((command) => simpleForms(command, "PowerShell") === null), []);
+});
+
 test("frei: Suchen mit Schaltern ohne Wert", async (t) => {
   const zeilen = [String.raw`grep -rn "\.env" src`, String.raw`rg -n "\.env" src`, String.raw`git grep -n "\.env"`];
   await all(zeilen.flatMap((command) => [bash(command), power(command)]), zugang(setup(t)), false);

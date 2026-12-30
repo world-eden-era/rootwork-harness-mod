@@ -8,9 +8,10 @@
 const SHELLS = { Bash: "bash", Monitor: "bash", PowerShell: "ps" };
 const PLAIN = { bash: /[\p{L}\p{N}_./:=,@%+~*?[\]-]/u, ps: /[\p{L}\p{N}_./\\:=,@%+~*?[\]-]/u };
 // Text in Anführungszeichen, der bleibt, was er ist. Hinter „PowerShell“ kann auch „cmd“ laufen (Desktop Commander): Darum darin kein Trenner und kein Zeilenumbruch.
+// Windows PowerShell 5.1 reicht ein Wort mit „"“ darin zerlegt an ein Programm weiter („'a b" -p "c'“ sind dort mehrere Angaben): Darum steht in PowerShell in keinem Wert ein doppeltes Anführungszeichen.
 const QUOTED = {
   bash: { "'": /'[^']*'/uy, "\"": /"(?:[^"$`\\]|\\(?!["$`\\\n])[^])*"/uy },
-  ps: { "'": /'[^'\u2018-\u201B&|<>^\n]*'/uy, "\"": /"[^"$`\u201C-\u201E&|<>^\n]*"/uy },
+  ps: { "'": /'[^'"\u2018-\u201E&|<>^\n]*'/uy, "\"": /"[^"$`\u201C-\u201E&|<>^\n]*"/uy },
 };
 const NOWHERE = { bash: /(?:2>&1|[12]?> ?\/dev\/null)(?=[ \t\n;&|]|$)/uy, ps: /(?:2>&1|2> ?\$null)(?=[ \t\n;&|]|$)/iuy };
 // Die eine Commit-Nachricht über mehrere Zeilen: genau „"$(cat <<'EOF' … EOF )"“, und keine Zeile darin beginnt mit „EOF“ (Bash beendet den Text auch an „EOF)“).
