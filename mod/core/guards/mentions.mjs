@@ -289,6 +289,9 @@ function asks(name, args) {
   return null;
 }
 
+// Der Aufruf des Harness über „node“: Das erste Wort ist ein reiner Pfad. Eine Option wie „--eval=…//core/cli.mjs“ führt Node selbst als Code aus.
+const HARNESS_CLI = /^(?!-)[\p{L}\p{N} /\\:._~-]*[\\/]core[\\/]cli\.mjs$/u;
+
 /** Ein Bericht oder eine Notiz an eine Karte: Die Texte nennen nur. */
 function report(args) {
   if (args[0]?.value !== "karte" || !/^(?:bericht|notiz)$/u.test(args[1]?.value ?? "")) return null;
@@ -340,7 +343,7 @@ function form({ words: [first, ...args], piped }, shell) {
   }
   // 4. Bericht
   if (name === "harness") return report(args);
-  if (name === "node") return /[\\/]core[\\/]cli\.mjs$/u.test(args[0]?.value ?? "") ? report(args.slice(1)) : looks(name, args) ? as("look", true) : null;
+  if (name === "node") return HARNESS_CLI.test(args[0]?.value ?? "") ? report(args.slice(1)) : looks(name, args) ? as("look", true) : null;
   // 5. Auflisten
   if (Object.hasOwn(LISTING.bash, name)) return as("list", LISTING.bash[name](args));
   // 6. Nachsehen und Fragen

@@ -460,3 +460,42 @@ test("frei: PowerShell — die eingebauten Befehle samt ihrer Aliase", async (t)
 test("bleibt angehalten: ein leerer Wert hinter „git -C“ in Bash", async (t) => {
   await all([bash("git -C \"\" log -p -- .env"), bash("git -C '' log -p -- .env"), bash("git -C \"\" log rm -p -- .env"), bash("git -C \"\" diff -- .env")], zugang(setup(t)), true);
 });
+
+// ---------- „node“ zählt nur mit einem reinen Pfad als Aufruf des Harness ----------
+
+/** Code, der das letzte Wort liest oder löscht. Der Kommentar am Ende sieht wie der Pfad zum Harness aus. */
+const LIEST = `console.log(require("fs").readFileSync(process.argv.at(-1),"utf8"))//core/cli.mjs`;
+const LOESCHT = `require("fs").rmSync(process.argv.at(-1))//core/cli.mjs`;
+const alsOption = (ziel, CODE = LIEST) => [
+  `node --eval='${CODE}' karte bericht 2 --getan '${ziel}'`, `node -e '${CODE}' karte bericht 2 --getan '${ziel}'`, `node -e='${CODE}' karte bericht 2 --getan '${ziel}'`,
+  `node --import='data:text/javascript,${CODE}' karte bericht 2 --getan '${ziel}'`, `node --import 'data:text/javascript,${CODE}' karte bericht 2 --getan '${ziel}'`,
+  `node -r './x/core/cli.mjs' karte notiz 2 '${ziel}'`, `node --require='./x/core/cli.mjs' karte notiz 2 '${ziel}'`,
+  `node '--eval=${CODE}' karte bericht 2 --getan '${ziel}'`,
+];
+
+test("bleibt angehalten: „node“ mit einer Option statt eines Pfads vor „karte“", async (t) => {
+  const s = setup(t);
+  await all([...alsOption(".env"), ...alsOption(TOKEN)].map(bash), zugang(s), true);
+  await all([{ tool_name: "Monitor", tool_input: { command: alsOption(".env")[0] } }], zugang(s), true);
+  await all(alsOption(".rootwork-harness/settings.json", LOESCHT).map(bash), einstellungen(t).judge, true);
+  await all([...alsOption(".rootwork-datenschutz.json", LOESCHT), ...alsOption("Kundendaten/kunden.csv")].map(bash), datenschutz(t), true);
+  // Das erste Wort darf nur Zeichen eines Pfads tragen.
+  const erkannt = [...alsOption(".env"), "node 'a(1)/core/cli.mjs' karte notiz 2 x", "node 'a,b/core/cli.mjs' karte notiz 2 x", "node 'data:x;y/core/cli.mjs' karte notiz 2 x"]
+    .filter((command) => simpleForms(command, "Bash") !== null);
+  assert.deepEqual(erkannt, []);
+});
+
+test("frei: „karte bericht“ und „karte notiz“ über „node“ mit einem reinen Pfad", async (t) => {
+  const zeilen = [
+    "node C:/h/.rootwork-harness/plugin/rootwork-harness/core/cli.mjs karte bericht 2 --typ bauer --getan '.env'", "node /opt/h_1/core/cli.mjs karte notiz 2 '.env'",
+    "node \"C:/Program Files/h/core/cli.mjs\" karte bericht 2 --offen '.env'", "node \"C:\\Users\\Jörg Müller\\h\\core\\cli.mjs\" karte notiz 2 '.env'", "node ~/h/core/cli.mjs karte notiz 2 '.env'",
+  ];
+  assert.deepEqual(zeilen.filter((command) => simpleForms(command, "Bash") === null), []);
+  await all(zeilen.map(bash), zugang(setup(t)), false);
+});
+
+test("nicht erkannt: ein anderes Programm hinter einem Pfad", () => {
+  const erkannt = ["./echo .env", "/bin/ls .env", "./git commit -m x", "x/grep a b", "./harness karte notiz 2 x", "./node h/core/cli.mjs karte notiz 2 x", "x/gh search code x", "./curl https://example.com"]
+    .filter((command) => simpleForms(command, "Bash") !== null);
+  assert.deepEqual(erkannt, []);
+});
