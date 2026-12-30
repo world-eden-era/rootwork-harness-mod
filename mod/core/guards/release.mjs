@@ -10,7 +10,7 @@ import { effective, value } from "../lib/settings.mjs";
 import { projectOf } from "../lib/root.mjs";
 import { pageId } from "../roadmap/address.mjs";
 import { ask, branchesOf, WHAT } from "./approval.mjs";
-import { answer, branchOf, commands, currentBranch, followBranches, gitCall, nativePath, programName, readApi, readGh, readPush, withAliases } from "./shell.mjs";
+import { answer, branchOf, commands, currentBranch, followBranches, gitCall, nativePath, onlyAsks, programName, readApi, readGh, readPush, withAliases } from "./shell.mjs";
 
 const DYNAMIC = /[$`%*?[\]]/u;
 const LOCAL_PATH = /^(?:\.|\/|~|[a-z]:[\\/]|file:)/iu;
@@ -143,6 +143,8 @@ async function ghActions(command, { git, branches }) {
 /** Was ein Aufruf der Schnittstelle von GitHub hinausträgt, egal ob über gh oder curl. */
 function apiActions({ method, path: address, text }, dir, branches) {
   if (address === "graphql") {
+    // Eine Abfrage, die nur fragt, nennt diese Namen bloß.
+    if (onlyAsks(text)) return [];
     if (/\b(?:mergePullRequest|enablePullRequestAutoMerge)\b/u.test(text)) return [mergeAction({ repo: null, nummer: null }, dir, text)];
     return /\b(?:createCommitOnBranch|updateRefs?|mergeBranch)\b/u.test(text) ? [{ kind: "push", target: "push graphql", dir, content: text }] : [];
   }
@@ -199,7 +201,8 @@ const VERCEL_LOCAL = /^(?:build|pull|env|link|dev|logs|inspect|ls|list|whoami|lo
 // Programme, die etwas ins Netz stellen: (Wörter, Wörter ohne Schalter) → ob dieser Aufruf es tut.
 const PUBLISHERS = {
   vercel: (words, verbs) => (!verbs.some((verb) => VERCEL_LOCAL.test(verb)) && (on(words, "prod") || on(words, "production") || pair(words, "target", "production")))
-    || verbs.some((verb) => /^(?:promote|rollback|redeploy|rolling-release)$/u.test(verb))
+    // „promote status“, „rollback status“ und „rolling-release inspect“ zeigen nur den Stand.
+    || (verbs.some((verb) => /^(?:promote|rollback|redeploy|rolling-release)$/u.test(verb)) && !/(?:^| )(?:(?:promote|rollback) status|rolling-release (?:inspect|fetch))(?: |$)/u.test(verbs.join(" ")))
     // Adressen, Domain-Einträge und Variablen der Live-Seite wirken sofort. Ohne Angabe gilt eine Variable auch für sie.
     || /^(?:alias (?!ls\b|list\b)\S|domains (?:add|rm|remove|move|transfer-in)\b|dns (?:add|rm|remove|import)\b|env (?:add|rm|remove|update) \S+(?: production\b|$))/u.test(verbs.join(" ")),
   netlify: (words, verbs) => verbs[0] === "deploy" && (on(words, "prod") || words.includes("-p")),
@@ -217,7 +220,7 @@ function supabaseKind(words, verbs) {
   const line = verbs.join(" ");
   if (/\bfunctions (?:deploy|delete)\b/u.test(line)) return "live";
   // Eine Abfrage, die nur liest, ändert nichts; steht ihr Text nicht da, gilt sie als Änderung.
-  if (/\bdb (?:query|execute)\b/u.test(line)) return linked(words) && (!/\bselect\b/iu.test(line) || writesSql(line) || words.some((word) => /^(?:-f|--file)\b/u.test(word))) ? "database" : null;
+  if (/\bdb (?:query|execute)\b/u.test(line)) return linked(words) && (!/\b(?:select|show|explain)\b/iu.test(line) || writesSql(line) || words.some((word) => /^(?:-f|--file)\b/u.test(word))) ? "database" : null;
   if (/\b(?:db push|secrets (?:set|unset)|config push|branches (?:merge|delete|update))\b/u.test(line)) return "database";
   return linked(words) && /\b(?:db reset|migration (?:up|down|repair)|seed)\b/u.test(line) ? "database" : null;
 }

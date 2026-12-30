@@ -4,7 +4,7 @@
 import path from "node:path";
 import { comparable, isInside } from "../lib/files.mjs";
 import * as store from "../sessions/store.mjs";
-import { readGh } from "./shell.mjs";
+import { onlyAsks, readGh } from "./shell.mjs";
 
 const load = (file) => import(new URL(file, import.meta.url).href);
 const VALUED = ["-t", "--title", "-b", "--body", "-F", "--body-file", "-l", "--label", "-a", "--assignee", "-m", "--milestone", "-p", "--project", "-T", "--template", "--parent", "--blocked-by", "--blocking", "--type",
@@ -20,7 +20,7 @@ function creation(command) {
   const [area, verb] = call.verbs;
   if (area === "issue" && ["create", "new"].includes(verb)) return { repo: call.flag("-R", "--repo") ?? null, cwd: command.cwd };
   if (area !== "api") return null;
-  if (verb === "graphql") return CREATES.test(command.words.join(" ")) ? { repo: null, cwd: command.cwd } : null;
+  if (verb === "graphql") return CREATES.test(command.words.join(" ")) && !onlyAsks(command.words.join(" ")) ? { repo: null, cwd: command.cwd } : null;
   const found = /^(?:https:\/\/api\.github\.com)?\/?repos\/([^/\s]+\/[^/\s]+)\/issues\/?$/u.exec(verb ?? "");
   // Mit Feldern oder einer Eingabe schickt gh api von selbst POST.
   const method = call.flag("-X", "--method") ?? (call.flag("-f", "-F", "--field", "--raw-field", "--input") === null ? "GET" : "POST");

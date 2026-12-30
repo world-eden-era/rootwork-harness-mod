@@ -3,12 +3,17 @@
 // Die Liste steht in den Einstellungen (speicher.befehle); eine leere Liste schaltet die Prüfung der Befehle ab.
 import path from "node:path";
 import { readJson } from "../lib/files.mjs";
-import { commands } from "./shell.mjs";
+import { withoutMentions } from "./mentions.mjs";
+import { commands, runsInside } from "./shell.mjs";
 
 // Programme, die nichts Großes starten, auch wenn ihre Argumente es nennen (`grep vite`, `git commit -m "npm test"`).
 const HARMLESS = new Set(["echo", "printf", "write-output", "write-host", "grep", "egrep", "rg", "findstr", "select-string", "sls", "cat", "type", "get-content", "gc", "head", "tail", "less", "more", "ls", "dir", "get-childitem", "gci", "test-path", "find", "cp", "mv", "rm", "mkdir", "copy-item", "move-item", "remove-item", "new-item", "git", "gh", "sed", "awk", "which", "where", "get-command", "stat", "wc"]);
+// Nachsehen ebenso, aber nur, wenn in den Wörtern nichts läuft („test -z "$(npm test)"“).
+const LOOKS = new Set(["get-process", "gps", "pgrep", "ps", "tasklist", "du", "jq", "diff", "sort", "uniq", "test", "[", "[[", "tree", "realpath", "get-item", "gi", "select-object", "where-object", "file", "basename", "dirname"]);
 const INSTALLERS = new Set(["npm", "pnpm", "yarn", "pip", "pip3", "uv", "winget", "choco", "brew"]);
-const INSTALLS = /^(?:i|install|add|uninstall|remove|list|show|view|info)$/u;
+const INSTALLS = /^(?:i|install|add|uninstall|remove|list|show|view|info|ls|why|outdated|explain)$/u;
+// „ffmpeg -version“ nennt nur seinen Stand.
+const ASKS = /^(?:--version|-version|--help)$/u;
 
 const rulesFor = (settings, text) => settings.speicher.befehle.filter((rule) => new RegExp(rule.muster, "iu").test(text));
 
@@ -37,7 +42,7 @@ async function wanted(input, ctx, models) {
     calls = [{ program: "", words: [args.name, found?.runtimeExecutable ?? "", ...(found?.runtimeArgs ?? [])] }];
   } else {
     if (typeof args.command !== "string") return null;
-    calls = commands(args.command, ctx.cwd).filter((call) => !HARMLESS.has(call.program) && !(INSTALLERS.has(call.program) && call.words.some((word) => INSTALLS.test(word))));
+    calls = commands(withoutMentions(args.command, input.tool_name), ctx.cwd).filter((call) => !HARMLESS.has(call.program) && !(LOOKS.has(call.program) && !runsInside(call)) && !ASKS.test(call.words[1] ?? "") && !(INSTALLERS.has(call.program) && call.words.some((word) => INSTALLS.test(word))));
   }
   let largest = null;
   for (const call of calls) {

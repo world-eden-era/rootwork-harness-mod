@@ -5,7 +5,7 @@
 // Dateien, Zweige und Projekte. Beim Zusammenführen den fertigen Zweig zu löschen gehört zum Zusammenführen (release.mjs). Grenze: Löschen in eigenen Skripten sieht die Sperre nicht.
 import { ask, branchesOf } from "./approval.mjs";
 import { gitOf } from "./release.mjs";
-import { answer, branchOf, commands, followBranches, readApi, readGh, readPush, withAliases } from "./shell.mjs";
+import { answer, branchOf, commands, followBranches, onlyAsks, readApi, readGh, readPush, withAliases } from "./shell.mjs";
 
 const GH_VALUE_FLAGS = ["-X", "--method", "-f", "-F", "--field", "--raw-field", "-H", "--header", "-q", "--jq", "--input", "-c", "--comment", "--owner", "--id", "-e", "--env", "-o", "--org", "-a", "--app"];
 // Zwischenspeicher und Protokolle von Abläufen sind keine Arbeit, und Kurznamen für gh liegen auf diesem Rechner. Auch `gh issue transfer` bleibt frei: Die Karte zieht mit ihrem Text und ihren Kommentaren um.
@@ -70,7 +70,8 @@ function ghDeletes(command) {
   const api = readApi(command);
   if (api) {
     if (api.method === "DELETE") return [atPath(api.path)];
-    const named = api.path === "graphql" ? /\bdelete([A-Z]\w*)/u.exec(api.text)?.[1].toLowerCase() : null;
+    // Ein Feld wie „deleteBranchOnMerge“ abzufragen löscht nichts.
+    const named = api.path === "graphql" && !onlyAsks(api.text) ? /\bdelete([A-Z]\w*)/u.exec(api.text)?.[1].toLowerCase() : null;
     return named ? [deletion(IN_GRAPHQL.find(([start]) => named.startsWith(start))?.[1] ?? named, target)] : [];
   }
   const call = readGh(command, GH_VALUE_FLAGS);
