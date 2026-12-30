@@ -4,14 +4,16 @@
 // Verbinden: „&&“, „||“, „;“, Zeilenumbruch. Ein Rohr nur in head, tail, wc oder eine Suche, in PowerShell nur in Select-Object, Measure-Object, Format-List, Format-Table, Out-String.
 // Umleiten nur ins Nichts: „2>/dev/null“, „>/dev/null“, „2>&1“, in PowerShell „2>$null“, „2>&1“. Außerhalb von Anführungszeichen gibt es keine Ersetzung, Variable, Klammer, kein Block,
 // keinen Kommentar und in Bash keinen „\“. Die Formen selbst stehen in form().
+//
+// In PowerShell gehören nur eingebaute Befehle dazu (builtIn()), nie ein fremdes Programm: Windows PowerShell 5.1 reicht ihm Wörter anders weiter, als sie dastehen
+// („git -C '' log“ kommt als „git -C log“ an).
 
 const SHELLS = { Bash: "bash", Monitor: "bash", PowerShell: "ps" };
 const PLAIN = { bash: /[\p{L}\p{N}_./:=,@%+~*?[\]-]/u, ps: /[\p{L}\p{N}_./\\:=,@%+~*?[\]-]/u };
 // Text in Anführungszeichen, der bleibt, was er ist. Hinter „PowerShell“ kann auch „cmd“ laufen (Desktop Commander): Darum darin kein Trenner und kein Zeilenumbruch.
-// Windows PowerShell 5.1 reicht ein Wort mit „"“ darin zerlegt an ein Programm weiter („'a b" -p "c'“ sind dort mehrere Angaben): Darum steht in PowerShell in keinem Wert ein doppeltes Anführungszeichen.
 const QUOTED = {
   bash: { "'": /'[^']*'/uy, "\"": /"(?:[^"$`\\]|\\(?!["$`\\\n])[^])*"/uy },
-  ps: { "'": /'[^'"\u2018-\u201E&|<>^\n]*'/uy, "\"": /"[^"$`\u201C-\u201E&|<>^\n]*"/uy },
+  ps: { "'": /'[^'\u2018-\u201B&|<>^\n]*'/uy, "\"": /"[^"$`\u201C-\u201E&|<>^\n]*"/uy },
 };
 const NOWHERE = { bash: /(?:2>&1|[12]?> ?\/dev\/null)(?=[ \t\n;&|]|$)/uy, ps: /(?:2>&1|2> ?\$null)(?=[ \t\n;&|]|$)/iuy };
 // Die eine Commit-Nachricht über mehrere Zeilen: genau „"$(cat <<'EOF' … EOF )"“, und keine Zeile darin beginnt mit „EOF“ (Bash beendet den Text auch an „EOF)“).
@@ -201,7 +203,8 @@ const LISTING = {
     find: (args) => options(args, /^-(?:not|o|a|print)$/u, FIND_VALUED),
   },
   ps: Object.fromEntries([
-    ...["ls", "dir", "get-childitem", "gci"].map((name) => [name, (args) => options(args, /^-(?:recurse|force|name|file|directory|hidden)$/iu, /^-(?:path|literalpath|filter|include|exclude|depth|erroraction)$/iu)]),
+    // „ls“ fehlt: In PowerShell 7 unter Linux und macOS ist es ein fremdes Programm.
+    ...["dir", "get-childitem", "gci"].map((name) => [name, (args) => options(args, /^-(?:recurse|force|name|file|directory|hidden)$/iu, /^-(?:path|literalpath|filter|include|exclude|depth|erroraction)$/iu)]),
     ...["get-item", "gi", "test-path", "get-itemproperty", "gp"].map((name) => [name, (args) => options(args, /^-force$/iu, /^-(?:path|literalpath|pathtype|erroraction)$/iu)]),
   ]),
 };
@@ -222,25 +225,19 @@ const SINKS = {
 
 const VERSIONED = new Set(["node", "npm", "pnpm", "yarn", "npx", "bun", "deno", "python", "python3", "py", "pip", "git", "gh", "docker", "vercel", "supabase", "ollama", "vite"]);
 const PROCESSES = {
-  bash: {
-    // „-u“ und „-p“ nehmen einen Wert.
-    ps: (args) => args.every(({ value }, i) => /^(?:aux|-[aef]+|-p|\d+)$/u.test(value) && (value !== "-p" || /^\d+$/u.test(args[i + 1]?.value ?? ""))),
-    pgrep: (args) => options(args, /^-[flaix]+$/u),
-    tasklist: (args) => args.length === 0,
-  },
-  ps: {
-    ...Object.fromEntries(["get-process", "gps"].map((name) => [name, (args) => options(args, null, /^-(?:name|id)$/iu)])),
-    tasklist: (args) => args.length === 0,
-  },
+  // „-u“ und „-p“ nehmen einen Wert.
+  ps: (args) => args.every(({ value }, i) => /^(?:aux|-[aef]+|-p|\d+)$/u.test(value) && (value !== "-p" || /^\d+$/u.test(args[i + 1]?.value ?? ""))),
+  pgrep: (args) => options(args, /^-[flaix]+$/u),
+  tasklist: (args) => args.length === 0,
 };
 
 /** Nachsehen, was läuft und was installiert ist: startet nichts. */
-function looks(name, args, shell) {
+function looks(name, args) {
   if (args.length === 1 && !args[0].quoted && ((args[0].value === "--version" && VERSIONED.has(name)) || (args[0].value === "-version" && /^(?:ffmpeg|ffprobe|java)$/u.test(name)))) return true;
   // Schalter nur bei npm: pnpm und yarn sind hier nicht installiert, ihre Hilfe ist nicht nachgesehen.
   const npm = name === "npm";
   if (/^(?:npm|pnpm|yarn)$/u.test(name)) return /^(?:ls|why|outdated|explain)$/u.test(args[0]?.value ?? "") && Boolean(options(args.slice(1), npm ? /^(?:--json|--all|-g|--depth=\d+)$/u : null, npm ? /^--depth$/u : null));
-  return Object.hasOwn(PROCESSES[shell], name) && Boolean(PROCESSES[shell][name](args));
+  return Object.hasOwn(PROCESSES, name) && Boolean(PROCESSES[name](args));
 }
 
 // Eine Abfrage, die nur liest: „show …“, „explain select …“ oder „select …“, eine einzige.
@@ -267,7 +264,7 @@ function ghApi(args) {
 }
 
 /** Fragen bei einem Dienst, der dabei nichts ändert. */
-function asks(name, args, shell) {
+function asks(name, args) {
   if (name === "gh") {
     if (args[0]?.value === "api") return ghApi(args.slice(1));
     const searches = args[0]?.value === "search";
@@ -275,8 +272,7 @@ function asks(name, args, shell) {
     const got = options(args.slice(2), /^--comments$/u, /^(?:-R|--repo|-s|--state|-L|--limit|--json|-q|--jq|-S|--search)$/u);
     return got && { kind: "ask", texts: [...(searches ? got.plain : []), ...wordsOf(got.values, /^(?:-q|--jq|-S|--search)$/u)] };
   }
-  // In PowerShell heißt „curl“ ein anderes Programm mit anderen Schaltern.
-  if (name === "curl" && shell === "bash") {
+  if (name === "curl") {
     const got = options(args, /^-[sSLfiIkv]+$|^--(?:silent|show-error|location|fail|head)$/u, /^(?:-H|--header|-m|--max-time)$/u);
     return as("ask", got && got.plain.length && got.plain.every(({ value }) => value.startsWith("https://")) && !wordsOf(got.values).some(fromFile));
   }
@@ -301,9 +297,29 @@ function report(args) {
   return { kind: "report", texts: [...wordsOf(got.values), ...got.plain.slice(1)] };
 }
 
+/**
+ * Ein Wort, das auch bei einem eingebauten Befehl anders ankommt, als es dasteht: „-?.env“ und „]x“ als zwei Angaben, „--“ gar nicht, und „-Path='x'“ ist kein Schalter,
+ * sondern das Suchwort, womit das nächste Wort die Datei ist. Darum beginnt ein Wort mit „-“ nur als reiner Schalter.
+ */
+const reshaped = ({ value, prefix, quoted }) => (quoted ? prefix.startsWith("-") : value.startsWith("]") || (value.startsWith("-") && !/^-[A-Za-z]+$/u.test(value)));
+
+/** Die eingebauten Befehle von PowerShell samt ihren Aliasen. Mehr kennt die Erkennung dort nicht; ein Rohr endet in SINKS.ps. */
+function builtIn(name, args) {
+  if (/^(?:select-string|sls)$/u.test(name)) {
+    // „-Pattern“ gehört nicht zur Form: Das Suchwort ist auch hier das erste Wort ohne Schalter.
+    const got = options(args, /^-(?:simplematch|casesensitive|list|quiet|notmatch|allmatches)$/iu, /^-(?:path|literalpath)$/iu);
+    return got?.plain.length ? { kind: "show", texts: got.plain.slice(0, 1), reads: true } : null;
+  }
+  if (/^(?:echo|write-output|write-host)$/u.test(name)) return args.every(({ value, quoted }) => quoted || !value.startsWith("-")) ? { kind: "show", texts: args } : null;
+  if (Object.hasOwn(LISTING.ps, name)) return as("list", LISTING.ps[name](args));
+  if (/^(?:get-process|gps)$/u.test(name)) return as("look", options(args, null, /^-(?:name|id)$/iu));
+  // Der Ordner wechselt: Er zählt weiter, wie er dasteht.
+  return /^(?:cd|set-location)$/u.test(name) ? as("keep", args.length === 1) : null;
+}
+
 /** Die Form eines Aufrufs: { kind, texts, reads }; null, wenn er zu keiner gehört. */
 function form({ words: [first, ...args], piped }, shell) {
-  if (first.quoted) return null;
+  if (first.quoted || (shell === "ps" && args.some(reshaped))) return null;
   const name = shell === "ps" ? first.value.toLowerCase() : first.value;
   // Ein Muster („*“, „?“, „[“) setzt Bash selbst ein; nur beim Auflisten und Ausgeben zählt nicht, was daraus wird.
   if (shell === "bash" && !/^(?:ls|dir|echo|\[)$/u.test(name) && args.some(({ value, quoted }) => !quoted && /[*?[\]]/u.test(value))) return null;
@@ -311,32 +327,27 @@ function form({ words: [first, ...args], piped }, shell) {
     if (Object.hasOwn(SINKS[shell], name)) return as("keep", SINKS[shell][name](args)?.plain.length === 0 || (shell === "ps" && SINKS[shell][name](args)));
     if (shell !== "bash" || !/^(?:grep|egrep|fgrep|rg)$/u.test(name)) return null;
   }
-  // 1. Commit-Nachricht (und „git add“ davor), 5. git beim Auflisten
-  if (name === "git" && !looks(name, args, shell)) return git(args, piped);
+  if (shell === "ps") return builtIn(name, args);
+  // Ab hier Bash. 1. Commit-Nachricht (und „git add“ davor), 5. git beim Auflisten
+  if (name === "git" && !looks(name, args)) return git(args, piped);
   // 2. Suchwort
   if (/^(?:grep|egrep|fgrep|rg)$/u.test(name)) return search(name === "rg" ? RG_BARE : GREP_BARE, args, piped);
-  if (shell === "ps" && /^(?:select-string|sls)$/u.test(name)) {
-    // „-Pattern“ gehört nicht zur Form: Das Suchwort ist auch hier das erste Wort ohne Schalter.
-    const got = options(args, /^-(?:simplematch|casesensitive|list|quiet|notmatch|allmatches)$/iu, /^-(?:path|literalpath)$/iu);
-    return got?.plain.length ? { kind: "show", texts: got.plain.slice(0, 1), reads: true } : null;
-  }
   // 3. Ausgabe
-  if (shell === "bash" && name === "echo") return { kind: "show", texts: args };
-  if (shell === "bash" && name === "printf") {
+  if (name === "echo") return { kind: "show", texts: args };
+  if (name === "printf") {
     // „%n“ schreibt in eine Variable und führt dabei aus, was in ihrem Namen steht.
     return args[0] && !args[0].value.startsWith("-") && !/%(?!%|-?\d*s)/u.test(args[0].value.replaceAll("%%", "")) ? { kind: "show", texts: args } : null;
   }
-  if (shell === "ps" && /^(?:echo|write-output|write-host)$/u.test(name)) return args.every(({ value, quoted }) => quoted || !value.startsWith("-")) ? { kind: "show", texts: args } : null;
   // 4. Bericht
   if (name === "harness") return report(args);
-  if (name === "node") return /[\\/]core[\\/]cli\.mjs$/u.test(args[0]?.value ?? "") ? report(args.slice(1)) : looks(name, args, shell) ? as("look", true) : null;
+  if (name === "node") return /[\\/]core[\\/]cli\.mjs$/u.test(args[0]?.value ?? "") ? report(args.slice(1)) : looks(name, args) ? as("look", true) : null;
   // 5. Auflisten
-  if (Object.hasOwn(LISTING[shell], name)) return as("list", LISTING[shell][name](args));
+  if (Object.hasOwn(LISTING.bash, name)) return as("list", LISTING.bash[name](args));
   // 6. Nachsehen und Fragen
-  if (looks(name, args, shell)) return as("look", true);
+  if (looks(name, args)) return as("look", true);
   // Der Ordner wechselt: Er zählt weiter, wie er dasteht.
-  if (/^cd$/u.test(name) || (shell === "ps" && name === "set-location")) return as("keep", args.length === 1);
-  return asks(name, args, shell);
+  if (name === "cd") return as("keep", args.length === 1);
+  return asks(name, args);
 }
 
 /**

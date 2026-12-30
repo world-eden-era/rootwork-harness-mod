@@ -354,8 +354,8 @@ test("nicht erkannt: in jeder Form ein Wort mit „-“ dort, wo ein Wert stünd
 
 test("frei: „git log“ mit Werten, die wirklich Werte sind", async (t) => {
   const zeilen = ["git log --pretty=oneline", "git log --format=%h -n 3", "git log --since=2026-12-01 --author=x"];
-  assert.deepEqual(zeilen.flatMap((command) => [[command, "Bash"], [command, "PowerShell"]]).filter(([command, tool]) => simpleForms(command, tool) === null), []);
-  await all(zeilen.flatMap((command) => [bash(`${command} -- .env`), power(`${command} -- .env`)]), zugang(setup(t)), false);
+  assert.deepEqual(zeilen.filter((command) => simpleForms(command, "Bash") === null), []);
+  await all(zeilen.map((command) => bash(`${command} -- .env`)), zugang(setup(t)), false);
 });
 
 // ---------- Die Suche kennt nur Schalter ohne Wert ----------
@@ -391,22 +391,72 @@ test("bleibt angehalten: „\"“ in einfachen Anführungszeichen zerlegt das Wo
   await all([power(`rg '. *" Kundendaten/kunden.csv "-n' notiz.txt`)], datenschutz(t), true);
 });
 
-test("nicht erkannt: PowerShell-Zeilen mit „\"“ im Wert oder Rückstrich am Ende eines Worts in Anführungszeichen", () => {
-  const erkannt = [
-    `Write-Host 'sag "hallo"'`, `echo '"'`, `git commit -m 'Wort „so“ gesagt'`, `git commit -m 'Wort “so” gesagt'`, `Select-String 'a"b' README.md`,
-    `git commit -m "a ""b"" c"`, `git commit -m 'a \\"b'`, `git commit -m 'ordner\\'`, `git commit -m "ordner\\"`, `Get-ChildItem '.\\mod\\' -Force`,
-  ].filter((command) => simpleForms(command, "PowerShell") !== null);
+test("nicht erkannt: PowerShell-Zeilen mit einem Rückstrich am Ende eines Worts in Anführungszeichen", () => {
+  const erkannt = [`Write-Host 'a \\"b'`, `Write-Host 'ordner\\'`, `Write-Host "ordner\\"`, `Get-ChildItem '.\\mod\\' -Force`].filter((command) => simpleForms(command, "PowerShell") !== null);
   assert.deepEqual(erkannt, []);
 });
 
 test("frei: Commit-Nachrichten und Suchen ohne „\"“ im Wert", async (t) => {
   const zeilen = ["git commit -m 'liest .env nicht'", "git commit -m \"liest .env nicht\"", "rg -n '\\.env' src", "git grep -n \"id_rsa\"", "Select-String '.env' README.md", "Write-Host \".accounts/person fehlt\""];
   await all(zeilen.map(power), zugang(setup(t)), false);
-  assert.deepEqual(zeilen.filter((command) => simpleForms(command, "PowerShell") === null), []);
 });
 
 test("frei: Suchen mit Schaltern ohne Wert", async (t) => {
   const zeilen = [String.raw`grep -rn "\.env" src`, String.raw`rg -n "\.env" src`, String.raw`git grep -n "\.env"`];
   await all(zeilen.flatMap((command) => [bash(command), power(command)]), zugang(setup(t)), false);
-  assert.deepEqual(zeilen.filter((command) => simpleForms(command, "Bash") === null || simpleForms(command, "PowerShell") === null), []);
+  assert.deepEqual(zeilen.filter((command) => simpleForms(command, "Bash") === null), []);
+});
+
+// ---------- PowerShell: frei sind nur eingebaute Befehle ----------
+
+// Windows PowerShell 5.1 reicht einem Programm Wörter anders weiter, als sie dastehen: Aus „git -C '' log“ wird „git -C log“.
+test("bleibt angehalten: PowerShell — leerer Wert und geteiltes Wort", async (t) => {
+  await all([
+    "git -C '' log diff ../../aussen.txt ../.env", `git -C '' log diff ../../aussen.txt ../${TOKEN}`, "git -C '' log show HEAD:.env", "git -C '' status grep . .env",
+    "git -C '' log checkout HEAD~1 .env", "git -C '' log rm .env", `rg -- -?${TOKEN} notiz.txt`, `grep -- -?${TOKEN} notiz.txt`,
+    // Auch ein eingebauter Befehl bekommt „-?.x“ und „].x“ als zwei Angaben.
+    `Select-String -- -?${TOKEN}`, `sls ]${TOKEN}`,
+  ].map(power), zugang(setup(t)), true);
+  await all([power("git -C '' log rm .rootwork-harness/settings.json")], einstellungen(t).judge, true);
+  await all([power("rg -- -?./Kundendaten/kunden.csv notiz.txt"), power("Select-String -- -?./Kundendaten/kunden.csv")], datenschutz(t), true);
+});
+
+test("nicht erkannt: PowerShell — Wörter, die sie anders liest, als sie dastehen", () => {
+  const erkannt = [
+    "Select-String -- -?.env", "Select-String ].env", "sls ]a README.md", "Write-Host -x.y", "Write-Host ]x", "Get-ChildItem -- x", "Get-ChildItem -Path:x", "gci -?.x", "echo - x",
+  ].filter((command) => simpleForms(command, "PowerShell") !== null);
+  assert.deepEqual(erkannt, []);
+});
+
+test("nicht erkannt: PowerShell — kein fremdes Programm, in Bash bleibt die Form", () => {
+  const zeilen = [
+    "git status", "git --version", "git commit -m x", "gh search code x", "rg x y", "grep x y", "egrep x y", "fgrep x y", "harness karte notiz 2 x", "node C:/h/core/cli.mjs karte notiz 2 x",
+    "node --version", "npm ls vite", "pnpm ls", "yarn ls", "curl https://example.com", "vercel promote status", "supabase db query --linked \"select 1\"", "tasklist", "ffmpeg -version",
+    // „ls“ ist in PowerShell 7 unter Linux und macOS ein fremdes Programm.
+    "ls x",
+  ];
+  assert.deepEqual(zeilen.filter((command) => simpleForms(command, "PowerShell") !== null || simpleForms(command, "Bash") === null), []);
+  assert.deepEqual(["gci | grep x", "dir; git status", "echo x && tasklist"].filter((command) => simpleForms(command, "PowerShell") !== null), []);
+});
+
+test("bleibt angehalten: PowerShell — mit einem fremden Programm wie ohne Erkennung", async (t) => {
+  await all([
+    "git log --oneline -- .env", "git log --pretty=oneline -- .env", "node C:/h/core/cli.mjs karte notiz 2 'liegt in .env'", "gh search code '.env' --repo acme/alpha", "npm ls .env", "ls .env",
+  ].map(power), zugang(setup(t)), true);
+});
+
+test("frei: PowerShell — die eingebauten Befehle samt ihrer Aliase", async (t) => {
+  const zeilen = [
+    "echo '.env'", "Write-Output '.env'", "Write-Host 'sag \"hallo\" zu .env'", "Select-String '.env' README.md", "sls '.env' README.md", "Select-String 'a\"b .env' README.md",
+    ...["dir", "Get-ChildItem", "gci", "Get-Item", "gi", "Test-Path", "Get-ItemProperty", "gp"].map((name) => `${name} .env`), "cd mod; dir .env", "Set-Location mod; gci .env -Force",
+    "Get-Process -Name node", "gps -Id 1", "dir .env | Select-Object -First 1", "dir .env | select -Last 1", "dir .env | Measure-Object", "dir .env | measure", "gci .env | Format-List",
+    "gci .env | fl", "gci .env | Format-Table -AutoSize", "gci .env | ft", "gci .env | Out-String",
+  ];
+  assert.deepEqual(zeilen.filter((command) => simpleForms(command, "PowerShell") === null), []);
+  await all(zeilen.map(power), zugang(setup(t)), false);
+});
+
+// Bash reicht einen leeren Wert weiter, und Git bleibt bei „-C ''“ im selben Ordner: Die Erkennung liest die Zeile wie Git.
+test("bleibt angehalten: ein leerer Wert hinter „git -C“ in Bash", async (t) => {
+  await all([bash("git -C \"\" log -p -- .env"), bash("git -C '' log -p -- .env"), bash("git -C \"\" log rm -p -- .env"), bash("git -C \"\" diff -- .env")], zugang(setup(t)), true);
 });
