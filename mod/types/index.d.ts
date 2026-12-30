@@ -27,7 +27,9 @@ export type Aufwand = 'low' | 'medium' | 'high' | 'xhigh' | 'max'
 /** Stufen einer Sperre: aus, Hinweis, Sperre. */
 export type Stufe = 'aus' | 'hinweis' | 'sperre'
 
-export type SperrenName = 'loeschschutz' | 'zugangsdaten' | 'datenschutz' | 'freigabe' | 'arbeitsweg'
+export type SperrenName = 'loeschschutz' | 'zugangsdaten' | 'datenschutz' | 'arbeitsweg'
+/** Die Schalter, die aus der Freigabe-Sperre geworden sind: an heißt ohne Rückfrage (core/lib/defaults.mjs, RELEASE_SWITCHES). */
+export type FreigabeName = 'nachMain' | 'liveStellen' | 'datenbankNetz' | 'geldZugaenge'
 
 /** Wer Karten nach Ready zieht. */
 export type Ready = 'weg' | 'herkunft' | 'jeder' | 'person'
@@ -110,6 +112,10 @@ export type Ebenenwerte = {
   zweigeHochladen: boolean | null
   /** Ob das Board in Rootwork angebunden ist; nur dann öffnen Karten dort. */
   kartenInRootwork: boolean | null
+  nachMain: boolean | null
+  liveStellen: boolean | null
+  datenbankNetz: boolean | null
+  geldZugaenge: boolean | null
   agenten: Record<Agententyp, AgentenWahl>
 }
 
@@ -236,8 +242,11 @@ export type ImportArbeit = {
   ergebnis: { projekt: string; satz: string; zeilen: string[]; weiter: boolean } | null
 }
 
-/** Eine Sperre, deren Abschwächen auf den zweiten Druck wartet. */
-export type SperreWartet = { sperre: SperrenName; stufe: Stufe } | null
+/** Eine Sperre, deren Abschwächen, oder ein Freigabe-Schalter, dessen Anschalten auf den zweiten Druck wartet. */
+export type SperreWartet =
+  | { sperre: SperrenName; stufe: Stufe }
+  | { schalter: FreigabeName; wert: string | null; ebene: Ebene; projekt: string; sitzung: string; profil?: string }
+  | null
 
 /** Modell und Aufwand, mit denen die Sitzung zuletzt wirklich lief. */
 export type Lauf = { modell: string; aufwand: string | null } | null

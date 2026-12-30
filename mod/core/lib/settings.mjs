@@ -2,7 +2,7 @@
 // Vererbung wie im Fenster (mod/hooks/erbe.ts): Sitzung, dann Projekt, dann das Zugangs-Profil; leer (null) heißt von oben. Die Werte eines Profils stehen an ihm unter `werte`; gilt kein Profil,
 // ist `harness` die oberste Ebene. Unbekannte Felder bleiben erhalten; eine kaputte Datei wird nie überschrieben.
 import path from "node:path";
-import { AGENT_NAMES, defaults, emptyLevel, HARNESS_FIELDS, LEVEL_FIELDS, SETTINGS_VERSION, TYPES } from "./defaults.mjs";
+import { AGENT_NAMES, defaults, emptyLevel, HARNESS_FIELDS, LEVEL_FIELDS, RELEASE_SWITCHES, SETTINGS_VERSION, TYPES } from "./defaults.mjs";
 import { readJson, writeJson } from "./files.mjs";
 import { withLock } from "./lock.mjs";
 import { HarnessError } from "./result.mjs";
@@ -35,11 +35,22 @@ function inherit(own) {
   return { ...own, profile: own.profile.map((profile) => (profile.werte ? profile : { ...profile, werte: structuredClone(values) })) };
 }
 
-/** Zieht eine ältere Datei auf die heutige Fassung nach; eine heutige bleibt, wie sie ist. */
-export function migrate(own) {
-  const from = own.version ?? 1;
-  if (from >= SETTINGS_VERSION) return own;
-  return { ...inherit(from < 2 ? renameWays(own) : own), version: SETTINGS_VERSION };
+// Aus der einen Freigabe-Sperre sind vier Schalter geworden (Owner 30.12.2026). Ihr gespeicherter Wert gilt für alle vier: „aus“ heißt an, „sperre“ und „hinweis“ heißen aus.
+// Er galt für alle Profile, darum kommt er ohne Profil und an jedem vorhandenen Profil an; ein dort schon gesetzter Schalter bleibt. Das hängt am alten Schlüssel, nicht an der Fassung der Datei.
+function splitRelease(own) {
+  const { freigabe, ...sperren } = own.sperren ?? {};
+  if (freigabe === undefined) return own;
+  const switches = Object.fromEntries(RELEASE_SWITCHES.map((name) => [name, freigabe === "aus"]));
+  const filled = (values) => ({ ...switches, ...values });
+  return { ...own, sperren, harness: filled(own.harness), ...(Array.isArray(own.profile) ? { profile: own.profile.map((profile) => ({ ...profile, werte: filled(profile.werte) })) } : {}) };
+}
+
+/** Zieht eine ältere Datei auf den heutigen Stand nach; eine heutige bleibt, wie sie ist. */
+export function migrate(input) {
+  const from = input.version ?? 1;
+  const own = from >= SETTINGS_VERSION ? input : { ...inherit(from < 2 ? renameWays(input) : input), version: SETTINGS_VERSION };
+  // Erst nach dem Nachziehen: Stünden die Schalter schon vorher an einem Profil, hätte es eigene Werte und übernähme die übrigen nicht mehr.
+  return splitRelease(own);
 }
 
 /** Was in der Datei steht (ohne Vorgaben), auf die heutige Fassung nachgezogen; {} wenn es sie nicht gibt. */

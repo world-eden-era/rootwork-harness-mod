@@ -290,11 +290,11 @@ test("„Zweige hochladen“ wirkt: ohne die Erlaubnis geht der Zweig einer Kart
   assert.equal(await handle(push, { ...s.ctx, cwd: dir }), null);
 });
 
-test("die Stufe entscheidet", async (t) => {
-  const hint = setup(t, { settings: { sperren: { freigabe: "hinweis" } } });
-  assert.ok((await handle(hint.call("gh release create v1"), hint.ctx)).hint);
-  const off = setup(t, { settings: { sperren: { freigabe: "aus" } } });
-  assert.equal(await handle(off.call("gh release create v1"), off.ctx), null);
+test("der Schalter entscheidet", async (t) => {
+  const off = setup(t);
+  assert.ok((await handle(off.call("gh release create v1"), off.ctx)).block);
+  const on = setup(t, { settings: { harness: { liveStellen: true } } });
+  assert.equal(await handle(on.call("gh release create v1"), on.ctx), null);
 });
 
 test("Datenbank und Live-Stellen: Ein Ja gilt einmal und nur für den Inhalt, zu dem gefragt wurde; nach einem Fehlschlag darf derselbe Befehl noch einmal", async (t) => {

@@ -1,6 +1,7 @@
 // Freigabe-Sperre: Was nach außen geht, geht nur mit dem Ja der Person (approval.mjs): auf einen geschützten Zweig (freigabe.zweige) hochladen oder zusammenführen, ein Release oder ein
 // Versionsstand, eine Seite live stellen, ein Paket veröffentlichen, eine Datenbank im Netz ändern und etwas kaufen. Dieselbe Prüfung nutzt für Pushes der Git-Hook pre-push. Den Zweig einer einzelnen
 // Karte lädt nur hoch, wer es für das Projekt erlaubt hat (zweigeHochladen). Befehlserkennung nach harness-core/freigabe/sperre.mjs des alten Harness.
+// Hauptzweig, live stellen, Datenbank im Netz und Kaufen haben je einen Schalter auf allen drei Ebenen (SWITCH unten): an heißt ohne Rückfrage, aus heißt nur mit dem Ja.
 // Ein Ziel, das nur ein Ordner auf diesem Rechner ist, geht nicht nach außen. Grenze: Was ein eigenes Skript hinausträgt, sieht sie nur an dessen Namen.
 import fs from "node:fs";
 import path from "node:path";
@@ -9,8 +10,8 @@ import { run } from "../lib/exec.mjs";
 import { effective, value } from "../lib/settings.mjs";
 import { projectOf } from "../lib/root.mjs";
 import { pageId } from "../roadmap/address.mjs";
-import { ask, branchesOf, WHAT } from "./approval.mjs";
-import { answer, branchOf, commands, currentBranch, followBranches, gitCall, nativePath, programName, readApi, readGh, readPush, withAliases } from "./shell.mjs";
+import { ask, branchesOf } from "./approval.mjs";
+import { answer, branchOf, commands, currentBranch, followBranches, gitCall, nativePath, onlyAsks, programName, readApi, readGh, readPush, withAliases } from "./shell.mjs";
 
 const DYNAMIC = /[$`%*?[\]]/u;
 const LOCAL_PATH = /^(?:\.|\/|~|[a-z]:[\\/]|file:)/iu;
@@ -143,6 +144,8 @@ async function ghActions(command, { git, branches }) {
 /** Was ein Aufruf der Schnittstelle von GitHub hinausträgt, egal ob über gh oder curl. */
 function apiActions({ method, path: address, text }, dir, branches) {
   if (address === "graphql") {
+    // Eine Abfrage, die nur fragt, nennt diese Namen bloß.
+    if (onlyAsks(text)) return [];
     if (/\b(?:mergePullRequest|enablePullRequestAutoMerge)\b/u.test(text)) return [mergeAction({ repo: null, nummer: null }, dir, text)];
     return /\b(?:createCommitOnBranch|updateRefs?|mergeBranch)\b/u.test(text) ? [{ kind: "push", target: "push graphql", dir, content: text }] : [];
   }
@@ -199,7 +202,8 @@ const VERCEL_LOCAL = /^(?:build|pull|env|link|dev|logs|inspect|ls|list|whoami|lo
 // Programme, die etwas ins Netz stellen: (Wörter, Wörter ohne Schalter) → ob dieser Aufruf es tut.
 const PUBLISHERS = {
   vercel: (words, verbs) => (!verbs.some((verb) => VERCEL_LOCAL.test(verb)) && (on(words, "prod") || on(words, "production") || pair(words, "target", "production")))
-    || verbs.some((verb) => /^(?:promote|rollback|redeploy|rolling-release)$/u.test(verb))
+    // „promote status“, „rollback status“ und „rolling-release inspect“ zeigen nur den Stand.
+    || (verbs.some((verb) => /^(?:promote|rollback|redeploy|rolling-release)$/u.test(verb)) && !/(?:^| )(?:(?:promote|rollback) status|rolling-release (?:inspect|fetch))(?: |$)/u.test(verbs.join(" ")))
     // Adressen, Domain-Einträge und Variablen der Live-Seite wirken sofort. Ohne Angabe gilt eine Variable auch für sie.
     || /^(?:alias (?!ls\b|list\b)\S|domains (?:add|rm|remove|move|transfer-in)\b|dns (?:add|rm|remove|import)\b|env (?:add|rm|remove|update) \S+(?: production\b|$))/u.test(verbs.join(" ")),
   netlify: (words, verbs) => verbs[0] === "deploy" && (on(words, "prod") || words.includes("-p")),
@@ -217,7 +221,7 @@ function supabaseKind(words, verbs) {
   const line = verbs.join(" ");
   if (/\bfunctions (?:deploy|delete)\b/u.test(line)) return "live";
   // Eine Abfrage, die nur liest, ändert nichts; steht ihr Text nicht da, gilt sie als Änderung.
-  if (/\bdb (?:query|execute)\b/u.test(line)) return linked(words) && (!/\bselect\b/iu.test(line) || writesSql(line) || words.some((word) => /^(?:-f|--file)\b/u.test(word))) ? "database" : null;
+  if (/\bdb (?:query|execute)\b/u.test(line)) return linked(words) && (!/\b(?:select|show|explain)\b/iu.test(line) || writesSql(line) || words.some((word) => /^(?:-f|--file)\b/u.test(word))) ? "database" : null;
   if (/\b(?:db push|secrets (?:set|unset)|config push|branches (?:merge|delete|update))\b/u.test(line)) return "database";
   return linked(words) && /\b(?:db reset|migration (?:up|down|repair)|seed)\b/u.test(line) ? "database" : null;
 }
@@ -410,12 +414,16 @@ export async function deliveries(input, ctx, { alle = false } = {}) {
   return kept;
 }
 
+/** Welcher Schalter eine Handlung ohne Rückfrage durchlässt. Ein Release gehört zu „live stellen“; der Zweig einer einzelnen Karte hat seinen eigenen (zweigeHochladen). */
+const SWITCH = { push: "nachMain", merge: "nachMain", release: "liveStellen", live: "liveStellen", database: "datenbankNetz", buy: "geldZugaenge" };
+
+/** Die Handlungen, für die es das Ja braucht: alle, deren Schalter dort, von wo sie ausgehen, aus ist. */
+export const needsYes = (ctx, actions) => actions.filter((action) => !SWITCH[action.kind]
+  || effective(ctx.settings, { projekt: projectOf(ctx.harness, action.dir), sitzung: ctx.session }, SWITCH[action.kind]).wert !== true);
+
 export async function handle(input, ctx) {
-  const level = ctx.settings.sperren.freigabe;
-  if (level === "aus") return null;
-  const actions = (await deliveries(input, ctx, { alle: true })).filter((action) => action.kind !== "local");
+  const actions = needsYes(ctx, (await deliveries(input, ctx, { alle: true })).filter((action) => action.kind !== "local"));
   if (!actions.length) return null;
-  if (level === "hinweis") return answer(level, `${WHAT[actions[0].kind](branchesOf(ctx.settings)).replace("Angehalten", "Hinweis")}.`);
   const missing = await ask(ctx, actions, { transcript: input.transcript_path, call: input.tool_use_id });
-  return missing && answer(level, missing);
+  return missing && answer("sperre", missing);
 }

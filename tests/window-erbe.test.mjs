@@ -2,7 +2,7 @@
 // Fensters, gefüttert mit dem echten „fenster lokal“, und durch die des Kerns (lib/settings.mjs). Laufen sie auseinander, zeigt das Fenster Werte, die nicht gelten.
 import assert from "node:assert/strict";
 import test from "node:test";
-import { TYPES } from "../mod/core/lib/defaults.mjs";
+import { RELEASE_SWITCHES, TYPES } from "../mod/core/lib/defaults.mjs";
 import { effective, effectiveAgent, withDefaults } from "../mod/core/lib/settings.mjs";
 import * as store from "../mod/core/sessions/store.mjs";
 import { makeHarness } from "./helpers.mjs";
@@ -11,23 +11,23 @@ import { makeHarness } from "./helpers.mjs";
 const skip = process.features.typescript ? false : "Dieses Node liest kein TypeScript.";
 const fenster = skip ? null : await import("../mod/hooks/erbe.ts");
 
-const FIELDS = ["arbeitsweg", "profil", "ready", "readyAus", "zweigeHochladen", "kartenInRootwork"];
+const FIELDS = ["arbeitsweg", "profil", "ready", "readyAus", "zweigeHochladen", "kartenInRootwork", ...RELEASE_SWITCHES];
 const SETTINGS = {
   version: 3,
   harness: { arbeitsweg: "erweitert", profil: "privat", ready: "person" },
   // Jedes Profil mit eigenen Werten: Wer aus dem falschen liest, fällt auf.
   profile: [
-    { id: "privat", name: "Privat", dienste: {}, werte: { arbeitsweg: "einfach", agenten: { bauer: { leicht: "claude-sonnet" } } } },
-    { id: "firma", name: "Firma", dienste: {}, werte: { arbeitsweg: "erweitert", ready: "person", zweigeHochladen: true, agenten: { orchestrator: { aufwand: "low" }, bauer: { modell: "claude-haiku", schwer: "claude-opus" }, tester: { modell: "claude-sonnet" } } } },
+    { id: "privat", name: "Privat", dienste: {}, werte: { arbeitsweg: "einfach", liveStellen: true, agenten: { bauer: { leicht: "claude-sonnet" } } } },
+    { id: "firma", name: "Firma", dienste: {}, werte: { arbeitsweg: "erweitert", ready: "person", zweigeHochladen: true, nachMain: true, datenbankNetz: true, agenten: { orchestrator: { aufwand: "low" }, bauer: { modell: "claude-haiku", schwer: "claude-opus" }, tester: { modell: "claude-sonnet" } } } },
   ],
   projekte: {
-    alpha: { arbeitsweg: "software", profil: "firma", ready: "jeder", readyAus: ["Backlog"], agenten: { bauer: { modell: "claude-opus", leicht: "claude-haiku" }, pruefer: { modell: "claude-opus" } } },
-    beta: { zweigeHochladen: true, kartenInRootwork: true, agenten: { bauer: { aufwand: "low", schwer: "claude-haiku" } } },
+    alpha: { arbeitsweg: "software", profil: "firma", ready: "jeder", readyAus: ["Backlog"], nachMain: false, agenten: { bauer: { modell: "claude-opus", leicht: "claude-haiku" }, pruefer: { modell: "claude-opus" } } },
+    beta: { zweigeHochladen: true, kartenInRootwork: true, geldZugaenge: true, agenten: { bauer: { aufwand: "low", schwer: "claude-haiku" } } },
   },
   sitzungen: {
     "nur-weg": { arbeitsweg: "software" },
     "in-beta": { projekt: "beta", agenten: { orchestrator: { modell: "claude-haiku" }, bauer: { schwer: "claude-sonnet" } } },
-    "in-alpha": { projekt: "alpha", profil: "privat" },
+    "in-alpha": { projekt: "alpha", profil: "privat", datenbankNetz: false, geldZugaenge: true },
   },
 };
 
@@ -66,6 +66,32 @@ for (const [name, given] of [["mit Standardprofil", SETTINGS], ["ohne Standardpr
     }
   }
   assert.ok(cases > 300);
+});
+
+test("Freigabe-Schalter: ein Schalter an einem Profil gilt nicht für ein anderes; Projekt und Sitzung gehen dem Profil vor, in Kern und Fenster", { skip }, async (t) => {
+  const { harness, cli } = makeHarness(t, { settings: SETTINGS });
+  await store.update(harness, "in-alpha", (record) => { record.projekt = "alpha"; });
+  const { daten: lokal } = cli(["fenster", "lokal", "--sitzung", "in-alpha"]);
+  const settings = withDefaults(SETTINGS);
+  const same = (ziel, target, name, wert, ebene) => {
+    const core = effective(settings, target, name);
+    const seen = fenster.geltend(lokal, ziel, (level) => level[name]);
+    assert.deepEqual([[core.wert, core.ebene], [seen.wert, seen.ebene]], [[wert, ebene], [wert, ebene]], `${ziel.ebene} ${ziel.profil ?? ziel.projekt ?? ""} ${name}`);
+  };
+  const at = (ebene, teil = {}) => ({ ebene, projekt: "", sitzung: "", ...teil });
+  // „nachMain“ steht nur am Profil firma, „liveStellen“ nur am Profil privat.
+  same(at("profil", { profil: "firma" }), { profil: "firma" }, "nachMain", true, "profil");
+  same(at("profil", { profil: "privat" }), { profil: "privat" }, "nachMain", false, "profil");
+  same(at("profil", { profil: "privat" }), { profil: "privat" }, "liveStellen", true, "profil");
+  same(at("profil", { profil: "firma" }), { profil: "firma" }, "liveStellen", false, "profil");
+  // Das Projekt alpha hat das Profil firma und stellt „nachMain“ selbst aus.
+  same(at("projekt", { projekt: "alpha" }), { projekt: "alpha" }, "nachMain", false, "projekt");
+  same(at("projekt", { projekt: "alpha" }), { projekt: "alpha" }, "datenbankNetz", true, "profil");
+  // Die Sitzung stellt selbst ein, und sie wählt das Profil privat.
+  same(at("sitzung", { sitzung: "in-alpha" }), { sitzung: "in-alpha" }, "datenbankNetz", false, "sitzung");
+  same(at("sitzung", { sitzung: "in-alpha" }), { sitzung: "in-alpha" }, "geldZugaenge", true, "sitzung");
+  same(at("sitzung", { sitzung: "in-alpha" }), { sitzung: "in-alpha" }, "liveStellen", true, "profil");
+  same(at("sitzung", { sitzung: "in-alpha" }), { sitzung: "in-alpha" }, "nachMain", false, "projekt");
 });
 
 test("ohne gewähltes Projekt nimmt das Fenster das der Sitzung und sonst keines, nie das erstbeste", { skip }, (t) => {

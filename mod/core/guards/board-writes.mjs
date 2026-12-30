@@ -7,7 +7,7 @@ import { readJson } from "../lib/files.mjs";
 import { projectDir } from "../lib/root.mjs";
 import * as store from "../sessions/store.mjs";
 import { fileAt, namedFiles, placeOf, textOf, values } from "./board-reports.mjs";
-import { nativePath, readGh } from "./shell.mjs";
+import { nativePath, onlyGets, onlyShows, readGh } from "./shell.mjs";
 
 const load = (file) => import(new URL(file, import.meta.url).href);
 
@@ -48,7 +48,11 @@ const parsed = (text) => { try { const json = JSON.parse(text); return json && t
 function request(command, { line, list, env }) {
   const call = readGh(command, VALUED);
   const address = call ? (call.verbs[0] === "api" ? call.verbs[1] : null) : HTTP.has(command.program) ? command.words.find((word) => /api\.github\.com\//iu.test(word)) : null;
-  if (!address) return null;
+  // Wer nur holt, ändert keine Karte, auch wenn die Zeile danach nach „closed“ sucht.
+  if (!address || (!call && onlyGets(command))) return null;
+  // Nur eine einzige Angabe der Methode, und sie ist GET: Sonst gilt die letzte, und die kann ändern.
+  const methods = values(command.words, "-X", "--method");
+  if (call && address !== "graphql" && command.words.filter((word) => /^-[a-zA-Z]*X|^--method/u.test(word)).length === 1 && /^get$/iu.test(methods[0] ?? "")) return null;
   const place = { cwd: command.cwd, env };
   const rest = command.words.slice(1);
   const everything = () => [line, ...namedFiles(list, place).map(textOf)].join("\n");
@@ -132,7 +136,8 @@ export function boardWrites(command, where) {
     return wahl ? [asked ? { art: "spalte", nummer: Number(asked), wahl } : { art: "spalte", karte: known(call.flag("--id")), wahl }] : [];
   }
   const sent = request(command, where);
-  return sent ? viaApi(sent) : viaScript(command);
+  if (sent) return viaApi(sent);
+  return onlyShows(command, where?.line ?? "|") ? [] : viaScript(command);
 }
 
 /** Dasselbe für das Werkzeug einer Verbindung. Wie es heißt, ist je Verbindung anders; darum entscheidet, was es bekommt. */

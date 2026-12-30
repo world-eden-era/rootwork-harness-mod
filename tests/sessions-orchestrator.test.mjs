@@ -40,7 +40,7 @@ function setup(t) {
   };
 }
 
-const way = (s, weg) => setField(s.harness, weg === "direkt" ? { ebene: "sitzung", id: "s-1", feld: "arbeitsweg", wert: weg } : { ebene: "harness", feld: "arbeitsweg", wert: weg });
+const way = (s, weg) => setField(s.harness, weg === "direkt" ? { ebene: "sitzung", id: "s-1", feld: "arbeitsweg", wert: weg } : { ebene: "profil", feld: "arbeitsweg", wert: weg });
 
 for (const weg of ["direkt", "einfach", "erweitert", "software"]) {
   test(`Weg ${weg}: Wer sich als Orchestrator einträgt, bleibt es, auch nach dem Zusammenfassen, dem Neustart und dem Ende der Karte`, async (t) => {

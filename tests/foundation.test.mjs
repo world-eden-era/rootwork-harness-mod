@@ -48,7 +48,7 @@ test("Einstellungen: ein falscher Wert und ein unbekanntes Feld werden mit einem
   await assert.rejects(setField(harness, { ebene: "profil", feld: "readyAus", wert: "Keller" }), /„Keller“ geht bei „readyAus“ nicht\. Möglich sind: /u);
   await assert.rejects(setField(harness, { ebene: "projekt", id: "a", feld: "untergrenzeGb", wert: "5" }), /gibt es auf der Ebene projekt nicht/u);
   await assert.rejects(setField(harness, { ebene: "profil", feld: "profil", wert: "firma" }), /Dieses Zugangs-Profil gibt es nicht/u);
-  await assert.rejects(setField(harness, { ebene: "profil", feld: "sperren.freigabe", wert: "manchmal" }), /Möglich ist: aus, hinweis, sperre/u);
+  await assert.rejects(setField(harness, { ebene: "profil", feld: "sperren.loeschschutz", wert: "manchmal" }), /Möglich ist: aus, hinweis, sperre/u);
   await assert.rejects(setField(harness, { ebene: "profil", feld: "agenten.pruefer.modell", wert: "ollama:probe" }), /nur für Planer, Bauer, Tester/u);
   assert.equal(fs.existsSync(settingsFile(harness)), false);
 });
@@ -119,13 +119,13 @@ test("Befehl: eine JSON-Zeile, Fehler als Satz mit Ausgang 1, außerhalb eines H
 
 test("Befehl: eine Sitzung darf keine Sperre und keinen Arbeitsweg umstellen, das Fenster schon", (t) => {
   const { cli, harness } = makeHarness(t);
-  for (const feld of ["sperren.freigabe", "arbeitsweg"]) {
+  for (const feld of ["sperren.loeschschutz", "nachMain", "arbeitsweg"]) {
     const refused = cli(["einstellung", "setzen", "--feld", feld, "--wert", feld === "arbeitsweg" ? "einfach" : "aus"], { session: true });
     assert.equal(refused.ok, false, feld);
     assert.match(refused.satz, /nur ein Mensch/u);
   }
-  assert.equal(cli(["einstellung", "setzen", "--feld", "sperren.freigabe", "--wert", "aus"]).ok, true);
-  assert.equal(readSettings(harness).sperren.freigabe, "aus");
+  assert.equal(cli(["einstellung", "setzen", "--feld", "sperren.loeschschutz", "--wert", "aus"]).ok, true);
+  assert.equal(readSettings(harness).sperren.loeschschutz, "aus");
   assert.equal(cli(["einstellung", "setzen", "--feld", "live.taktSekunden", "--wert", "30"], { session: true }).ok, true);
 });
 

@@ -17,7 +17,7 @@ export const answer = (level, text) => (level === "aus" ? null : level === "hinw
 export const programName = (word) => String(word || "").replaceAll("\\", "/").split("/").pop().replace(/(?<=.)@[\w.^~-]+$/u, "").replace(/\.(?:exe|cmd|bat)$/iu, "").toLowerCase();
 
 // Ein Text, den ein Befehl nur weitergibt (Heredoc, Here-String), ist kein Befehl; außer eine Shell liest ihn.
-function withoutHeredocs(text) {
+export function withoutHeredocs(text) {
   const lines = text.replace(/@(["'])\n[\s\S]*?\n\1@/gu, "''").split("\n");
   const kept = [];
   let waiting = [];
@@ -242,6 +242,25 @@ export function readApi(command) {
   const method = call ? call.flag("-X", "--method") : words.map((word) => METHOD.exec(word)?.[1]).find(Boolean);
   return { method: (method || (sends ? "POST" : "GET")).toUpperCase(), path: address.replace(GITHUB_API, "").replace(/^\/|\?.*$/gu, ""), text: words.join(" ") };
 }
+
+/** Ob eine Anfrage an GraphQL nur fragt: Sie steht im Aufruf, beginnt mit „query“ oder „{“, und nirgends steht „mutation“. `text`: die Wörter des Aufrufs. */
+export const onlyAsks = (text) => /(?:^|\s)query=\s*(?:query\b|\{)/u.test(text) && !/\bmutation\b|(?:^|\s)--input\b/u.test(text);
+
+// Schalter, mit denen curl oder Invoke-RestMethod nichts mitschickt; jeder andere zählt als Senden.
+const CURL_QUIET = /^(?:-[sSLfiIkvOGn]+o?|-[HoAumwcbe]|-X(?:GET)?|--(?:silent|show-error|location|fail|fail-with-body|include|head|verbose|header|output|remote-name|user-agent|user|max-time|connect-timeout|write-out|get|compressed|retry|request|insecure|url)(?:=.*)?)$/u;
+const PS_QUIET = /^-(?:uri|method|headers|usebasicparsing|outfile|timeoutsec|useragent|contenttype|authentication|token|erroraction|passthru|skipcertificatecheck|maximumretrycount)(?::.*)?$/iu;
+/** Ob ein Aufruf über curl oder Invoke-RestMethod nur holt: jede Angabe der Methode ist GET, und kein Schalter schickt etwas mit. */
+export function onlyGets(command) {
+  const { program, words } = command;
+  const quiet = program === "curl" ? CURL_QUIET : /^(?:irm|iwr|invoke-restmethod|invoke-webrequest)$/u.test(program) ? PS_QUIET : null;
+  return Boolean(quiet) && readApi(command)?.method === "GET" && words.slice(1).every((word) => (!word.startsWith("-") || quiet.test(word)) && (METHOD.exec(word)?.[1] ?? "GET").toUpperCase() === "GET");
+}
+
+const SHOWS = new Set(["echo", "printf", "write-output", "write-host", "grep", "egrep", "fgrep", "rg", "findstr", "select-string", "sls", "cat", "head", "tail", "get-content", "gc", "ls", "dir", "get-childitem", "gci"]);
+/** Ob in den Wörtern eines Aufrufs etwas steckt, das selbst läuft: „$(…)“, „<(…)“, ein Block oder ein Gravis. */
+export const runsInside = ({ words }) => words.some((word) => /[`{]|\$\(|[<>;]\(/u.test(word));
+/** Ob ein Aufruf nur zeigt oder sucht und seine Zeile die Ausgabe an niemanden weitergibt: Dann sind seine Wörter bloß Text. */
+export const onlyShows = ({ program }, line) => SHOWS.has(program) && !/[|>`(){}$]|\b(?:iex|invoke-expression|eval|source)\b/iu.test(line);
 
 /**
  * Setzt ein, was dieselbe Zeile vorher zugewiesen hat (G=git; $G push); alles andere bleibt stehen, wie es da steht. Was erst ein Befehl liefert, fehlt; nur vor einem Doppelpunkt bleibt der

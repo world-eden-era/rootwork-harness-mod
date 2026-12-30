@@ -1,7 +1,7 @@
 // Alle Anzeigewörter des Mods stehen in dieser Datei und nirgends sonst. Regeln des Owners dazu: übliche deutsche Software-Wörter, Namen kurz,
 // keine internen Begriffe, keine Codes (Owner 29.09.2026 und 30.09.2026; Regel „Beschriftung in Nutzersprache“ und O20 der Werkbank).
 // Die Wörter kommen aus den Worten des Owners und den Entscheidungen des Neubaus (docs/entscheidungen-orchestrator.md).
-import type { Aufwand, DienstZustand, Ebene, ImportStatus, ModellEinsetzen, ProfilDienst, Ready, Rolle, Schritt, Sitzungsart, SperrenName, Stufe, Weg, Zugang } from '../types'
+import type { Aufwand, DienstZustand, Ebene, FreigabeName, ImportStatus, ModellEinsetzen, ProfilDienst, Ready, Rolle, Schritt, Sitzungsart, SperrenName, Stufe, Weg, Zugang } from '../types'
 
 export const W = {
   fensterTitel: 'Rootwork Harness',
@@ -285,9 +285,20 @@ export const W = {
     loeschschutz: { name: 'Löschschutz', satz: 'Löschen und Überschreiben auf GitHub.' },
     zugangsdaten: { name: 'Zugangsdaten-Wächter', satz: 'Lesen von Zugangsdateien und Schreiben echter Schlüssel.' },
     datenschutz: { name: 'Datenschutz-Wächter', satz: 'Geschützte Quellen ohne Anmeldung der Firma.' },
-    freigabe: { name: 'Freigabe-Sperre', satz: 'Hochladen auf main, Zusammenführen, Veröffentlichen und Änderungen an Datenbanken ohne dein Ja.' },
     arbeitsweg: { name: 'Arbeitsweg-Sperre', satz: 'Dateien ändern oder löschen ohne Karte, selbst bauen, wo ein Bauer bauen soll, abschließen und ausliefern, solange an der Karte etwas offen ist.' },
   } satisfies Record<SperrenName, { name: string; satz: string }>,
+
+  /** Die Schalter, die aus der Freigabe-Sperre geworden sind (Owner 30.12.2026: „Ja, je einer“). */
+  freigaben: {
+    titel: 'Freigaben',
+    satz: 'An: geht ohne Rückfrage. Aus: geht nur mit deinem Ja im Chat.',
+    schalter: {
+      nachMain: { name: 'Hauptzweig', satz: 'Auf main hochladen oder dort zusammenführen.' },
+      liveStellen: { name: 'Live stellen', satz: 'Eine Seite live stellen, ein Paket oder ein Release veröffentlichen.' },
+      datenbankNetz: { name: 'Datenbank im Netz', satz: 'Eine Datenbank im Netz ändern.' },
+      geldZugaenge: { name: 'Kaufen', satz: 'Etwas kaufen, zum Beispiel eine Domain oder Guthaben.' },
+    } satisfies Record<FreigabeName, { name: string; satz: string }>,
+  },
 
 
   dienstZustand: { angemeldet: 'angemeldet', fehlt: 'fehlt', laeuftAb: 'läuft bald ab' } satisfies Record<DienstZustand, string>,

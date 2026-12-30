@@ -107,6 +107,18 @@ test("pre-push: main und master in einem Push brauchen nur ein Ja, vor dem Befeh
   assert.equal(again.status, 0, again.stderr);
 });
 
+test("pre-push: „nachMain“ lässt den Push auf main durch, ein Versionsstand braucht weiter „liveStellen“", async (t) => {
+  const s = await installed(t, { settings: { projekte: { projekt: { nachMain: true } } } });
+  await s.hooks.installGitHooks(s.ctx, s.dir);
+  protocol(path.join(s.env.CLAUDE_CONFIG_DIR, "projects", "ordner", "abc-123.jsonl"), said("Schau dir das an."));
+  const pushed = s.push(session);
+  assert.equal(pushed.status, 0, pushed.stderr);
+  git(s.dir, "tag", "v1.0.0");
+  const refused = s.push(session, ["origin", "v1.0.0"]);
+  assert.notEqual(refused.status, 0);
+  assert.match(refused.stderr, /Angehalten: Ein Release oder ein Versionsstand/u);
+});
+
 test("pre-push: freigabe.zweige wirkt auch im Hook", async (t) => {
   const s = await installed(t, { settings: { freigabe: { zweige: ["live"] } } });
   await s.hooks.installGitHooks(s.ctx, s.dir);

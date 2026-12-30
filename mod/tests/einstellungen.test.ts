@@ -95,7 +95,69 @@ test('Einstellungen: ein Modell, das für den Typ nicht geht, ändert nichts und
   await ui.unmount()
 })
 
-test('Einstellungen: Sperren nur auf der Ebene Profil; wer eine der vier abschwächt, drückt ein zweites Mal', async ($, on) => {
+test('Einstellungen: die vier Freigaben stehen auf jeder Ebene; wer eine anschaltet, drückt ein zweites Mal, und die anderen bleiben', async ($, on) => {
+  const w = await starte($, on)
+  const ui = await oeffne($, w)
+  await zuReiter(ui, 'einstellungen')
+  for (const name of ['nachMain', 'liveStellen', 'datenbankNetz', 'geldZugaenge'] as const) {
+    expect(await text(ui)).toContain(W.freigaben.schalter[name].satz)
+    await ui.select({ key: `freigabe-${name}-wahl`, value: 'an' })
+    expect(befehle(w.log)).toEqual([])
+    expect(gibt(await ui.drawn(), `freigabe-${name}-ja`)).toBe(true)
+    for (const andere of ['nachMain', 'liveStellen', 'datenbankNetz', 'geldZugaenge']) if (andere !== name) expect(gibt(await ui.drawn(), `freigabe-${andere}-ja`)).toBe(false)
+    await ui.press({ key: `freigabe-${name}-nein` })
+    expect(gibt(await ui.drawn(), `freigabe-${name}-ja`)).toBe(false)
+  }
+  await ui.select({ key: 'freigabe-liveStellen-wahl', value: 'an' })
+  await ui.press({ key: 'freigabe-liveStellen-ja' })
+  // Ausschalten braucht nie einen zweiten Druck.
+  await ui.select({ key: 'freigabe-datenbankNetz-wahl', value: 'aus' })
+  await ui.press({ key: 'ebene-projekt' })
+  await ui.select({ key: 'freigabe-nachMain-wahl', value: 'an' })
+  await ui.press({ key: 'freigabe-nachMain-ja' })
+  await ui.press({ key: 'ebene-sitzung' })
+  await ui.select({ key: 'freigabe-geldZugaenge-wahl', value: 'an' })
+  await ui.press({ key: 'freigabe-geldZugaenge-ja' })
+  expect(befehle(w.log)).toEqual(
+    [
+      'einstellung setzen --feld liveStellen --wert an --ebene profil --profil privat',
+      'einstellung setzen --feld datenbankNetz --wert aus --ebene profil --profil privat',
+      'einstellung setzen --feld nachMain --wert an --ebene projekt --projekt rootwork-harness-mod',
+      `einstellung setzen --feld geldZugaenge --wert an --ebene sitzung --sitzung ${SITZUNG}`,
+    ].map(mit),
+  )
+  await ui.unmount()
+})
+
+test('Einstellungen: eine wartende Freigabe steht nur beim Profil, für das sie gewählt wurde', async ($, on) => {
+  const w = await starte($, on)
+  const ui = await oeffne($, w)
+  await zuReiter(ui, 'einstellungen')
+  await ui.select({ key: 'freigabe-nachMain-wahl', value: 'an' })
+  expect(gibt(await ui.drawn(), 'freigabe-nachMain-ja')).toBe(true)
+  await ui.select({ key: 'wahl-profil', value: 'firma' })
+  expect(gibt(await ui.drawn(), 'freigabe-nachMain-ja')).toBe(false)
+  await ui.select({ key: 'wahl-profil', value: 'privat' })
+  await ui.press({ key: 'freigabe-nachMain-ja' })
+  expect(befehle(w.log)).toEqual([mit('einstellung setzen --feld nachMain --wert an --ebene profil --profil privat')])
+  await ui.unmount()
+})
+
+test('Einstellungen: „von oben“ fragt nach, wenn eine Freigabe damit angeht', async ($, on) => {
+  const w = await starte($, on)
+  w.stand.lokal.werte.profile[0]!.werte.nachMain = true
+  w.stand.lokal.werte.projekte['rootwork-harness-mod'] = { ...w.stand.lokal.werte.projekte['rootwork-harness-mod']!, nachMain: false }
+  const ui = await oeffne($, w)
+  await zuReiter(ui, 'einstellungen')
+  await ui.press({ key: 'ebene-projekt' })
+  await ui.select({ key: 'freigabe-nachMain-wahl', value: '__erbt__' })
+  expect(befehle(w.log)).toEqual([])
+  await ui.press({ key: 'freigabe-nachMain-ja' })
+  expect(befehle(w.log)).toEqual([mit('einstellung setzen --feld nachMain --von-oben --ebene projekt --projekt rootwork-harness-mod')])
+  await ui.unmount()
+})
+
+test('Einstellungen: Sperren nur auf der Ebene Profil; wer eine der drei nach außen abschwächt, drückt ein zweites Mal', async ($, on) => {
   const w = await starte($, on)
   const ui = await oeffne($, w)
   await zuReiter(ui, 'einstellungen')
@@ -106,7 +168,7 @@ test('Einstellungen: Sperren nur auf der Ebene Profil; wer eine der vier abschw�
   expect(gibt(await ui.drawn(), 'sperre-loeschschutz-ja')).toBe(false)
   await ui.select({ key: 'sperre-loeschschutz-stufe', value: 'hinweis' })
   await ui.press({ key: 'sperre-loeschschutz-ja' })
-  // Die Arbeitsweg-Sperre ist keine der vier; verschärfen braucht nie einen zweiten Druck.
+  // Die Arbeitsweg-Sperre ist keine der drei; verschärfen braucht nie einen zweiten Druck.
   await ui.select({ key: 'sperre-arbeitsweg-stufe', value: 'aus' })
   expect(befehle(w.log)).toEqual(['einstellung setzen --feld sperren.loeschschutz --wert hinweis --ebene profil', 'einstellung setzen --feld sperren.arbeitsweg --wert aus --ebene profil'].map(mit))
   await ui.press({ key: 'ebene-projekt' })
