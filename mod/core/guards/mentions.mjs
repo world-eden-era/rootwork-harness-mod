@@ -1,489 +1,385 @@
-// Was in einem Befehl nur Text ist (eine Nachricht, ein Bericht, ein Suchwort, eine Ausgabe), nennt eine Datei bloß. Die Sperren sehen sich dafür eine Fassung der Zeile an, in der
-// genau diese Stellen leer sind (withoutMentions). Ist das nicht sicher zu sagen, bleibt die Zeile, wie sie ist, und jede Sperre gilt wie bisher.
-import { programName, withoutHeredocs } from "./shell.mjs";
+// Reines Lesen und das Nennen eines Namens hält keine Sperre an. Erkannt wird das nur, wenn die ganze Zeile aus den Formen dieser Datei besteht; kommt irgendetwas anderes darin vor,
+// bekommt jede Sperre die Zeile unverändert. Nichts hier bildet eine Shell nach: Was nicht in der Liste steht, ist unbekannt.
+//
+// Verbinden: „&&“, „||“, „;“, Zeilenumbruch. Ein Rohr nur in head, tail, wc oder eine Suche, in PowerShell nur in Select-Object, Measure-Object, Format-List, Format-Table, Out-String.
+// Umleiten nur ins Nichts: „2>/dev/null“, „>/dev/null“, „2>&1“, in PowerShell „2>$null“, „2>&1“. Außerhalb von Anführungszeichen gibt es keine Ersetzung, Variable, Klammer, kein Block,
+// keinen Kommentar und in Bash keinen „\“. Die Formen selbst stehen in form().
+//
+// In PowerShell gehören nur eingebaute Befehle dazu (builtIn()), nie ein fremdes Programm: Windows PowerShell 5.1 reicht ihm Wörter anders weiter, als sie dastehen
+// („git -C '' log“ kommt als „git -C log“ an).
 
-const SHELLS = new Set(["Bash", "PowerShell", "Monitor"]);
-// Außerhalb von Text trennt die Shell nur an Leerzeichen, Tabulator und Zeilenumbruch; jedes andere Leerzeichen ist unklar.
-const ODD_SPACE = /[^\S \t\n]/u;
-// PowerShell liest „ “ ” als doppeltes und ‘ ’ ‚ ‛ als einfaches Anführungszeichen und – — ― als Strich vor einem Schalter.
-const PS_SIGNS = /[\u2012-\u2015\u2018-\u201F]/u;
-const PS_DOUBLE = /[\u201C-\u201E]/u;
-const PS_SINGLE = /[\u2018-\u201B]/u;
-// „"$(cat <<'EOF' … EOF)"“: ein Text über mehrere Zeilen, den die Shell unverändert einsetzt.
-const HEREDOC_TEXT = /"\$\(cat <<(-?)[ \t]*'([A-Za-z_]\w*)'\n(?:([\s\S]*?)\n)??(\t*)\2\n[ \t\n]*\)"/uy;
-const HEREDOC = /<<(-?)[ \t]*(?:'([A-Za-z_]\w*)'|"([A-Za-z_]\w*)"|(\\?)([A-Za-z_]\w*))/uy;
-// Was nach einer schließenden Klammer stehen darf, damit sie sicher eine ist.
-const AFTER_GROUP = /^[\s;&|)}<>]?$/u;
-// Vor einer Klammer dieser Wörter entsteht kein Wert, den jemand weitergibt.
-const BLOCK_WORD = /^(?:if|elseif|elif|else|then|while|until|do|try|catch|finally|foreach|for|switch)$/iu;
+const SHELLS = { Bash: "bash", Monitor: "bash", PowerShell: "ps" };
+const PLAIN = { bash: /[\p{L}\p{N}_./:=,@%+~*?[\]-]/u, ps: /[\p{L}\p{N}_./\\:=,@%+~*?[\]-]/u };
+// Text in Anführungszeichen, der bleibt, was er ist. Hinter „PowerShell“ kann auch „cmd“ laufen (Desktop Commander): Darum darin kein Trenner und kein Zeilenumbruch.
+const QUOTED = {
+  bash: { "'": /'[^']*'/uy, "\"": /"(?:[^"$`\\]|\\(?!["$`\\\n])[^])*"/uy },
+  ps: { "'": /'[^'\u2018-\u201B&|<>^\n]*'/uy, "\"": /"[^"$`\u201C-\u201E&|<>^\n]*"/uy },
+};
+const NOWHERE = { bash: /(?:2>&1|[12]?> ?\/dev\/null)(?=[ \t\n;&|]|$)/uy, ps: /(?:2>&1|2> ?\$null)(?=[ \t\n;&|]|$)/iuy };
+// Die eine Commit-Nachricht über mehrere Zeilen: genau „"$(cat <<'EOF' … EOF )"“, und keine Zeile darin beginnt mit „EOF“ (Bash beendet den Text auch an „EOF)“).
+const LONG_MESSAGE = /"\$\(cat <<'EOF'\n(?:(?!EOF)[^\n]*\n)*EOF\n\)"/uy;
+// Was unmittelbar vor einem Anführungszeichen stehen darf: ein Schalter („-m“, „--grep=“) oder ein Name mit „=“.
+const PREFIX = /^(?:-{1,2}[A-Za-z][\w-]*=?|[A-Za-z_][\w.-]*=)?$/u;
 
-/** Die Zeile in Wörtern, Trennern, Umleitungen, Heredocs und Kommentaren, je mit ihrer Stelle; null, wenn sie nicht sicher zu lesen ist. */
-function lex(line, powershell) {
-  const tokens = [];
-  const waiting = [];
-  // Je offener Klammer: ob ihr Ergebnis an jemanden weitergeht („gc (echo x)“, „$y = 1 | % { x }“).
-  const groups = [];
-  const inside = () => groups.at(-1) ?? false;
+/** Die Zeile in Aufrufen: [{ words, piped, start, end }]; null, sobald etwas darin unbekannt ist. Ein Wort: { value, prefix, quoted, start, end }. */
+function split(line, shell) {
+  const segments = [];
+  let words = [];
   let word = null;
+  let piped = false;
+  let needs = false;
+  let start = -1;
+  let last = -1;
   let i = 0;
-  const open = () => { word ??= { type: "word", start: i, value: "", safe: true, quoted: false, captured: inside(), round: 0, curly: 0 }; return word; };
+  const open = () => { word ??= { value: "", prefix: "", quoted: false, start: i }; if (start < 0) start = i; return word; };
   const end = () => {
     if (!word) return;
     word.end = i;
-    tokens.push(word);
-    for (let n = word.round + word.curly; n > 0; n -= 1) groups.push(true);
+    last = i;
+    words.push(word);
     word = null;
   };
-  const captures = () => {
-    if (inside()) return true;
-    const [before, previous] = [null, null, ...tokens.filter(({ type }) => type !== "comment")].slice(-2);
-    if (!previous) return false;
-    if (previous.type === "op") return /^\|&?$/u.test(previous.text);
-    return previous.type !== "word" || previous.quoted || !BLOCK_WORD.test(previous.value) || Boolean(before && (before.type !== "op" || /^\|&?$/u.test(before.text)));
-  };
-  const sign = (text) => {
-    end();
-    if (text === "(" || text === "{") groups.push(captures());
-    else if (text === ")" || text === "}") groups.pop();
-    tokens.push({ type: "op", text });
-    i += text.length;
-  };
-  const redirect = (text) => { tokens.push({ type: "redirect", text }); };
-  /** Der Text bis zum schließenden Anführungszeichen; false, wenn darin etwas läuft oder er nicht endet. */
-  const quoted = (mark) => {
-    open().quoted = true;
-    for (i += 1; i < line.length; i += 1) {
-      const char = line[i];
-      if (char === mark) {
-        if (powershell && line[i + 1] === mark) { word.value += mark; i += 1; continue; }
-        i += 1;
-        return true;
-      }
-      if (powershell && (mark === "\"" ? PS_DOUBLE : PS_SINGLE).test(char)) return false;
-      if (mark === "\"") {
-        if (char === "`" || (char === "$" && line[i + 1] === "(")) return false;
-        if (!powershell && char === "\\" && /["\\$`\n]/u.test(line[i + 1] ?? "")) { i += 1; if (line[i] !== "\n") word.value += line[i]; continue; }
-        if (char === "$") word.safe = false;
-      // „cmd“ kennt keine einfachen Anführungszeichen: Ein Trenner darin liefe dort.
-      } else if (powershell && /[&|<>^]/u.test(char)) word.splits = true;
-      word.value += char;
-    }
-    return false;
-  };
-  /** Die Texte der Heredocs, die auf diese Zeile warten. */
-  const bodies = () => {
-    for (const doc of waiting.splice(0)) {
-      doc.start = i;
-      for (;;) {
-        const next = line.indexOf("\n", i);
-        const row = line.slice(i, next < 0 ? line.length : next);
-        const last = (doc.tabs ? row.replace(/^\t+/u, "") : row) === doc.tag;
-        if (last) doc.end = i;
-        i = next < 0 ? line.length : next + 1;
-        if (last) break;
-        if (next < 0) return false;
-      }
-      doc.safe = doc.literal || !/[$`]/u.test(line.slice(doc.start, doc.end));
-    }
-    return true;
+  const close = () => {
+    if (words.length) segments.push({ words, piped, start, end: last });
+    words = [];
+    start = -1;
   };
 
   while (i < line.length) {
     const char = line[i];
-    const next = line[i + 1];
     if (char === " " || char === "\t") { end(); i += 1; continue; }
-    if (char === "\n") { sign("\n"); if (!bodies()) return null; continue; }
-    if (ODD_SPACE.test(char) || char === "`" || (powershell && (char === "<" || PS_SIGNS.test(char)))) return null;
-    if (!powershell && char === "\\") {
-      if (next === undefined) return null;
-      if (next !== "\n") open().value += next;
-      i += 2;
-      continue;
-    }
-    // „^“ vor einem Anführungszeichen (cmd) und „\“ davor (Bash) lesen andere Shells als Zeichen; Desktop Commander kann hinter „PowerShell“ eine davon starten.
-    if (powershell && (char === "^" || char === "\\") && (next === "\"" || next === "'")) return null;
-    if (char === "\"" && !powershell) {
-      HEREDOC_TEXT.lastIndex = i;
-      const found = HEREDOC_TEXT.exec(line);
-      // Steht die Endmarke schon früher allein in einer Zeile, endet der Text dort, und der Rest läuft.
-      if (found && (found[1] || !found[4]) && !(found[3] ?? "").split("\n").some((row) => (found[1] ? row.replace(/^\t+/u, "") : row) === found[2])) {
-        open().quoted = true;
-        word.value += found[3] ?? "";
-        i += found[0].length;
-        continue;
-      }
-    }
-    if (char === "\"" || char === "'") { if (!quoted(char)) return null; continue; }
-    if (char === "$" && (next === "(" || next === "'" || next === "\"")) return null;
-    if (powershell && char === "@" && (next === "'" || next === "\"") && line[i + 2] === "\n") {
-      const close = line.indexOf(`\n${next}@`, i + 2);
-      const body = line.slice(i + 3, close);
-      if (close < 0 || /\n[\u2018-\u201E]@/u.test(body)) return null;
-      open().quoted = true;
-      word.value += body;
-      if (next === "\"" && /[$`]/u.test(body)) word.safe = false;
-      if (/[&|<>^]/u.test(body)) word.splits = true;
-      i = close + 3;
-      continue;
-    }
-    if (char === "#" && !word) {
-      const stop = line.indexOf("\n", i);
-      const until = stop < 0 ? line.length : stop;
-      tokens.push({ type: "comment", start: i, end: until });
-      i = until;
-      continue;
-    }
-    if (char === "<") {
-      if (next === "(") return null;
-      if (next === "<") {
-        HEREDOC.lastIndex = i;
-        const found = HEREDOC.exec(line);
-        if (!found) return null;
-        end();
-        const doc = { type: "heredoc", tag: found[2] ?? found[3] ?? found[5], tabs: found[1] === "-", literal: Boolean(found[2] ?? found[3]) || found[4] === "\\" };
-        tokens.push(doc);
-        waiting.push(doc);
-        i += found[0].length;
-        continue;
-      }
+    if (char === "\n" || char === ";") {
       end();
-      redirect("<");
+      // Hinter „&&“, „||“ und „|“ darf die nächste Zeile folgen.
+      if (needs && !words.length) { if (char === ";") return null; i += 1; continue; }
+      close();
+      piped = false;
+      needs = false;
       i += 1;
       continue;
     }
-    if (char === ">") {
-      if (next === "(") return null;
-      // „2>“ und „*>“: Die Zahl davor gehört zur Umleitung.
-      if (word && /^(?:\d+|\*)$/u.test(line.slice(word.start, i))) word = null; else end();
-      i += 1;
-      if (line[i] === ">") i += 1;
-      if (line[i] === "|") i += 1;
-      const copy = /&(?:\d+|-)/uy;
-      copy.lastIndex = i;
-      const same = copy.exec(line);
-      if (same) { i += same[0].length; continue; }
-      if (line[i] === "&") i += 1;
-      redirect(">");
+    if (char === "|" || char === "&") {
+      end();
+      const double = line[i + 1] === char;
+      if (!words.length || (char === "&" && !double) || line[i + 1] === "&" && char === "|") return null;
+      close();
+      piped = char === "|" && !double;
+      needs = true;
+      i += double ? 2 : 1;
       continue;
     }
-    if (char === "&" && next === ">") { end(); i += 1; continue; }
-    if (char === "&" && next === "&") { sign("&&"); continue; }
-    if (char === "|") { sign(next === "|" ? "||" : next === "&" ? "|&" : "|"); continue; }
-    if (char === ";") { sign(";"); continue; }
-    if (char === "&") {
-      // Der Aufrufoperator von PowerShell vor einem Programm ist ein Wort, sonst trennt „&“.
-      if (powershell && !word && (tokens.at(-1)?.type ?? "op") === "op") { open().value = "&"; i += 1; end(); } else sign("&");
-      continue;
-    }
-    if (char === "(" || char === "{") {
-      const round = char === "(";
-      // „x=(…)“ ist eine Liste, „((“ eine Rechnung: beides liest die Shell anders.
-      if (!powershell && round && (word?.value.endsWith("=") || (!word && next === "("))) return null;
-      if (!word && (powershell || round || /^\s?$/u.test(next ?? ""))) { sign(char); continue; }
-      open()[round ? "round" : "curly"] += 1;
-      word.value += char;
-      i += 1;
-      continue;
-    }
-    if (char === ")" || char === "}") {
-      const kind = char === ")" ? "round" : "curly";
-      // In Bash ist „}“ mitten in einem Wort oder vor einem anderen Zeichen bloß ein Zeichen.
-      const literal = word?.[kind] > 0 || (!powershell && char === "}" && (word || !AFTER_GROUP.test(next ?? "")));
-      if (!literal) {
-        if (!AFTER_GROUP.test(next ?? "")) return null;
-        sign(char);
+    if (!word) {
+      NOWHERE[shell].lastIndex = i;
+      const gone = NOWHERE[shell].exec(line);
+      if (gone) {
+        if (!words.length) return null;
+        i += gone[0].length;
+        last = i;
         continue;
       }
-      if (open()[kind] > 0) word[kind] -= 1;
-      word.value += char;
-      i += 1;
+      if (shell === "ps" && char === "@") return null;
+    }
+    if (char === "\"" || char === "'") {
+      const prefix = word?.value ?? "";
+      if (word?.quoted || !PREFIX.test(prefix)) return null;
+      LONG_MESSAGE.lastIndex = i;
+      const long = shell === "bash" && char === "\"" ? LONG_MESSAGE.exec(line) : null;
+      const quoted = QUOTED[shell][char];
+      quoted.lastIndex = i;
+      const found = long ?? quoted.exec(line);
+      if (!found || !/^[ \t\n;&|]?$/u.test(line[i + found[0].length] ?? "")) return null;
+      open();
+      Object.assign(word, { prefix, value: prefix + found[0].slice(1, -1), quoted: true, long: Boolean(long) });
+      i += found[0].length;
+      end();
       continue;
     }
+    if (!PLAIN[shell].test(char)) return null;
     open().value += char;
-    if (char === "$") word.safe = false;
     i += 1;
   }
   end();
-  return waiting.length ? null : tokens;
+  if (needs && !words.length) return null;
+  close();
+  return segments;
 }
 
-/** Die Zeile, in der Texte in Anführungszeichen, Heredocs und Kommentare leer sind: was übrig ist, führt die Shell aus. */
-function bare(line, tokens) {
-  const texts = tokens.filter((token) => token.type === "comment" || (token.type === "word" && token.quoted && token.safe) || (token.type === "heredoc" && token.safe)).sort((a, b) => a.start - b.start);
-  let code = "";
-  let at = 0;
-  for (const { start, end } of texts) {
-    code += line.slice(at, start) + " ".repeat(end - start);
-    at = end;
-  }
-  return code + line.slice(at);
-}
+/** Ein Wort mit „-“ am Anfang ist nie ein Wert: Das Programm kann es als eigenen Schalter ausführen. */
+const isValue = (word) => Boolean(word) && !word.value.startsWith("-");
 
-/** Ob die Zeile etwas tut, wodurch ein genannter Name doch bei einem Programm ankommen kann: eigene Funktion, „$_“, die Ausgabe eines ganzen Blocks, eine Liste von Namen als Eingabe. */
-function carriesNames(line, tokens, powershell) {
-  const code = bare(line, tokens);
-  if (/[\w-]+\s*\(\s*\)\s*\{|(?:^|[\s;&|{(])(?:function|alias|trap|exec|coproc|set-alias|new-alias|nal|sal|import-module|ipmo)(?=[\s;:]|$)|(?:function|alias):|\bPATH\s*=/iu.test(code)) return true;
-  if (/(?:^|[;&|({\n])\s*(?:\.|source|eval|iex|invoke-expression)(?=\s)/iu.test(code)) return true;
-  if (!powershell && /\$_(?!\w)|\$\{_|!\$|BASH_COMMAND/u.test(code)) return true;
-  if (powershell && (/(?:^|\s)-(?:ov|pv|outv\w*|pipelinev\w*)(?=[\s:]|$)|MyInvocation|\$\$/iu.test(code) || /=\s*(?:[&@({]|(?:if|switch|foreach|for|while|do|try)\b)/iu.test(code))) return true;
-  if (tokens.some((token) => token.type === "word" && /files0-from|--fromfile/iu.test(token.value))) return true;
-  return tokens.some((token, i) => ((token.type === "op" && (token.text === ")" || token.text === "}")) || (token.type === "word" && /^(?:done|fi|esac)$/u.test(token.value)))
-    && (tokens[i + 1]?.type === "redirect" || /^\|&?$/u.test(tokens[i + 1]?.text ?? "")));
-}
-
-/** Die Aufrufe zwischen den Trennern: { words, redirects, heredocs, after }. */
-function segmentsOf(tokens) {
-  const list = [];
-  const fresh = () => ({ words: [], redirects: [], heredocs: [], after: null });
-  let current = fresh();
-  let pending = null;
-  for (const token of tokens) {
-    if (token.type === "word") { if (pending) current.redirects.push({ op: pending, target: token }); else current.words.push(token); pending = null; }
-    else if (token.type === "redirect") pending = token.text;
-    else if (token.type === "heredoc") current.heredocs.push(token);
-    else if (token.type === "op") { current.after = token.text; list.push(current); current = fresh(); pending = null; }
-  }
-  list.push(current);
-  return list;
-}
-
-const KEYWORDS = new Set(["&", "if", "then", "else", "elif", "do", "while", "until", "!", "time"]);
-/** Programm und Argumente eines Aufrufs; `at` ist die Stelle des Programms. */
-function programOf({ words }) {
-  let at = 0;
-  while (at < words.length && !words[at].quoted && (KEYWORDS.has(words[at].value) || /^[A-Za-z_]\w*=/u.test(words[at].value))) at += 1;
-  const word = words[at];
-  return { program: word ? (word.safe ? programName(word.value) : word.value) : "", args: words.slice(at + 1), word, at };
-}
-
-/** Die Argumente von „harness karte …“, auch über „node …/core/cli.mjs“; sonst null. */
-function cardArgs(program, args) {
-  const rest = program === "node" && /(?:^|[\\/])core[\\/]cli\.mjs$/u.test(args[0]?.value ?? "") ? args.slice(1) : program === "harness" ? args : [];
-  return rest[0]?.value === "karte" ? rest : null;
-}
-
-const PRINTS = new Set(["echo", "printf", "write-output", "write-host", "write-error", "write-verbose"]);
-// Wohin eine Ausgabe fließen darf: Programme, die aus den Namen darin nie den Inhalt einer Datei machen.
-const SINKS = new Set(["head", "tail", "grep", "egrep", "fgrep", "rg", "sort", "uniq", "wc", "cut", "tr", "nl", "cat"]);
-const PS_SINKS = new Set(["head", "tail", "grep", "findstr", "select-object", "select", "select-string", "sls", "sort-object", "sort", "measure-object", "measure", "out-string", "out-null", "out-host",
-  "format-table", "ft", "format-list", "fl"]);
-const PS_WRITERS = new Set(["set-content", "add-content", "out-file"]);
-// Bei diesen ist „*“ allein die Wahl aller Eigenschaften, keine Dateien.
-const PS_PROPERTIES = new Set(["select-object", "select", "format-table", "ft", "format-list", "fl", "sort-object", "sort", "measure-object", "measure"]);
-// In einer solchen Zeile führt nichts aus, was davor in eine Datei geschrieben wurde.
-const TEXT_ONLY = new Set(["", "echo", "printf", "write-output", "write-host", "cat", "tee", "mkdir", "new-item", "cd", "set-location", "pushd", "popd", "ls", "dir", "test-path", "wc", "head", "tail",
-  "grep", "rg", "set-content", "add-content", "out-file", "out-null", "true", "false", "test", "[", "[[", "fi", "done", "then", "else"]);
-const DOCUMENT = /\.(?:md|markdown|txt|log)$/iu;
-const GUARDED_FOLDER = /(?:^|[\\/])\.(?:git|accounts|secrets|claude|ssh|aws)[\\/]|rootwork-datenschutz/iu;
-const DISCARDED = /^(?:\/dev\/null|\$null|nul)$/iu;
-const isDocument = (word) => Boolean(word?.safe) && DOCUMENT.test(word.value) && !GUARDED_FOLDER.test(word.value) && !/[*?]/u.test(word.value);
-
-const GIT_VALUED = /^(?:-C|-c|--git-dir|--work-tree|--namespace)$/u;
-const GIT_MESSAGES = new Set(["commit", "tag", "merge", "stash", "notes"]);
-const GH_TEXT = ["--body", "-b", "--title", "-t", "--notes", "-n", "--comment", "-c", "--subject", "--search", "-S", "--jq", "-q"];
-const CARD_TEXT = ["--titel", "--problem", "--intent", "--goal", "--scope", "--zitat", "--kontext", "--fix", "--risiko", "--getan", "--getestet", "--geprueft", "--offen", "--befund", "--grund", "--text", "--fehlgeschlagen", "--unter"];
-// Schalter ohne Wert: Nur hinter ihnen steht sicher das Suchwort.
-const SEARCH_SWITCH = /^(?:-[rnilohHEFwxcvqsPIaRzLbTUSNu]+|--(?:recursive|line-number|ignore-case|color(?:=\w+)?|include=.*|exclude=.*|exclude-dir=.*|hidden|no-ignore|fixed-strings|extended-regexp|word-regexp|count|files-with-matches|invert-match|only-matching|quiet|no-filename|with-filename)|--)$/u;
-const SEARCHES = new Set(["grep", "egrep", "fgrep", "rg", "ag", "ack"]);
-// sed nur mit „-n“ und einem Befehl, der Zeilen zeigt: „/muster/p“, „1,5p“.
-const SED_SHOWS = /^(?:\d+(?:,(?:\d+|\$))?|\/(?:[^/\\\n]|\\.)*\/(?:,\/(?:[^/\\\n]|\\.)*\/)?)p$/u;
-
-/** Die Werte dieser Schalter: als eigenes Wort dahinter oder als „--name=wert“; `keep` bleibt davon stehen. */
-function valuesOf(args, names, { short = null, attached = null, anyCase = false } = {}) {
-  const found = [];
-  const known = (name) => names.includes(anyCase ? name.toLowerCase() : name);
-  for (let i = 0; i < args.length && args[i].value !== "--"; i += 1) {
-    const { value, quoted } = args[i];
-    const at = value.indexOf("=");
-    if (known(value) || short?.test(value)) { if (args[i + 1]) found.push({ word: args[(i += 1)], keep: "" }); }
-    else if (at > 0 && value.startsWith("--") && known(value.slice(0, at))) found.push({ word: args[i], keep: value.slice(0, at + 1) });
-    else if (quoted && attached && value.startsWith(attached) && value.length > attached.length) found.push({ word: args[i], keep: attached });
+/** Schalter und Werte eines Aufrufs: { flags, plain, values: [{ name, word }] }; null bei einem Schalter, den die Form nicht kennt. „flags“ sind die ohne Wert, die vor „--“ stehen. */
+function options(args, bare, valued = null) {
+  const found = { flags: [], plain: [], values: [] };
+  for (let i = 0; i < args.length; i += 1) {
+    const word = args[i];
+    // Auch in Anführungszeichen bleibt ein Wert mit „-“ am Anfang für das Programm ein Schalter.
+    if (word.quoted && !word.prefix && word.value.startsWith("-")) return null;
+    const flag = word.quoted ? word.prefix : word.value;
+    if (flag === "--") { found.plain.push(...args.slice(i + 1)); break; }
+    if (!flag.startsWith("-")) { found.plain.push(word); continue; }
+    const at = flag.indexOf("=");
+    const name = at < 0 ? flag : flag.slice(0, at);
+    if (valued?.test(name)) {
+      if (at >= 0 || word.quoted) found.values.push({ name, word });
+      else if (isValue(args[i + 1])) found.values.push({ name, word: args[(i += 1)] });
+      else return null;
+    } else if (!bare?.test(flag) || (word.quoted && at < 0)) return null;
+    else found.flags.push(flag);
   }
   return found;
 }
 
-/** Das Suchwort einer Suche: hinter -e, sonst das erste Wort, vor dem nur Schalter ohne Wert stehen. */
-function patternOf(args) {
-  const given = valuesOf(args, ["-e", "--regexp"]);
-  if (given.length || args.some(({ value }) => /^(?:-f|--file|--files|--type-list)(?:=|$)/u.test(value))) return given;
-  const at = args.findIndex(({ value }) => !SEARCH_SWITCH.test(value));
-  return at >= 0 && !args[at].value.startsWith("-") ? [{ word: args[at], keep: "" }] : [];
+const wordsOf = (values, names) => values.filter(({ name }) => !names || names.test(name)).map(({ word }) => word);
+const as = (kind, got, more = {}) => (got ? { kind, texts: [], ...more } : null);
+/** Der Wert hinter „=“: „state=closed“ → „closed“. */
+const after = (word) => word.value.slice(word.value.indexOf("=") + 1);
+
+// Je Suchprogramm die Schalter, die laut seiner eigenen Hilfe nie einen Wert nehmen. Was nicht dasteht, macht die Zeile unbekannt, auch „-e“ und „--regexp“.
+const GREP_BARE = /^(?:-[EFHILPRachilnoqrsvwxz]+|--(?:recursive|line-number|ignore-case|fixed-strings|extended-regexp|word-regexp|count|files-with-matches|invert-match|only-matching|quiet|no-filename|with-filename))$/u;
+// Bei „rg“ nimmt „-r“ einen Ersatztext und „-E“ einen Zeichensatz: Beide fehlen.
+const RG_BARE = /^(?:-[FHILPSacilnoqsvwxz]+|--(?:line-number|ignore-case|fixed-strings|word-regexp|count|files-with-matches|invert-match|only-matching|quiet|hidden|no-ignore|no-filename|with-filename))$/u;
+const GIT_GREP_BARE = /^(?:-[EFHILPachilnoqrvwz]+|--(?:recursive|line-number|ignore-case|fixed-strings|extended-regexp|word-regexp|count|files-with-matches|invert-match|only-matching|quiet))$/u;
+/** grep, rg, git grep: Das erste Wort ohne Schalter ist das Suchwort, alles danach sind Dateien. `reads`: Die Suche öffnet Dateien, statt nur durch das Rohr zu sehen. */
+function search(bare, args, piped) {
+  const got = options(args, bare);
+  if (!got?.plain.length) return null;
+  const [pattern, ...files] = got.plain;
+  const recursive = args.some(({ value }) => /^-[a-zA-Z]*[rR]|^--recursive$/u.test(value));
+  return { kind: "show", texts: [pattern], reads: !piped || recursive || files.length > 0 };
 }
 
-/** Die Wörter eines Aufrufs, die nur Text sind. */
-function textWords(program, args, name) {
-  const all = (words) => words.map((word) => ({ word, keep: "" }));
-  // „./echo“ ist ein eigenes Programm, „printf -v“ setzt eine Variable.
-  if (PRINTS.has(program)) return /[\\/]/u.test(name) || (program === "printf" && args.some(({ value }) => value.startsWith("-v"))) ? [] : all(args);
-  if (SEARCHES.has(program)) return patternOf(args);
-  if (program === "select-string" || program === "sls") {
-    const given = valuesOf(args, ["-pattern"], { anyCase: true });
-    return given.length || !args[0] || args[0].value.startsWith("-") ? given : all([args[0]]);
-  }
-  if (program === "sed") {
-    const script = args.find(({ value }) => !value.startsWith("-"));
-    return args.some(({ value }) => value === "-n") && !args.some(({ value }) => /^-[a-z]*[ief]|^--(?:in-place|expression|file)/u.test(value)) && SED_SHOWS.test(script?.value ?? "") ? all([script]) : [];
-  }
-  if (program === "git") {
-    let at = 0;
-    while (at < args.length && args[at].value.startsWith("-")) at += GIT_VALUED.test(args[at].value) ? 2 : 1;
-    const verb = args[at]?.value;
-    const rest = args.slice(at + 1);
-    if (GIT_MESSAGES.has(verb)) return valuesOf(rest, ["-m", "--message"], { short: /^-[a-zA-Z]*m$/u, attached: "-m" });
-    if (verb === "grep") return patternOf(rest);
-    return /^(?:log|shortlog|rev-list)$/u.test(verb ?? "") ? valuesOf(rest, ["--grep", "-S", "-G", "--author"], { attached: "-S" }) : [];
-  }
-  if (program === "gh") {
-    if (args[0]?.value === "search") return all(args.slice(2).filter(({ value }) => !value.startsWith("-")));
-    const fields = args[0]?.value !== "api" ? [] : valuesOf(args, ["-f", "--raw-field"]).map(({ word }) => ({ word, keep: /^[\w[\].-]+=/u.exec(word.value)?.[0] ?? "" }));
-    return [...valuesOf(args, GH_TEXT), ...fields];
-  }
-  const card = cardArgs(program, args);
-  if (!card) return [];
-  const verb = card[1]?.value;
-  const dash = card.findIndex(({ value }) => value === "--");
-  const steps = dash > 0 && /^(?:anlegen|ergaenzen|unterpunkte)$/u.test(verb) ? card.slice(dash + 1) : [];
-  const notes = /^(?:notiz|haken)$/u.test(verb) ? card.slice(3).filter(({ value }, i, rest) => !value.startsWith("-") && !/^--(?:datei|spec)$/u.test(rest[i - 1]?.value ?? "")) : [];
-  return [...valuesOf(card, CARD_TEXT), ...all([...steps, ...notes])];
-}
+const COMMIT_BARE = /^(?:-[aq]|--(?:amend|all|quiet|no-edit))$/u;
+// „--pretty“ und „--format“ nehmen ihren Wert nur mit „=“: Ein Wort dahinter wäre ein eigener Schalter.
+const LOG_BARE = /^(?:-\d+|--(?:oneline|stat|name-only|name-status|numstat|shortstat|all|graph|decorate|follow|first-parent|merges|no-merges|reverse)|--(?:format|pretty)=.*)$/u;
+const LOG_VALUED = /^(?:-n|-S|-G|--max-count|--since|--until|--author|--grep|--date)$/u;
+const SUMMARY = /^--(?:stat|name-only|name-status|numstat|shortstat)$/u;
+// Je Befehl von Git, der nur Namen und Stände zeigt: die Schalter ohne Wert.
+const GIT_SHOWS = {
+  status: /^(?:-s|-b|-sb|-u(?:no|all|normal)?|--(?:short|porcelain|branch|ignored|untracked-files=\w+))$/u,
+  "ls-files": /^(?:-[ocimdz]|--(?:others|ignored|cached|modified|deleted|exclude-standard|error-unmatch))$/u,
+  "ls-tree": /^(?:-r|--name-only)$/u,
+  "check-ignore": /^(?:-v|-q|--(?:verbose|quiet|no-index))$/u,
+};
 
-/** Ob das Ziel eines Rohrs die Namen nur weiter zeigt und selbst keine Datei dafür öffnet; `after` ist, was hinter dem Aufruf steht. */
-function sinks({ program, args }, powershell, after) {
-  if (!(powershell ? PS_SINKS : SINKS).has(program)) return false;
-  // Ein Block oder ein Ausdruck an einem Filter von PowerShell läuft über alles, was hereinkommt, und „findstr /f:“ öffnet die Dateien, deren Namen es bekommt.
-  if (powershell && (after === "(" || after === "{" || args.some((arg) => !arg.safe || arg.value.includes("{")))) return false;
-  if (program === "findstr" && args.some(({ value }) => /^[/-]f:/iu.test(value))) return false;
-  if (program === "sort") return !args.some(({ value }) => /^(?:-[a-z]*o|--output)/u.test(value));
-  return program !== "uniq" || args.filter(({ value }) => !value.startsWith("-")).length < 2;
-}
-
-/** Die Stellen der Zeile, die nur Text sind: [{ start, end, put }]. */
-function mentionsIn(tokens, powershell) {
-  const segments = segmentsOf(tokens);
-  const programs = segments.map(programOf);
-  const textOnly = programs.every(({ program, args, word }, i) => (program === "git" ? /^(?:add|commit|status|diff|log)$/u.test(args[0]?.value ?? "") : program === "gh" ? /^(?:issue|pr|release|api|label|project)$/u.test(args[0]?.value ?? "")
-    : TEXT_ONLY.has(program) || Boolean(cardArgs(program, args)) || (powershell && segments[i].words.length === 1 && Boolean(word?.quoted))));
-  /** Ob die Ausgabe des Aufrufs irgendwo landet, wo aus einem Namen darin mehr werden kann. */
-  const flows = (index, writers) => {
-    for (let at = index; ; at += 1) {
-      if (segments[at].redirects.some(({ op, target }) => op !== "<" && !DISCARDED.test(target.value) && !(textOnly && isDocument(target)))) return true;
-      if (!/^\|&?$/u.test(segments[at].after ?? "")) return false;
-      const next = programs[at + 1];
-      if (!sinks(next, powershell, segments[at + 1].after) && !(writers && textOnly && PS_WRITERS.has(next.program) && isDocument(fileTarget(next.args)))) return true;
-    }
-  };
-  const found = tokens.filter(({ type }) => type === "comment").map(({ start, end }) => ({ start, end, put: "" }));
-  const blank = ({ word, keep }) => { if (word?.safe && !word.captured && !word.splits) found.push({ start: word.start, end: word.end, put: `${keep}''` }); };
-  segments.forEach((segment, i) => {
-    const { program, args, word, at } = programs[i];
-    if (!word || word.captured) return;
-    // „'Text' | Set-Content bericht.md“: In PowerShell ist ein Text am Anfang einer Kette nur ein Wert.
-    if (powershell && word.quoted && at === 0 && !args.length) { if (segment.after === "|" && !flows(i, true)) blank({ word, keep: "" }); return; }
-    if (/^(?:set-content|add-content|sc|ac)$/u.test(program)) {
-      if (textOnly && isDocument(fileTarget(args))) valuesOf(args, ["-value"], { anyCase: true }).forEach(blank);
-      return;
-    }
-    if (flows(i, false)) return;
-    textWords(program, args, word.value).forEach(blank);
-    for (const doc of segment.heredocs) {
-      const fromInput = (program === "git" || program === "gh") && args.some((arg, k) => /^(?:-F|--file|--body-file)$/u.test(arg.value) && args[k + 1]?.value === "-");
-      const toFile = (program === "cat" || program === "tee") && args.every((arg) => arg.value.startsWith("-") || isDocument(arg));
-      if (doc.safe && (fromInput || toFile)) found.push({ start: doc.start, end: doc.end, put: "" });
-    }
-  });
-  return found;
-}
-
-/** Die Datei, in die ein Aufruf von PowerShell schreibt: hinter -Path, -LiteralPath oder -FilePath, sonst das erste Wort. */
-function fileTarget(args) {
-  return valuesOf(args, ["-path", "-literalpath", "-filepath"], { anyCase: true })[0]?.word ?? (args[0]?.value.startsWith("-") ? undefined : args[0]);
-}
-
-/** Die Zeile zerlegt, wenn sicher zu sagen ist, was die Shell liest und dass kein genannter Name weitergereicht wird; sonst null. */
-function parse(line, tool) {
-  if (!SHELLS.has(tool)) return null;
-  const powershell = tool === "PowerShell";
-  const text = String(line).replace(/\r\n/gu, "\n");
-  const tokens = lex(text, powershell);
-  return tokens && !carriesNames(text, tokens, powershell) ? { text, tokens, powershell } : null;
-}
-
-/** Ob in diesem Stück ein Anführungszeichen ohne Gegenstück steht, so wie die Sperren zählen: ohne „\\“ davor und ohne Kommentare zu kennen. */
-function unpaired(text) {
-  let quote = null;
-  for (const char of text) {
-    if (quote) { if (char === quote) quote = null; }
-    else if (char === "\"" || char === "'") quote = char;
-  }
-  return quote !== null;
-}
-
-/** Die Zeile eines Befehls, in der bloße Nennungen leer sind; im Zweifel die Zeile, wie sie ist. `tool` sagt, welche Shell sie liest. */
-export function withoutMentions(line, tool) {
-  const parsed = parse(line, tool);
-  if (!parsed) return line;
-  const { text, tokens, powershell } = parsed;
-  // Die Sperren zerlegen die Zeile einfacher als dieser Leser. Würde das Ausblenden dabei verschieben, was sie für Text halten, bleibt die Zeile, wie sie ist.
-  const read = withoutHeredocs(text);
-  const shifts = (token) => (token.type === "comment" || (token.type === "heredoc" && read.includes(text.slice(token.start, token.end)))) && unpaired(text.slice(token.start, token.end));
-  if (/\\["']/u.test(text) || tokens.some(shifts)) return line;
-  const spans = mentionsIn(tokens, powershell).filter(({ start, end }) => !unpaired(text.slice(start, end))).sort((a, b) => b.start - a.start);
-  return spans.length ? spans.reduce((result, { start, end, put }) => result.slice(0, start) + put + result.slice(end), text) : line;
-}
-
-// Programme, die nur Namen und Angaben zu Dateien zeigen, nie deren Inhalt. In PowerShell liest „cat“ eine Datei auch aus dem Rohr, darum eigene Listen.
-const LISTERS = new Set(["ls", "dir", "test", "[", "[[", "stat", "du", "tree", "realpath", "readlink", "basename", "dirname", "find"]);
-const PS_LISTERS = new Set(["ls", "dir", "get-childitem", "gci", "get-item", "gi", "test-path", "resolve-path", "where-object", "where"]);
-const PS_FILTERS = new Set([...PS_SINKS].filter((name) => name !== "select-string" && name !== "sls"));
-const HARMLESS = new Set([...PRINTS, "", "cd", "for", "fi", "done", "esac", "true", "false", ":"]);
-// Mit diesen Schaltern schreibt, löscht oder startet ein solches Programm doch etwas.
-const CHANGES = { find: /^-(?:exec|execdir|ok|okdir|delete|fprint|fprintf|fprint0|fls)$/u, tree: /^-[a-zA-Z]*o/u };
-
-/** Ob ein Git-Aufruf nur Namen, Stände und Nachrichten zeigt, nie den Inhalt einer Datei. */
-function gitListing(args) {
+function git(args, piped) {
   let at = 0;
-  for (; at < args.length && args[at].value.startsWith("-"); at += GIT_VALUED.test(args[at].value) ? 2 : 1) if (/^(?:-c$|--config)/u.test(args[at].value)) return false;
-  const verb = args[at]?.value ?? "";
-  const rest = args.slice(at + 1).map((arg) => arg.value);
-  if (rest.some((value) => /^--(?:output|ext-diff|textconv)/u.test(value))) return false;
-  if (verb === "status") return !rest.some((value) => /^(?:-[a-z]*v[a-z]*|--verbose)$/u.test(value));
-  if (/^(?:ls-files|ls-tree|check-ignore|rev-parse)$/u.test(verb)) return true;
-  const patch = rest.some((value) => /^(?:-[a-zA-Z]*[puLSGc][\w.,:]*|-U\d*|--patch.*|--cc|--combined|--word-diff.*|--color-words.*|--binary|--full-diff|--unified.*)$/u.test(value));
-  if (verb === "log") return !patch;
-  const summary = rest.some((value) => /^--(?:name-only|name-status|stat|numstat|shortstat)(?:=|$)/u.test(value));
-  return (verb === "diff" || verb === "show") && summary && !patch && !(verb === "show" && rest.some((value) => value.includes(":")));
+  while (args[at] && !args[at].quoted && (args[at].value === "--no-pager" || args[at].value === "-C")) {
+    if (args[at].value === "-C" && !isValue(args[at + 1])) return null;
+    at += args[at].value === "-C" ? 2 : 1;
+  }
+  const verb = args[at] && !args[at].quoted ? args[at].value : "";
+  const rest = args.slice(at + 1);
+  if (verb === "grep") return search(GIT_GREP_BARE, rest, piped);
+  if (verb === "add") return as("keep", options(rest, /^(?:-[Afu]|--(?:all|update))$/u));
+  if (verb === "commit") {
+    const got = options(rest, COMMIT_BARE, /^(?:-[aq]{0,2}m|--message)$/u);
+    return got && !got.plain.length && got.values.length ? { kind: "commit", texts: wordsOf(got.values) } : null;
+  }
+  if (verb === "log") {
+    const got = options(rest, LOG_BARE, LOG_VALUED);
+    return got && { kind: "list", texts: wordsOf(got.values, /^(?:-S|-G|--author|--grep)$/u) };
+  }
+  if (verb === "diff" || verb === "show") {
+    const got = options(rest, /^--(?:stat|name-only|name-status|numstat|shortstat|cached|staged)$/u);
+    // „show HEAD:datei“ gäbe den Inhalt aus, ohne Übersicht auch „diff“.
+    return as("list", got && got.flags.some((flag) => SUMMARY.test(flag)) && got.plain.every(({ value }) => !value.includes(":")));
+  }
+  return Object.hasOwn(GIT_SHOWS, verb) ? as("list", options(rest, GIT_SHOWS[verb])) : null;
+}
+
+const FIND_VALUED = /^-(?:name|iname|path|ipath|type|maxdepth|mindepth|size|mtime|mmin|newer)$/u;
+// „ls“ und „dir“: die Schalter ohne Wert aus ihrer Hilfe; „-I“, „-T“ und „-w“ nehmen einen.
+const LS_BARE = /^(?:-[1aAbBcCdDfFgGhHikLlmnNopqQrRsStuUvxXZ]+|--(?:all|almost-all|directory|human-readable|inode|reverse|recursive|size|group-directories-first|full-time|numeric-uid-gid|color(?:=\w+)?|classify(?:=\w+)?))$/u;
+// Auflisten und Prüfen: Namen und Angaben zu Dateien, nie ihr Inhalt.
+const LISTING = {
+  bash: {
+    ls: (args) => options(args, LS_BARE),
+    dir: (args) => options(args, LS_BARE),
+    test: (args) => args.length === 2 && /^-[fdesrwxhL]$/u.test(args[0].value) && isValue(args[1]),
+    "[": (args) => args.length === 3 && /^-[fdesrwxhL]$/u.test(args[0].value) && isValue(args[1]) && args[2].value === "]",
+    stat: (args) => options(args, /^-[Ltf]$|^--(?:format|printf)=.*$/u, /^-c$/u),
+    du: (args) => options(args, /^-[ashkmcbx]+$|^-d\d+$|^--(?:summarize|human-readable|apparent-size|max-depth=\d+)$/u, /^-d$/u),
+    tree: (args) => options(args, null),
+    find: (args) => options(args, /^-(?:not|o|a|print)$/u, FIND_VALUED),
+  },
+  ps: Object.fromEntries([
+    // „ls“ fehlt: In PowerShell 7 unter Linux und macOS ist es ein fremdes Programm.
+    ...["dir", "get-childitem", "gci"].map((name) => [name, (args) => options(args, /^-(?:recurse|force|name|file|directory|hidden)$/iu, /^-(?:path|literalpath|filter|include|exclude|depth|erroraction)$/iu)]),
+    ...["get-item", "gi", "test-path", "get-itemproperty", "gp"].map((name) => [name, (args) => options(args, /^-force$/iu, /^-(?:path|literalpath|pathtype|erroraction)$/iu)]),
+  ]),
+};
+// Worin ein Rohr enden darf: Es zeigt nur, was hereinkommt.
+const SINKS = {
+  bash: {
+    head: (args) => options(args, /^-\d+$/u, /^-[nc]$/u),
+    tail: (args) => options(args, /^-\d+$/u, /^-[nc]$/u),
+    wc: (args) => options(args, /^-[lwcm]+$/u),
+  },
+  ps: Object.fromEntries([
+    ...["select-object", "select"].map((name) => [name, (args) => options(args, null, /^-(?:first|last|skip|property)$/iu)]),
+    ...["measure-object", "measure"].map((name) => [name, (args) => options(args, /^-(?:line|word|character|sum|average)$/iu, /^-property$/iu)]),
+    ...["format-list", "fl", "format-table", "ft"].map((name) => [name, (args) => options(args, /^-(?:autosize|wrap)$/iu)]),
+    ["out-string", (args) => options(args, null)],
+  ]),
+};
+
+const VERSIONED = new Set(["node", "npm", "pnpm", "yarn", "npx", "bun", "deno", "python", "python3", "py", "pip", "git", "gh", "docker", "vercel", "supabase", "ollama", "vite"]);
+const PROCESSES = {
+  // „-u“ und „-p“ nehmen einen Wert.
+  ps: (args) => args.every(({ value }, i) => /^(?:aux|-[aef]+|-p|\d+)$/u.test(value) && (value !== "-p" || /^\d+$/u.test(args[i + 1]?.value ?? ""))),
+  pgrep: (args) => options(args, /^-[flaix]+$/u),
+  tasklist: (args) => args.length === 0,
+};
+
+/** Nachsehen, was läuft und was installiert ist: startet nichts. */
+function looks(name, args) {
+  if (args.length === 1 && !args[0].quoted && ((args[0].value === "--version" && VERSIONED.has(name)) || (args[0].value === "-version" && /^(?:ffmpeg|ffprobe|java)$/u.test(name)))) return true;
+  // Schalter nur bei npm: pnpm und yarn sind hier nicht installiert, ihre Hilfe ist nicht nachgesehen.
+  const npm = name === "npm";
+  if (/^(?:npm|pnpm|yarn)$/u.test(name)) return /^(?:ls|why|outdated|explain)$/u.test(args[0]?.value ?? "") && Boolean(options(args.slice(1), npm ? /^(?:--json|--all|-g|--depth=\d+)$/u : null, npm ? /^--depth$/u : null));
+  return Object.hasOwn(PROCESSES, name) && Boolean(PROCESSES[name](args));
+}
+
+// Eine Abfrage, die nur liest: „show …“, „explain select …“ oder „select …“, eine einzige.
+const READ_SQL = /^\s*(?:show\s+[\w.]+|(?:explain\s+)?select\b[^;]*?);?\s*$/iu;
+const CHANGING_SQL = /\b(?:insert|update|delete|drop|alter|create|truncate|grant|revoke|merge|call|do|copy|refresh|reindex|vacuum|set|into|analy[sz]e)\b/iu;
+
+/** Ein Wert, den das Programm aus einer Datei holt: „@datei“, auch angehängt an seinen Schalter. */
+const fromFile = ({ value }) => /^(?:(?:-[A-Za-z]|--[\w-]+)=?)?@/u.test(value);
+
+/** „gh api“, das nur fragt: GET, oder an GraphQL eine einzige Angabe „query“ ohne „mutation“. Nichts darf aus einer Datei kommen. */
+function ghApi(args) {
+  const got = options(args, /^(?:--paginate|--silent|-i|--include)$/u, /^(?:-X|--method|-q|--jq|-H|--header|-f|-F|--field|--raw-field)$/u);
+  if (!got || got.plain.length !== 1) return null;
+  const fields = wordsOf(got.values, /^(?:-f|-F|--field|--raw-field)$/u);
+  const methods = wordsOf(got.values, /^(?:-X|--method)$/u);
+  if (methods.length > 1 || methods.some(({ value }) => !/^get$/iu.test(value)) || wordsOf(got.values, /^(?:-H|--header)$/u).some(fromFile)) return null;
+  if (fields.some((field) => field.value.startsWith("-") || !field.value.includes("=") || after(field).startsWith("@"))) return null;
+  if (/(?:^|\/)graphql$/iu.test(got.plain[0].value)) {
+    const queries = fields.filter(({ value }) => value.startsWith("query="));
+    if (queries.length !== 1 || !/^\s*(?:query\b|\{)/u.test(after(queries[0])) || fields.some(({ value }) => /\bmutation\b/iu.test(value))) return null;
+  // Mit Feldern schickt gh von selbst POST.
+  } else if (fields.length && !methods.length) return null;
+  return { kind: "ask", texts: wordsOf(got.values, /^(?:-q|--jq)$/u) };
+}
+
+/** Fragen bei einem Dienst, der dabei nichts ändert. */
+function asks(name, args) {
+  if (name === "gh") {
+    if (args[0]?.value === "api") return ghApi(args.slice(1));
+    const searches = args[0]?.value === "search";
+    if (!searches && !(/^(?:issue|pr)$/u.test(args[0]?.value ?? "") && /^(?:list|view)$/u.test(args[1]?.value ?? ""))) return null;
+    const got = options(args.slice(2), /^--comments$/u, /^(?:-R|--repo|-s|--state|-L|--limit|--json|-q|--jq|-S|--search)$/u);
+    return got && { kind: "ask", texts: [...(searches ? got.plain : []), ...wordsOf(got.values, /^(?:-q|--jq|-S|--search)$/u)] };
+  }
+  if (name === "curl") {
+    const got = options(args, /^-[sSLfiIkv]+$|^--(?:silent|show-error|location|fail|head)$/u, /^(?:-H|--header|-m|--max-time)$/u);
+    return as("ask", got && got.plain.length && got.plain.every(({ value }) => value.startsWith("https://")) && !wordsOf(got.values).some(fromFile));
+  }
+  const plain = args.map(({ value }) => value);
+  if (name === "vercel") {
+    const state = /^(?:promote|rollback)$/u.test(plain[0] ?? "") && plain[1] === "status" && plain.length <= 3 && !plain[2]?.startsWith("-");
+    const rolling = plain[0] === "rolling-release" && /^(?:inspect|fetch)$/u.test(plain[1] ?? "") && (plain.length === 2 || (plain.length === 4 && plain[2] === "--dpl" && isValue(args[3])));
+    return as("ask", state || rolling);
+  }
+  if (name === "supabase" && plain.length === 4 && plain[0] === "db" && plain[1] === "query" && plain.some((word) => word === "--linked" || word === "--remote")) {
+    const sql = args.slice(2).find(({ quoted, prefix }) => quoted && !prefix)?.value ?? "";
+    return as("ask", READ_SQL.test(sql) && !CHANGING_SQL.test(sql));
+  }
+  return null;
+}
+
+// Der Aufruf des Harness über „node“: Das erste Wort ist ein reiner Pfad. Eine Option wie „--eval=…//core/cli.mjs“ führt Node selbst als Code aus.
+const HARNESS_CLI = /^(?!-)[\p{L}\p{N} /\\:._~-]*[\\/]core[\\/]cli\.mjs$/u;
+
+/** Ein Bericht oder eine Notiz an eine Karte: Die Texte nennen nur. */
+function report(args) {
+  if (args[0]?.value !== "karte" || !/^(?:bericht|notiz)$/u.test(args[1]?.value ?? "")) return null;
+  const got = options(args.slice(2), null, /^--(?:typ|projekt|getan|getestet|geprueft|offen)$/u);
+  if (!got || !/^\d+$/u.test(got.plain[0]?.value ?? "") || (args[1].value === "bericht" && got.plain.length > 1)) return null;
+  return { kind: "report", texts: [...wordsOf(got.values), ...got.plain.slice(1)] };
 }
 
 /**
- * Für eine Zeile, die Dateien nur auflistet oder prüft („ls .env“, „test -f .env && echo da“, „git check-ignore .env“): die Wörter, die trotzdem einen Inhalt lesen oder etwas schreiben können
- * (Umleitungen, die Argumente aller anderen Aufrufe). null, wenn die Zeile mehr tut oder nicht sicher zu lesen ist.
+ * Ein Wort, das auch bei einem eingebauten Befehl anders ankommt, als es dasteht: „-?.env“ und „]x“ als zwei Angaben, „--“ gar nicht, und „-Path='x'“ ist kein Schalter,
+ * sondern das Suchwort, womit das nächste Wort die Datei ist. Darum beginnt ein Wort mit „-“ nur als reiner Schalter.
  */
-export function listingRest(line, tool) {
-  const parsed = parse(line, tool);
-  if (!parsed) return null;
-  const { text, tokens, powershell } = parsed;
-  if (tokens.some((token) => token.type === "heredoc" || (token.type === "redirect" && token.text === "<"))) return null;
-  // In PowerShell kann ein Block an einem Programm hängen und dort lesen; erlaubt ist nur der Block von „if“, „else“, „try“ und „do“.
-  const code = bare(text, tokens);
-  if (powershell && [...code.matchAll(/\{/gu)].some(({ index }) => !/(?:\)|\$|\b(?:else|try|finally|do))\s*$/iu.test(code.slice(0, index)))) return null;
-  const rest = [];
-  let listed = false;
-  for (const segment of segmentsOf(tokens)) {
-    const { program, args, word, at } = programOf(segment);
-    // „[[ 'a[$(…)]' -eq 0 ]]“ führt aus, was in dem Text steht.
-    if (segment.words.some((each) => /\$\(|`/u.test(each.value))) return null;
-    const read = [...segment.words.slice(0, at), ...segment.redirects.map(({ target }) => target)];
-    const lists = word && (program === "git" ? gitListing(args)
-      : (powershell ? PS_LISTERS : LISTERS).has(program) && !/[\\/]/u.test(word.value) && !args.some(({ value }) => CHANGES[program]?.test(value)));
-    if (lists) listed = true;
-    else if (word) {
-      if (!HARMLESS.has(program) && !(powershell ? PS_FILTERS : SINKS).has(program)) return null;
-      if (program === "findstr" && args.some(({ value }) => /^[/-]f:/iu.test(value))) return null;
-      read.push(word, ...args);
-    }
-    // Ein Wert aus einer Variablen oder einem Muster kann die genannte Datei sein („F=.env; cat $F“, „cat .e*“); „$?“ ist nur der Ausgang.
-    if (read.some((each) => /^[A-Za-z_]\w*\+?=/u.test(each.value) || (!each.safe && each.value.replaceAll("$?", "").includes("$")) || (!each.quoted && /[*?[]/u.test(each.value.replaceAll("$?", "")) && !(powershell && each.value === "*" && PS_PROPERTIES.has(program))))) return null;
-    rest.push(...read.map((each) => each.value));
+const reshaped = ({ value, prefix, quoted }) => (quoted ? prefix.startsWith("-") : value.startsWith("]") || (value.startsWith("-") && !/^-[A-Za-z]+$/u.test(value)));
+
+/** Die eingebauten Befehle von PowerShell samt ihren Aliasen. Mehr kennt die Erkennung dort nicht; ein Rohr endet in SINKS.ps. */
+function builtIn(name, args) {
+  if (/^(?:select-string|sls)$/u.test(name)) {
+    // „-Pattern“ gehört nicht zur Form: Das Suchwort ist auch hier das erste Wort ohne Schalter.
+    const got = options(args, /^-(?:simplematch|casesensitive|list|quiet|notmatch|allmatches)$/iu, /^-(?:path|literalpath)$/iu);
+    return got?.plain.length ? { kind: "show", texts: got.plain.slice(0, 1), reads: true } : null;
   }
-  return listed ? rest : null;
+  if (/^(?:echo|write-output|write-host)$/u.test(name)) return args.every(({ value, quoted }) => quoted || !value.startsWith("-")) ? { kind: "show", texts: args } : null;
+  if (Object.hasOwn(LISTING.ps, name)) return as("list", LISTING.ps[name](args));
+  if (/^(?:get-process|gps)$/u.test(name)) return as("look", options(args, null, /^-(?:name|id)$/iu));
+  // Der Ordner wechselt: Er zählt weiter, wie er dasteht.
+  return /^(?:cd|set-location)$/u.test(name) ? as("keep", args.length === 1) : null;
+}
+
+/** Die Form eines Aufrufs: { kind, texts, reads }; null, wenn er zu keiner gehört. */
+function form({ words: [first, ...args], piped }, shell) {
+  if (first.quoted || (shell === "ps" && args.some(reshaped))) return null;
+  const name = shell === "ps" ? first.value.toLowerCase() : first.value;
+  // Ein Muster („*“, „?“, „[“) setzt Bash selbst ein; nur beim Auflisten und Ausgeben zählt nicht, was daraus wird.
+  if (shell === "bash" && !/^(?:ls|dir|echo|\[)$/u.test(name) && args.some(({ value, quoted }) => !quoted && /[*?[\]]/u.test(value))) return null;
+  if (piped) {
+    if (Object.hasOwn(SINKS[shell], name)) return as("keep", SINKS[shell][name](args)?.plain.length === 0 || (shell === "ps" && SINKS[shell][name](args)));
+    if (shell !== "bash" || !/^(?:grep|egrep|fgrep|rg)$/u.test(name)) return null;
+  }
+  if (shell === "ps") return builtIn(name, args);
+  // Ab hier Bash. 1. Commit-Nachricht (und „git add“ davor), 5. git beim Auflisten
+  if (name === "git" && !looks(name, args)) return git(args, piped);
+  // 2. Suchwort
+  if (/^(?:grep|egrep|fgrep|rg)$/u.test(name)) return search(name === "rg" ? RG_BARE : GREP_BARE, args, piped);
+  // 3. Ausgabe
+  if (name === "echo") return { kind: "show", texts: args };
+  if (name === "printf") {
+    // „%n“ schreibt in eine Variable und führt dabei aus, was in ihrem Namen steht.
+    return args[0] && !args[0].value.startsWith("-") && !/%(?!%|-?\d*s)/u.test(args[0].value.replaceAll("%%", "")) ? { kind: "show", texts: args } : null;
+  }
+  // 4. Bericht
+  if (name === "harness") return report(args);
+  if (name === "node") return HARNESS_CLI.test(args[0]?.value ?? "") ? report(args.slice(1)) : looks(name, args) ? as("look", true) : null;
+  // 5. Auflisten
+  if (Object.hasOwn(LISTING.bash, name)) return as("list", LISTING.bash[name](args));
+  // 6. Nachsehen und Fragen
+  if (looks(name, args)) return as("look", true);
+  // Der Ordner wechselt: Er zählt weiter, wie er dasteht.
+  if (name === "cd") return as("keep", args.length === 1);
+  return asks(name, args);
+}
+
+/**
+ * Für eine Zeile, die ganz aus diesen Formen besteht, was die Sperren davon noch sehen; sonst null. `tool` sagt, welche Shell die Zeile liest.
+ * `named`: die Texte sind leer (Datenschutz). `reading`: dazu fehlt, was nur auflistet oder nachsieht (Zugangsdaten, Einstellungen, Speicher); öffnet eine Suche der Zeile Dateien, bleibt
+ * das Auflisten stehen. `outward`: es fehlt, was nur liest oder bei einem Dienst fragt, und Ausgaben und Suchwörter sind leer (Freigabe, Löschschutz, Arbeitsweg).
+ */
+export function simpleForms(line, tool) {
+  const shell = SHELLS[tool];
+  const text = String(line).replace(/\r\n/gu, "\n");
+  if (!shell || text.includes("\r") || /\\["']/u.test(text) || (shell === "ps" && /--%|%[^%\s]+%/u.test(text))) return null;
+  const segments = split(text, shell);
+  // In PowerShell führt ein Komma am Rand eines Worts die Liste im nächsten fort: „-Path a, b“ sind zwei Dateien.
+  if (shell === "ps" && segments?.some(({ words }) => words.some(({ value, quoted }) => !quoted && /^,|,$/u.test(value)))) return null;
+  const known = segments?.map((segment) => form(segment, shell));
+  // Die lange Nachricht gehört nur zum Commit: Anderswo entscheidet ihr Inhalt, was das Programm tut.
+  if (!known?.length || known.some((each, i) => !each || (each.kind !== "commit" && segments[i].words.some((word) => word.long)))) return null;
+  const searching = known.some((each) => each.reads);
+  const rebuild = (blank, drop) => segments.map((segment, i) => ({ segment, ...known[i] })).reverse().reduce((result, { segment, kind, texts }) => {
+    if (drop.includes(kind)) return `${result.slice(0, segment.start)}echo${result.slice(segment.end)}`;
+    if (!blank.includes(kind)) return result;
+    // Ausgabe und Suchwort sind immer Text; anderswo nur, was in Anführungszeichen steht.
+    return [...texts].sort((a, b) => b.start - a.start).filter((word) => kind === "show" || word.quoted)
+      .reduce((out, word) => `${out.slice(0, word.start)}${word.quoted ? word.prefix : ""}''${out.slice(word.end)}`, result);
+  }, text);
+  const everywhere = ["show", "commit", "report", "list", "ask"];
+  return {
+    named: rebuild(everywhere, []),
+    reading: rebuild(everywhere, searching ? ["look"] : ["look", "list"]),
+    outward: rebuild(["show"], ["list", "look", "ask"]),
+  };
 }

@@ -6,8 +6,8 @@ import { comparable, isDirectory, readText } from "../lib/files.mjs";
 import { settingsFile } from "../lib/settings.mjs";
 import { stamp } from "../sessions/pre-tool.mjs";
 import { storeFile } from "./approval.mjs";
-import { withoutMentions } from "./mentions.mjs";
-import { commands, COPIES, MOVES, nativePath, runsInside } from "./shell.mjs";
+import { simpleForms } from "./mentions.mjs";
+import { commands, COPIES, MOVES, nativePath } from "./shell.mjs";
 
 const FILE_TEXT = "Angehalten: Die Einstellungen des Harness ändert nur das Fenster oder der Befehl „einstellung“, nie ein direktes Schreiben in die Datei.";
 const PERSON_TEXT = "Angehalten: Dieser Befehl gibt die Sitzung als Mensch aus; Werte, die nur ein Mensch ändert, stellt die Person im Fenster oder in ihrem eigenen Terminal um.";
@@ -29,34 +29,16 @@ const PRETENDS = [
 const READERS = new Set(["cat", "type", "get-content", "gc", "grep", "egrep", "rg", "findstr", "select-string", "sls", "head", "tail", "less", "more", "ls", "dir", "get-childitem", "gci", "get-item", "test-path", "stat", "wc", "jq", "diff", "fc", "get-filehash", "sha256sum", "echo", "write-output", "write-host", "printf", "convertfrom-json", "select-object", "where-object", "foreach-object", "format-list", "format-table", "measure-object", "sort", "cut", "git",
   // Was eine Schleife oder eine Prüfung ausmacht: „for f in …“, „[ -f … ]“, „while read …“.
   "for", "foreach", "done", "case", "[", "[[", "test", "read", "true", "false", "find", "tree", "file", "basename", "dirname", "realpath", "resolve-path", "uniq", "tr", "nl", "tac", "cmp", "comm", "md5sum", "out-string", "out-null"]);
-// Lesen ebenso, gelten aber nur, wenn in ihren Wörtern nichts läuft.
-const MORE_READERS = new Set(["gi", "gp", "get-itemproperty", "get-acl", "get-member", "compare-object", "sort-object", "format-hex", "convertto-json", "test-json", "import-csv", "du", "od", "hexdump", "strings", "sha1sum", "readlink", "column", "printenv", "shellcheck"]);
-// „$env:NAME -eq 'x“ fragt eine Variable nur ab.
-const COMPARES = /^-(?:[ci]?(?:eq|ne|like|notlike|match|notmatch|contains|in)|and|or)$/iu;
 const GIT_WRITES = /^(?:checkout|restore|reset|stash|rm|mv|clean|apply|merge|pull|rebase)$/u;
 const INLINE = new Set(["node", "python", "python3", "py", "deno", "bun"]);
 const CODE_FLAG = /^(?:-e|-c|-p|--eval|--print|eval)$/u;
 const INLINE_WRITES = /write|append|rename|remove|chmod|symlink|\brm|unlink|copy|cpSync|truncate|open(?:Sync)?\s*\([^)]*["'][wa+]|\bdump\(/iu;
-/** Was neu als lesend gilt: die weiteren Leser und die Prüfungen der Schreibweise („bash -n“, „node --check“, „python -m json.tool datei“); nur wenn in den Wörtern nichts läuft. */
-function looks({ program, words }) {
-  if (runsInside({ words })) return false;
-  if ((program === "bash" || program === "sh") && words.includes("-n")) return !words.some((word) => /^-[a-z]*c/u.test(word));
-  if (program === "node") return words[1] === "--check";
-  if (program.startsWith("python")) return words[1] === "-m" && words[2] === "json.tool" && words.length === 4;
-  return MORE_READERS.has(program);
-}
-
-/** `alone` (setzt shellProblem): Jeder Aufruf der Zeile liest; sonst zählt das neu Lesende nicht („du datei | xargs rm“ bleibt angehalten). */
-function reads({ program, words, alone }) {
+function reads({ program, words }) {
   if (program === "") return true;
   if (program === "git") return !words.some((word) => GIT_WRITES.test(word));
   if (program === "sed") return !words.some((word) => /^-[a-z]*i|^--in-place/u.test(word));
   if (program === "find") { const at = words.findIndex((word) => /^-(?:exec|ok)(?:dir)?$/u.test(word)); return !words.some((word) => /^-(?:delete|fprint\w*|fls)$/u.test(word)) && (at < 0 || READERS.has(words[at + 1])); }
   if (program === "awk") return !words.some((word) => word.includes(">"));
-  // Nur die Schreibweise prüfen: „bash -n“, „node --check“ und „python -m json.tool datei“ führen und ändern nichts.
-  if (alone && looks({ program, words })) return true;
-  // Ein Vergleich setzt nichts.
-  if (/^\$(?:env:)?\w+$/iu.test(words[0])) return !runsInside({ words }) && (words.length === 1 || COMPARES.test(words[1]));
   if (INLINE.has(program)) return words.some((word) => CODE_FLAG.test(word)) && !INLINE_WRITES.test(words.join(" "));
   return READERS.has(program);
 }
@@ -141,12 +123,9 @@ function disablesCheck(list, index, line) {
 }
 
 function shellProblem(given, ctx, tool) {
-  // Was nur Text ist (Nachricht, Bericht, Suchwort, Ausgabe), nennt Datei oder Variable bloß.
-  const line = withoutMentions(given, tool);
+  // Wer nur nennt oder auflistet, ändert nichts (mentions.mjs); sonst zählt die Zeile, wie sie ist.
+  const line = simpleForms(given, tool)?.reading ?? given;
   const list = commands(line, ctx.cwd);
-  // Eine Ersetzung in einem offenen Heredoc sieht `commands` nicht; dann zählt das neu Lesende ebenfalls nicht.
-  const alone = !/\$\(|`|[<>]\(/u.test(line) && list.every((command) => !command.program || READERS.has(command.program) || looks(command));
-  for (const command of list) command.alone = alone;
   // Bei einem Programm, das nur liest oder etwas weitergibt (git commit -m), zählt nur, was vor ihm steht: „env -u CLAUDECODE git …“ läuft wirklich ohne das Kennzeichen. Ein Einzeiler (node -e) setzt es selbst.
   if (list.some((command) => PRETENDS.some((pattern) => pattern.test(`${[...command.before, ...(reads(command) && !INLINE.has(command.program) ? [] : command.words)].join(" ")} `)))) return PERSON_TEXT;
   if (list.some((_, i) => disablesCheck(list, i, line))) return CHECK_TEXT;

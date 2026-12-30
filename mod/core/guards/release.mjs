@@ -11,7 +11,8 @@ import { effective, value } from "../lib/settings.mjs";
 import { projectOf } from "../lib/root.mjs";
 import { pageId } from "../roadmap/address.mjs";
 import { ask, branchesOf } from "./approval.mjs";
-import { answer, branchOf, commands, currentBranch, followBranches, gitCall, nativePath, onlyAsks, programName, readApi, readGh, readPush, withAliases } from "./shell.mjs";
+import { simpleForms } from "./mentions.mjs";
+import { answer, branchOf, commands, currentBranch, followBranches, gitCall, nativePath, programName, readApi, readGh, readPush, withAliases } from "./shell.mjs";
 
 const DYNAMIC = /[$`%*?[\]]/u;
 const LOCAL_PATH = /^(?:\.|\/|~|[a-z]:[\\/]|file:)/iu;
@@ -144,8 +145,6 @@ async function ghActions(command, { git, branches }) {
 /** Was ein Aufruf der Schnittstelle von GitHub hinausträgt, egal ob über gh oder curl. */
 function apiActions({ method, path: address, text }, dir, branches) {
   if (address === "graphql") {
-    // Eine Abfrage, die nur fragt, nennt diese Namen bloß.
-    if (onlyAsks(text)) return [];
     if (/\b(?:mergePullRequest|enablePullRequestAutoMerge)\b/u.test(text)) return [mergeAction({ repo: null, nummer: null }, dir, text)];
     return /\b(?:createCommitOnBranch|updateRefs?|mergeBranch)\b/u.test(text) ? [{ kind: "push", target: "push graphql", dir, content: text }] : [];
   }
@@ -202,8 +201,7 @@ const VERCEL_LOCAL = /^(?:build|pull|env|link|dev|logs|inspect|ls|list|whoami|lo
 // Programme, die etwas ins Netz stellen: (Wörter, Wörter ohne Schalter) → ob dieser Aufruf es tut.
 const PUBLISHERS = {
   vercel: (words, verbs) => (!verbs.some((verb) => VERCEL_LOCAL.test(verb)) && (on(words, "prod") || on(words, "production") || pair(words, "target", "production")))
-    // „promote status“, „rollback status“ und „rolling-release inspect“ zeigen nur den Stand.
-    || (verbs.some((verb) => /^(?:promote|rollback|redeploy|rolling-release)$/u.test(verb)) && !/(?:^| )(?:(?:promote|rollback) status|rolling-release (?:inspect|fetch))(?: |$)/u.test(verbs.join(" ")))
+    || verbs.some((verb) => /^(?:promote|rollback|redeploy|rolling-release)$/u.test(verb))
     // Adressen, Domain-Einträge und Variablen der Live-Seite wirken sofort. Ohne Angabe gilt eine Variable auch für sie.
     || /^(?:alias (?!ls\b|list\b)\S|domains (?:add|rm|remove|move|transfer-in)\b|dns (?:add|rm|remove|import)\b|env (?:add|rm|remove|update) \S+(?: production\b|$))/u.test(verbs.join(" ")),
   netlify: (words, verbs) => verbs[0] === "deploy" && (on(words, "prod") || words.includes("-p")),
@@ -216,12 +214,13 @@ const PUBLISHERS = {
 const SCRIPT_RUNNERS = new Set(["npm", "pnpm", "yarn", "bun"]);
 const INTERPRETERS = new Set(["bash", "sh", "zsh", "node", "python", "python3", "py", "pwsh", "powershell", "deno", "tsx", "ruby"]);
 
-const linked = (words) => words.some((word) => /^--(?:linked|db-url|project-ref)\b/u.test(word));
+// „--remote“ ist seit Fassung 3 der Supabase-CLI der Name für „--linked“, „--db-url“ und „--project-ref“.
+const linked = (words) => words.some((word) => /^--(?:linked|remote|db-url|project-ref)\b/u.test(word));
 function supabaseKind(words, verbs) {
   const line = verbs.join(" ");
   if (/\bfunctions (?:deploy|delete)\b/u.test(line)) return "live";
   // Eine Abfrage, die nur liest, ändert nichts; steht ihr Text nicht da, gilt sie als Änderung.
-  if (/\bdb (?:query|execute)\b/u.test(line)) return linked(words) && (!/\b(?:select|show|explain)\b/iu.test(line) || writesSql(line) || words.some((word) => /^(?:-f|--file)\b/u.test(word))) ? "database" : null;
+  if (/\bdb (?:query|execute)\b/u.test(line)) return linked(words) && (!/\bselect\b/iu.test(line) || writesSql(line) || words.some((word) => /^(?:-f|--file)\b/u.test(word))) ? "database" : null;
   if (/\b(?:db push|secrets (?:set|unset)|config push|branches (?:merge|delete|update))\b/u.test(line)) return "database";
   return linked(words) && /\b(?:db reset|migration (?:up|down|repair)|seed)\b/u.test(line) ? "database" : null;
 }
@@ -347,7 +346,9 @@ async function actionsIn(line, cwd, tools, depth) {
  * Was eine Befehlszeile ausliefert: [{ kind, target, dir, commit, after, parents, content, pull, version, raw }]; `kind` steht in consent-words.mjs, dazu „local“ (localActions); `raw` heißt: freies
  * SQL. Für den Vergleich mit dem Ziel (way.mjs) nennt ein Push `wege` ([{ von, nach }]) und `fern`, ein Zusammenführen auf diesem Rechner `holt` und `auf`.
  */
-export const releaseActions = (line, cwd, env = process.env, settings = null) => actionsIn(line, cwd, { git: gitOf(env), branches: branchesOf(settings), settings }, 0);
+export const releaseActions = (line, cwd, env = process.env, settings = null, tool = "Bash") =>
+  // Was nur liest oder bei einem Dienst fragt, liefert nichts aus (mentions.mjs).
+  actionsIn(simpleForms(line, tool)?.outward ?? line, cwd, { git: gitOf(env), branches: branchesOf(settings), settings }, 0);
 
 const WRITES = /\b(?:insert|update|delete|drop|alter|create|truncate|grant|revoke|merge|call\s+[\w."]*\s*\(|do|copy|refresh|reindex|vacuum|comment\s+on|set)(?!\w)/iu; // „comment“ und „call“ heißen auch Spalten
 /** Ob SQL mehr tut als lesen; Text in Anführungszeichen und Kommentare zählen nicht. */
@@ -401,7 +402,7 @@ export function readPullOf(ctx, { pull, dir }) {
 /** Was ein Werkzeugaufruf ausliefert, egal ob er eine Befehlszeile ist oder eine Verbindung zu einem Dienst; „local“ bleibt dabei auf diesem Rechner. `alle`: auch, was keine Karte ausliefert und nur das Ja braucht: Zweige einzelner Karten, wo das Projekt sie nicht erlaubt, und Käufe. */
 export async function deliveries(input, ctx, { alle = false } = {}) {
   const line = input.tool_input?.command;
-  const all = typeof line === "string" ? await releaseActions(line, ctx.cwd, ctx.env, ctx.settings) : /^(?:mcp__|Artifact$)/u.test(input.tool_name ?? "") ? toolActions(input.tool_name, input.tool_input ?? {}, ctx) : [];
+  const all = typeof line === "string" ? await releaseActions(line, ctx.cwd, ctx.env, ctx.settings, input.tool_name) : /^(?:mcp__|Artifact$)/u.test(input.tool_name ?? "") ? toolActions(input.tool_name, input.tool_input ?? {}, ctx) : [];
   const kept = [];
   for (const action of all) {
     if (action.kind === "buy" && !alle) continue;

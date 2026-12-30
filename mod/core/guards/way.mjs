@@ -13,7 +13,7 @@ import * as store from "../sessions/store.mjs";
 import { forgedMark, wrongReport } from "./board-reports.mjs";
 import { boardRefusal } from "./board-writes.mjs";
 import { changedFiles, commits, dirtyFiles, ignored, workTree } from "./changed-files.mjs";
-import { withoutMentions } from "./mentions.mjs";
+import { simpleForms } from "./mentions.mjs";
 import { carried, onlySetUp, onlySetUpGoes } from "./outgoing.mjs";
 import { deliveries, readPullOf } from "./release.mjs";
 import { answer, commands, writtenFiles } from "./shell.mjs";
@@ -252,17 +252,19 @@ export async function handle(input, ctx) {
   const level = ctx.settings.sperren.arbeitsweg;
   if (!ctx.session) return null;
   const { command, file_path: file, notebook_path: notebook } = input.tool_input ?? {};
-  const list = typeof command === "string" ? commands(command, ctx.cwd) : [];
+  // Was nur liest, liefert nichts aus und schreibt nichts, und ein „>“ in einem Suchwort ist keine Umleitung (mentions.mjs). Berichte an Karten bleiben für die Prüfungen stehen.
+  const forms = typeof command === "string" ? simpleForms(command, input.tool_name) : null;
+  const line = forms?.outward ?? command;
+  const list = typeof command === "string" ? commands(line, ctx.cwd) : [];
   // Auch wenn die Sperre aus ist: Wer einen Bericht schrieb, muss beim Abschließen noch feststehen.
-  const report = await wrongReport(ctx, { line: command ?? "", list, tool: input.tool_name, input: input.tool_input, level });
+  const report = await wrongReport(ctx, { line: line ?? "", list, tool: input.tool_name, input: input.tool_input, level });
   if (level === "aus") return null;
-  const refused = report ?? await forgedMark(ctx, { line: command, list, tool: input.tool_name, input: input.tool_input }) ?? await boardRefusal(ctx, { line: command, list, input: input.tool_input });
+  const refused = report ?? await forgedMark(ctx, { line, list, tool: input.tool_name, input: input.tool_input }) ?? await boardRefusal(ctx, { line, list, input: input.tool_input });
   if (refused) return say(level, refused);
-  // Was nur Text ist, schreibt nichts: Ein „>“ in einem Suchwort ist keine Umleitung.
-  const written = typeof command === "string" ? commands(withoutMentions(command, input.tool_name), ctx.cwd) : [];
+  const written = forms ? commands(forms.reading, ctx.cwd) : list;
   const files = typeof command === "string" ? written.flatMap((entry) => [...writtenFiles(entry), ...changedFiles(entry)]) : [file ?? notebook].filter((name) => typeof name === "string").map((name) => path.resolve(ctx.cwd, name));
   const wrong = await (await load("./card-work.mjs")).wrongWork(ctx, { input, list, files, free: FREE }); if (wrong) return say(level, wrong);
   const stopped = (await atDelivery(input, ctx, level, list)) ?? (await atCommit(list, ctx, level)) ?? await whileWorking(files, ctx, level);
-  if (typeof command === "string" && !stopped?.block) await before(ctx, command, list);
+  if (typeof command === "string" && !stopped?.block) await before(ctx, command, commands(command, ctx.cwd));
   return stopped;
 }
