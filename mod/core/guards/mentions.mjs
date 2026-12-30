@@ -286,7 +286,7 @@ function asks(name, args, shell) {
     const rolling = plain[0] === "rolling-release" && /^(?:inspect|fetch)$/u.test(plain[1] ?? "") && (plain.length === 2 || (plain.length === 4 && plain[2] === "--dpl" && isValue(args[3])));
     return as("ask", state || rolling);
   }
-  if (name === "supabase" && plain.length === 4 && plain[0] === "db" && plain[1] === "query" && plain.includes("--linked")) {
+  if (name === "supabase" && plain.length === 4 && plain[0] === "db" && plain[1] === "query" && plain.some((word) => word === "--linked" || word === "--remote")) {
     const sql = args.slice(2).find(({ quoted, prefix }) => quoted && !prefix)?.value ?? "";
     return as("ask", READ_SQL.test(sql) && !CHANGING_SQL.test(sql));
   }

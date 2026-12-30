@@ -214,7 +214,8 @@ const PUBLISHERS = {
 const SCRIPT_RUNNERS = new Set(["npm", "pnpm", "yarn", "bun"]);
 const INTERPRETERS = new Set(["bash", "sh", "zsh", "node", "python", "python3", "py", "pwsh", "powershell", "deno", "tsx", "ruby"]);
 
-const linked = (words) => words.some((word) => /^--(?:linked|db-url|project-ref)\b/u.test(word));
+// „--remote“ ist seit Fassung 3 der Supabase-CLI der Name für „--linked“, „--db-url“ und „--project-ref“.
+const linked = (words) => words.some((word) => /^--(?:linked|remote|db-url|project-ref)\b/u.test(word));
 function supabaseKind(words, verbs) {
   const line = verbs.join(" ");
   if (/\bfunctions (?:deploy|delete)\b/u.test(line)) return "live";

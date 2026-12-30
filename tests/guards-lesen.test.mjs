@@ -180,7 +180,10 @@ test("frei: Löschschutz und Release — fragen und nennen", async (t) => {
     bash("gh api graphql -f query='query{search(query:\"mergePullRequest\",type:ISSUE,first:1){issueCount}}'"), bash("vercel rollback status"), bash("vercel promote status mein-projekt"),
     bash("vercel rolling-release inspect --dpl x"), bash("echo \"vercel --prod\""), bash("git commit -m \"npm publish\""),
     bash("supabase db query --linked \"show search_path\""), bash("supabase db query --linked \"explain select 1\""),
+    bash("supabase db query --remote \"show search_path\""), bash("supabase db query --remote \"explain select 1\""),
   ], async (call) => (await releaseActions(call.tool_input.command, s.harness, s.env)).length, false);
+  // Erkannt wird das Lesen mit „--remote“ genau wie mit „--linked“, das Ändern mit keinem von beiden.
+  assert.deepEqual(["--linked", "--remote"].map((flag) => [simpleForms(`supabase db query ${flag} "select 1"`, "Bash") !== null, simpleForms(`supabase db query ${flag} "delete from t"`, "Bash") !== null]), [[true, false], [true, false]]);
 });
 
 test("bleibt angehalten: Löschschutz und Release — löschen und veröffentlichen", async (t) => {
