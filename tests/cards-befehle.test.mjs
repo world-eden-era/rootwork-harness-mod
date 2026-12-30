@@ -6,7 +6,7 @@ import { checklist, points, saysNothing } from "../mod/core/cards/text.mjs";
 import { switchesOf } from "../mod/core/lib/switches.mjs";
 import { current } from "../mod/core/sessions/index.mjs";
 import * as store from "../mod/core/sessions/store.mjs";
-import { setup } from "./cards-helpers.mjs";
+import { belege, setup } from "./cards-helpers.mjs";
 import { git, makeRepo } from "./helpers.mjs";
 
 const fails = (promise, code) => assert.rejects(promise, (error) => { assert.equal(error.code, code, error.message); return true; });
@@ -61,14 +61,18 @@ test("beginnen, haken, zeigen und liste; der Statuskommentar bleibt einer und wi
 
   const before = s.github.issues.get(1).body.replace(/\n/gu, "\r\n");
   s.github.issues.get(1).body = before;
-  const ticked = await s.run(["karte", "haken", "1", "Erster Schritt"]);
+  const ticked = await s.run(["karte", "haken", "1", "Erster Schritt", ...belege()]);
   assert.equal(ticked.daten.offen, 1);
-  assert.equal(s.github.issues.get(1).body, before.replace("- [ ] Erster Schritt", "- [x] Erster Schritt"), "genau eine Zeile");
+  assert.equal(
+    s.github.issues.get(1).body,
+    before.replace("- [ ] Erster Schritt", "- [x] Erster Schritt\r\n  ↳ Beleg: Liste steht sortiert · Wo: in der App, Reiter Karten"),
+    "Haken und Beleg, sonst nichts",
+  );
   assert.equal(s.github.statusComments(1).length, 1);
   assert.match(s.github.statusComments(1)[0].body, /schritt=2/u);
 
   const shown = await s.run(["karte", "zeigen", "1"]);
-  assert.match(shown.text, /\[x\] 1\. Erster Schritt\n\[>\] 2\. Zweiter Schritt/u);
+  assert.match(shown.text, /\[x\] 1\. Erster Schritt\n {4}↳ Beleg: Liste steht sortiert · Wo: in der App, Reiter Karten\n\[>\] 2\. Zweiter Schritt/u);
   const listed = await s.run(["karte", "liste"]);
   assert.equal(listed.daten.karten.length, 1);
   const [card] = listed.daten.karten;
@@ -92,7 +96,7 @@ test("haken --fehlgeschlagen zeigt den Schritt als fehlgeschlagen", async (t) =>
 test("zwei gleichzeitige Haken an derselben Karte bleiben beide stehen", async (t) => {
   const s = setup(t);
   await s.run(s.karte());
-  await Promise.all([s.run(["karte", "haken", "1", "1"]), s.run(["karte", "haken", "1", "2"], { sitzung: "s-2" })]);
+  await Promise.all([s.run(["karte", "haken", "1", "1", ...belege()]), s.run(["karte", "haken", "1", "2", ...belege()], { sitzung: "s-2" })]);
   assert.deepEqual(checklist(s.github.issues.get(1).body).map((step) => step.done), [true, true]);
 });
 
@@ -102,7 +106,7 @@ test("ein importierter Schritt lässt sich mit seinem abgetippten Text abhaken; 
   const issue = s.github.issues.get(1);
   issue.body = issue.body.replace("- [ ] Erster Schritt", "- [ ] @\u2060bea fragen wegen #\u20602");
   assert.match(issue.body, /\u2060/u);
-  assert.match((await s.run(["karte", "haken", "1", "@bea fragen wegen #2"])).satz, /Abgehakt an Karte 1/u);
+  assert.match((await s.run(["karte", "haken", "1", "@bea fragen wegen #2", ...belege()])).satz, /Abgehakt an Karte 1/u);
   assert.equal(checklist(s.github.issues.get(1).body)[0].done, true);
 });
 
@@ -116,10 +120,10 @@ test("mehrere Schritte hakt ein Befehl in einem Zug ab; gibt es einen davon nich
   const s = setup(t);
   await s.run(s.karte());
   const done = () => checklist(s.github.issues.get(1).body).map((step) => step.done);
-  await fails(s.run(["karte", "haken", "1", "1", "9"]), "SCHRITT_UNBEKANNT");
+  await fails(s.run(["karte", "haken", "1", "1", "9", ...belege(2)]), "SCHRITT_UNBEKANNT");
   assert.deepEqual(done(), [false, false]);
   const before = s.github.calls.length;
-  assert.match((await s.run(["karte", "haken", "1", "1", "2"])).satz, /2 Schritte\. Alle Schritte sind erledigt/u);
+  assert.match((await s.run(["karte", "haken", "1", "1", "2", ...belege(2)])).satz, /2 Schritte\. Alle Schritte sind erledigt/u);
   assert.deepEqual(done(), [true, true]);
   const calls = s.github.calls.slice(before);
   assert.equal(calls.filter((call) => call.startsWith("issue edit")).length, 1);
@@ -132,34 +136,34 @@ test("schreibt jemand dazwischen, wird der Haken wiederholt; nach drei Mal melde
   const original = s.github.issues.get(1).body;
   let writes = 0;
   s.github.afterWrite = (issue) => { writes += 1; if (writes === 1) issue.body = `${original}\nFremder Satz\n`; };
-  const ticked = await s.run(["karte", "haken", "1", "1"]);
+  const ticked = await s.run(["karte", "haken", "1", "1", ...belege()]);
   assert.equal(ticked.daten.versuche, 2);
   assert.match(s.github.issues.get(1).body, /- \[x\] Erster Schritt[\s\S]*Fremder Satz/u);
   s.github.afterWrite = (issue) => { issue.body = original; };
-  await fails(s.run(["karte", "haken", "1", "2"]), "HAKEN_WEG");
+  await fails(s.run(["karte", "haken", "1", "2", ...belege()]), "HAKEN_WEG");
 });
 
 test("eine Nummer meint nur den Schritt an dieser Stelle; auch nach einer fremden Änderung bleibt es derselbe Schritt", async (t) => {
   const s = setup(t);
   await s.run(s.karte([], ["Gleicher Text", "Gleicher Text", "7"]));
   const done = () => checklist(s.github.issues.get(1).body).map((step) => step.done);
-  await fails(s.run(["karte", "haken", "1", "7"]), "SCHRITT_UNBEKANNT");
+  await fails(s.run(["karte", "haken", "1", "7", ...belege()]), "SCHRITT_UNBEKANNT");
   assert.deepEqual(done(), [false, false, false], "ein Schritt, der „7“ heißt, ist nicht Schritt 7");
   // Beim ersten Schreiben kommt jemand dazwischen: Der zweite Versuch meint noch den zweiten Schritt.
   const original = s.github.issues.get(1).body;
   let writes = 0;
   s.github.afterWrite = (issue) => { writes += 1; if (writes === 1) issue.body = `${original}\nFremder Satz\n`; };
-  assert.equal((await s.run(["karte", "haken", "1", "2"])).daten.versuche, 2);
+  assert.equal((await s.run(["karte", "haken", "1", "2", ...belege()])).daten.versuche, 2);
   assert.deepEqual(done(), [false, true, false]);
   // Fällt der Schritt dabei weg, wird kein anderer abgehakt.
   s.github.afterWrite = (issue) => { issue.body = original.replace("- [ ] 7", "- [ ] Neu"); };
-  await fails(s.run(["karte", "haken", "1", "3"]), "SCHRITT_UNBEKANNT", /nicht mehr eindeutig/u);
+  await fails(s.run(["karte", "haken", "1", "3", ...belege()]), "SCHRITT_UNBEKANNT", /nicht mehr eindeutig/u);
 });
 
 test("nur der Zuständige hakt ab und beginnt", async (t) => {
   const s = setup(t);
   s.github.add({ body: "## Auftrag\n\nx\n\n## Acceptance Criteria\n- [ ] a\n", zustaendige: ["anna"], spalte: "Ready" });
-  await fails(s.run(["karte", "haken", "1", "1"]), "FREMDE_KARTE");
+  await fails(s.run(["karte", "haken", "1", "1", ...belege()]), "FREMDE_KARTE");
   await fails(s.run(["karte", "beginnen", "1"]), "FREMDE_KARTE");
   assert.equal(spalte(s, 1), "Ready");
 });
@@ -175,7 +179,7 @@ test("bei mehr als 20 Kommentaren findet der Befehl den eigenen Statuskommentar 
   assert.equal(card.plan[0].stand, "laeuft");
   assert.ok(card.zuletzt > 0);
   assert.equal(card.kommentare.length, 20);
-  await s.run(["karte", "haken", "1", "1"]);
+  await s.run(["karte", "haken", "1", "1", ...belege()]);
   assert.equal(s.github.statusComments(1).length, 1);
   assert.equal(s.github.statusComments(1)[0].id, id);
   // Ohne den Merker auf dem Rechner (anderer Rechner, gelöschte Datei) sucht er in allen Kommentaren.
@@ -191,7 +195,7 @@ test("notiz und bericht schreiben Kommentare mit Kennung", async (t) => {
   await s.run(["karte", "notiz", "1", "Bitte", "ansehen"]);
   await fails(s.run(["karte", "bericht", "1", "--geprueft", "Sieht gut aus."]), "OFFEN");
   await fails(s.run(["karte", "bericht", "1", "--getestet", "a", "--geprueft", "b"]), "ZWEI_BERICHTE");
-  await s.run(["karte", "haken", "1", "1", "2"]);
+  await s.run(["karte", "haken", "1", "1", "2", ...belege(2)]);
   await s.run(["karte", "bericht", "1", "--getestet", "Liste geöffnet."]);
   await s.run(["karte", "bericht", "1", "--getan", "Sortiert.", "--geprueft", "Liste geöffnet, Namen stehen der Reihe nach.", "--typ", "pruefer"]);
   const bodies = s.github.issues.get(1).comments.map((id) => s.github.comments.get(id).body);
@@ -273,7 +277,7 @@ test("abschliessen auf dem erweiterten Weg: Bauer, Tester und Prüfer sind versc
   await s.frei();
   await s.run(["karte", "beginnen", "1"], bau);
   await fails(s.run(["karte", "abschliessen", "1"]), "OFFEN");
-  await s.run(["karte", "haken", "1", "1", "2"], bau);
+  await s.run(["karte", "haken", "1", "1", "2", ...belege(2)], bau);
   await fails(s.run(["karte", "spalte", "1", "Done"]), "KEIN_TEST");
   await fails(s.run(["karte", "bericht", "1", "--getestet", "Selbst angesehen."], bau), "FALSCHER_TYP");
   await fails(s.run(["karte", "bericht", "1", "--getestet", "Selbst angesehen.", "--typ", "tester"], bau), "FALSCHER_TYP");
@@ -285,7 +289,7 @@ test("abschliessen auf dem erweiterten Weg: Bauer, Tester und Prüfer sind versc
   assert.match([...s.github.comments.values()].at(-1).body, /^<!-- harness-bericht sitzung=s-1 agent=a-pruef typ=pruefer pruefung=ja -->/u);
   // Eine Änderung nach der Prüfung macht sie ungültig.
   await s.run(["karte", "unterpunkte", "1", "--", "Noch etwas"], bau);
-  await s.run(["karte", "haken", "1", "3"], bau);
+  await s.run(["karte", "haken", "1", "3", ...belege()], bau);
   await fails(s.run(["karte", "abschliessen", "1"], pruef), "KEIN_TEST");
   await s.run(["karte", "bericht", "1", "--getestet", "Alles drei."], test1);
   await s.run(["karte", "bericht", "1", "--geprueft", "Alles drei."], pruef);
@@ -302,7 +306,7 @@ test("ein Agent ohne festen Typ, der gearbeitet oder getestet hat, prüft diesel
   await s.run(s.karte());
   await s.frei();
   await s.run(["karte", "beginnen", "1", "--typ", "bauer"], eins);
-  await s.run(["karte", "haken", "1", "1", "2", "--typ", "bauer"], eins);
+  await s.run(["karte", "haken", "1", "1", "2", "--typ", "bauer", ...belege(2)], eins);
   await fails(s.run(["karte", "bericht", "1", "--getestet", "Selbst angesehen.", "--typ", "tester"], eins), "SELBST_GEPRUEFT");
   await s.run(["karte", "bericht", "1", "--getestet", "Liste geöffnet.", "--typ", "tester"], zwei);
   await fails(s.run(["karte", "bericht", "1", "--geprueft", "Noch einmal ich.", "--typ", "pruefer"], zwei), "SELBST_GEPRUEFT");
@@ -311,7 +315,7 @@ test("ein Agent ohne festen Typ, der gearbeitet oder getestet hat, prüft diesel
 test("auf dem einfachen Weg testet und prüft die Sitzung selbst, in zwei Berichten", async (t) => {
   const s = setup(t, EINFACH);
   await s.run(s.karte([], ["Nur ein Schritt"]));
-  await s.run(["karte", "haken", "1", "1"]);
+  await s.run(["karte", "haken", "1", "1", ...belege()]);
   await fails(s.run(["karte", "bericht", "1", "--geprueft", "Ergebnis angesehen."]), "KEIN_TEST");
   await s.run(["karte", "bericht", "1", "--getestet", "Ergebnis geöffnet."]);
   await s.run(["karte", "bericht", "1", "--geprueft", "Ergebnis angesehen."]);
@@ -324,7 +328,7 @@ test("Offenes hält die Karte offen, bis ein neuer Bericht ohne Offenes dasteht;
   for (const said of ["Safari fehlt noch", "nichts unter Firefox getestet", "nichts erledigt", "alles offen", "alle Punkte offen", "alles erledigt außer dem Export", "keine Punkte geprüft", "noch 2"]) assert.equal(saysNothing(said), false, said);
   const s = setup(t, EINFACH);
   await s.run(s.karte([], ["Nur ein Schritt"]));
-  await s.run(["karte", "haken", "1", "1"]);
+  await s.run(["karte", "haken", "1", "1", ...belege()]);
   const report = (...args) => s.run(["karte", "bericht", "1", ...args]);
   await report("--getestet", "a gesehen");
   await report("--geprueft", "b gelesen");
@@ -377,11 +381,11 @@ test("Unterkarten: jede mit eigenem Weg; getestet und geprüft wird nach der Auf
   assert.deepEqual([2, 3].map((nummer) => s.github.issues.get(nummer).eltern), [1, 1]);
   const part = (await s.run(["karte", "zeigen", "2"])).daten.karte;
   assert.deepEqual([part.weg, part.danach, part.eltern.nummer], ["direkt", "erweitert", 1]);
-  await s.run(["karte", "haken", "1", "1", "2"]);
+  await s.run(["karte", "haken", "1", "1", "2", ...belege(2)]);
   await fails(s.run(["karte", "abschliessen", "1"]), "UNTERKARTEN_OFFEN");
   await s.frei(2);
   await s.run(["karte", "beginnen", "2"], bau);
-  await s.run(["karte", "haken", "2", "1"], bau);
+  await s.run(["karte", "haken", "2", "1", ...belege()], bau);
   await s.run(["karte", "bericht", "2", "--getestet", "Teil A da."], test1);
   await s.run(["karte", "bericht", "2", "--geprueft", "Teil A stimmt."], pruef);
   assert.match((await s.run(["karte", "abschliessen", "2"], pruef)).satz, /Unter Auftragskarte 1 sind noch 1 Karten offen/u);
@@ -417,7 +421,7 @@ test("ohne Statuskommentar bleibt GitHub sauber, und die Liste zeigt den Stand t
   await s.run(s.karte());
   await s.frei();
   await s.run(["karte", "beginnen", "1"]);
-  await s.run(["karte", "haken", "1", "1"]);
+  await s.run(["karte", "haken", "1", "1", ...belege()]);
   assert.equal(s.github.statusComments(1).length, 0);
   assert.deepEqual((await s.run(["karte", "liste"])).daten.karten[0].plan.map((step) => step.stand), ["erledigt", "laeuft"]);
 });

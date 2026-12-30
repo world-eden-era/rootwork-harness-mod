@@ -1,6 +1,6 @@
 // Der Text einer Karte und die Kommentare des Harness daran. Gelesen werden das Ticketformat von super-board (Checkliste unter „Acceptance Criteria“) und die Form
-// von Rootwork (eigene Abschnitte, „Checkliste“); geschrieben wird das Ticketformat mit dem Abschnitt „Auftrag“ davor. Beim Abhaken ändert sich genau eine Zeile,
-// beim Ergänzen kommen nur Zeilen dazu; ersetzt wird allein ein Punkt des Auftrags, der zu wenig sagt.
+// von Rootwork (eigene Abschnitte, „Checkliste“); geschrieben wird das Ticketformat mit dem Abschnitt „Auftrag“ davor. Beim Abhaken ändert sich je Schritt seine Zeile, und darunter kommt
+// sein Beleg dazu; beim Ergänzen kommen nur Zeilen dazu; ersetzt wird allein ein Punkt des Auftrags, der zu wenig sagt.
 // Übernommen aus harness-core/karten/ticket.mjs (Abschnitte, ticketBauen) und card-model.mjs (Checklisten-Zeile).
 import { isOrder } from "./order.mjs";
 
@@ -46,9 +46,30 @@ export function checklist(body) {
   });
 }
 
-export function tickLine(body, zeile) {
+const indent = (line) => /^\s*/u.exec(line)[0].length;
+const PROOF = /^\s*↳ Beleg:/u;
+/** Der Beleg zu einem Schritt, wie er unter ihm steht. Ein Kommentarzeichen bliebe offen und machte den Rest der Karte auf GitHub unsichtbar. */
+export const proofLine = ({ was, wo }) => `↳ Beleg: ${oneLine(was)} · Wo: ${oneLine(wo)}`.replaceAll("<!--", "<! --");
+
+/** Die Belege direkt unter dem Schritt in Zeile `zeile`, ohne Einrückung. */
+export function proofsAt(body, zeile) {
+  const found = [];
+  for (const line of String(body ?? "").split("\n").slice(zeile + 1)) {
+    if (!PROOF.test(line)) break;
+    found.push(line.trim());
+  }
+  return found;
+}
+
+/** Hakt die Zeilen ab und setzt unter jede ihren Beleg, hinter schon vorhandene: `ticks` ist [{ zeile, beleg }], `beleg` eine Zeile aus proofLine. */
+export function tickLines(body, ticks) {
   const lines = String(body).split("\n");
-  lines[zeile] = lines[zeile].replace("[ ]", "[x]");
+  const cr = String(body).includes("\r\n") ? "\r" : "";
+  // Von unten nach oben, damit die Zeilennummern darüber stimmen.
+  for (const { zeile, beleg } of [...ticks].sort((a, b) => b.zeile - a.zeile)) {
+    lines[zeile] = lines[zeile].replace("[ ]", "[x]");
+    lines.splice(zeile + 1 + proofsAt(body, zeile).length, 0, `${" ".repeat(indent(lines[zeile]) + 2)}${beleg}${cr}`);
+  }
   return lines.join("\n");
 }
 
@@ -245,11 +266,12 @@ export function addSteps(body, steps, zeile = null) {
   const lines = String(body ?? "").split("\n");
   const cr = String(body ?? "").includes("\r\n") ? "\r" : "";
   const plan = checklist(body);
-  const indent = (line) => /^\s*/u.exec(line)[0].length;
   const at = zeile ?? plan.at(-1).zeile;
   const depth = indent(lines[at]);
   let end = at;
   for (const step of plan.filter((entry) => entry.zeile > at)) { if (indent(lines[step.zeile]) <= depth) break; end = step.zeile; }
+  // Der Beleg bleibt bei seinem Schritt: Neues kommt erst dahinter.
+  end += proofsAt(body, end).length;
   lines.splice(end + 1, 0, ...steps.map((step) => `${" ".repeat(zeile === null ? depth : depth + 2)}- [ ] ${oneLine(step)}${cr}`));
   return lines.join("\n");
 }

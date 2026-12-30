@@ -27,7 +27,7 @@ Die Karte gibt es schon, und sie ist freigegeben. Du klärst nichts neu mit dem 
 
 1. Beginnen: `harness karte beginnen <Nummer>`.
 2. Selbst planen (`/plan`) und jeden Unterpunkt selbst ausarbeiten. Fehlen Unterpunkte, kommen sie an dieselbe Karte: `harness karte unterpunkte <Nummer> --unter <Schritt> -- <Unterpunkt> <Unterpunkt>`.
-3. Jeden Unterpunkt sofort abhaken: `harness karte haken <Nummer> <Schritt>`.
+3. Jeden Unterpunkt sofort abhaken, mit Beleg: `harness karte haken <Nummer> <Schritt> -- "<was du gesehen hast>" "<wo>"`. Ohne Beleg bleibt er offen; bei mehreren Schritten folgt nach `--` je Schritt beides, in derselben Reihenfolge.
 4. Bericht: `harness karte bericht <Nummer> --getan <was und wo>`. Test, Prüfung und Abschluss laufen danach so, wie es der Weg der Auftragskarte vorgibt.
 
 ## Einfacher Weg

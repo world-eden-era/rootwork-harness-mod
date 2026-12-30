@@ -14,7 +14,7 @@ import { runtimeDir } from "../mod/core/lib/root.mjs";
 import { knownTool } from "../mod/core/lib/tools.mjs";
 import { cardRef } from "../mod/core/sessions/index.mjs";
 import * as store from "../mod/core/sessions/store.mjs";
-import { setup } from "./cards-helpers.mjs";
+import { belege, setup } from "./cards-helpers.mjs";
 import { claude, said } from "./guards-helpers.mjs";
 import { git, makeRepo, source, write } from "./helpers.mjs";
 
@@ -147,7 +147,7 @@ test("schließen an den Kartenbefehlen vorbei geht nur, wenn die Karte fertig is
   assert.equal(await way(shell("gh issue close 1 --reason 'not planned'"), s.ctx()), null);
   assert.equal(await way(shell("gh issue close 4 -R fremd/repo"), s.ctx()), null, "ein fremdes Repo hat hier keine Karten");
   assert.equal(await way(shell("gh issue reopen 1; gh issue comment 1 --body x"), s.ctx()), null);
-  await s.run(["karte", "haken", "1", "1", "2"]);
+  await s.run(["karte", "haken", "1", "1", "2", ...belege(2)]);
   await refuse("gh issue close 1", /kein gültiger Test[\s\S]*harness karte abschliessen 1/u);
   await s.run(["karte", "bericht", "1", "--getestet", "Sortiert, gesehen im Browser."]);
   await s.run(["karte", "bericht", "1", "--geprueft", "Gegen den Auftrag gelesen, nichts fiel auf."]);
@@ -167,7 +167,7 @@ test("ausliefern: erst abhaken; mit der abgeschlossenen Karte geht es, ohne Kart
   const database = { tool_name: "mcp__a3__apply_migration", tool_input: { project_id: "p", query: "create table x()" } };
   assert.equal(await way(database, s.ctx()), null);
   assert.match((await way(database, s.ctx({ sitzung: "s-ohne" }))).block, /gehört eine Karte/u);
-  await s.run(["karte", "haken", "1", "1", "2"]);
+  await s.run(["karte", "haken", "1", "1", "2", ...belege(2)]);
   assert.equal(await way(push, s.ctx()), null);
   await s.run(["karte", "bericht", "1", "--getestet", "Sortiert, gesehen im Browser."]);
   await s.run(["karte", "bericht", "1", "--geprueft", "Gegen den Auftrag gelesen."]);
@@ -178,7 +178,7 @@ test("ausliefern: erst abhaken; mit der abgeschlossenen Karte geht es, ohne Kart
 
 test("ausliefern, wenn schon die nächste Karte läuft: nur, solange von ihr nichts dabei ist", async (t) => {
   const s = await working(t, EINFACH);
-  await s.run(["karte", "haken", "1", "1", "2"]);
+  await s.run(["karte", "haken", "1", "1", "2", ...belege(2)]);
   await s.run(["karte", "bericht", "1", "--getestet", "Sortiert, gesehen im Browser."]);
   await s.run(["karte", "bericht", "1", "--geprueft", "Gegen den Auftrag gelesen."]);
   await s.run(["karte", "abschliessen", "1"]);
@@ -207,7 +207,7 @@ test("ausliefern, wenn schon die nächste Karte läuft: nur, solange von ihr nic
 
 test("Für die nächste Karte zählt, wann zuerst jemand an ihr begann: Ein zweites Beginnen oder ein später beginnender Agent verschiebt das nicht", async (t) => {
   const s = await working(t, EINFACH);
-  await s.run(["karte", "haken", "1", "1", "2"]);
+  await s.run(["karte", "haken", "1", "1", "2", ...belege(2)]);
   await s.run(["karte", "bericht", "1", "--getestet", "Sortiert, gesehen im Browser."]);
   await s.run(["karte", "bericht", "1", "--geprueft", "Gegen den Auftrag gelesen."]);
   await s.run(["karte", "abschliessen", "1"]);
@@ -236,7 +236,7 @@ async function twoCards(t) {
     return git(dir, "rev-parse", "HEAD");
   };
   const first = await commit("eins.html");
-  await s.run(["karte", "haken", "1", "1", "2"]);
+  await s.run(["karte", "haken", "1", "1", "2", ...belege(2)]);
   await s.run(["karte", "bericht", "1", "--getestet", "Sortiert, gesehen im Browser."]);
   await s.run(["karte", "bericht", "1", "--geprueft", "Gegen den Auftrag gelesen."]);
   await s.run(["karte", "abschliessen", "1"]);
@@ -262,7 +262,7 @@ test("Angefangenes an der nächsten Karte geht nicht mit der fertigen hinaus, au
     // Git setzt die Commits um, die Zuordnung bleibt.
     git(s.dir, "commit", "-q", "--amend", "--no-edit", "--date", git(s.dir, "log", "-1", "--format=%aI"));
     assert.match(await s.asks("git push origin main") ?? "", HALF);
-    await s.run(["karte", "haken", "2", "1", "2"]);
+    await s.run(["karte", "haken", "2", "1", "2", ...belege(2)]);
     assert.equal(await s.asks("git push origin main"), null, "jetzt ist auch sie fertig");
   }
 });
@@ -286,7 +286,7 @@ test("Laufen zwei Karten zugleich, geht die fertige hinaus, solange von der ande
   await commit(s.dir, "eins.html");
   const push = async (line = "git push origin main") => (await way(shell(line), s.ctx()))?.block ?? null;
   assert.match(await push() ?? "", /An der Karte 1 sind noch 2 Schritte offen/u);
-  await s.run(["karte", "haken", "1", "1", "2"]);
+  await s.run(["karte", "haken", "1", "1", "2", ...belege(2)]);
   await s.run(["karte", "bericht", "1", "--getestet", "Sortiert, gesehen im Browser."]);
   await s.run(["karte", "bericht", "1", "--geprueft", "Gegen den Auftrag gelesen."]);
   await s.run(["karte", "abschliessen", "1"]);
@@ -308,7 +308,7 @@ test("Die Nummer im Betreff geht vor: Halbes und Fertiges zählt zu seiner Karte
   await s.commit("Ohne Nummer");
   const marks = store.read(s.harness, "s-1").commits.map(({ key, nummer }) => [key.replace(/^\d+ /u, ""), nummer]);
   assert.deepEqual(marks, [["Ohne Nummer", 3], ["Wie im Pull Request (#77)", 3], ["Nachgezogen (#1)", 1], ["Rechts gebaut (#3)", 3], ["Links angefangen (#2)", 2], ["eins.html", 1]]);
-  await s.run(["karte", "haken", "3", "1", "2"]);
+  await s.run(["karte", "haken", "3", "1", "2", ...belege(2)]);
   assert.match(await s.asks("git push origin main") ?? "", HALF, "Karte 3 ist fertig, Karte 2 nicht");
 });
 
@@ -419,7 +419,7 @@ test("Was die Einrichtung hinausträgt, wird am Zielzweig gemessen: Einchecken u
 
 test("ausliefern über einen Pull Request: es zählt die Karte, die er schließt", async (t) => {
   const s = await working(t);
-  await s.run(["karte", "haken", "1", "1", "2"]);
+  await s.run(["karte", "haken", "1", "1", "2", ...belege(2)]);
   await s.run(s.karte(["--weg", "erweitert"]));
   s.github.pull = { closingIssuesReferences: [{ number: 2 }], headRefName: "x", baseRefName: "main" };
   assert.match((await way(shell("gh pr merge 5 --squash"), s.ctx())).block, /An der Karte 2 sind noch 2 Schritte offen/u);
@@ -437,7 +437,7 @@ test("eine Fertigmeldung bei offener Karte geht einmal zurück; wer sagt, was of
   assert.equal(await end("Ich baue weiter."), null);
   assert.match((await end("Die Liste ist fertig.")).block, /An Karte 1 sind noch 2 Schritte offen: Erster Schritt; Zweiter Schritt\. Hake ab, was erledigt ist/u);
   assert.equal(await end("Die Liste ist fertig."), null, "derselbe Stand geht nur einmal zurück");
-  await s.run(["karte", "haken", "1", "1", "2"]);
+  await s.run(["karte", "haken", "1", "1", "2", ...belege(2)]);
   assert.equal(await end("Die Liste ist fertig.", { stop_hook_active: true }), null);
   assert.match((await end("Die Liste ist fertig.")).block, /Karte 1 ist noch nicht abgeschlossen\. Teste und prüfe sie nach ihrem Weg/u);
   assert.equal(await atStop({ last_assistant_message: "Alles fertig." }, s.ctx({ sitzung: "s-ohne" })), null, "ohne Karte keine Aussage");

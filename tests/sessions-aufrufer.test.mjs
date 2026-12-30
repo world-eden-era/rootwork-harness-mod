@@ -9,7 +9,7 @@ import { setField } from "../mod/core/lib/settings.mjs";
 import { cards, local, PARTS } from "../mod/core/window/commands.mjs";
 import { current, list, typeOf } from "../mod/core/sessions/index.mjs";
 import * as store from "../mod/core/sessions/store.mjs";
-import { setup } from "./cards-helpers.mjs";
+import { belege, setup } from "./cards-helpers.mjs";
 import { read, write } from "./helpers.mjs";
 
 const prompt = (file, text) => write(file, `${JSON.stringify({ type: "user", isMeta: true, message: { content: "meta" } })}\n${JSON.stringify({ type: "user", message: { content: [{ type: "text", text }] } })}\n`);
@@ -28,7 +28,7 @@ test("current liefert die ganze Karte mit Plan, Typ und karte; höchstens einen 
   const calls = s.github.calls.length;
   await current(s.ctx());
   assert.equal(s.github.calls.length, calls, "innerhalb eines Takts ohne Netz");
-  await s.run(["karte", "haken", "1", "1"]);
+  await s.run(["karte", "haken", "1", "1", ...belege()]);
   assert.equal((await current(s.ctx())).plan[0].stand, "erledigt", "nach einem eigenen Schreiben frisch gelesen");
 });
 

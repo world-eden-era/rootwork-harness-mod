@@ -385,7 +385,7 @@ test("Im Lauf hat jeder Agent seine Karte von selbst, obwohl sie für das Agente
   const begun = await startCard({ ...s.ctx, agent: "a-1", agentType: "rootwork-harness:bauer" }, { card: { projekt: "demo", nummer: 1 } });
   assert.deepEqual([begun.nummer, begun.spalte], [1, "Ready"]);
   assert.deepEqual(s.github.calls.slice(calls).filter((call) => /comment|edit|mutation/iu.test(JSON.stringify(call))), []);
-  assert.equal((await tickStep({ ...s.ctx, agent: "a-1", agentType: "rootwork-harness:bauer" }, { projekt: "demo", nummer: 1, schritt: 1 })).offen, 1);
+  assert.equal((await tickStep({ ...s.ctx, agent: "a-1", agentType: "rootwork-harness:bauer" }, { projekt: "demo", nummer: 1, schritt: 1, belege: [{ was: "Liste steht sortiert", wo: "in der App" }] })).offen, 1);
 
   event("SubagentStop", "a-1");
   assert.deepEqual(all(), [[2, "a-2", "tester"]]);
@@ -414,7 +414,7 @@ test("Eine Karte außerhalb des Laufs bleibt fremd, auch wenn sie dasselbe Agent
   for (const nummer of [1, 3]) s.github.issues.get(nummer).zustaendige = ["my-agent"];
   await s.go(cards(1));
   await assert.rejects(startCard({ ...s.ctx, agent: "a-1", agentType: "rootwork-harness:bauer" }, { card: { projekt: "demo", nummer: 3 } }), { code: "FREMDE_KARTE" });
-  await assert.rejects(tickStep({ ...s.ctx, agent: "a-1" }, { projekt: "demo", nummer: 3, schritt: 1 }), { code: "FREMDE_KARTE" });
+  await assert.rejects(tickStep({ ...s.ctx, agent: "a-1" }, { projekt: "demo", nummer: 3, schritt: 1, belege: [{ was: "Liste steht sortiert", wo: "in der App" }] }), { code: "FREMDE_KARTE" });
 });
 
 test("Karten ohne Code: keine Code-Kopie und kein Pull Request; Karten mit Code bekommen den Zusatz nicht", async (t) => {

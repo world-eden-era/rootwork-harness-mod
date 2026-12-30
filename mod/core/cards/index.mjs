@@ -16,7 +16,7 @@ import * as gitHub from "./github.mjs";
 import { howToQuote, namesCard, saidByOwner } from "./owner.mjs";
 import { builtBy, counts, demandProof, evidences, nextRound, reported, valid } from "./proof.mjs";
 import { quality } from "./quality.mjs";
-import { addSteps, checklist, fromOwner, markOf, missing, points, saysNothing, supplement, tickLine, tooShort, withMark, withoutMarks } from "./text.mjs";
+import { addSteps, checklist, fromOwner, markOf, missing, points, proofLine, proofsAt, saysNothing, supplement, tickLines, tooShort, withMark, withoutMarks } from "./text.mjs";
 import { labelLook, mayLabel, onBoard, wayLabel, wayOf, waysOn } from "./way.mjs";
 
 const WHO = { bauer: "builder", tester: "qa", pruefer: "reviewer", orchestrator: "orchestrator", planer: "orchestrator", sitzung: "builder" };
@@ -417,11 +417,25 @@ function ownCard(ctx, projekt, raw, me, was) {
   }
 }
 
-/** Hakt genau die genannten Zeilen ab (`schritt`: einer oder mehrere), alle in einem Zug: frisch lesen, schreiben, zurücklesen, bis zu dreimal, unter einer Sperre je Karte. */
-export async function tickStep(ctx, { projekt = ctx.project, nummer, schritt, typ }) {
+/** Ohne Beleg wird nichts abgehakt: je Schritt, was gesehen wurde und wo. Die Meldung nennt, was bei welchem Schritt fehlt. */
+function demandEvidence(card, schritte, belege) {
+  const gaps = schritte.flatMap((schritt, at) => {
+    const missed = [["was", "was du gesehen hast"], ["wo", "wo du es gesehen hast"]].filter(([name]) => !/[\p{L}\p{N}]/u.test(belege[at]?.[name] ?? "")).map(([, words]) => words);
+    return missed.length ? [`beim Schritt „${schritt}“ ${missed.join(" und ")}`] : [];
+  });
+  if (!gaps.length) return;
+  throw new HarnessError(`Nichts abgehakt, es fehlt der Beleg: ${gaps.join("; ")}. So geht es: harness karte haken ${card} <Schritt> -- "<was du gesehen hast>" "<wo du es gesehen hast>". Bei mehreren Schritten folgt nach „--“ je Schritt beides, in derselben Reihenfolge.`, "BELEG_FEHLT");
+}
+
+/**
+ * Hakt genau die genannten Zeilen ab (`schritt`: einer oder mehrere) und schreibt unter jede ihren Beleg (`belege`, je Schritt { was, wo }), alle in einem Zug: frisch lesen, schreiben,
+ * zurücklesen, bis zu dreimal, unter einer Sperre je Karte. Ein schon abgehakter Schritt bleibt, wie er ist; er steht in `schon`.
+ */
+export async function tickStep(ctx, { projekt = ctx.project, nummer, schritt, belege = [], typ }) {
   const type = typeFor(ctx, typ);
-  const repo = await gitHub.repoOf(ctx, projekt);
   const card = number(nummer);
+  demandEvidence(card, [schritt].flat(), belege);
+  const repo = await gitHub.repoOf(ctx, projekt);
   const me = await gitHub.account(ctx, { projekt });
   const result = await locked(ctx, repo, card, async () => {
     let wanted = null;
@@ -431,13 +445,17 @@ export async function tickStep(ctx, { projekt = ctx.project, nummer, schritt, ty
       const steps = checklist(raw.text);
       const found = wanted ? wanted.map((entry) => sameStep(steps, entry)) : [schritt].flat().map((entry) => findStep(steps, entry));
       if (found.includes(-1)) throw new HarnessError(`Der Plan an Karte ${card} hat sich gerade geändert, und der Schritt ist nicht mehr eindeutig. Sieh ihn mit „harness karte zeigen ${card}“ an und hak dann noch einmal ab.`, "SCHRITT_UNBEKANNT");
-      const missingTicks = found.filter((index) => !steps[index].done);
-      if (!missingTicks.length) return { steps, index: found.at(-1), versuche: attempt };
-      wanted = found.map((index) => ({ index, text: steps[index].text }));
-      await gitHub.setBody(ctx, repo, card, missingTicks.reduce((text, index) => tickLine(text, steps[index].zeile), raw.text), { projekt });
-      const after = checklist((await gitHub.readIssue(ctx, repo, card, { projekt })).text);
+      // Beim ersten Lesen steht fest, welche Schritte offen waren: Nur sie bekommen ihren Beleg, auch wenn jemand zwischendurch den Haken ohne ihn gesetzt hat.
+      wanted ??= found.map((index, at) => ({ index, text: steps[index].text, beleg: steps[index].done ? null : proofLine(belege[at]) }));
+      const written = (text, step, beleg) => Boolean(step?.done) && proofsAt(text, step.zeile).includes(beleg);
+      const todo = wanted.flatMap(({ beleg }, at) => (beleg && !written(raw.text, steps[found[at]], beleg) ? [{ zeile: steps[found[at]].zeile, beleg }] : []));
+      const schon = wanted.filter((entry) => !entry.beleg).map((entry) => entry.text);
+      if (!todo.length) return { steps, index: found.at(-1), schon, versuche: attempt };
+      await gitHub.setBody(ctx, repo, card, tickLines(raw.text, todo), { projekt });
+      const text = (await gitHub.readIssue(ctx, repo, card, { projekt })).text;
+      const after = checklist(text);
       const ticked = wanted.map((entry) => sameStep(after, entry));
-      if (ticked.every((index) => after[index]?.done)) return { steps: after, index: ticked.at(-1), versuche: attempt };
+      if (ticked.every((index, at) => (wanted[at].beleg ? written(text, after[index], wanted[at].beleg) : after[index]?.done))) return { steps: after, index: ticked.at(-1), schon, versuche: attempt };
     }
     throw new HarnessError(`Der Haken an Karte ${card} ist dreimal wieder verschwunden: Jemand anderes schreibt gerade an der Karte. Versuch es später noch einmal.`, "HAKEN_WEG");
   });
@@ -448,7 +466,7 @@ export async function tickStep(ctx, { projekt = ctx.project, nummer, schritt, ty
     const next = open[0];
     await setStatus(ctx, { projekt, nummer: card, typ, stand: next === undefined ? "wartet" : "laeuft", schritt: next === undefined ? null : next + 1, text: next === undefined ? "Alle Schritte sind abgehakt." : result.steps[next].text });
   }
-  return { nummer: card, schritt: result.index + 1, text: result.steps[result.index].text, offen: open.length, gesamt: result.steps.length, versuche: result.versuche };
+  return { nummer: card, schritt: result.index + 1, text: result.steps[result.index].text, schon: result.schon, offen: open.length, gesamt: result.steps.length, versuche: result.versuche };
 }
 
 // --- Nachtragen ----------------------------------------------------------------
