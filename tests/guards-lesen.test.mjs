@@ -46,7 +46,7 @@ test("frei: Zugangsdaten — nennen, suchen und auflisten", async (t) => {
     bash("git check-ignore -v .env"), bash("git ls-files .env .npmrc"), bash("git status --short .env"), bash("git log --oneline -- .env"), bash("git diff --stat -- .env"),
     power("git commit -m 'liest .env nicht'"), power("Write-Host \".accounts/person fehlt\""), power("Test-Path .env"),
     power("Get-ChildItem .accounts\\person -Force"), power("gci .env | Select-Object Name,Length"), power("Get-Item .env | Format-List *"), power("Set-Content notizen.md -Value 'siehe .env'"),
-    power("Select-String -Pattern '.env' README.md"), power("@'\nsiehe .env\n'@ | Set-Content notizen.md"),
+    power("Select-String '.env' README.md"), power("Select-String -Pattern '.env' README.md"), power("@'\nsiehe .env\n'@ | Set-Content notizen.md"),
     bash("git add src && git commit -qm \"liest .accounts/person/token nicht\" 2>&1 | tail -3"), bash("git commit -m \"Titel\n\nNennt .accounts/person/claude\""),
     bash("ls .env 2>/dev/null || echo \"kein .env\""), bash("rg -n \".accounts/person\" mod | head -20"), bash("git grep -n \"id_rsa\""), bash("cd mod && git status --short .env"),
     power("Get-ChildItem -Force .accounts 2>$null | Measure-Object"),
@@ -353,4 +353,32 @@ test("frei: „git log“ mit Werten, die wirklich Werte sind", async (t) => {
   const zeilen = ["git log --pretty=oneline", "git log --format=%h -n 3", "git log --since=2026-12-01 --author=x"];
   assert.deepEqual(zeilen.flatMap((command) => [[command, "Bash"], [command, "PowerShell"]]).filter(([command, tool]) => simpleForms(command, tool) === null), []);
   await all(zeilen.flatMap((command) => [bash(`${command} -- .env`), power(`${command} -- .env`)]), zugang(setup(t)), false);
+});
+
+// ---------- Die Suche kennt nur Schalter ohne Wert ----------
+
+test("bleibt angehalten: bei „rg“ nehmen „-r“ und „-E“ das nächste Wort", async (t) => {
+  const worte = ["\"$\"", "'$'"];
+  const zeilen = worte.flatMap((wort) => [`rg -e ${wort} -r -e ${DATEI}`, `rg -e ${wort} -nr -e ${DATEI}`, `rg -e ${wort} -r --regexp ${DATEI}`]);
+  await all(zeilen.flatMap((command) => [bash(command), power(command)]), zugang(setup(t)), true);
+  await all(worte.flatMap((wort) => [bash(`rg -e ${wort} -r -e Kundendaten/kunden.csv`), power(`rg -e ${wort} -r -e Kundendaten/kunden.csv`)]), datenschutz(t), true);
+});
+
+test("bleibt angehalten: „Select-String“ mit Liste hinter „-Path“ liest jede Datei darin", async (t) => {
+  await all([power("Select-String -Path README.md, .env KEY"), power("Select-String -Path README.md , .env KEY")], zugang(setup(t)), true);
+});
+
+test("nicht erkannt: Schalter mit Wert bei Suchen, Auflisten und Nachsehen", () => {
+  const erkannt = [
+    "rg -r x y", "rg -E x y", "rg -nr x y", "rg -g x y", "rg --color never y", "rg --files x", "grep -e x y", "grep --regexp=x y", "grep -f x y", "grep -A 2 x y", "grep -A2 x y", "grep --include=x y z",
+    "grep -d skip x y", "egrep -e x y", "git grep -e x", "git grep -O x", "git grep --threads 2 x", "ls -I x", "ls -w 80", "ls -T 4", "ls --hide=x", "ps -u 0", "tree -a", "tasklist /s x",
+    "pnpm ls --json", "curl --include https://example.com",
+  ].filter((command) => simpleForms(command, "Bash") !== null);
+  assert.deepEqual(erkannt, []);
+});
+
+test("frei: Suchen mit Schaltern ohne Wert", async (t) => {
+  const zeilen = [String.raw`grep -rn "\.env" src`, String.raw`rg -n "\.env" src`, String.raw`git grep -n "\.env"`];
+  await all(zeilen.flatMap((command) => [bash(command), power(command)]), zugang(setup(t)), false);
+  assert.deepEqual(zeilen.filter((command) => simpleForms(command, "Bash") === null || simpleForms(command, "PowerShell") === null), []);
 });

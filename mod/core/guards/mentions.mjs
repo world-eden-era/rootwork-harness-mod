@@ -131,15 +131,18 @@ const as = (kind, got, more = {}) => (got ? { kind, texts: [], ...more } : null)
 /** Der Wert hinter „=“: „state=closed“ → „closed“. */
 const after = (word) => word.value.slice(word.value.indexOf("=") + 1);
 
-const SEARCH_BARE = /^-(?:[rRnilLohHEFwxcvqsSPIaz]+|[ABC]\d+)$|^--(?:recursive|line-number|ignore-case|color(?:=\w*)?|include=.*|exclude=.*|exclude-dir=.*|hidden|no-ignore|fixed-strings|extended-regexp|word-regexp|count|files-with-matches|invert-match|only-matching|quiet|no-filename|with-filename)$/u;
-/** grep, rg, git grep: Das Suchwort ist Text, alles danach sind Dateien. `reads`: Die Suche öffnet Dateien, statt nur durch das Rohr zu sehen. */
-function search(args, piped) {
-  const got = options(args, SEARCH_BARE, /^(?:-e|--regexp)$/u);
-  if (!got || (!got.values.length && !got.plain.length)) return null;
-  const texts = got.values.length ? wordsOf(got.values) : [got.plain[0]];
-  const files = got.values.length ? got.plain : got.plain.slice(1);
+// Je Suchprogramm die Schalter, die laut seiner eigenen Hilfe nie einen Wert nehmen. Was nicht dasteht, macht die Zeile unbekannt, auch „-e“ und „--regexp“.
+const GREP_BARE = /^(?:-[EFHILPRachilnoqrsvwxz]+|--(?:recursive|line-number|ignore-case|fixed-strings|extended-regexp|word-regexp|count|files-with-matches|invert-match|only-matching|quiet|no-filename|with-filename))$/u;
+// Bei „rg“ nimmt „-r“ einen Ersatztext und „-E“ einen Zeichensatz: Beide fehlen.
+const RG_BARE = /^(?:-[FHILPSacilnoqsvwxz]+|--(?:line-number|ignore-case|fixed-strings|word-regexp|count|files-with-matches|invert-match|only-matching|quiet|hidden|no-ignore|no-filename|with-filename))$/u;
+const GIT_GREP_BARE = /^(?:-[EFHILPachilnoqrvwz]+|--(?:recursive|line-number|ignore-case|fixed-strings|extended-regexp|word-regexp|count|files-with-matches|invert-match|only-matching|quiet))$/u;
+/** grep, rg, git grep: Das erste Wort ohne Schalter ist das Suchwort, alles danach sind Dateien. `reads`: Die Suche öffnet Dateien, statt nur durch das Rohr zu sehen. */
+function search(bare, args, piped) {
+  const got = options(args, bare);
+  if (!got?.plain.length) return null;
+  const [pattern, ...files] = got.plain;
   const recursive = args.some(({ value }) => /^-[a-zA-Z]*[rR]|^--recursive$/u.test(value));
-  return { kind: "show", texts, reads: !piped || recursive || files.length > 0 };
+  return { kind: "show", texts: [pattern], reads: !piped || recursive || files.length > 0 };
 }
 
 const COMMIT_BARE = /^(?:-[aq]|--(?:amend|all|quiet|no-edit))$/u;
@@ -163,7 +166,7 @@ function git(args, piped) {
   }
   const verb = args[at] && !args[at].quoted ? args[at].value : "";
   const rest = args.slice(at + 1);
-  if (verb === "grep") return search(rest, piped);
+  if (verb === "grep") return search(GIT_GREP_BARE, rest, piped);
   if (verb === "add") return as("keep", options(rest, /^(?:-[Afu]|--(?:all|update))$/u));
   if (verb === "commit") {
     const got = options(rest, COMMIT_BARE, /^(?:-[aq]{0,2}m|--message)$/u);
@@ -182,16 +185,18 @@ function git(args, piped) {
 }
 
 const FIND_VALUED = /^-(?:name|iname|path|ipath|type|maxdepth|mindepth|size|mtime|mmin|newer)$/u;
+// „ls“ und „dir“: die Schalter ohne Wert aus ihrer Hilfe; „-I“, „-T“ und „-w“ nehmen einen.
+const LS_BARE = /^(?:-[1aAbBcCdDfFgGhHikLlmnNopqQrRsStuUvxXZ]+|--(?:all|almost-all|directory|human-readable|inode|reverse|recursive|size|group-directories-first|full-time|numeric-uid-gid|color(?:=\w+)?|classify(?:=\w+)?))$/u;
 // Auflisten und Prüfen: Namen und Angaben zu Dateien, nie ihr Inhalt.
 const LISTING = {
   bash: {
-    ls: (args) => options(args, /^-{1,2}[A-Za-z0-9][\w=-]*$/u),
-    dir: (args) => options(args, /^-{1,2}[A-Za-z0-9][\w=-]*$/u),
+    ls: (args) => options(args, LS_BARE),
+    dir: (args) => options(args, LS_BARE),
     test: (args) => args.length === 2 && /^-[fdesrwxhL]$/u.test(args[0].value) && isValue(args[1]),
     "[": (args) => args.length === 3 && /^-[fdesrwxhL]$/u.test(args[0].value) && isValue(args[1]) && args[2].value === "]",
     stat: (args) => options(args, /^-[Ltf]$|^--(?:format|printf)=.*$/u, /^-c$/u),
     du: (args) => options(args, /^-[ashkmcbx]+$|^-d\d+$|^--(?:summarize|human-readable|apparent-size|max-depth=\d+)$/u, /^-d$/u),
-    tree: (args) => options(args, /^-[adfinhsDFC]+$|^--(?:dirsfirst|noreport)$/u),
+    tree: (args) => options(args, null),
     find: (args) => options(args, /^-(?:not|o|a|print)$/u, FIND_VALUED),
   },
   ps: Object.fromEntries([
@@ -217,21 +222,23 @@ const SINKS = {
 const VERSIONED = new Set(["node", "npm", "pnpm", "yarn", "npx", "bun", "deno", "python", "python3", "py", "pip", "git", "gh", "docker", "vercel", "supabase", "ollama", "vite"]);
 const PROCESSES = {
   bash: {
-    ps: (args) => args.every(({ value }, i) => /^(?:-?[auxefw]+|-p|\d+|--forest)$/u.test(value) && (value !== "-p" || isValue(args[i + 1]))),
+    // „-u“ und „-p“ nehmen einen Wert.
+    ps: (args) => args.every(({ value }, i) => /^(?:aux|-[aef]+|-p|\d+)$/u.test(value) && (value !== "-p" || /^\d+$/u.test(args[i + 1]?.value ?? ""))),
     pgrep: (args) => options(args, /^-[flaix]+$/u),
-    tasklist: () => true,
+    tasklist: (args) => args.length === 0,
   },
   ps: {
     ...Object.fromEntries(["get-process", "gps"].map((name) => [name, (args) => options(args, null, /^-(?:name|id)$/iu)])),
-    tasklist: () => true,
+    tasklist: (args) => args.length === 0,
   },
 };
 
 /** Nachsehen, was läuft und was installiert ist: startet nichts. */
 function looks(name, args, shell) {
   if (args.length === 1 && !args[0].quoted && ((args[0].value === "--version" && VERSIONED.has(name)) || (args[0].value === "-version" && /^(?:ffmpeg|ffprobe|java)$/u.test(name)))) return true;
-  // „--depth“ mit eigenem Wort nur bei npm: pnpm und yarn sind hier nicht installiert.
-  if (/^(?:npm|pnpm|yarn)$/u.test(name)) return /^(?:ls|why|outdated|explain)$/u.test(args[0]?.value ?? "") && Boolean(options(args.slice(1), /^(?:--json|--all|-g|--depth=\d+)$/u, name === "npm" ? /^--depth$/u : null));
+  // Schalter nur bei npm: pnpm und yarn sind hier nicht installiert, ihre Hilfe ist nicht nachgesehen.
+  const npm = name === "npm";
+  if (/^(?:npm|pnpm|yarn)$/u.test(name)) return /^(?:ls|why|outdated|explain)$/u.test(args[0]?.value ?? "") && Boolean(options(args.slice(1), npm ? /^(?:--json|--all|-g|--depth=\d+)$/u : null, npm ? /^--depth$/u : null));
   return Object.hasOwn(PROCESSES[shell], name) && Boolean(PROCESSES[shell][name](args));
 }
 
@@ -269,7 +276,7 @@ function asks(name, args, shell) {
   }
   // In PowerShell heißt „curl“ ein anderes Programm mit anderen Schaltern.
   if (name === "curl" && shell === "bash") {
-    const got = options(args, /^-[sSLfiIkv]+$|^--(?:silent|show-error|location|fail|include|head)$/u, /^(?:-H|--header|-m|--max-time)$/u);
+    const got = options(args, /^-[sSLfiIkv]+$|^--(?:silent|show-error|location|fail|head)$/u, /^(?:-H|--header|-m|--max-time)$/u);
     return as("ask", got && got.plain.length && got.plain.every(({ value }) => value.startsWith("https://")) && !wordsOf(got.values).some(fromFile));
   }
   const plain = args.map(({ value }) => value);
@@ -306,12 +313,11 @@ function form({ words: [first, ...args], piped }, shell) {
   // 1. Commit-Nachricht (und „git add“ davor), 5. git beim Auflisten
   if (name === "git" && !looks(name, args, shell)) return git(args, piped);
   // 2. Suchwort
-  if (/^(?:grep|egrep|fgrep|rg)$/u.test(name)) return search(args, piped);
+  if (/^(?:grep|egrep|fgrep|rg)$/u.test(name)) return search(name === "rg" ? RG_BARE : GREP_BARE, args, piped);
   if (shell === "ps" && /^(?:select-string|sls)$/u.test(name)) {
-    const got = options(args, /^-(?:simplematch|casesensitive|list|quiet|notmatch|allmatches)$/iu, /^-(?:pattern|path|literalpath)$/iu);
-    if (!got) return null;
-    const given = got.values.filter((value) => /^-pattern$/iu.test(value.name)).map(({ word }) => word);
-    return { kind: "show", texts: given.length ? given : got.plain.slice(0, 1), reads: true };
+    // „-Pattern“ gehört nicht zur Form: Das Suchwort ist auch hier das erste Wort ohne Schalter.
+    const got = options(args, /^-(?:simplematch|casesensitive|list|quiet|notmatch|allmatches)$/iu, /^-(?:path|literalpath)$/iu);
+    return got?.plain.length ? { kind: "show", texts: got.plain.slice(0, 1), reads: true } : null;
   }
   // 3. Ausgabe
   if (shell === "bash" && name === "echo") return { kind: "show", texts: args };
@@ -342,6 +348,8 @@ export function simpleForms(line, tool) {
   const text = String(line).replace(/\r\n/gu, "\n");
   if (!shell || text.includes("\r") || /\\["']/u.test(text) || (shell === "ps" && /--%|%[^%\s]+%/u.test(text))) return null;
   const segments = split(text, shell);
+  // In PowerShell führt ein Komma am Rand eines Worts die Liste im nächsten fort: „-Path a, b“ sind zwei Dateien.
+  if (shell === "ps" && segments?.some(({ words }) => words.some(({ value, quoted }) => !quoted && /^,|,$/u.test(value)))) return null;
   const known = segments?.map((segment) => form(segment, shell));
   // Die lange Nachricht gehört nur zum Commit: Anderswo entscheidet ihr Inhalt, was das Programm tut.
   if (!known?.length || known.some((each, i) => !each || (each.kind !== "commit" && segments[i].words.some((word) => word.long)))) return null;
