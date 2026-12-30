@@ -1,6 +1,7 @@
 // Wofür eine Sitzung da ist. Der Harness fragt das einmal am Anfang, mit genau diesen vier Möglichkeiten (Owner 23.12.2026: „er fragt mich nicht was das für eine sitzung ist (neues projekt,
 // bestehendes projekt, recherche, oder direkt“). Die Antwort steht mit dem Projekt bei den Einstellungen der Sitzung: Ab dann gelten hier die Einstellungen dieses Projekts, auch wenn die
 // Sitzung im Ordner des Harness läuft. „Direkt“ heißt, dass sie Arbeit an einer Karte erledigt, die es schon gibt; darum gilt dann für diese eine Sitzung der direkte Weg.
+import fs from "node:fs";
 import { choseDirect } from "../cards/owner.mjs";
 import { KINDS } from "../lib/defaults.mjs";
 import { comparable, isInside } from "../lib/files.mjs";
@@ -20,6 +21,45 @@ export function kindOf(ctx, id = ctx.session) {
 const undecided = (ctx, record, id) => Boolean(ctx.settings.startfrage) && Boolean(id) && record?.bedient !== false && kindOf(ctx, id).art === null && store.startedAs(record) === null && store.givenType(record) === null;
 /** Ob der Harness in dieser Sitzung noch fragen muss: nur einen Menschen, der sie selbst geöffnet hat, und nur, bis es feststeht. Arbeitet sie schon an einer Karte, steht es fest. */
 export const asks = (ctx, record, id = record?.id ?? ctx.session) => undecided(ctx, record, id) && !store.ownCard(record);
+
+const entryIn = (line) => { try { return line.includes('"sessionId"') ? JSON.parse(line) : null; } catch { return null; } };
+
+/**
+ * Aus welcher Sitzung diese entstanden ist, oder null, wenn es nirgends steht. Das Ereignis beim Start nennt es nicht, nur das Protokoll (gemessen am 30.12.2026 mit Claude 2.1.358):
+ * Für Seitenchats und Abzweigungen der App ist es eine Kopie, deren Zeilen die Kennung der Vorlage behalten; die eigenen folgen darunter. `/branch` schreibt die eigene Kennung und
+ * nennt die Vorlage in `forkedFrom` (nur im Programm gelesen). `claude --fork-session` schreibt keines von beidem.
+ */
+export function originOf(file, id) {
+  let lines;
+  try { lines = fs.readFileSync(file, "utf8").split("\n"); } catch { return null; }
+  let first = null;
+  for (const line of lines) if ((first = entryIn(line))?.sessionId) break;
+  if (!first?.sessionId) return null;
+  if (first.sessionId === id) return first.forkedFrom?.sessionId ?? null;
+  // Eine Kopie einer Kopie trägt mehrere Kennungen hintereinander: Vorlage ist die letzte vor den eigenen Zeilen.
+  for (let index = lines.length - 1; index >= 0; index--) {
+    const other = entryIn(lines[index])?.sessionId;
+    if (other && other !== id) return other;
+  }
+  return null;
+}
+
+/**
+ * Eine entstandene Sitzung übernimmt Projekt und Art ihrer Vorlage; was für sie selbst schon gewählt ist, bleibt. „Direkt“ wählt nur der Mensch für eine einzelne Sitzung:
+ * Von dort geht nur weiter, dass es um ein bestehendes Projekt geht.
+ */
+export async function inherit(ctx, transcript) {
+  if (!ctx.session || !transcript || kindOf(ctx).art !== null) return;
+  const from = originOf(transcript, ctx.session);
+  const { art, projekt } = from ? kindOf(ctx, from) : {};
+  if (!art && !projekt) return;
+  ctx.settings = await updateOwn(ctx.harness, (own) => {
+    const entry = entryOf(own, ctx.session);
+    if (art) entry.art ??= art === "direkt" ? "bestehend" : art;
+    if (projekt) entry.projekt ??= projekt;
+  });
+  ctx.project ??= ctx.settings.sitzungen[ctx.session].projekt ?? null;
+}
 
 /** Eine Sitzung, die schon an einer Karte arbeitet, gehört zum Projekt dieser Karte: Das wird ohne Frage gemerkt, damit dessen Einstellungen auch im Ordner des Harness gelten. */
 export async function settle(ctx, record) {
