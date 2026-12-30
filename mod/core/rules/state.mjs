@@ -20,7 +20,11 @@ const WAYS = {
 };
 const from = (weg, ctx) => (weg.ebene === "karte" ? `Etikett an Karte ${weg.id}` : `eingestellt ${placeWords(weg, ctx.session)}`);
 const wayName = (weg, ctx) => `${(WAYS[weg.wert] ?? WAYS.erweitert)[0]} (${from(weg, ctx)})`;
-const wayWhat = (weg) => (WAYS[weg.wert] ?? WAYS.erweitert)[1];
+// Auf dem direkten und dem einfachen Weg heißt die Beschreibung „du erledigst …“; einem Orchestrator, der nicht selbst arbeitet, nennt der Harness dort nur den Weg.
+const wayWords = (state, ctx, between) => {
+  const name = wayName(state.weg, ctx);
+  return state.rolle === "orchestrator" && !onBoard(state.weg.wert) ? name : `${name}${between}${(WAYS[state.weg.wert] ?? WAYS.erweitert)[1]}`;
+};
 
 /** Ein Gang zu GitHub, auf den eine Sitzung höchstens `fristen.karteSek` wartet; null, wenn er nicht rechtzeitig oder nicht klappt. Dann gilt, was schon bekannt ist. */
 export async function soon(ctx, action) {
@@ -68,7 +72,7 @@ const labelWords = (weg) => (chosenDirect(weg) ? "Das gilt auch für eine Karte 
 
 /** Alles, was gilt, für den Anfang einer Sitzung. */
 export const introduction = (ctx, state) => [
-  `Hier gilt ${wayName(state.weg, ctx)}: ${wayWhat(state.weg)}. ${labelWords(state.weg)}; nennt der Mensch im Chat einen anderen Weg, gilt der.`,
+  `Hier gilt ${wayWords(state, ctx, ": ")}. ${labelWords(state.weg)}; nennt der Mensch im Chat einen anderen Weg, gilt der.`,
   state.art ? `Für diese Sitzung ist gewählt: ${kindWords(state)}.` : null,
   ownSettings(ctx, false),
   roleOfState(state),
@@ -87,11 +91,14 @@ export function changes(ctx, told, state) {
   const labels = chosenDirect({ wert: told.weg, ebene: told.wegVon }) !== chosenDirect(state.weg);
   const parts = [
     kind && state.art ? `gewählt ist ${kindWords(state)}` : project ? (state.projekt ? `das Projekt ist ${state.projekt}` : "kein Projekt ist mehr gewählt") : null,
-    told.weg !== state.weg.wert || labels ? `es gilt ${wayName(state.weg, ctx)}, ${wayWhat(state.weg)}`
+    told.weg !== state.weg.wert || labels ? `es gilt ${wayWords(state, ctx, ", ")}`
       // Wer im Fenster einen Weg wählt, während die Karte ein Etikett hat, soll nicht glauben, dass Claude es nicht gehört hat.
       : state.weg.ebene === "karte" && told.gesetzt !== state.gesetzt.wert ? `gewählt ist ${wayName(state.gesetzt, ctx)}, an Karte ${state.weg.id} gilt aber weiter ihr Etikett weg:${state.weg.wert}` : null,
     role ? `deine Rolle ist ${roleName(state)}${told.rolle ? ` statt ${ROLE_NAMES[told.rolle]}` : ""}` : null,
   ].filter(Boolean);
   if (!parts.length) return [];
-  return [`Ab jetzt in dieser Sitzung: ${parts.join("; ")}.${labels ? ` ${labelWords(state.weg)}.` : ""}`, kind && state.art ? NEXT[state.art](state.projekt, store.ownCard(store.read(ctx.harness, ctx.session))) : null, project ? ownSettings(ctx, true) : null, project ? conceptLine(ctx) : null, role ? roleOfState(state) : null];
+  const card = store.ownCard(store.read(ctx.harness, ctx.session));
+  // „Erledige Karte …“ gilt einem Orchestrator auch auf „Direkt“ nicht.
+  const next = kind && state.art && !(state.art === "direkt" && state.rolle === "orchestrator" && card) ? NEXT[state.art](state.projekt, card) : null;
+  return [`Ab jetzt in dieser Sitzung: ${parts.join("; ")}.${labels ? ` ${labelWords(state.weg)}.` : ""}`, next, project ? ownSettings(ctx, true) : null, project ? conceptLine(ctx) : null, role ? roleOfState(state) : null];
 }

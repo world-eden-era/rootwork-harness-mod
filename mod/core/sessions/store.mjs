@@ -169,16 +169,19 @@ export function startedAs(record) {
 }
 /** Der Typ, den der Harness selbst in den Startauftrag geschrieben hat, weil dort keiner stand. */
 export const givenType = (record) => (lineIsGuess(first(record)) ? lineType(first(record)) : null);
-// Ob eine Sitzung des Menschen Orchestrator ist, sagt immer der geltende Weg (roleOf); an der Karte gemerkt bliebe es stehen, wenn der Weg wechselt.
+// Ohne Eintrag sagt der geltende Weg, ob eine Sitzung des Menschen Orchestrator ist (roleOf): „orchestrator“ an der Karte ist auf dem Board auch bloß die Vorgabe.
 // Was sie an einer Karte von sich gesagt hat, gilt, solange sie an ihr arbeitet: Eine Sitzung, in der der Mensch schreibt, blieb sonst nach einer Prüfung für immer „Prüfer“.
 function saidType(record) {
   const typ = ownCard(record)?.typ ?? null;
   return typ === "sitzung" || (typ === "orchestrator" && givenType(record) === null) ? null : typ;
 }
-/** Der Agententyp (Frage 21): der echte vom Start geht vor; sonst, was sie an ihrer Karte von sich gesagt hat; sonst die Vorgabe des Harness. null: eine Sitzung des Menschen. */
-export const typeOf = (record) => startedAs(record) ?? saidType(record) ?? givenType(record);
+/**
+ * Der Agententyp (Frage 21): der echte vom Start geht vor; sonst die eingetragene Rolle (`record.rolle`); sonst, was sie an ihrer Karte von sich gesagt hat; sonst die Vorgabe des Harness. null: eine Sitzung des Menschen.
+ * Eingetragen wird nur der Orchestrator, mit „karte beginnen <Nummer> --typ orchestrator“, und er bleibt es: auf jedem Weg, nach jeder Karte und auch, wenn er an einer anderen einen anderen Typ nennt.
+ */
+export const typeOf = (record) => startedAs(record) ?? record?.rolle ?? saidType(record) ?? givenType(record);
 /** Ob dieser Typ nur die Vorgabe des Harness ist. */
-export const isGuess = (record) => givenType(record) !== null && saidType(record) === null;
+export const isGuess = (record) => givenType(record) !== null && !record?.rolle && saidType(record) === null;
 /** Ob in dieser Sitzung der Mensch schreibt: kein Agent, kein eigener Lauf ohne Menschen davor und nicht als Bauer, Tester, Planer oder Helfer gestartet. Sich selbst so zu nennen zählt nicht. */
 export const byHuman = (record, { agent, agentType }) => !agent && record?.bedient !== false && [null, "orchestrator"].includes(pluginType(agentType) ?? startedAs(record) ?? givenType(record));
 /** Ob eine andere Sitzung diese hier nur zum Lesen oder Recherchieren gestartet hat: Dann ist sie Helfer für genau diesen Auftrag, nicht die Sitzung des Menschen. */

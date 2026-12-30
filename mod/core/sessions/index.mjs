@@ -105,6 +105,7 @@ export async function startCard(ctx, { card, type }) {
   const open = (record) => {
     store.openCard(record, { projekt, repo, nummer: found.nummer, titel: found.titel, agent: ctx.agent ?? null, typ, seit: Date.now(), weg, zaehlt, ...(nichtFrei ? { nichtFrei } : {}) });
     record.geteilt = [...new Set([...(record.geteilt ?? []), ...others.map((entry) => entry.schluessel)])];
+    if (type && typ === "orchestrator" && !ctx.agent) record.rolle = typ;
   };
   // Im Lauf merkt sich der Harness nur, wer woran arbeitet; Spalten und Kommentare schreibt super-board selbst, und den Platz für seine Karten hat der Start des Laufs geprüft.
   if (ctx.agent && store.inRun(store.read(ctx.harness, ctx.session), { projekt, nummer: found.nummer })) {
