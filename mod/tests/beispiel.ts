@@ -20,25 +20,33 @@ const CLAUDE = ['opus', 'sonnet', 'haiku'].map(f => ({
   typen: ['orchestrator', 'planer', 'bauer', 'pruefer', 'tester'] as const,
 }))
 
+/** Die oberste Ebene: so steht sie ohne Profil und an jedem Profil. */
+const oben = (): Ebenenwerte => ({
+  arbeitsweg: 'erweitert',
+  profil: 'privat',
+  ready: 'herkunft',
+  readyAus: ['Backlog', 'Ready', 'Blocked'],
+  zweigeHochladen: false,
+  kartenInRootwork: false,
+  agenten: {
+    orchestrator: wahl('claude-opus', 'medium'),
+    planer: wahl('claude-opus', 'medium'),
+    bauer: { ...wahl('claude-sonnet', 'xhigh'), leicht: 'claude-haiku', schwer: 'claude-opus' },
+    pruefer: wahl('claude-haiku', 'xhigh'),
+    tester: wahl('claude-haiku', 'medium'),
+  },
+})
+
 export const LOKAL: Lokal = {
   projekt: 'rootwork-harness-mod',
   sitzung: SITZUNG,
   werte: {
-    harness: {
-      arbeitsweg: 'erweitert',
-      profil: 'privat',
-      ready: 'herkunft',
-      readyAus: ['Backlog', 'Ready', 'Blocked'],
-      zweigeHochladen: false,
-      kartenInRootwork: false,
-      agenten: {
-        orchestrator: wahl('claude-opus', 'medium'),
-        planer: wahl('claude-opus', 'medium'),
-        bauer: { ...wahl('claude-sonnet', 'xhigh'), leicht: 'claude-haiku', schwer: 'claude-opus' },
-        pruefer: wahl('claude-haiku', 'xhigh'),
-        tester: wahl('claude-haiku', 'medium'),
-      },
-    },
+    harness: oben(),
+    profile: [
+      { id: 'privat', name: 'Privat', werte: oben() },
+      { id: 'firma', name: 'Firma', werte: oben() },
+      { id: 'agent', name: 'Agent', werte: oben() },
+    ],
     projekte: {
       'rootwork-harness-mod': leereEbene({ arbeitsweg: 'einfach', agenten: { ...leer(), bauer: wahl(null, 'high') } }),
       // Das Projekt rootwork nimmt das Profil „Firma“, das den Zugang Rootwork hat, und sein Board ist dort angebunden.

@@ -77,7 +77,7 @@ async function loeschen(ctx, args) {
   const { harness, projekte, sitzungen } = ctx.settings;
   const bySession = Object.entries(sitzungen).filter(([, value]) => value.profil === profile.id).map(([id]) => id);
   const used = [
-    ...(harness.profil === profile.id ? ["beim ganzen Harness"] : []),
+    ...(harness.profil === profile.id ? ["auf der Ebene Profil für alles ohne eigene Wahl"] : []),
     ...Object.entries(projekte).filter(([, value]) => value.profil === profile.id).map(([id]) => `im Projekt ${id}`),
     ...bySession.filter((id) => running(ctx, id)).map((id) => `in der laufenden Sitzung ${id}`),
   ];

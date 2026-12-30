@@ -2,7 +2,7 @@
 // Der Mod hält keine zweite Wahrheit: Alles, was er zeigt, kommt aus den Befehlen des Harness (core/cli.mjs, Bereich `fenster`), alles, was er ändert, geht über sie.
 
 /** Die drei Ebenen der Einstellungen: leer auf einer Ebene heißt „von der Ebene darüber“. */
-export type Ebene = 'harness' | 'projekt' | 'sitzung'
+export type Ebene = 'profil' | 'projekt' | 'sitzung'
 
 /**
  * Die vier Arbeitswege. direkt: Arbeit an einer Karte, die es schon gibt; einfach: der Mensch und eine Sitzung auf einer Karte; erweitert: super-board mit Bauer, Tester und Prüfer;
@@ -101,7 +101,7 @@ export type Schwere = 'leicht' | 'schwer'
 /** Modell und Aufwand eines Agententyps auf einer Ebene; null: von der Ebene darüber. `leicht` und `schwer` hat nur der Bauer: sein Modell für leichte und schwere Karten. */
 export type AgentenWahl = { modell: string | null; aufwand: Aufwand | null; leicht?: string | null; schwer?: string | null }
 
-/** Was auf einer Ebene eingestellt ist; null: von der Ebene darüber. Auf der Ebene Harness steht außer beim Profil immer ein Wert. */
+/** Was auf einer Ebene eingestellt ist; null: von der Ebene darüber. Auf der Ebene Profil steht außer beim Profil immer ein Wert. */
 export type Ebenenwerte = {
   arbeitsweg: Weg | null
   profil: string | null
@@ -124,7 +124,10 @@ export type Aussehen = {
 
 /** Die Einstellungen mit allen Vorgaben, wie `fenster lokal` sie liefert (core/lib/defaults.mjs); hier nur, was das Fenster liest. */
 export type Werte = {
+  /** Die oberste Ebene, solange kein Profil gilt; `harness.profil`: welches gilt, wenn weder Projekt noch Sitzung eines wählen. */
   harness: Ebenenwerte
+  /** Die oberste Ebene je Zugangs-Profil. */
+  profile: readonly { id: string; name: string; werte: Ebenenwerte }[]
   projekte: Record<string, Ebenenwerte>
   sitzungen: Record<string, Ebenenwerte & { projekt?: string }>
   untergrenzeGb: number
@@ -197,7 +200,7 @@ export type Lokal = {
 export type KartenStand = { liste: Karte[]; meldungen: string[]; unlesbar: { projekt: string; nummer: number | null }[]; fehler: string | null }
 
 /** Welche Ebene die Einstellungen im Fenster zeigen und für welches Projekt und welche Sitzung; leer: das Projekt und die Sitzung des Fensters. */
-export type Wahl = { ebene: Ebene; projekt: string; sitzung: string }
+export type Wahl = { ebene: Ebene; projekt: string; sitzung: string; profil: string }
 
 /**
  * Was zum letzten Klick auf „öffnen“ zu sagen ist. `bei`: der Knopf, an dem es steht; `adresse`: die Seite, die auf einen freien Platz wartet; `reiter`: die offenen Reiter des Browser-Fensters

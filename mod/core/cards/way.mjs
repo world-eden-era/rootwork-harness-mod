@@ -1,5 +1,5 @@
 // Der Arbeitsweg einer Karte, an einer einzigen Stelle. Das Etikett an der Karte gewinnt (weg:direkt, weg:einfach, weg:erweitert, weg:software); ohne Etikett gilt, was für die
-// Sitzung, das Projekt oder den Harness eingestellt ist.
+// Sitzung, das Projekt oder das Zugangs-Profil eingestellt ist.
 // `weg` sagt, wie die Karte erledigt wird. `danach` sagt, nach welchem Weg freigegeben, getestet, geprüft und abgeschlossen wird: Der direkte Weg hat dafür nichts Eigenes, und bei
 // einer Unterkarte bestimmt die Auftragskarte darüber mit.
 import { BOARD_WAYS, WAY_NAMES, WAYS } from "../lib/defaults.mjs";
@@ -29,7 +29,8 @@ export function wayOf(ctx, { labels = [], eltern = [], projekt = ctx.project, si
   const own = waysOn(labels);
   const set = effective(ctx.settings, { sitzung, projekt }, "arbeitsweg").wert;
   const weg = own.includes("direkt") ? "direkt" : strictest(own) ?? set;
-  const below = set === "direkt" ? effective(ctx.settings, { projekt }, "arbeitsweg").wert : set;
+  // „Direkt“ gilt nur der Sitzung: Darunter zählt, was Projekt und Profil sagen, mit dem Profil, das diese Sitzung benutzt.
+  const below = set === "direkt" ? effective(ctx.settings, { projekt, profil: effective(ctx.settings, { sitzung, projekt }, "profil").wert }, "arbeitsweg").wert : set;
   return { weg, danach: strictest([...own, ...waysOn(eltern)]) ?? (weg === "direkt" ? below : weg), etikett: own.length > 0 };
 }
 

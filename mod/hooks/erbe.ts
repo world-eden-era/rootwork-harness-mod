@@ -1,10 +1,11 @@
-// Die Vererbung der Einstellungen über Harness, Projekt und Sitzung (Owner 17.12.2026: „Es wird immer aus der darüber Ebene gelesen und es ist trotzdem alles variabel für mich.“). Reine
+// Die Vererbung der Einstellungen über Zugangs-Profil, Projekt und Sitzung (Owner 17.12.2026: „Es wird immer aus der darüber Ebene gelesen und es ist trotzdem alles variabel für mich.“). Reine
 // Funktionen ohne `$`, dieselbe Rechnung wie im Kern (core/lib/settings.mjs, `effective` und `effectiveAgent`; tests/window-erbe.test.mjs schickt dieselben Fälle durch beide): ein Wert, der
-// auf einer Ebene leer ist, kommt von der Ebene darüber. Eine Sitzung erbt von ihrem Projekt; hat sie keines, vom Harness. Geschrieben wird nie hier, sondern mit `harness einstellung setzen`.
+// auf einer Ebene leer ist, kommt von der Ebene darüber. Eine Sitzung erbt von ihrem Projekt, dieses vom Profil, das am Ziel gilt; gilt keines, ist die oberste Ebene `werte.harness`.
+// Geschrieben wird nie hier, sondern mit `harness einstellung setzen`.
 import type { AgentenWahl, Agententyp, Aufwand, Ebene, Ebenenwerte, Lokal, Profil, Schwere, Wahl } from '../types'
 
-/** Das Ziel einer Einstellung: die Ebene, dazu das Projekt und die Sitzung, falls die Ebene sie braucht; '': es gibt keines. */
-export type Ziel = { ebene: Ebene; projekt: string; sitzung: string }
+/** Das Ziel einer Einstellung: die Ebene, dazu das Projekt, die Sitzung oder das Profil, falls die Ebene sie braucht; '': es gibt keines. */
+export type Ziel = { ebene: Ebene; projekt: string; sitzung: string; profil?: string }
 
 type Glied = { ebene: Ebene; name: string; werte: Ebenenwerte }
 
@@ -23,13 +24,14 @@ export const leereEbene = (): Ebenenwerte => ({
 })
 
 /**
- * Das Ziel zur Wahl im Fenster: das gewählte Projekt und die gewählte Sitzung, sonst die des Fensters. Gibt es beides nicht (mehr), bleibt es leer; nie steht dort das erstbeste andere,
+ * Das Ziel zur Wahl im Fenster: das gewählte Projekt, die gewählte Sitzung und das gewählte Profil, sonst die des Fensters. Gibt es sie nicht (mehr), bleibt es leer; nie steht dort das erstbeste andere,
  * dessen Werte hier nicht gelten.
  */
 export function zielDerWahl(lokal: Lokal, wahl: Wahl): Ziel {
   const projekt = lokal.projekte.some(p => p.id === wahl.projekt) ? wahl.projekt : (lokal.projekt ?? '')
   const sitzung = lokal.sitzungen.some(s => s.id === wahl.sitzung) ? wahl.sitzung : (lokal.sitzung ?? '')
-  return { ebene: wahl.ebene, projekt, sitzung }
+  const profil = lokal.profile.some(p => p.id === wahl.profil) ? wahl.profil : (profilAm(lokal, zielDerSitzung(lokal))?.id ?? '')
+  return { ebene: wahl.ebene, projekt, sitzung, profil }
 }
 
 /** Das Ziel dieser Sitzung: was in ihr gilt, samt dem, was nur für sie gewählt ist. */
@@ -43,7 +45,7 @@ export const eigenesProjekt = (lokal: Lokal): string | null => lokal.karte?.proj
 
 export const projektDerSitzung = (lokal: Lokal, id: string): string | null => lokal.sitzungen.find(s => s.id === id)?.projekt ?? lokal.werte.sitzungen[id]?.projekt ?? null
 
-/** Das Projekt, um dessen Board es geht: auf den Ebenen Projekt und Sitzung das gewählte, auf dem Harness das des Fensters; null: keines. */
+/** Das Projekt, um dessen Board es geht: auf den Ebenen Projekt und Sitzung das gewählte, auf der Ebene Profil das des Fensters; null: keines. */
 export function boardProjekt(lokal: Lokal, ziel: Ziel): string | null {
   if (ziel.ebene === 'projekt') return ziel.projekt || null
   if (ziel.ebene === 'sitzung') return projektDerSitzung(lokal, ziel.sitzung)
@@ -53,7 +55,7 @@ export function boardProjekt(lokal: Lokal, ziel: Ziel): string | null {
 /** Ob am Ziel der Software-Weg gilt; gilt er nur für eine Sitzung, dann nur dort. */
 export const softwareWeg = (lokal: Lokal, ziel: Ziel): boolean => geltend(lokal, ziel, e => e.arbeitsweg).wert === 'software'
 
-/** Die Kette von der Ebene des Ziels nach oben bis zum Harness. */
+/** Die Kette von der Ebene des Ziels nach oben bis zum Profil. */
 export function kette(lokal: Lokal, ziel: Ziel): Glied[] {
   const { werte } = lokal
   const glieder: Glied[] = []
@@ -67,20 +69,26 @@ export function kette(lokal: Lokal, ziel: Ziel): Glied[] {
   }
   const p = projekt === null ? undefined : werte.projekte[projekt]
   if (p !== undefined && projekt !== null) glieder.push({ ebene: 'projekt', name: projekt, werte: p })
-  glieder.push({ ebene: 'harness', name: 'Harness', werte: werte.harness })
+  // Die oberste Ebene: auf der Ebene Profil das gewählte Profil, darunter das, das hier gilt.
+  const gewaehlt = ziel.ebene === 'profil' && ziel.profil ? ziel.profil : (glieder.find(g => g.werte.profil !== null)?.werte.profil ?? werte.harness.profil)
+  const profil = werte.profile.find(x => x.id === gewaehlt)
+  // Welches Profil ohne eigene Wahl gilt, steht an keinem Profil.
+  glieder.push({ ebene: 'profil', name: profil?.name ?? '', werte: { ...(profil?.werte ?? werte.harness), profil: werte.harness.profil } })
   return glieder
 }
 
 /** Die Werte genau der Ebene des Ziels (nicht die geerbten). */
 export function eigene(lokal: Lokal, ziel: Ziel): Ebenenwerte {
-  if (ziel.ebene === 'harness') return lokal.werte.harness
+  if (ziel.ebene === 'profil') return kette(lokal, ziel)[0]!.werte
   if (ziel.ebene === 'projekt') return lokal.werte.projekte[ziel.projekt] ?? leereEbene()
   return lokal.werte.sitzungen[ziel.sitzung] ?? leereEbene()
 }
 
 /** Der geltende Wert eines Feldes mit der Ebene, von der er kommt; `wert` null, wenn keine Ebene der Kette einen hat. */
-export function geltend<T>(lokal: Lokal, ziel: Ziel, lies: (e: Ebenenwerte) => T | null | undefined): Geltend<T> {
-  for (const g of kette(lokal, ziel)) {
+export const geltend = <T>(lokal: Lokal, ziel: Ziel, lies: (e: Ebenenwerte) => T | null | undefined): Geltend<T> => erster(kette(lokal, ziel), lies)
+
+function erster<T>(glieder: readonly Glied[], lies: (e: Ebenenwerte) => T | null | undefined): Geltend<T> {
+  for (const g of glieder) {
     const w = lies(g.werte)
     if (w !== null && w !== undefined) return { wert: w, ebene: g.ebene, name: g.name }
   }
@@ -89,9 +97,10 @@ export function geltend<T>(lokal: Lokal, ziel: Ziel, lies: (e: Ebenenwerte) => T
 
 /** Der geltende Wert, ohne die Ebene des Ziels selbst: das, was „von oben“ käme, wenn das Feld hier leer wäre. */
 export function vonOben<T>(lokal: Lokal, ziel: Ziel, lies: (e: Ebenenwerte) => T | null | undefined): Geltend<T> {
-  if (ziel.ebene === 'harness') return { wert: null, ebene: null, name: null }
-  const projekt = ziel.ebene === 'sitzung' ? projektDerSitzung(lokal, ziel.sitzung) : null
-  return geltend(lokal, projekt === null ? { ...ziel, ebene: 'harness' } : { ...ziel, ebene: 'projekt', projekt }, lies)
+  return erster(
+    kette(lokal, ziel).filter(g => g.ebene !== ziel.ebene),
+    lies,
+  )
 }
 
 /** Modell und Aufwand eines Agententyps, je Feld einzeln geerbt. Eine Schwere gibt es nur beim Bauer: Sein Modell dafür geht vor, sonst gilt sein gewöhnliches. */
@@ -105,7 +114,8 @@ export function geltendAgent(lokal: Lokal, ziel: Ziel, typ: Agententyp, schwere:
 
 /** Das Zugangs-Profil, das am Ziel gilt. */
 export const profilAm = (lokal: Lokal, ziel: Ziel): Profil | null => {
-  const id = geltend<string>(lokal, ziel, e => e.profil).wert
+  // Auf der Ebene Profil geht es um das gewählte Profil, auch wenn ein anderes ohne eigene Wahl gilt.
+  const id = ziel.ebene === 'profil' && ziel.profil ? ziel.profil : geltend<string>(lokal, ziel, e => e.profil).wert
   return lokal.profile.find(p => p.id === id) ?? null
 }
 
@@ -124,13 +134,13 @@ export function rootworkVerbindung(lokal: Lokal, ziel: Ziel): Verbindung {
 
 /** Dieselbe Auskunft für ein Projekt; beim Projekt dieser Sitzung zählt auch das Profil, das nur für sie gewählt ist. */
 export const verbindungFuer = (lokal: Lokal, projekt: string | null): Verbindung =>
-  rootworkVerbindung(lokal, projekt === lokal.projekt ? zielDerSitzung(lokal) : { ebene: projekt === null ? 'harness' : 'projekt', projekt: projekt ?? '', sitzung: '' })
+  rootworkVerbindung(lokal, projekt === lokal.projekt ? zielDerSitzung(lokal) : { ebene: projekt === null ? 'profil' : 'projekt', projekt: projekt ?? '', sitzung: '' })
 
 /** Wo ein Profil gewählt ist: die Namen der Ebenen. Leer: es wird nirgends gebraucht. Eine beendete Sitzung braucht keines mehr; hier stehen wie beim Befehl nur die laufenden. */
 export function profilGiltFuer(lokal: Lokal, profil: string): string[] {
   const { werte } = lokal
   const orte: string[] = []
-  if (werte.harness.profil === profil) orte.push('den Harness')
+  if (werte.harness.profil === profil) orte.push('alles ohne eigene Wahl (Ebene Profil)')
   for (const [id, p] of Object.entries(werte.projekte)) if (p.profil === profil) orte.push(`das Projekt ${id}`)
   for (const s of lokal.sitzungen) if (werte.sitzungen[s.id]?.profil === profil) orte.push(`die Sitzung ${s.name}`)
   return orte

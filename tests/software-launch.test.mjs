@@ -246,7 +246,7 @@ test("Wer Agentenkonto oder „Karten gleichzeitig“ ändert, ändert es gleich
   for (const id of ["demo", "probe", "ohne"]) await setField(s.h.harness, { ebene: "projekt", id, feld: "zweigeHochladen", wert: true });
   const local = (dir) => read(path.join(dir, ".claude/super-board/configs/rootwork-lokal.json"));
   const set = (feld, wert) => s.h.cli(["einstellung", "setzen", "--feld", feld, "--wert", wert]);
-  assert.match(set("board.gleichzeitig", "5").satz, /^Gespeichert für den ganzen Harness: board\.gleichzeitig ist jetzt 5\. super-board rechnet damit ab sofort in: demo, probe\.$/u);
+  assert.match(set("board.gleichzeitig", "5").satz, /^Gespeichert für alle Profile: board\.gleichzeitig ist jetzt 5\. super-board rechnet damit ab sofort in: demo, probe\.$/u);
   assert.match(set("board.agentenkonto", "roboter").satz, /ab sofort in: demo, probe\.$/u);
   for (const dir of [s.dir, other.dir]) assert.deepEqual([local(dir).notifications.bot_identity, local(dir).max_workers], ["roboter", 5]);
   assert.ok(!fs.existsSync(path.join(plain, ".claude")), "wo super-board fehlt, entsteht nichts");
@@ -259,7 +259,7 @@ test("Wer Agentenkonto oder „Karten gleichzeitig“ ändert, ändert es gleich
   assert.match(await stand(), /höchstens 2 gleichzeitig \(eingestellt sind 5;/u);
 });
 
-test("Wer den Weg für den ganzen Harness umstellt, liest, in welchen Projekten super-board fehlt", async (t) => {
+test("Wer den Weg auf der Ebene Profil umstellt, liest, in welchen Projekten super-board fehlt", async (t) => {
   const s = await ready(t);
   for (const id of ["beta", "gamma", "delta", "fertig"]) makeRepo(path.join(s.h.harness, "user-projects", id));
   fs.cpSync(path.join(s.dir, ".claude"), path.join(s.h.harness, "user-projects", "fertig", ".claude"), { recursive: true });
@@ -275,7 +275,7 @@ test("Wer den Weg für den ganzen Harness umstellt, liest, in welchen Projekten 
   fs.rmSync(path.join(s.dir, ".claude", "super-board", "configs"), { recursive: true });
   assert.match(choose("software"), /es fehlt noch in einem Projekt: demo\. Einrichten: harness software einrichten --projekt demo$/u);
   await way("demo", "einfach");
-  assert.equal(choose("software"), "Gespeichert für den ganzen Harness: arbeitsweg ist jetzt software.", "ist alles da, steht nichts dazu da");
+  assert.equal(choose("software"), "Gespeichert auf der Ebene Profil: arbeitsweg ist jetzt software.", "ist alles da, steht nichts dazu da");
 });
 
 test("Zu wenig freier Arbeitsspeicher: Es starten nur so viele Karten, wie hineinpassen", async (t) => {

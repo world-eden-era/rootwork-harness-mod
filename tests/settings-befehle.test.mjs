@@ -16,7 +16,7 @@ function setup(t, settings = {}) {
 
 test("zeigen rechnet in einer Sitzung mit ihrer eigenen Wahl und nennt, wo der Wert eingestellt ist", async (t) => {
   const h = setup(t, { harness: { arbeitsweg: "erweitert" }, projekte: { alpha: { arbeitsweg: "software" } } });
-  assert.equal(h.show("arbeitsweg", { session: true }).satz, "arbeitsweg: erweitert (eingestellt für den ganzen Harness)");
+  assert.equal(h.show("arbeitsweg", { session: true }).satz, "arbeitsweg: erweitert (eingestellt auf der Ebene Profil)");
   assert.equal(h.show("arbeitsweg", { session: true, cwd: h.dir }).satz, "arbeitsweg: software (eingestellt für das Projekt alpha)");
   h.cli(["sitzung", "art", "bestehend", "--projekt", "alpha"], { session: true });
   assert.equal(h.show("arbeitsweg", { session: true }).satz, "arbeitsweg: software (eingestellt für das Projekt alpha)", "das gewählte Projekt zählt auch im Ordner des Harness");
@@ -26,7 +26,7 @@ test("zeigen rechnet in einer Sitzung mit ihrer eigenen Wahl und nennt, wo der W
   assert.deepEqual([own.daten.einstellungen[0].ebene, own.daten.einstellungen[0].id], ["sitzung", "s-1"]);
   assert.match(h.show("arbeitsweg", { session: true }, "--projekt", "beta").satz, /einfach \(eingestellt für diese Sitzung\)/u, "auch für ein anderes Projekt geht die eigene Wahl vor");
   assert.match(h.cli(["einstellung", "zeigen"], { session: true }).text, /^arbeitsweg: einfach \(eingestellt für diese Sitzung\)$/mu);
-  assert.equal(h.show("live.taktSekunden", { session: true }).satz, "live.taktSekunden: 60 (eingestellt für den ganzen Harness)");
+  assert.equal(h.show("live.taktSekunden", { session: true }).satz, "live.taktSekunden: 60 (eingestellt für alle Profile)");
   assert.equal(h.show("arbeitsweg", { cwd: h.dir }).satz, "arbeitsweg: software (eingestellt für das Projekt alpha)", "ein Mensch im Terminal sieht das Projekt seines Ordners");
 });
 
@@ -46,7 +46,7 @@ test("„von oben“ nennt den Wert, der dann gilt, mit seiner Ebene; bei einer 
   h.hook({ hook_event_name: "SessionStart", session_id: "s-2" }, { cwd: h.dir });
   assert.match(h.put("--feld", "arbeitsweg", "--von-oben", "--ebene", "sitzung", "--sitzung", "s-2").satz, /Es gilt software \(eingestellt für das Projekt alpha\)/u);
   // Gilt danach ein Weg, der super-board braucht, richtet der Befehl es ein oder sagt, woran es liegt.
-  assert.match(h.put("--feld", "arbeitsweg", "--von-oben", "--projekt", "alpha").satz, /^Gespeichert für das Projekt alpha: arbeitsweg kommt jetzt von oben\. Es gilt erweitert \(eingestellt für den ganzen Harness\)\. Dieser Weg braucht super-board, und es ist noch nicht eingerichtet: .*harness software einrichten --projekt alpha$/u);
+  assert.match(h.put("--feld", "arbeitsweg", "--von-oben", "--projekt", "alpha").satz, /^Gespeichert für das Projekt alpha: arbeitsweg kommt jetzt von oben\. Es gilt erweitert \(eingestellt auf der Ebene Profil\)\. Dieser Weg braucht super-board, und es ist noch nicht eingerichtet: .*harness software einrichten --projekt alpha$/u);
   assert.equal(h.put("--feld", "arbeitsweg", "--wert", "einfach", "--projekt", "alpha").satz, "Gespeichert für das Projekt alpha: arbeitsweg ist jetzt einfach.");
 });
 

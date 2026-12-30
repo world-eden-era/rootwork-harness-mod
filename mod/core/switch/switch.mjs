@@ -203,7 +203,7 @@ export async function switchOn(ctx) {
   const taken = []; const skipped = values.fremd.map((feld) => ({ feld, grund: NO_PLACE }));
   for (const { feld, wert } of wanted) {
     try {
-      await setField(harness, { ebene: "harness", feld, wert });
+      await setField(harness, { ebene: "profil", feld, wert, alle: true });
       taken.push({ feld, wert: stored(readOwn(harness), feld) });
     } catch (error) { skipped.push({ feld, grund: error.message }); }
   }
@@ -239,7 +239,7 @@ export async function switchBack(ctx) {
   const removed = [];
   for (const { feld, wert } of record.einstellungen) {
     if (JSON.stringify(stored(readOwn(harness), feld)) !== JSON.stringify(wert)) continue; // seither selbst geändert: bleibt
-    await setField(harness, { ebene: "harness", feld, wert: null });
+    await setField(harness, { ebene: "profil", feld, wert: null, alle: true, war: wert });
     removed.push(feld);
   }
   writeJson(recordFile(harness), { ...record, aktiv: false, zurueck: new Date().toISOString() });

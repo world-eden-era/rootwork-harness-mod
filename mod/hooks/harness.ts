@@ -116,18 +116,20 @@ export async function aendern($: EngineInterface, args: readonly string[], art: 
   return antwort
 }
 
-/** Wofür eine Einstellung gilt: die Ebene und ihr Projekt oder ihre Sitzung. */
-export type Stelle = { ebene: Ebene; projekt: string; sitzung: string }
+/** Wofür eine Einstellung gilt: die Ebene und ihr Projekt, ihre Sitzung oder ihr Profil. */
+export type Stelle = { ebene: Ebene; projekt: string; sitzung: string; profil?: string }
 
-/** Ändert eine Einstellung; `wert` null heißt „von oben“ (auf dem Harness: die Vorgabe). */
+/** Ändert eine Einstellung; `wert` null heißt „von oben“ (auf der Ebene Profil: die Vorgabe). */
 export function einstellen($: EngineInterface, stelle: Stelle, feld: string, wert: string | null): Promise<Antwort> {
-  const ziel = stelle.ebene === 'projekt' ? ['--projekt', stelle.projekt] : stelle.ebene === 'sitzung' ? ['--sitzung', stelle.sitzung] : []
+  // Welches Profil ohne eigene Wahl gilt, steht an keinem Profil.
+  const profil = stelle.profil && feld !== 'profil' ? ['--profil', stelle.profil] : []
+  const ziel = stelle.ebene === 'projekt' ? ['--projekt', stelle.projekt] : stelle.ebene === 'sitzung' ? ['--sitzung', stelle.sitzung] : profil
   return aendern($, ['einstellung', 'setzen', '--feld', feld, ...(wert === null ? ['--von-oben'] : ['--wert', wert]), '--ebene', stelle.ebene, ...ziel])
 }
 
-/** Eine Einstellung des ganzen Harness. */
+/** Eine Einstellung ohne Ebene: Sie gilt für alle Profile. */
 export function einstellenHarness($: EngineInterface, feld: string, wert: string): Promise<Antwort> {
-  return einstellen($, { ebene: 'harness', projekt: '', sitzung: '' }, feld, wert)
+  return einstellen($, { ebene: 'profil', projekt: '', sitzung: '' }, feld, wert)
 }
 
 /** „Jetzt sichern“: der Auftrag aus `harness repo sichern` geht an die Sitzung; sie sichert nur ihre eigenen Dateien. */

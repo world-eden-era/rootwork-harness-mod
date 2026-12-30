@@ -33,18 +33,18 @@ test("Agenten bekommen den Block mit dem geltenden Weg; wo super-board arbeitet,
   const h = makeHarness(t);
   const dir = project(h);
   const start = (cwd) => context(h.hook({ hook_event_name: "SubagentStart", agent_id: "a-1", agent_type: "workflow-subagent" }, { cwd }));
-  assert.equal(start(dir), `${rules("block.md")}\n\nHier gilt der erweiterte Weg (eingestellt für den ganzen Harness). Projekt: app.\n\n${rules("checkers.md")}`);
-  await setField(h.harness, { ebene: "harness", feld: "arbeitsweg", wert: "einfach" });
+  assert.equal(start(dir), `${rules("block.md")}\n\nHier gilt der erweiterte Weg (eingestellt auf der Ebene Profil). Projekt: app.\n\n${rules("checkers.md")}`);
+  await setField(h.harness, { ebene: "profil", feld: "arbeitsweg", wert: "einfach" });
   await software(h);
   assert.equal(start(dir), `${rules("block.md")}\n\nHier gilt der Software-Weg (eingestellt für das Projekt app). Projekt: app.\n\n${rules("checkers.md")}`);
   assert.doesNotMatch(start(h.harness), /testest oder prüfst/u, "der Harness selbst ist auf dem einfachen Weg");
-  await setField(h.harness, { ebene: "harness", feld: "arbeitsweg", wert: "software" });
-  assert.ok(start(h.harness).endsWith(rules("checkers.md")), "steht der ganze Harness auf Software, gelten sie auch in seinem Ordner");
+  await setField(h.harness, { ebene: "profil", feld: "arbeitsweg", wert: "software" });
+  assert.ok(start(h.harness).endsWith(rules("checkers.md")), "steht die Ebene Profil auf Software, gelten sie auch in seinem Ordner");
 });
 
 test("Start: der geltende Weg in einem Satz, mit seiner Herkunft", async (t) => {
   const h = makeHarness(t);
-  assert.match((await sessionStart({}, session(h))).context, /^Hier gilt der erweiterte Weg \(eingestellt für den ganzen Harness\)/u);
+  assert.match((await sessionStart({}, session(h))).context, /^Hier gilt der erweiterte Weg \(eingestellt auf der Ebene Profil\)/u);
   await software(h);
   assert.match((await sessionStart({}, session(h, { project: "app" }))).context, /^Hier gilt der Software-Weg \(eingestellt für das Projekt app\)/u);
   await setField(h.harness, { ebene: "sitzung", id: "s-1", feld: "arbeitsweg", wert: "direkt" });
@@ -79,7 +79,7 @@ test("Start: die Kopfzeile der Rollentabelle ist nie eine Sitzung, wie sie auch 
 test("Start: ein zu langer Block wird einmal beim Start gemeldet und nicht gekürzt", async (t) => {
   const h = makeHarness(t, { settings: { startfrage: false } });
   assert.doesNotMatch((await sessionStart({ source: "startup" }, session(h))).context, /Regelblock hat/u);
-  await setField(h.harness, { ebene: "harness", feld: "regeln.hoechstens", wert: "10" });
+  await setField(h.harness, { ebene: "profil", feld: "regeln.hoechstens", wert: "10" });
   assert.match((await sessionStart({ source: "startup" }, session(h))).context, /Der Regelblock hat 15 Regeln, eingestellt sind höchstens 10/u);
   assert.doesNotMatch((await sessionStart({ source: "compact" }, session(h))).context, /Regelblock hat/u);
   assert.ok(context(h.hook({ hook_event_name: "UserPromptSubmit" })).startsWith(rules("block.md")));
@@ -87,7 +87,7 @@ test("Start: ein zu langer Block wird einmal beim Start gemeldet und nicht gekü
 
 test("Start: ein Lauf ohne Bedienung im Software-Weg bekommt die Prüfregeln, eine bediente Sitzung nicht", async (t) => {
   const h = makeHarness(t);
-  await setField(h.harness, { ebene: "harness", feld: "arbeitsweg", wert: "einfach" });
+  await setField(h.harness, { ebene: "profil", feld: "arbeitsweg", wert: "einfach" });
   await software(h);
   const start = async (attended, project) => (await sessionStart({}, session(h, { project, env: { ...h.env, CLAUDE_CODE_SESSION_ATTENDED: attended } }))).context;
   assert.ok((await start("0", "app")).includes(rules("checkers.md")));

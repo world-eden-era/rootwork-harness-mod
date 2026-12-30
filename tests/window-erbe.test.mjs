@@ -13,9 +13,13 @@ const fenster = skip ? null : await import("../mod/hooks/erbe.ts");
 
 const FIELDS = ["arbeitsweg", "profil", "ready", "readyAus", "zweigeHochladen", "kartenInRootwork"];
 const SETTINGS = {
-  version: 2,
-  harness: { arbeitsweg: "einfach", profil: "privat", agenten: { bauer: { leicht: "claude-sonnet" } } },
-  profile: [{ id: "privat", name: "Privat", dienste: {} }, { id: "firma", name: "Firma", dienste: {} }],
+  version: 3,
+  harness: { arbeitsweg: "erweitert", profil: "privat", ready: "person" },
+  // Jedes Profil mit eigenen Werten: Wer aus dem falschen liest, fällt auf.
+  profile: [
+    { id: "privat", name: "Privat", dienste: {}, werte: { arbeitsweg: "einfach", agenten: { bauer: { leicht: "claude-sonnet" } } } },
+    { id: "firma", name: "Firma", dienste: {}, werte: { arbeitsweg: "erweitert", ready: "person", zweigeHochladen: true, agenten: { orchestrator: { aufwand: "low" }, bauer: { modell: "claude-haiku", schwer: "claude-opus" }, tester: { modell: "claude-sonnet" } } } },
+  ],
   projekte: {
     alpha: { arbeitsweg: "software", profil: "firma", ready: "jeder", readyAus: ["Backlog"], agenten: { bauer: { modell: "claude-opus", leicht: "claude-haiku" }, pruefer: { modell: "claude-opus" } } },
     beta: { zweigeHochladen: true, kartenInRootwork: true, agenten: { bauer: { aufwand: "low", schwer: "claude-haiku" } } },
@@ -27,22 +31,24 @@ const SETTINGS = {
   },
 };
 
-test("Fenster und Kern rechnen jeden geltenden Wert gleich: Harness, jedes Projekt, jede Sitzung, auch eine ohne Projekt", { skip }, async (t) => {
-  const { harness, cli } = makeHarness(t, { settings: SETTINGS });
+// Mit und ohne Profil, das ohne eigene Wahl gilt: Ohne eines ist `harness` die oberste Ebene.
+for (const [name, given] of [["mit Standardprofil", SETTINGS], ["ohne Standardprofil", { ...SETTINGS, harness: { ...SETTINGS.harness, profil: null } }]]) test(`Fenster und Kern rechnen jeden geltenden Wert gleich, ${name}: jedes Profil, jedes Projekt, jede Sitzung, auch eine ohne Projekt`, { skip }, async (t) => {
+  const { harness, cli } = makeHarness(t, { settings: given });
   for (const [id, projekt] of [["nur-weg", null], ["in-beta", "beta"], ["in-alpha", "alpha"], ["ohne-alles", null]]) await store.update(harness, id, (record) => { record.projekt = projekt; });
-  const settings = withDefaults(SETTINGS);
+  const settings = withDefaults(given);
   let cases = 0;
   for (const own of ["neu", "nur-weg", "in-beta"]) {
     const { daten: lokal, ok, satz } = cli(["fenster", "lokal", "--sitzung", own]);
     assert.equal(ok, true, satz);
     const targets = [
-      [{ ebene: "harness", projekt: "alpha", sitzung: "in-beta" }, {}],
+      [{ ebene: "profil", projekt: "alpha", sitzung: "in-beta" }, {}],
+      ...["privat", "firma"].map((profil) => [{ ebene: "profil", projekt: "alpha", sitzung: "in-beta", profil }, { profil }]),
       ...["alpha", "beta", "gibt-es-nicht"].map((projekt) => [{ ebene: "projekt", projekt, sitzung: "in-beta" }, { projekt }]),
-      // Das Projekt, das im Fenster zuletzt gewählt war, zählt bei einer Sitzung nicht: Sie erbt von ihrem eigenen oder, ohne Projekt, vom Harness.
+      // Das Projekt, das im Fenster zuletzt gewählt war, zählt bei einer Sitzung nicht: Sie erbt von ihrem eigenen oder, ohne Projekt, vom Profil.
       ...[own, "nur-weg", "in-beta", "in-alpha", "ohne-alles", "gibt-es-nicht"].map((sitzung) => [{ ebene: "sitzung", projekt: "alpha", sitzung }, { sitzung }]),
     ];
     for (const [ziel, target] of targets) {
-      const where = `${own}: ${ziel.ebene} ${target.sitzung ?? target.projekt ?? ""}`;
+      const where = `${own}: ${ziel.ebene} ${target.sitzung ?? target.projekt ?? target.profil ?? ""}`;
       for (const field of FIELDS) {
         const { wert, ebene } = effective(settings, target, field);
         const seen = fenster.geltend(lokal, ziel, (level) => level[field]);
@@ -65,13 +71,16 @@ test("Fenster und Kern rechnen jeden geltenden Wert gleich: Harness, jedes Proje
 test("ohne gewähltes Projekt nimmt das Fenster das der Sitzung und sonst keines, nie das erstbeste", { skip }, (t) => {
   const { cli } = makeHarness(t, { settings: SETTINGS });
   const lokal = (id) => cli(["fenster", "lokal", "--sitzung", id]).daten;
-  const wahl = (ebene, teil = {}) => ({ ebene, projekt: "", sitzung: "", ...teil });
-  assert.deepEqual(fenster.zielDerWahl(lokal("neu"), wahl("projekt")), { ebene: "projekt", projekt: "", sitzung: "neu" });
+  const wahl = (ebene, teil = {}) => ({ ebene, projekt: "", sitzung: "", profil: "", ...teil });
+  assert.deepEqual(fenster.zielDerWahl(lokal("neu"), wahl("projekt")), { ebene: "projekt", projekt: "", sitzung: "neu", profil: "privat" });
+  // Auf der Ebene Profil steht zuerst das Profil, das in dieser Sitzung gilt, sonst das gewählte.
+  assert.equal(fenster.zielDerWahl(lokal("in-alpha"), wahl("profil")).profil, "privat");
+  assert.equal(fenster.zielDerWahl(lokal("in-alpha"), wahl("profil", { profil: "firma" })).profil, "firma");
   assert.equal(fenster.boardProjekt(lokal("neu"), fenster.zielDerWahl(lokal("neu"), wahl("projekt"))), null);
   assert.equal(fenster.zielDerWahl(lokal("in-beta"), wahl("projekt")).projekt, "beta");
   assert.equal(fenster.zielDerWahl(lokal("in-beta"), wahl("projekt", { projekt: "alpha" })).projekt, "alpha");
   // Ein Projekt, das inzwischen ausgetragen ist, und eine Sitzung, die es nicht mehr gibt, sind keine Wahl mehr.
-  assert.deepEqual(fenster.zielDerWahl(lokal("in-beta"), wahl("sitzung", { projekt: "weg", sitzung: "weg" })), { ebene: "sitzung", projekt: "beta", sitzung: "in-beta" });
+  assert.deepEqual(fenster.zielDerWahl(lokal("in-beta"), wahl("sitzung", { projekt: "weg", sitzung: "weg" })), { ebene: "sitzung", projekt: "beta", sitzung: "in-beta", profil: "privat" });
 });
 
 test("Das Fenster hält ein Profil für dieselben Sitzungen fest wie der Befehl: nur für laufende, nie für eine beendete", { skip }, (t) => {

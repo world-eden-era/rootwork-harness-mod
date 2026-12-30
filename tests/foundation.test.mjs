@@ -15,14 +15,14 @@ import { git, makeHarness, makeRepo, read, tempDir, write } from "./helpers.mjs"
 test("Einstellungen: ohne Datei gelten die Vorgaben, geschrieben wird nur, was jemand gesetzt hat", async (t) => {
   const harness = tempDir(t);
   assert.deepEqual(readSettings(harness), defaults());
-  const now = await setField(harness, { ebene: "harness", feld: "untergrenzeGb", wert: "6" });
+  const now = await setField(harness, { ebene: "profil", feld: "untergrenzeGb", wert: "6" });
   assert.equal(now.untergrenzeGb, 6);
-  assert.deepEqual(read(settingsFile(harness)), { untergrenzeGb: 6, version: 2 });
-  await setField(harness, { ebene: "harness", feld: "untergrenzeGb", wert: null });
+  assert.deepEqual(read(settingsFile(harness)), { untergrenzeGb: 6, version: 3 });
+  await setField(harness, { ebene: "profil", feld: "untergrenzeGb", wert: null });
   assert.equal(readSettings(harness).untergrenzeGb, 4);
 });
 
-test("Vererbung: Sitzung, dann Projekt, dann Harness; Modell und Aufwand einzeln", async (t) => {
+test("Vererbung: Sitzung, dann Projekt, dann Zugangs-Profil; Modell und Aufwand einzeln", async (t) => {
   const harness = tempDir(t);
   await setField(harness, { ebene: "projekt", id: "rootwork", feld: "arbeitsweg", wert: "software" });
   await setField(harness, { ebene: "projekt", id: "rootwork", feld: "agenten.bauer.aufwand", wert: "high" });
@@ -39,27 +39,27 @@ test("Vererbung: Sitzung, dann Projekt, dann Harness; Modell und Aufwand einzeln
 
 test("Einstellungen: ein falscher Wert und ein unbekanntes Feld werden mit einem Satz abgelehnt, die Datei bleibt", async (t) => {
   const harness = tempDir(t);
-  await assert.rejects(setField(harness, { ebene: "harness", feld: "arbeitsweg", wert: "schnell" }), /Möglich ist: einfach, erweitert, software/u);
+  await assert.rejects(setField(harness, { ebene: "profil", feld: "arbeitsweg", wert: "schnell" }), /Möglich ist: einfach, erweitert, software/u);
   await assert.rejects(setField(harness, { ebene: "projekt", id: "a", feld: "arbeitsweg", wert: "direkt" }), /Möglich ist hier: einfach, erweitert, software/u);
-  for (const wert of ["viel", "2,5", "2.5", 2.5, "-3", "65", "1e1"]) await assert.rejects(setField(harness, { ebene: "harness", feld: "untergrenzeGb", wert }), (error) => error.message === `„${wert}“ geht bei „untergrenzeGb“ nicht. Möglich ist eine ganze Zahl von 1 bis 64.`, String(wert));
+  for (const wert of ["viel", "2,5", "2.5", 2.5, "-3", "65", "1e1"]) await assert.rejects(setField(harness, { ebene: "profil", feld: "untergrenzeGb", wert }), (error) => error.message === `„${wert}“ geht bei „untergrenzeGb“ nicht. Möglich ist eine ganze Zahl von 1 bis 64.`, String(wert));
   // Ein leeres Feld ist keine 0, auch wo 0 erlaubt wäre.
-  for (const wert of ["", "  "]) await assert.rejects(setField(harness, { ebene: "harness", feld: "sitzungenTage", wert }), (error) => error.message === "Für „sitzungenTage“ fehlt der Wert. Möglich ist eine ganze Zahl von 0 bis 3650.");
-  for (const wert of ["", " , ", []]) await assert.rejects(setField(harness, { ebene: "harness", feld: "readyAus", wert }), /^HarnessError: Für „readyAus“ muss mindestens ein Eintrag gewählt bleiben\. Möglich sind: ./u);
-  await assert.rejects(setField(harness, { ebene: "harness", feld: "readyAus", wert: "Keller" }), /„Keller“ geht bei „readyAus“ nicht\. Möglich sind: /u);
+  for (const wert of ["", "  "]) await assert.rejects(setField(harness, { ebene: "profil", feld: "sitzungenTage", wert }), (error) => error.message === "Für „sitzungenTage“ fehlt der Wert. Möglich ist eine ganze Zahl von 0 bis 3650.");
+  for (const wert of ["", " , ", []]) await assert.rejects(setField(harness, { ebene: "profil", feld: "readyAus", wert }), /^HarnessError: Für „readyAus“ muss mindestens ein Eintrag gewählt bleiben\. Möglich sind: ./u);
+  await assert.rejects(setField(harness, { ebene: "profil", feld: "readyAus", wert: "Keller" }), /„Keller“ geht bei „readyAus“ nicht\. Möglich sind: /u);
   await assert.rejects(setField(harness, { ebene: "projekt", id: "a", feld: "untergrenzeGb", wert: "5" }), /gibt es auf der Ebene projekt nicht/u);
-  await assert.rejects(setField(harness, { ebene: "harness", feld: "profil", wert: "firma" }), /Dieses Zugangs-Profil gibt es nicht/u);
-  await assert.rejects(setField(harness, { ebene: "harness", feld: "sperren.freigabe", wert: "manchmal" }), /Möglich ist: aus, hinweis, sperre/u);
-  await assert.rejects(setField(harness, { ebene: "harness", feld: "agenten.pruefer.modell", wert: "ollama:probe" }), /nur für Planer, Bauer, Tester/u);
+  await assert.rejects(setField(harness, { ebene: "profil", feld: "profil", wert: "firma" }), /Dieses Zugangs-Profil gibt es nicht/u);
+  await assert.rejects(setField(harness, { ebene: "profil", feld: "sperren.freigabe", wert: "manchmal" }), /Möglich ist: aus, hinweis, sperre/u);
+  await assert.rejects(setField(harness, { ebene: "profil", feld: "agenten.pruefer.modell", wert: "ollama:probe" }), /nur für Planer, Bauer, Tester/u);
   assert.equal(fs.existsSync(settingsFile(harness)), false);
 });
 
 test("Einstellungen: eine kaputte Datei wird gemeldet und nie überschrieben; fremde Felder bleiben erhalten", async (t) => {
   const harness = tempDir(t);
   write(settingsFile(harness), "{ kaputt");
-  await assert.rejects(setField(harness, { ebene: "harness", feld: "untergrenzeGb", wert: "5" }), /lassen sich nicht lesen/u);
+  await assert.rejects(setField(harness, { ebene: "profil", feld: "untergrenzeGb", wert: "5" }), /lassen sich nicht lesen/u);
   assert.equal(fs.readFileSync(settingsFile(harness), "utf8"), "{ kaputt");
   write(settingsFile(harness), { spaeter: { neu: 1 } });
-  await setField(harness, { ebene: "harness", feld: "untergrenzeGb", wert: "5" });
+  await setField(harness, { ebene: "profil", feld: "untergrenzeGb", wert: "5" });
   assert.deepEqual(readOwn(harness).spaeter, { neu: 1 });
 });
 
@@ -70,7 +70,7 @@ test("Einstellungen von früher: aus direkt wird einfach, aus allgemein erweiter
   assert.deepEqual([now.harness.arbeitsweg, now.projekte.a.arbeitsweg, now.projekte.b.arbeitsweg], ["erweitert", "einfach", "software"]);
   await setField(harness, { ebene: "sitzung", id: "s1", feld: "arbeitsweg", wert: "direkt" });
   const file = read(settingsFile(harness));
-  assert.deepEqual([file.version, file.harness.arbeitsweg, file.projekte.a.arbeitsweg, file.sitzungen.s1.arbeitsweg], [2, "erweitert", "einfach", "direkt"]);
+  assert.deepEqual([file.version, file.harness.arbeitsweg, file.projekte.a.arbeitsweg, file.sitzungen.s1.arbeitsweg], [3, "erweitert", "einfach", "direkt"]);
   assert.equal(readSettings(harness).sitzungen.s1.arbeitsweg, "direkt", "das neue direkt bleibt direkt");
 });
 

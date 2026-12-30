@@ -20,13 +20,13 @@ test('Einstellungen: jede Wahl schreibt die gewählte Ebene und ihr Ziel; die Vo
   await ui.select({ key: 'agent-bauer-aufwand', value: 'max' })
   expect(befehle(w.log)).toEqual(
     [
-      'einstellung setzen --feld arbeitsweg --wert einfach --ebene harness',
-      'einstellung setzen --feld profil --wert firma --ebene harness',
-      'einstellung setzen --feld hinweise.dateien --wert 5 --ebene harness',
-      'einstellung setzen --feld hinweise.minuten --wert 90 --ebene harness',
-      'einstellung setzen --feld anmeldungWarnTage --wert 14 --ebene harness',
-      'einstellung setzen --feld agenten.bauer.modell --wert claude-opus --ebene harness',
-      'einstellung setzen --feld agenten.bauer.aufwand --wert max --ebene harness',
+      'einstellung setzen --feld arbeitsweg --wert einfach --ebene profil --profil privat',
+      'einstellung setzen --feld profil --wert firma --ebene profil',
+      'einstellung setzen --feld hinweise.dateien --wert 5 --ebene profil',
+      'einstellung setzen --feld hinweise.minuten --wert 90 --ebene profil',
+      'einstellung setzen --feld anmeldungWarnTage --wert 14 --ebene profil',
+      'einstellung setzen --feld agenten.bauer.modell --wert claude-opus --ebene profil --profil privat',
+      'einstellung setzen --feld agenten.bauer.aufwand --wert max --ebene profil --profil privat',
     ].map(mit),
   )
   await ui.press({ key: 'ebene-projekt' })
@@ -70,14 +70,14 @@ test('Einstellungen: auch der erweiterte Weg arbeitet mit super-board, darum wir
   await ui.unmount()
 })
 
-test('Einstellungen: kommt der Weg von oben und braucht super-board, wird es genauso eingerichtet; beim ganzen Harness steht im Fenster, wo es fehlt', async ($, on) => {
-  const fehlt = 'Gespeichert für den ganzen Harness: arbeitsweg ist jetzt software. Dieser Weg braucht super-board, und es fehlt noch in 2 Projekten: beta, gamma.'
-  const antworten = (args: string[]) => (args[0] !== 'einstellung' ? undefined : args.includes('harness') ? { ok: true, satz: fehlt, daten: { wert: 'software' } } : { ok: true, satz: 'Gespeichert.', daten: { wert: 'erweitert' } })
+test('Einstellungen: kommt der Weg von oben und braucht super-board, wird es genauso eingerichtet; auf der Ebene Profil steht im Fenster, wo es fehlt', async ($, on) => {
+  const fehlt = 'Gespeichert für das Profil Privat: arbeitsweg ist jetzt software. Dieser Weg braucht super-board, und es fehlt noch in 2 Projekten: beta, gamma.'
+  const antworten = (args: string[]) => (args[0] !== 'einstellung' ? undefined : args.includes('profil') ? { ok: true, satz: fehlt, daten: { wert: 'software' } } : { ok: true, satz: 'Gespeichert.', daten: { wert: 'erweitert' } })
   const w = await starte($, on, { antworten })
   const ui = await oeffne($, w)
   await zuReiter(ui, 'einstellungen')
   await ui.select({ key: 'einst-arbeitsweg-wahl', value: 'software' })
-  expect(befehle(w.log)).toEqual([mit('einstellung setzen --feld arbeitsweg --wert software --ebene harness')])
+  expect(befehle(w.log)).toEqual([mit('einstellung setzen --feld arbeitsweg --wert software --ebene profil --profil privat')])
   expect(textVon(await ui.drawn())).toContain(fehlt)
   await ui.press({ key: 'ebene-projekt' })
   await ui.select({ key: 'einst-arbeitsweg-wahl', value: '__erbt__' })
@@ -95,7 +95,7 @@ test('Einstellungen: ein Modell, das für den Typ nicht geht, ändert nichts und
   await ui.unmount()
 })
 
-test('Einstellungen: Sperren nur auf dem Harness; wer eine der vier abschwächt, drückt ein zweites Mal', async ($, on) => {
+test('Einstellungen: Sperren nur auf der Ebene Profil; wer eine der vier abschwächt, drückt ein zweites Mal', async ($, on) => {
   const w = await starte($, on)
   const ui = await oeffne($, w)
   await zuReiter(ui, 'einstellungen')
@@ -108,7 +108,7 @@ test('Einstellungen: Sperren nur auf dem Harness; wer eine der vier abschwächt,
   await ui.press({ key: 'sperre-loeschschutz-ja' })
   // Die Arbeitsweg-Sperre ist keine der vier; verschärfen braucht nie einen zweiten Druck.
   await ui.select({ key: 'sperre-arbeitsweg-stufe', value: 'aus' })
-  expect(befehle(w.log)).toEqual(['einstellung setzen --feld sperren.loeschschutz --wert hinweis --ebene harness', 'einstellung setzen --feld sperren.arbeitsweg --wert aus --ebene harness'].map(mit))
+  expect(befehle(w.log)).toEqual(['einstellung setzen --feld sperren.loeschschutz --wert hinweis --ebene profil', 'einstellung setzen --feld sperren.arbeitsweg --wert aus --ebene profil'].map(mit))
   await ui.press({ key: 'ebene-projekt' })
   expect(gibt(await ui.drawn(), 'sperre-loeschschutz-stufe')).toBe(false)
   await ui.unmount()
@@ -129,17 +129,17 @@ test('Einstellungen: der Abschnitt „Board“ mit Ready, Spalten, Zweigen und d
   await ui.input({ key: 'board-runden-zahl', text: '4' })
   expect(befehle(w.log)).toEqual(
     [
-      'einstellung setzen --feld ready --wert person --ebene harness',
-      'einstellung setzen --feld readyAus --wert Backlog,Ready --ebene harness',
-      'einstellung setzen --feld readyAus --wert Backlog,Ready,Review,Blocked --ebene harness',
-      'einstellung setzen --feld zweigeHochladen --wert an --ebene harness',
-      'einstellung setzen --feld kartenInRootwork --wert an --ebene harness',
-      'einstellung setzen --feld board.zustaendige --wert beispiel-person --ebene harness',
-      'einstellung setzen --feld board.gleichzeitig --wert 2 --ebene harness',
-      'einstellung setzen --feld board.runden --wert 4 --ebene harness',
+      'einstellung setzen --feld ready --wert person --ebene profil --profil privat',
+      'einstellung setzen --feld readyAus --wert Backlog,Ready --ebene profil --profil privat',
+      'einstellung setzen --feld readyAus --wert Backlog,Ready,Review,Blocked --ebene profil --profil privat',
+      'einstellung setzen --feld zweigeHochladen --wert an --ebene profil --profil privat',
+      'einstellung setzen --feld kartenInRootwork --wert an --ebene profil --profil privat',
+      'einstellung setzen --feld board.zustaendige --wert beispiel-person --ebene profil',
+      'einstellung setzen --feld board.gleichzeitig --wert 2 --ebene profil',
+      'einstellung setzen --feld board.runden --wert 4 --ebene profil',
     ].map(mit),
   )
-  w.stand.lokal.werte.harness.readyAus = ['Backlog', 'Done']
+  w.stand.lokal.werte.profile[0]!.werte.readyAus = ['Backlog', 'Done']
   await ui.press({ key: 'board-spalte-Done' })
   expect(await text(ui)).toContain(W.board.spaltenWarnung('Done'))
   await ui.unmount()
@@ -168,7 +168,7 @@ test('Einstellungen: „Board einrichten“ steht nur, solange das Projekt kein 
   await ui.select({ key: 'wahl-projekt', value: 'rootwork' })
   await w.warte()
   expect(gibt(await ui.drawn(), 'board-einrichten')).toBe(false)
-  await ui.press({ key: 'ebene-harness' })
+  await ui.press({ key: 'ebene-profil' })
   await w.warte()
   befehle(w.log)
   await ui.press({ key: 'board-einrichten' })
@@ -239,15 +239,15 @@ test('Einstellungen: gilt der Software-Weg nur für eine Sitzung, steht der Satz
   await ui.unmount()
 })
 
-test('Einstellungen: ohne Projekt zeigt das Fenster keines Projekts Werte, sondern was fehlt; eine Sitzung ohne Projekt erbt vom Harness', async ($, on) => {
+test('Einstellungen: ohne Projekt zeigt das Fenster keines Projekts Werte, sondern was fehlt; eine Sitzung ohne Projekt erbt vom Profil', async ($, on) => {
   const lokal = { ...kopie(LOKAL), projekt: null }
   lokal.sitzungen[0]!.projekt = null
-  lokal.werte.harness.arbeitsweg = 'erweitert'
+  lokal.werte.profile[0]!.werte.arbeitsweg = 'erweitert'
   const w = await starte($, on, { lokal })
   const ui = await oeffne($, w)
   await zuReiter(ui, 'einstellungen')
   await ui.press({ key: 'ebene-sitzung' })
-  expect(await text(ui)).toContain('gilt: Erweiterter Weg · vom Harness')
+  expect(await text(ui)).toContain('gilt: Erweiterter Weg · vom Profil Privat')
   await ui.press({ key: 'ebene-projekt' })
   let b = await ui.drawn()
   expect(textZeilen(b)).toContain(W.einstellungen.projektFehlt)
@@ -315,7 +315,7 @@ test('Einstellungen: ohne eine Liste der Sitzungen bleibt die Ebene „Sitzung�
   w.stand.lokal.sitzung = null
   await ui.select({ key: 'einst-arbeitsweg-wahl', value: 'einfach' })
   expect(textZeilen(await ui.drawn())).toContain(W.einstellungen.sitzungFehlt)
-  await ui.press({ key: 'ebene-harness' })
+  await ui.press({ key: 'ebene-profil' })
   expect(gibt(await ui.drawn(), 'einst-arbeitsweg-wahl')).toBe(true)
   await ui.unmount()
 })
@@ -331,13 +331,13 @@ test('Einstellungen: Zahlenfelder nehmen nur ganze Zahlen im erlaubten Bereich, 
     expect(await text(ui), eingabe).toContain(W.einstellungen.keineGanzeZahl(eingabe, W.einstellungen.erinnernDateien, 1, 1000))
   }
   await ui.input({ key: 'einst-dateien-zahl', text: ' 1000 ' })
-  expect(befehle(w.log)).toEqual([mit('einstellung setzen --feld hinweise.dateien --wert 1000 --ebene harness')])
+  expect(befehle(w.log)).toEqual([mit('einstellung setzen --feld hinweise.dateien --wert 1000 --ebene profil')])
   await ui.unmount()
 })
 
 test('Einstellungen: die letzte Spalte bleibt gewählt, und ein Satz sagt warum und was stattdessen geht', async ($, on) => {
   const lokal = kopie(LOKAL)
-  lokal.werte.harness.readyAus = ['Ready']
+  lokal.werte.profile[0]!.werte.readyAus = ['Ready']
   const w = await starte($, on, { lokal })
   const ui = await oeffne($, w)
   await zuReiter(ui, 'einstellungen')
@@ -360,12 +360,12 @@ test('Einstellungen: wo die Modelle gelten, steht dabei und lässt sich für den
   // Auf den anderen Ebenen steht nur da, was gilt; das Feld erbt wie alle anderen.
   expect(gibt(await ui.drawn(), 'agenten-einsatz-wahl')).toBe(false)
   expect(mitSchluessel(await ui.drawn(), 'agent-bauer-schwer').props?.value).toBe('__erbt__')
-  expect(textZeilen(mitSchluessel(await ui.drawn(), 'agent-bauer'))).toContain('gilt: Claude · Opus (Neueste) · vom Harness')
+  expect(textZeilen(mitSchluessel(await ui.drawn(), 'agent-bauer'))).toContain('gilt: Claude · Opus (Neueste) · vom Profil Privat')
   await ui.select({ key: 'agent-bauer-schwer', value: 'claude-sonnet' })
   expect(befehle(w.log)).toEqual(
     [
-      'einstellung setzen --feld modellEinsetzen --wert alle --ebene harness',
-      'einstellung setzen --feld agenten.bauer.leicht --wert claude-sonnet --ebene harness',
+      'einstellung setzen --feld modellEinsetzen --wert alle --ebene profil',
+      'einstellung setzen --feld agenten.bauer.leicht --wert claude-sonnet --ebene profil --profil privat',
       'einstellung setzen --feld agenten.bauer.schwer --wert claude-sonnet --ebene projekt --projekt rootwork-harness-mod',
     ].map(mit),
   )

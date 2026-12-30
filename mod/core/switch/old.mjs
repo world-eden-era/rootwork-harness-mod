@@ -11,6 +11,7 @@ import { OLD_FILES } from "../lib/root.mjs";
 import { readOwn, settingsFile, value } from "../lib/settings.mjs";
 import { ownCommand } from "../system/words.mjs";
 import { hooksDir } from "../update/repos.mjs";
+import { stored } from "./fields.mjs";
 import { backupsOf } from "./record.mjs";
 
 const OLD_HOOKS = ["accounts-start", "arbeitsweg-sperre", "credential-scan-warn", "dashboard-ensure", "datenschutz-guard", "dod-guard", "freigabe-erfassen", "freigabe-sperre", "github-delete-guard",
@@ -120,7 +121,7 @@ export function readOld(old, harness = old.ordner) {
   const ram = (parse(path.join(runtime, "runtime", "voice", "system-profile.json")) ?? {}).overrides?.freeRamFloorGb;
   const page = readText(path.join(runtime, "runtime", "roadmap", "artefakt.txt"))?.split(/\r?\n/u).map((line) => line.trim()).find((line) => ADDRESS.test(line));
   // Der alte Harness fragte je Sitzung nach dem Weg; eine feste Vorgabe gab es nur manchmal. Ohne sie zählt, was der Mensch zuletzt gewählt hat.
-  const way = plugin.harness?.arbeitsweg ?? arbeitsweg.standard ?? lastWay(ordner);
+  const way = stored(plugin, "arbeitsweg") ?? arbeitsweg.standard ?? lastWay(ordner);
   const felder = [
     ["arbeitsweg", WAY[way]],
     ["readyAus", readyFrom.length ? readyFrom : undefined],
@@ -155,7 +156,7 @@ export function readOld(old, harness = old.ordner) {
   return { felder, ready: karten.ready ?? null, rootwork: [text(firm.rootworkUrl), text(both("rootwork").adresse)].find((entry) => ADDRESS.test(entry ?? "")) ?? null, fremd: [...dropped, ...strange, ...privacy] };
 }
 /** Der Satz zu „ready“: Es stammt aus einer Zeit mit anderen Wegen und ließe Karten ohne den Menschen beginnen, darum kommt es nicht mit. "" ohne den alten Wert, oder wenn hier schon jemand gewählt hat. */
-export const readyWords = (harness, { ready }) => (ready === null || readOwn(harness).harness?.ready !== undefined ? "" : `Die Einstellung „ready“ des alten Harness (${ready}) wird nicht übernommen. Hier gilt: Nach Ready ziehst du die Karte selbst; nur auf dem einfachen Weg genügt dein Auftrag im Chat. Soll Claude Karten mit deinem Wortlaut selbst beginnen dürfen, stellst du es um mit: ${ownCommand(harness, ["einstellung", "setzen", "--feld", "ready", "--wert", "herkunft"])}`);
+export const readyWords = (harness, { ready }) => (ready === null || stored(readOwn(harness), "ready") !== undefined ? "" : `Die Einstellung „ready“ des alten Harness (${ready}) wird nicht übernommen. Hier gilt: Nach Ready ziehst du die Karte selbst; nur auf dem einfachen Weg genügt dein Auftrag im Chat. Soll Claude Karten mit deinem Wortlaut selbst beginnen dürfen, stellst du es um mit: ${ownCommand(harness, ["einstellung", "setzen", "--feld", "ready", "--wert", "herkunft"])}`);
 /** Nur die Einstellungen als Felder des neuen Harness. */
 export const oldSettings = (harness) => readOld({ ordner: harness, ort: "hier" }).felder;
 

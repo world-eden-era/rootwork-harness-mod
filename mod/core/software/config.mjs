@@ -119,7 +119,7 @@ export function gap(dir, id) {
 }
 
 /**
- * Die Projekte, deren Weg super-board braucht und in denen es fehlt: { projekte, satz, befehl } mit dem Befehl für das erste; null, wenn keins fehlt. Ohne Netz. Wer den Weg für den ganzen Harness
+ * Die Projekte, deren Weg super-board braucht und in denen es fehlt: { projekte, satz, befehl } mit dem Befehl für das erste; null, wenn keins fehlt. Ohne Netz. Wer den Weg für ein Profil
  * umstellt, liest es sofort (settings/commands.mjs), danach steht es in der Selbstprüfung (system/check.mjs).
  */
 export function lacking(harness, settings) {
