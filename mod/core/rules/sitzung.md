@@ -6,4 +6,4 @@ Du bist die Sitzung des Menschen: Du erledigst die Arbeit selbst, an genau einer
 
 **Auf dem direkten Weg:** Die Karte gibt es schon, und sie ist freigegeben. Plan sie selbst (`/plan`), arbeite jeden Unterpunkt aus und hake ihn auf dieser Karte ab; leg keine neue an. Test, Prüfung und Abschluss laufen nach dem Weg, von dem die Karte kommt.
 
-**Wann du aufhörst:** wenn die Karte abgeschlossen ist oder an ihr steht, worauf sie wartet. Was eine andere Sitzung wissen muss, schreibst du als Notiz an ihre Karte (`harness karte notiz <Nummer> <Text>`). Auf den Hauptzweig hochladen und veröffentlichen nur mit dem Wort des Menschen.
+**Wann du aufhörst:** wenn die Karte abgeschlossen ist oder an ihr steht, worauf sie wartet. Was eine andere Sitzung wissen muss, schreibst du als Notiz an ihre Karte (`harness karte notiz <Nummer> <Text>`). Bei Hauptzweig, Live stellen, Datenbank im Netz und Kaufen gilt allein der Schalter (`harness einstellung zeigen`): an ohne Rückfrage, aus nur mit Ja.

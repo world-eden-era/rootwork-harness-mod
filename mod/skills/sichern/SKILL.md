@@ -13,4 +13,4 @@ Sichern heißt: ein Commit auf diesem Rechner. Hochgeladen wird dabei nichts.
 4. **Sichern:** `git add <Dateien>`, dann `git commit -m "<was sich ändert> (#<Karte>)" -- <Dateien>`. Nie `git add -A`, nie mit übersprungenen Prüfungen.
 5. **Sagen:** was gesichert ist und welche Dateien ungesichert liegen bleiben, mit deiner Vermutung, wem sie gehören.
 
-Hochladen ist ein eigener Schritt: der eigene Zweig, wenn die Karte ihn braucht; auf `main` nur nach dem Wort des Menschen im Chat. Vor jedem Zurücksetzen oder Verwerfen sicherst du zuerst den Stand.
+Hochladen ist ein eigener Schritt: der eigene Zweig, wenn die Karte ihn braucht, oder `main`. Bei Hauptzweig, Live stellen, Datenbank im Netz und Kaufen gilt allein der Schalter (`harness einstellung zeigen`): an ohne Rückfrage, aus nur mit Ja. Vor jedem Zurücksetzen oder Verwerfen sicherst du zuerst den Stand.

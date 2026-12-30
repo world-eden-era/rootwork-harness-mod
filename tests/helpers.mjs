@@ -4,9 +4,16 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { withDefaults } from "../mod/core/lib/settings.mjs";
+import { filled, workRules } from "../mod/core/rules/text.mjs";
 
 export const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 export const source = path.join(repo, "mod");
+
+/** Ohne eigene Einstellungen: was bei jeder Nachricht kommt, und wie ein fester Text mit dem Satz zu den Schaltern ausgegeben wird. */
+export const unset = { settings: withDefaults({}), session: null, project: null };
+export const BLOCK = workRules(unset);
+export const asSaid = (text) => filled(text, unset);
 
 /**
  * Ein gh ohne Netz steht im Suchpfad ganz vorn, für diesen Prozess und alles, was er startet: Kein Test startet das echte gh. Unter Windows findet „spawn“ nur eine gh.exe; dort ist es

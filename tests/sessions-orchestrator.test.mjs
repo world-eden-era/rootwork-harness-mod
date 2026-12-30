@@ -9,10 +9,10 @@ import { setField } from "../mod/core/lib/settings.mjs";
 import { current, list } from "../mod/core/sessions/index.mjs";
 import * as store from "../mod/core/sessions/store.mjs";
 import { setup as cards, superBoard } from "./cards-helpers.mjs";
-import { source } from "./helpers.mjs";
+import { asSaid, source } from "./helpers.mjs";
 
 const plain = (value) => value.replaceAll("\r\n", "\n");
-const role = (type) => plain(fs.readFileSync(path.join(source, "agents", `${type}.md`), "utf8")).split("---\n").slice(2).join("---\n").trim();
+const role = (type) => asSaid(plain(fs.readFileSync(path.join(source, "agents", `${type}.md`), "utf8")).split("---\n").slice(2).join("---\n").trim());
 const has = (long, part) => plain(long).includes(plain(part));
 const text = (answer) => answer?.hookSpecificOutput?.additionalContext ?? "";
 /** Sätze, die der Sitzung sagen, sie solle die Arbeit selbst tun. */

@@ -9,7 +9,7 @@ description: Einen Menschen durch den Import eines Projekts auf GitHub begleiten
 2. **Der Mensch startet den Import selbst,** im Fenster mit „Importieren“. Du startest ihn nicht.
 3. **Nachsehen:** `harness import stand --projekt <Name>`. Karten ohne Projektphase hängst du nach ihrem Inhalt ein: `harness import einsortieren --projekt <Name> --karte 12,13 --phase <Name der Phase>`. Nach einem Import im Fenster bekommst du den Auftrag dazu von selbst, nach einem im Terminal erst, wenn der Mensch es sagt. Hat das Projekt noch keine Projektphase, sag das, statt eine zu erfinden.
 4. **super-board:** Gilt für das Projekt der erweiterte Weg oder der Software-Weg, braucht es super-board. Der Import richtet es selbst ein und sagt am Ende, was noch fehlt (zum Beispiel ein Board). Ging es nicht, steht der Grund im Satz; nachholen: `harness software einrichten --projekt <Name>`.
-5. **Roadmap:** `harness roadmap zeigen --projekt <Name>` zeigt dem Menschen das Ergebnis auf seinem Rechner. Veröffentlicht wird dabei nichts; will er das, gilt der Skill `roadmap`, der vorher fragt.
+5. **Roadmap:** `harness roadmap zeigen --projekt <Name>` zeigt dem Menschen das Ergebnis auf seinem Rechner. Veröffentlicht wird dabei nichts; will er das, gilt der Skill `roadmap`.
 
 ## Wenn etwas nicht geht
 

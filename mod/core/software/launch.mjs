@@ -4,6 +4,7 @@ import { githubRepo } from "../cards/github.mjs";
 import { readCard } from "../cards/index.mjs";
 import { quality, REPAIR } from "../cards/quality.mjs";
 import { onBoard } from "../cards/way.mjs";
+import { filled } from "../rules/text.mjs";
 import { readText } from "../lib/files.mjs";
 import { withLock } from "../lib/lock.mjs";
 import { runtimeDir, terminalCommand } from "../lib/root.mjs";
@@ -115,7 +116,7 @@ export async function check(ctx, { args, dir }, { free = freeGb } = {}) {
 
   const full = await claim(ctx, { ...run, repo: found[0].repo ?? run.repo, cards: cards.map((card, index) => ({ ...card, title: found[index].titel })) }, await free());
   if (full) return { block: `Angehalten: ${full}` };
-  const load = (types) => Object.fromEntries(Object.entries(types).map(([type, name]) => [type, addition(name)]).filter(([, text]) => text));
+  const load = (types) => Object.fromEntries(Object.entries(types).map(([type, name]) => [type, addition(name)]).filter(([, text]) => text).map(([type, text]) => [type, filled(text, ctx)]));
   const [plain, code] = [load(Object.fromEntries(LANES.map((type) => [type, type]))), load({ pruefer: "pruefer-code" })];
   return { ...(fresh.length ? { hints: fresh } : {}), extra: Object.fromEntries(cards.map((card) => [card.number, withCode.includes(card) ? code : plain]).filter(([, texts]) => Object.keys(texts).length)) };
 }

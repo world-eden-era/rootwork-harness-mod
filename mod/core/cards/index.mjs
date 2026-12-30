@@ -618,7 +618,7 @@ async function demandMerged(ctx, { projekt, raw }) {
   const open = pulls.filter((pull) => pull.state !== "MERGED");
   if (open.length) {
     const names = open.map((pull) => `${pull.number}${pull.isDraft ? " (noch ein Entwurf)" : ""}`).join(", ");
-    throw new HarnessError(`Karte ${raw.nummer} ist geprüft, aber ${open.length === 1 ? `Pull Request ${names} ist` : `die Pull Requests ${names} sind`} noch nicht zusammengeführt. Bis dahin bleibt sie in Review, der Bericht des Prüfers steht an ihr, und mehr ist nicht zu tun. Zusammengeführt wird erst nach dem Wort des Menschen; danach geht der Abschluss durch. Ein verworfener Pull Request zählt nicht mehr, sobald er geschlossen ist.`, "PULL_OFFEN");
+    throw new HarnessError(`Karte ${raw.nummer} ist geprüft, aber ${open.length === 1 ? `Pull Request ${names} ist` : `die Pull Requests ${names} sind`} noch nicht zusammengeführt. Bis dahin bleibt sie in Review, der Bericht des Prüfers steht an ihr${settingFor(ctx, projekt, "nachMain") === true ? ". Zusammengeführt wird hier ohne Rückfrage" : ", und mehr ist nicht zu tun. Zusammengeführt wird erst nach dem Wort des Menschen"}; danach geht der Abschluss durch. Ein verworfener Pull Request zählt nicht mehr, sobald er geschlossen ist.`, "PULL_OFFEN");
   }
   // Eine Karte nur zum Testen hat bei super-board keinen Pull Request, solange nichts zusammenzuführen ist.
   if (pulls.length || raw.labels.includes("qa")) return;

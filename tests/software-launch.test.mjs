@@ -427,6 +427,7 @@ test("Karten ohne Code: keine Code-Kopie und kein Pull Request; Karten mit Code 
   assert.deepEqual(Object.keys(extra[1]), ["bauer", "tester", "pruefer", "vorpruefung"]);
   assert.match(extra[1].bauer, /Keine Code-Kopie, kein Zweig, kein Pull Request/u);
   assert.match(extra[1].pruefer, /harness karte abschliessen/u);
+  assert.match(extra[1].pruefer, /das entscheidet der Mensch\. Vorher fragen: Geld, Hochladen auf main, Veröffentlichen, Datenbank im Netz\.$/u);
 });
 
 test("Eine Karte auf dem Software-Weg startet nicht, solange ihr Zweig nicht hochgeladen werden darf; sonst läge sie danach in Blocked", async (t) => {

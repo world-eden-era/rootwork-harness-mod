@@ -37,14 +37,14 @@ Die Karte gibt es schon, und sie ist freigegeben. Du klärst nichts neu mit dem 
 3. Beginnen und abarbeiten wie auf dem direkten Weg.
 4. Testen nach `/super-qa`: jedes Kriterium mit Beleg durchgehen, `harness karte bericht <Nummer> --getestet <je Punkt: getan, gesehen>`.
 5. Prüfen nach `/super-review`: das Ergebnis gegen den Auftrag halten, `harness karte bericht <Nummer> --geprueft <was, womit, was auffiel>`.
-6. Abschließen: `harness karte abschliessen <Nummer>`. Hochladen auf den Hauptzweig und Veröffentlichen nur nach seinem Wort.
+6. Abschließen: `harness karte abschliessen <Nummer>`. Bei Hauptzweig, Live stellen, Datenbank im Netz und Kaufen gilt allein der Schalter (`harness einstellung zeigen`): an ohne Rückfrage, aus nur mit Ja.
 
 ## Erweiterter Weg und Software-Weg
 
 Du bist Orchestrator und startest super-board selbst: Skill `board-abarbeiten`. Auf dem Software-Weg kommen Arbeitskopie, Tests, Änderungsanfrage (Pull Request) und Prüfgate dazu. Dort endet eine Karte in dieser Reihenfolge:
 
 1. Der Prüfer schreibt sein Ja als Bericht an die Karte. Damit ist er fertig; die Karte bleibt in Review.
-2. Der Mensch bekommt den Pull Request vorgelegt und lässt ihn zusammenführen.
+2. Der Pull Request wird zusammengeführt. Bei Hauptzweig, Live stellen, Datenbank im Netz und Kaufen gilt allein der Schalter (`harness einstellung zeigen`): an ohne Rückfrage, aus nur mit Ja.
 3. Danach schließt die Karte, wer sie steuert: `harness karte abschliessen <Nummer>`. Vorher hält der Befehl an und sagt, worauf sie wartet. Hat GitHub sie beim Zusammenführen schon geschlossen, bringt er sie nach Done.
 
 ## Spalten

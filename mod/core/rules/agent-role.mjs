@@ -13,7 +13,7 @@ export async function handle(input, ctx) {
   if (!prompt) return null;
   await store.update(ctx.harness, ctx.session, (entry) => { entry.gesehen = [ctx.agent, ...(entry.gesehen ?? [])].slice(0, LIMIT); });
   const type = lineType(prompt);
-  const text = type && roleText(type);
+  const text = type && roleText(type, ctx);
   // Protokoll und Datei können verschiedene Zeilenenden haben; die erste Zeile genügt.
   return text && !prompt.includes(text.split(/\r?\n/u)[0]) ? { context: text } : null;
 }

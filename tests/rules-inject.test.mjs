@@ -6,7 +6,7 @@ import { test } from "node:test";
 import { readSettings, setField } from "../mod/core/lib/settings.mjs";
 import { handle as sessionStart } from "../mod/core/rules/session-start.mjs";
 import { ruleCount, rules } from "../mod/core/rules/text.mjs";
-import { makeHarness, write } from "./helpers.mjs";
+import { BLOCK, makeHarness, write } from "./helpers.mjs";
 
 const context = (answer) => answer?.hookSpecificOutput?.additionalContext ?? "";
 const software = (h) => setField(h.harness, { ebene: "projekt", id: "app", feld: "arbeitsweg", wert: "software" });
@@ -25,18 +25,18 @@ test("Regelblock: höchstens 15 Regeln, je eine Zeile, ohne Zitate und ohne Fund
 test("Bei jeder Nachricht kommt der Block; ist der Sitzung schon alles gesagt, kommt nichts dazu", (t) => {
   const h = makeHarness(t, { settings: { startfrage: false } });
   h.hook({ hook_event_name: "SessionStart", source: "startup" });
-  assert.ok(context(h.hook({ hook_event_name: "UserPromptSubmit", prompt: "Hallo" })).startsWith(rules("block.md")));
-  assert.equal(context(h.hook({ hook_event_name: "UserPromptSubmit", prompt: "Weiter" })), rules("block.md"));
+  assert.ok(context(h.hook({ hook_event_name: "UserPromptSubmit", prompt: "Hallo" })).startsWith(BLOCK));
+  assert.equal(context(h.hook({ hook_event_name: "UserPromptSubmit", prompt: "Weiter" })), BLOCK);
 });
 
 test("Agenten bekommen den Block mit dem geltenden Weg; wo super-board arbeitet, dazu die Regeln für Tester und Prüfer, auch als Agent eines Workflows", async (t) => {
   const h = makeHarness(t);
   const dir = project(h);
   const start = (cwd) => context(h.hook({ hook_event_name: "SubagentStart", agent_id: "a-1", agent_type: "workflow-subagent" }, { cwd }));
-  assert.equal(start(dir), `${rules("block.md")}\n\nHier gilt der erweiterte Weg (eingestellt auf der Ebene Profil). Projekt: app.\n\n${rules("checkers.md")}`);
+  assert.equal(start(dir), `${BLOCK}\n\nHier gilt der erweiterte Weg (eingestellt auf der Ebene Profil). Projekt: app.\n\n${rules("checkers.md")}`);
   await setField(h.harness, { ebene: "profil", feld: "arbeitsweg", wert: "einfach" });
   await software(h);
-  assert.equal(start(dir), `${rules("block.md")}\n\nHier gilt der Software-Weg (eingestellt für das Projekt app). Projekt: app.\n\n${rules("checkers.md")}`);
+  assert.equal(start(dir), `${BLOCK}\n\nHier gilt der Software-Weg (eingestellt für das Projekt app). Projekt: app.\n\n${rules("checkers.md")}`);
   assert.doesNotMatch(start(h.harness), /testest oder prüfst/u, "der Harness selbst ist auf dem einfachen Weg");
   await setField(h.harness, { ebene: "profil", feld: "arbeitsweg", wert: "software" });
   assert.ok(start(h.harness).endsWith(rules("checkers.md")), "steht die Ebene Profil auf Software, gelten sie auch in seinem Ordner");
@@ -82,7 +82,7 @@ test("Start: ein zu langer Block wird einmal beim Start gemeldet und nicht gekü
   await setField(h.harness, { ebene: "profil", feld: "regeln.hoechstens", wert: "10" });
   assert.match((await sessionStart({ source: "startup" }, session(h))).context, /Der Regelblock hat 15 Regeln, eingestellt sind höchstens 10/u);
   assert.doesNotMatch((await sessionStart({ source: "compact" }, session(h))).context, /Regelblock hat/u);
-  assert.ok(context(h.hook({ hook_event_name: "UserPromptSubmit" })).startsWith(rules("block.md")));
+  assert.ok(context(h.hook({ hook_event_name: "UserPromptSubmit" })).startsWith(BLOCK));
 });
 
 test("Start: ein Lauf ohne Bedienung im Software-Weg bekommt die Prüfregeln, eine bediente Sitzung nicht", async (t) => {

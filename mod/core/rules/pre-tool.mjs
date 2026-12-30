@@ -8,6 +8,6 @@ export function handle(input, ctx) {
   const given = input.tool_input ?? {};
   const kind = String(given.subagent_type ?? "");
   const type = kind.startsWith(`${PLUGIN_NAME}:`) || ctx.settings.regeln.leseagenten.includes(kind) ? null : lineType(given.prompt);
-  const text = type && roleText(type);
+  const text = type && roleText(type, ctx);
   return text && !given.prompt.includes(text) ? { updatedInput: { ...given, prompt: `${given.prompt.trimEnd()}\n\n${text}` } } : null;
 }

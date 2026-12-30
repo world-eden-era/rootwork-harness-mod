@@ -48,7 +48,7 @@ const guess = (name) => `In deinem Auftrag stand keine Rolle; „${name}“ hat 
 const HELPER = "Du bist Helfer für genau einen Auftrag, den dir eine andere Sitzung gegeben hat. Erledige ihn selbst und ganz und verteil keine Arbeit. Ändere nichts, was dort nicht ausdrücklich verlangt ist; sollst du eine Datei ändern, beginn zuerst die Karte, zu der das gehört (`harness karte beginnen <Nummer>`). Antworte mit dem Ergebnis, nenn zu jeder Aussage die Stelle, an der sie steht, und sag, was du nicht gefunden hast.";
 const roleName = (state) => (state.helfer ? "Helfer für diesen Auftrag" : ROLE_NAMES[state.rolle]);
 /** Der Text der Rolle; hat der Harness sie nur geraten, steht davor, dass der Auftrag zählt. */
-export const roleOfState = (state) => (state.helfer ? HELPER : state.rolle ? [state.vorgabe ? guess(ROLE_NAMES[state.rolle]) : null, roleText(state.rolle)].filter(Boolean).join("\n\n") : null);
+export const roleOfState = (ctx, state) => (state.helfer ? HELPER : state.rolle ? [state.vorgabe ? guess(ROLE_NAMES[state.rolle]) : null, roleText(state.rolle, ctx)].filter(Boolean).join("\n\n") : null);
 
 /** Wo das Konzept des Projekts steht (ohne Projekt: das des Harness), oder null. */
 export function conceptLine(ctx, projekt = ctx.project) {
@@ -75,7 +75,7 @@ export const introduction = (ctx, state) => [
   `Hier gilt ${wayWords(state, ctx, ": ")}. ${labelWords(state.weg)}; nennt der Mensch im Chat einen anderen Weg, gilt der.`,
   state.art ? `Für diese Sitzung ist gewählt: ${kindWords(state)}.` : null,
   ownSettings(ctx, false),
-  roleOfState(state),
+  roleOfState(ctx, state),
 ];
 
 /** Dasselbe für einen Agenten, kurz: Seine Aufgabe steht in seinem Auftrag. */
@@ -100,5 +100,5 @@ export function changes(ctx, told, state) {
   const card = store.ownCard(store.read(ctx.harness, ctx.session));
   // „Erledige Karte …“ gilt einem Orchestrator auch auf „Direkt“ nicht.
   const next = kind && state.art && !(state.art === "direkt" && state.rolle === "orchestrator" && card) ? NEXT[state.art](state.projekt, card) : null;
-  return [`Ab jetzt in dieser Sitzung: ${parts.join("; ")}.${labels ? ` ${labelWords(state.weg)}.` : ""}`, next, project ? ownSettings(ctx, true) : null, project ? conceptLine(ctx) : null, role ? roleOfState(state) : null];
+  return [`Ab jetzt in dieser Sitzung: ${parts.join("; ")}.${labels ? ` ${labelWords(state.weg)}.` : ""}`, next, project ? ownSettings(ctx, true) : null, project ? conceptLine(ctx) : null, role ? roleOfState(ctx, state) : null];
 }

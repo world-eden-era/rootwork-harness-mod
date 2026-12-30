@@ -5,7 +5,7 @@
 import { lineType } from "../models/pre-tool.mjs";
 import * as store from "../sessions/store.mjs";
 import { placeLine, stateOf } from "./state.mjs";
-import { checkerRules, roleText, rules } from "./text.mjs";
+import { checkerRules, roleText, rules, workRules } from "./text.mjs";
 
 const again = (input, ctx) => (input.source === "compact" && !store.pluginType(input.agent_type) ? lineType(store.startPrompt(store.agentFile(input.transcript_path, ctx.agent))) : null);
 
@@ -15,5 +15,5 @@ export function handle(input, ctx) {
   const place = placeLine(ctx, record, state);
   if (ctx.settings.regeln.leseagenten.includes(input.agent_type)) return { context: [rules("readers.md"), place].filter(Boolean).join("\n\n") };
   const type = again(input, ctx);
-  return { context: [rules("block.md"), place, type && roleText(type), checkerRules(state.weg.wert)].filter(Boolean).join("\n\n") };
+  return { context: [workRules(ctx), place, type && roleText(type, ctx), checkerRules(state.weg.wert)].filter(Boolean).join("\n\n") };
 }

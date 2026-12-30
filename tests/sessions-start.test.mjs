@@ -13,11 +13,11 @@ import { asks, kindOf, setKind } from "../mod/core/sessions/kind.mjs";
 import * as store from "../mod/core/sessions/store.mjs";
 import { setup as cards, superBoard } from "./cards-helpers.mjs";
 import { protocol, said as spoken } from "./guards-helpers.mjs";
-import { source, write } from "./helpers.mjs";
+import { asSaid, BLOCK, source, unset, write } from "./helpers.mjs";
 
 const text = (answer) => answer?.hookSpecificOutput?.additionalContext ?? "";
 const plain = (value) => value.replaceAll("\r\n", "\n");
-const role = (type) => plain(fs.readFileSync(path.join(source, "agents", `${type}.md`), "utf8")).split("---\n").slice(2).join("---\n").trim();
+const role = (type) => asSaid(plain(fs.readFileSync(path.join(source, "agents", `${type}.md`), "utf8")).split("---\n").slice(2).join("---\n").trim());
 const has = (long, part) => plain(long).includes(plain(part));
 
 /** Der Harness aus cards-helpers.mjs mit den Agentendateien, einem zweiten Projekt und kurzen Namen für die Hooks. */
@@ -112,9 +112,9 @@ test("Ist die Wahl woanders gespeichert (im Fenster), fragt Claude nicht mehr un
   const said = s.say({ prompt: "Weiter" });
   assert.match(said, /Für das Projekt alpha ist außerdem eingestellt: profil kunde, agenten\.bauer\.modell opus\. Die Konten seines Zugangs-Profils gelten erst, wenn die Sitzung neu startet\./u);
   assert.match(said, /Ab jetzt in dieser Sitzung: gewählt ist „Bestehendes Projekt“, alpha; es gilt der einfache Weg \(eingestellt für das Projekt alpha\), .+; deine Rolle ist Sitzung statt Orchestrator\./u);
-  assert.ok(has(said, roleText("sitzung")));
+  assert.ok(has(said, roleText("sitzung", unset)));
   assert.doesNotMatch(said, /was für eine Sitzung/u);
-  assert.equal(s.say({ prompt: "Weiter" }), rules("block.md"), "einmal gesagt genügt");
+  assert.equal(s.say({ prompt: "Weiter" }), BLOCK, "einmal gesagt genügt");
 });
 
 test("„sitzung art direkt --karte“ beginnt gleich die Karte; geht das nicht, sagt der Fehler, was schon gespeichert ist", async (t) => {
@@ -137,8 +137,8 @@ test("Beantwortet Claude die Frage selbst, sagt ihm der Befehl gleich, was jetzt
   s.say({ prompt: "Hallo" });
   const done = await s.run(["sitzung", "art", "bestehend", "--projekt", "alpha"], { cwd: s.harness });
   assert.match(done.text, /es gilt der einfache Weg \(eingestellt für das Projekt alpha\)/u);
-  assert.ok(has(done.text, roleText("sitzung")));
-  assert.equal(s.say({ prompt: "Weiter" }), rules("block.md"));
+  assert.ok(has(done.text, roleText("sitzung", unset)));
+  assert.equal(s.say({ prompt: "Weiter" }), BLOCK);
   const other = await s.run(["sitzung", "art", "bestehend", "--projekt", "beta"]);
   assert.match(other.satz, /liegt aber im Ordner von alpha.*Wechsle in den Ordner von beta/u, "im Projektordner gelten dessen Einstellungen, das wird gesagt");
 });
@@ -154,8 +154,8 @@ test("Eine Sitzung des Menschen erfährt mit der ersten Nachricht und nach dem Z
   }
   await setField(s.harness, { ebene: "profil", feld: "arbeitsweg", wert: "einfach" });
   s.start({ session_id: "s-2" });
-  for (const said of [s.say({ session_id: "s-2", prompt: "Hallo" }), s.start({ source: "compact" })]) assert.ok(has(said, roleText("sitzung")));
-  assert.match(roleText("sitzung"), /Karte zuerst.*einfachen Weg.*direkten Weg/su);
+  for (const said of [s.say({ session_id: "s-2", prompt: "Hallo" }), s.start({ source: "compact" })]) assert.ok(has(said, roleText("sitzung", unset)));
+  assert.match(roleText("sitzung", unset), /Karte zuerst.*einfachen Weg.*direkten Weg/su);
 });
 
 test("Ein Lauf ohne Bedienung ist kein Orchestrator: Er tut, was sein Auftrag sagt", (t) => {
@@ -173,7 +173,7 @@ test("Eine Untersitzung bekommt mit der ersten Nachricht den Text ihrer Rolle, a
   assert.match(first, /deine Rolle ist Prüfer\./u);
   assert.ok(has(first, role("pruefer")));
   assert.equal(store.read(s.harness, "s-1").auftrag, "Agententyp: Prüfer", "gemerkt wird nur die Zeile, nicht der Auftrag");
-  assert.equal(s.say({ prompt: "Weiter" }), rules("block.md"));
+  assert.equal(s.say({ prompt: "Weiter" }), BLOCK);
   const again = s.start({ source: "compact" });
   assert.ok(has(again, role("pruefer")));
   assert.ok(!has(again, role("orchestrator")));
@@ -198,9 +198,9 @@ test("Eine Untersitzung, die nur lesen oder recherchieren soll, ist Helfer für 
     assert.match(said, /Du bist Helfer für genau einen Auftrag.*Ändere nichts, was dort nicht ausdrücklich verlangt ist/su);
     assert.match(said, /deine Rolle ist Helfer für diesen Auftrag\./u);
     assert.doesNotMatch(said, /was für eine Sitzung|AskUserQuestion/u);
-    assert.ok(!has(said, role("orchestrator")) && !has(said, roleText("sitzung")));
+    assert.ok(!has(said, role("orchestrator")) && !has(said, roleText("sitzung", unset)));
     assert.equal(store.read(s.harness, id).auftrag, "Agententyp: Sitzung (vom Harness gesetzt)");
-    assert.equal(s.say({ session_id: id, prompt: "Weiter" }), rules("block.md"), "einmal gesagt genügt");
+    assert.equal(s.say({ session_id: id, prompt: "Weiter" }), BLOCK, "einmal gesagt genügt");
   }
 });
 
@@ -236,7 +236,7 @@ test("Agenten erfahren Weg, Projekt und Karte; ein allgemeiner Agent wird zum Ag
   await s.run(["karte", "beginnen", "1", "--projekt", "alpha"], { cwd: s.harness });
   const place = "Hier gilt der Software-Weg (eingestellt für das Projekt alpha). Projekt: alpha. Karte der Sitzung: 1, Liste sortieren.";
   const own = s.agent({ agent_id: "a-1", agent_type: "rootwork-harness:bauer" });
-  assert.ok(own.startsWith(rules("block.md")) && own.includes(place) && own.includes(rules("checkers.md")));
+  assert.ok(own.startsWith(BLOCK) && own.includes(place) && own.includes(rules("checkers.md")));
   assert.ok(!has(own, role("bauer")));
   for (const kind of ["Explore", "Plan", "web-fetch"]) assert.equal(s.agent({ agent_id: "a-2", agent_type: kind }), `${rules("readers.md")}\n\n${place}`);
 
@@ -249,7 +249,7 @@ test("Agenten erfahren Weg, Projekt und Karte; ein allgemeiner Agent wird zum Ag
   // Für die Rolle „Sitzung“ gibt es keinen eigenen Agenten: Dort kommt der Text in den Auftrag.
   const [kind, prompt] = launch("general-purpose", "Antworte.\nAgententyp: Sitzung");
   assert.equal(kind, "general-purpose");
-  assert.ok(prompt.startsWith("Antworte.\nAgententyp: Sitzung\n\n") && has(prompt, roleText("sitzung")), prompt);
+  assert.ok(prompt.startsWith("Antworte.\nAgententyp: Sitzung\n\n") && has(prompt, roleText("sitzung", unset)), prompt);
 });
 
 test("Ein Agent, den ein Workflow startet, bekommt seine Rolle vor seinem ersten Werkzeug, und nur einmal", (t) => {
@@ -271,7 +271,7 @@ test("Fasst Claude den Verlauf eines allgemeinen Agenten zusammen, bekommt der s
   const transcript = path.join(s.base, "p", "s-1.jsonl");
   write(path.join(s.base, "p", "s-1", "subagents", "workflows", "wf_1", "agent-a7.jsonl"), `${JSON.stringify({ type: "user", isSidechain: true, message: { role: "user", content: "Agententyp: Prüfer" } })}\n`);
   const said = s.start({ source: "compact", transcript_path: transcript, agent_id: "a7", agent_type: "workflow-subagent" });
-  assert.ok(said.startsWith(rules("block.md")) && has(said, role("pruefer")));
+  assert.ok(said.startsWith(BLOCK) && has(said, role("pruefer")));
   assert.ok(!has(said, role("orchestrator")));
 });
 
@@ -281,7 +281,7 @@ test("Ein umgestellter Weg kommt mit der nächsten Nachricht an, mit dem Text de
   const s = setup(t, { settings: { startfrage: false } });
   s.start({}, s.dir);
   s.say({ prompt: "Hallo" }, s.dir);
-  assert.equal(s.say({ prompt: "Weiter" }, s.dir), rules("block.md"));
+  assert.equal(s.say({ prompt: "Weiter" }, s.dir), BLOCK);
   await setField(s.harness, { ebene: "projekt", id: "alpha", feld: "arbeitsweg", wert: "software" });
   const same = s.say({ prompt: "Weiter" }, s.dir);
   assert.match(same, /Ab jetzt in dieser Sitzung: es gilt der Software-Weg \(eingestellt für das Projekt alpha\), super-board baut den Code[^;]*\.$/mu);
@@ -289,8 +289,8 @@ test("Ein umgestellter Weg kommt mit der nächsten Nachricht an, mit dem Text de
   await setField(s.harness, { ebene: "sitzung", id: "s-1", feld: "arbeitsweg", wert: "einfach" });
   const other = s.say({ prompt: "Weiter" }, s.dir);
   assert.match(other, /es gilt der einfache Weg \(eingestellt für diese Sitzung\), .*; deine Rolle ist Sitzung statt Orchestrator\./u);
-  assert.ok(has(other, roleText("sitzung")));
-  assert.equal(s.say({ prompt: "Weiter" }, s.dir), rules("block.md"));
+  assert.ok(has(other, roleText("sitzung", unset)));
+  assert.equal(s.say({ prompt: "Weiter" }, s.dir), BLOCK);
 });
 
 test("Eine Sitzung, die schon lief, als der Harness kam, erfährt mit der nächsten Nachricht alles", (t) => {
@@ -416,7 +416,7 @@ test("Ein Projekt in anderer Großschreibung ist dasselbe: Die Antwort nennt sei
   assert.match(done.satz, /^Bestehendes Projekt: alpha\./u);
   assert.match(done.text, /gewählt ist „Bestehendes Projekt“, alpha; es gilt der einfache Weg \(eingestellt für das Projekt alpha\)/u);
   assert.match(done.text, /Für das Projekt alpha ist außerdem eingestellt: agenten\.bauer\.modell claude-haiku/u);
-  assert.equal(s.say({ prompt: "Weiter" }), rules("block.md"), "die nächste Nachricht hat nichts zu berichtigen");
+  assert.equal(s.say({ prompt: "Weiter" }), BLOCK, "die nächste Nachricht hat nichts zu berichtigen");
   await s.run(s.karte());
   await s.frei();
   await s.run(["karte", "beginnen", "1", "--projekt", "Alpha"], { cwd: s.harness, sitzung: "s-2" });

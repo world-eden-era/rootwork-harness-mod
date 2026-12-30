@@ -1,7 +1,7 @@
 // Bei jeder Nachricht: der Regelblock (Frage 39).
-import { rules } from "./text.mjs";
+import { workRules } from "./text.mjs";
 
-export function handle() {
-  const block = rules("block.md");
+export function handle(input, ctx) {
+  const block = workRules(ctx);
   return block ? { context: block } : null;
 }

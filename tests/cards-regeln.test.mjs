@@ -8,6 +8,7 @@ import { pullsOf } from "../mod/core/cards/github.mjs";
 import { fromOwner } from "../mod/core/cards/text.mjs";
 import { handle as way } from "../mod/core/guards/way.mjs";
 import { handle as hook } from "../mod/core/hook.mjs";
+import { setField } from "../mod/core/lib/settings.mjs";
 import * as store from "../mod/core/sessions/store.mjs";
 import { belege, setup, superBoard } from "./cards-helpers.mjs";
 import { source, tempDir, write } from "./helpers.mjs";
@@ -478,6 +479,9 @@ test("Eine Software-Karte schließt erst, wenn ihr Pull Request zusammengeführt
   s.github.pulls = [{ number: 11, state: "OPEN", isDraft: true, body: "Closes #1", headRefName: "issue-1-liste" }];
   await fails(close(), "PULL_OFFEN", /Pull Request 11 \(noch ein Entwurf\) ist noch nicht zusammengeführt.*bleibt sie in Review.*Wort des Menschen; danach geht der Abschluss durch/u);
   assert.match(await shell(s, `gh issue close ${nummer}`), /Pull Request 11 .*noch nicht zusammengeführt/u);
+  await setField(s.harness, { ebene: "profil", feld: "nachMain", wert: true });
+  await fails(close(), "PULL_OFFEN", /bleibt sie in Review.*Zusammengeführt wird hier ohne Rückfrage; danach geht der Abschluss durch/u);
+  await setField(s.harness, { ebene: "profil", feld: "nachMain", wert: false });
   assert.equal(spalte(s, 1), "Review");
   assert.equal(s.github.issues.get(1).offen, true);
   // Verworfen ist nicht zusammengeführt.
