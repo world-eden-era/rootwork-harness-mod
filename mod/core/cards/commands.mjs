@@ -9,7 +9,7 @@ import { addSubSteps, columnName, comment, completeCard, createCard, demandColum
 import { KINDS } from "./github.mjs";
 import { howToQuote, saidByOwner } from "./owner.mjs";
 import { quality } from "./quality.mjs";
-import { ADDED, buildText, checklist, fromOwner, ownerWords, points, section, unproven } from "./text.mjs";
+import { ADDED, buildText, checklist, fromOwner, ownerWords, points, proofsAt, section, unproven } from "./text.mjs";
 import { onBoard, wayOf } from "./way.mjs";
 
 const PROJECT = "[--projekt <Name>]";
@@ -21,12 +21,18 @@ const text = (value) => (typeof value === "string" ? value.trim() : "");
 const card = (ctx, args) => ({ projekt: ctx.project, nummer: word(args), typ: text(args.typ) || undefined });
 const marks = { erledigt: "[x]", laeuft: "[>]", fehlgeschlagen: "[!]", offen: "[ ]" };
 
+/** Der Plan, unter jedem Schritt seine Belege. */
+const planRows = (k) => {
+  const found = checklist(k.text);
+  return k.plan.flatMap((step, index) => [`${marks[step.stand]} ${index + 1}. ${step.text}`, ...proofsAt(k.text, found[index].zeile).map((line) => `    ${line}`)]);
+};
+
 const shown = (k, notizen) => [
   `#${k.nummer} ${k.titel}${k.spalte ? ` (${k.spalte})` : ""}${k.offen ? "" : ", geschlossen"}`,
   `Weg: ${WAY_NAMES[k.weg]}${k.danach === k.weg ? "" : `, getestet und geprüft nach: ${WAY_NAMES[k.danach]}`}`,
   ...(k.eltern ? [`Unterkarte von #${k.eltern.nummer} ${k.eltern.titel}`] : []),
   ...(k.unterkarten.gesamt ? [`Unterkarten: ${k.unterkarten.fertig} von ${k.unterkarten.gesamt} fertig`] : []),
-  ...k.plan.map((step, index) => `${marks[step.stand]} ${index + 1}. ${step.text}`),
+  ...planRows(k),
   ...k.kommentare.slice(-notizen).map((entry) => `— ${entry.sitzung}: ${entry.text}`),
   k.url,
 ].join("\n");
@@ -205,7 +211,7 @@ export const commands = {
     },
   },
   haken: {
-    hilfe: `<Nummer> <Schritt> [<Schritt> …] | <Schritt> --fehlgeschlagen [<Grund>] ${TYPE} ${PROJECT}  Schritt: Nummer oder Text`,
+    hilfe: `<Nummer> <Schritt> [<Schritt> …] ${TYPE} ${PROJECT} -- <Was gesehen> <Wo> | <Nummer> <Schritt> --fehlgeschlagen [<Grund>]  Schritt: Nummer oder Text; nach „--“ der Beleg, je Schritt was du gesehen hast und wo, beides in Anführungszeichen`,
     async run(ctx, args) {
       const { projekt, nummer, typ } = card(ctx, args);
       const steps = args._.slice(1);
@@ -216,8 +222,15 @@ export const commands = {
         await setStatus(ctx, { projekt, nummer, typ, stand: "fehlgeschlagen", schritt: index + 1, text: text(args.fehlgeschlagen) || found.plan[index].text });
         return done(`An Karte ${found.nummer} steht jetzt: Schritt ${index + 1} ist fehlgeschlagen.`, { nummer: found.nummer, schritt: index + 1 });
       }
-      const result = await tickStep(ctx, { projekt, nummer, schritt: steps, typ });
-      return done(`Abgehakt an Karte ${result.nummer}: ${steps.length === 1 ? result.text : `${steps.length} Schritte`}. ${result.offen ? `Noch offen: ${result.offen} von ${result.gesamt}.` : "Alle Schritte sind erledigt."}`, result);
+      // Mehr Angaben, als zu den Schritten gehören, heißt meist: ohne Anführungszeichen geschrieben. Dann stünde nur ein Bruchstück als Beleg an der Karte.
+      if (args.rest.length > 2 * steps.length) throw new HarnessError(`Nichts abgehakt: Nach „--“ stehen ${args.rest.length} Angaben, zu ${steps.length === 1 ? "einem Schritt" : `${steps.length} Schritten`} gehören ${2 * steps.length}: je Schritt was du gesehen hast und wo, jedes in Anführungszeichen. --typ und --projekt stehen vor „--“.`, "BELEG_UNKLAR");
+      const belege = steps.map((_, at) => ({ was: args.rest[2 * at], wo: args.rest[2 * at + 1] }));
+      const result = await tickStep(ctx, { projekt, nummer, schritt: steps, belege, typ });
+      const stand = result.offen ? `Noch offen: ${result.offen} von ${result.gesamt}.` : "Alle Schritte sind erledigt.";
+      const kept = result.schon.length ? ` Schon abgehakt war ${result.schon.map((text) => `„${text}“`).join(", ")}: Daran ist nichts geändert, der Beleg dazu steht nicht an der Karte.` : "";
+      if (result.schon.length === steps.length) return done(`An Karte ${result.nummer} ist nichts geändert.${kept} ${stand}`, result);
+      const ticked = steps.length - result.schon.length;
+      return done(`Abgehakt an Karte ${result.nummer}: ${steps.length === 1 ? result.text : `${ticked} ${ticked === 1 ? "Schritt" : "Schritte"}`}. ${stand}${kept}`, result);
     },
   },
   notiz: {

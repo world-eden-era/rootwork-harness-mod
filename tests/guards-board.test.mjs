@@ -5,7 +5,7 @@ import path from "node:path";
 import { test } from "node:test";
 import * as store from "../mod/core/sessions/store.mjs";
 import { logins } from "./accounts-helpers.mjs";
-import { setup } from "./cards-helpers.mjs";
+import { belege, setup } from "./cards-helpers.mjs";
 import { write } from "./helpers.mjs";
 import { hooked } from "./hook-helpers.mjs";
 
@@ -161,7 +161,7 @@ test("lesen, kommentieren und fremde Repos bleiben frei, ebenso eine Karte, die 
     ".claude/bin/super-board-card.sh --config x.json status 1", "grep -rn updateProjectV2ItemFieldValue .claude",
   ]) assert.equal(await s.bash(command), null, command);
   await s.run(["karte", "beginnen", "1"]);
-  await s.run(["karte", "haken", "1", "1", "2"]);
+  await s.run(["karte", "haken", "1", "1", "2", ...belege(2)]);
   await s.run(["karte", "bericht", "1", "--getestet", "Sortiert, gesehen im Browser."]);
   await s.run(["karte", "bericht", "1", "--geprueft", "Gegen den Auftrag gelesen, nichts fiel auf."]);
   for (const command of [s.edit("Done"), "gh api -X PATCH repos/{owner}/{repo}/issues/1 -f state=closed -f state_reason=completed"]) assert.equal(await s.bash(command), null, command);

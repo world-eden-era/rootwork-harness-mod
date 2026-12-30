@@ -153,6 +153,9 @@ export function superBoard(dir) {
   write(path.join(dir, ".claude", "super-board", "configs", "alpha.json"), { project: { number: 1 }, verify_commands: ["true"] });
 }
 
+/** Der Beleg, den „karte haken“ zu jedem seiner `anzahl` Schritte verlangt: hinter der Zeile, was gesehen wurde und wo. */
+export const belege = (anzahl = 1) => ["--", ...Array.from({ length: anzahl }, () => ["Liste steht sortiert", "in der App, Reiter Karten"]).flat()];
+
 /** Ein Harness mit dem Projekt alpha. `run(["karte","haken","1","1"])` führt den Befehl wie im Werkzeug aus. */
 export function setup(t, { settings = {}, github = {}, session = "s-1" } = {}) {
   const h = makeHarness(t, { settings });

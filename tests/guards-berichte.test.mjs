@@ -8,7 +8,7 @@ import { handle as way } from "../mod/core/guards/way.mjs";
 import { handle as hook } from "../mod/core/hook.mjs";
 import * as store from "../mod/core/sessions/store.mjs";
 import { logins } from "./accounts-helpers.mjs";
-import { setup, superBoard } from "./cards-helpers.mjs";
+import { belege, setup, superBoard } from "./cards-helpers.mjs";
 import { source, write } from "./helpers.mjs";
 
 const QA = "[qa] [report] ✅ passt";
@@ -23,7 +23,7 @@ async function built(t, { weg = "erweitert", stufe = "sperre" } = {}) {
   await s.run(s.karte(["--nach", "keine"]));
   await s.frei();
   await s.run(["karte", "beginnen", "1"]);
-  await s.run(["karte", "haken", "1", "1"]);
+  await s.run(["karte", "haken", "1", "1", ...belege()]);
   const post = (command, who = {}, tool = "Bash") => way(shell(command, tool), { ...s.ctx(), ...who });
   const seen = () => store.read(s.harness, "s-1").berichte ?? [];
   return { ...s, post, seen };
@@ -148,7 +148,7 @@ test("Ist die Sperre nur ein Hinweis oder aus, zählt der Bericht beim Abschlie�
 
 test("Eine Sitzung, die gebaut hat, bekommt ihre Karte mit eigenen Berichten nicht zu", async (t) => {
   const s = await built(t);
-  await s.run(["karte", "haken", "1", "2"]);
+  await s.run(["karte", "haken", "1", "2", ...belege()]);
   for (const text of [QA, REVIEW]) if (!(await s.post(`gh issue comment 1 --body "${text}"`))?.block) s.github.comment(1, text);
   await assert.rejects(s.run(["karte", "abschliessen", "1"]), { code: "KEIN_TEST" });
   assert.match((await s.post(`gh issue close 1 -c "${REVIEW}"`)).block, /schreibt ihn nicht selbst/u);
@@ -159,7 +159,7 @@ test("Eine Sitzung, die gebaut hat, bekommt ihre Karte mit eigenen Berichten nic
 
 test("Steht die Sperre auf Hinweis, landen die eigenen Berichte auf GitHub; die Karte geht damit trotzdem nicht zu", async (t) => {
   const s = await built(t, { stufe: "hinweis" });
-  await s.run(["karte", "haken", "1", "2"]);
+  await s.run(["karte", "haken", "1", "2", ...belege()]);
   const send = async (text, who) => { await s.post(`gh issue comment 1 --body "${text}"`, who); s.github.comment(1, text); };
   await send(QA);
   await send(REVIEW);
