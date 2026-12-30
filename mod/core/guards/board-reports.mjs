@@ -10,7 +10,7 @@ import { AGENT_NAMES } from "../lib/defaults.mjs";
 import { isFile } from "../lib/files.mjs";
 import { repoRoot } from "../lib/root.mjs";
 import * as store from "../sessions/store.mjs";
-import { nativePath, onlyAsks, onlyGets, onlyShows, readGh, writtenFiles } from "./shell.mjs";
+import { nativePath, readGh, writtenFiles } from "./shell.mjs";
 
 const KINDS = { qa: { typ: "tester", tut: "getestet" }, reviewer: { typ: "pruefer", tut: "geprüft" } };
 const LONG = { "-b": "--body", "-F": "--body-file", "-c": "--comment" };
@@ -209,19 +209,17 @@ function orders(command) {
 /** Was ein Aufruf nach GitHub schreibt: { texte, dateien, repo }; null, wenn er nur liest. */
 function sending(command) {
   const call = readGh(command, VALUED);
-  if (!call && onlyGets(command)) return null;
   if (!call) return command.words.some((word) => /api\.github\.com\//iu.test(word)) ? { texte: command.words, dateien: [], repo: null } : null;
   const [area, verb = ""] = call.verbs;
   const { rest } = call;
   if (["issue", "pr"].includes(area)) return WRITES.test(verb) ? { texte: values(rest, "-b", "--body", "-c", "--comment", "-t", "--title"), dateien: values(rest, "-F", "--body-file"), repo: call.flag("-R", "--repo") } : null;
-  if (area !== "api" || /^get$/iu.test(call.flag("-X", "--method") ?? "") || (verb === "graphql" && onlyAsks(command.words.join(" ")))) return null;
+  if (area !== "api" || /^get$/iu.test(call.flag("-X", "--method") ?? "")) return null;
   const typed = values(rest, "-F", "--field").map((field) => field.slice(field.indexOf("=") + 1));
   return { texte: [...values(rest, "-f", "--raw-field"), ...typed], dateien: [...typed.filter((value) => value.startsWith("@")).map((value) => value.slice(1)), ...values(rest, "--input")], repo: /repos\/([^/\s]+\/[^/\s]+)\//u.exec(verb)?.[1] ?? null };
 }
 
 /** Ob ein Aufruf ein Kennzeichen des Harness schreibt. Kommt sein Text aus einem anderen Aufruf der Zeile, zählt die ganze Zeile mit jeder Datei, die sie nennt. */
 function hides(command, { line, list, env }) {
-  if (onlyShows(command, line)) return null;
   const sent = sending(command);
   if (!sent) return null;
   const place = { cwd: command.cwd, env };
