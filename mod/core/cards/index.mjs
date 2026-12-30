@@ -128,7 +128,8 @@ async function toCard(ctx, projekt, raw, spalte, records = sessions.all(ctx.harn
   const nameOf = (mark, author) => (mark?.sitzung ? (records.find((record) => record.id === mark.sitzung)?.name ?? (ROLE_NAMES[mark.typ] ?? "Sitzung")) : author?.login ?? "GitHub");
   return {
     nummer: raw.nummer, titel: raw.titel, projekt: projekt ?? path.basename(ctx.harness), weg, danach,
-    agententyp: typ === "sitzung" || (!onBoard(weg) && (!typ || typ === "orchestrator")) ? null : typ,
+    // Auf dem einfachen und direkten Weg ist „orchestrator“ ohne Eintrag nur die Vorgabe eines Boards und zählt nicht.
+    agententyp: typ === "sitzung" || (!onBoard(weg) && (!typ || (typ === "orchestrator" && (!here || sessions.typeOf(here) !== "orchestrator")))) ? null : typ,
     plan: steps.map((step, index) => ({ text: step.text, stand: step.done ? "erledigt" : index === current ? status.mark.stand : "offen" })),
     kommentare: raw.kommentare.filter((comment) => markOf(comment.body)?.art !== "status").map((comment) => ({ sitzung: nameOf(markOf(comment.body), comment.author), zeit: comment.createdAt, text: withoutMarks(comment.body) })),
     ...(status ? { zuletzt: Date.parse(status.updatedAt) } : {}),

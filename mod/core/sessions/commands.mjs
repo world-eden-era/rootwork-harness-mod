@@ -41,7 +41,9 @@ export const commands = {
       const card = args.karte === undefined ? null : await beginCard(ctx, projekt, args.karte);
       // Claude arbeitet gleich weiter und erfährt hier, was jetzt gilt; wählt der Mensch im Fenster, erfährt es die Sitzung mit der nächsten Nachricht.
       const text = [ctx.person || ctx.agent ? null : await news(ctx), card?.mehr].filter(Boolean).join("\n\n");
-      return { ...done(`${KINDS[art]}${projekt ? `: ${projekt}` : ""}. ${NEXT[art](projekt, card)}${elsewhere(ctx, projekt)}`, { art, projekt, karte: card && { nummer: card.nummer, titel: card.titel } }), ...(text ? { text } : {}) };
+      // Ein Orchestrator erledigt die Karte auch auf „Direkt“ nicht selbst.
+      const next = art === "direkt" && card?.typ === "orchestrator" ? "" : ` ${NEXT[art](projekt, card)}`;
+      return { ...done(`${KINDS[art]}${projekt ? `: ${projekt}` : ""}.${next}${elsewhere(ctx, projekt)}`, { art, projekt, karte: card && { nummer: card.nummer, titel: card.titel } }), ...(text ? { text } : {}) };
     },
   },
   liste: {
