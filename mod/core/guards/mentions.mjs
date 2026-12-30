@@ -101,6 +101,9 @@ function split(line, shell) {
   return segments;
 }
 
+/** Ein Wort mit „-“ am Anfang ist nie ein Wert: Das Programm kann es als eigenen Schalter ausführen. */
+const isValue = (word) => Boolean(word) && !word.value.startsWith("-");
+
 /** Schalter und Werte eines Aufrufs: { flags, plain, values: [{ name, word }] }; null bei einem Schalter, den die Form nicht kennt. „flags“ sind die ohne Wert, die vor „--“ stehen. */
 function options(args, bare, valued = null) {
   const found = { flags: [], plain: [], values: [] };
@@ -115,7 +118,7 @@ function options(args, bare, valued = null) {
     const name = at < 0 ? flag : flag.slice(0, at);
     if (valued?.test(name)) {
       if (at >= 0 || word.quoted) found.values.push({ name, word });
-      else if (i + 1 < args.length) found.values.push({ name, word: args[(i += 1)] });
+      else if (isValue(args[i + 1])) found.values.push({ name, word: args[(i += 1)] });
       else return null;
     } else if (!bare?.test(flag) || (word.quoted && at < 0)) return null;
     else found.flags.push(flag);
@@ -140,8 +143,9 @@ function search(args, piped) {
 }
 
 const COMMIT_BARE = /^(?:-[aq]|--(?:amend|all|quiet|no-edit))$/u;
-const LOG_BARE = /^(?:-\d+|--(?:oneline|stat|name-only|name-status|numstat|shortstat|all|graph|decorate|follow|first-parent|merges|no-merges|reverse))$/u;
-const LOG_VALUED = /^(?:-n|-S|-G|--max-count|--since|--until|--author|--grep|--format|--pretty|--date)$/u;
+// „--pretty“ und „--format“ nehmen ihren Wert nur mit „=“: Ein Wort dahinter wäre ein eigener Schalter.
+const LOG_BARE = /^(?:-\d+|--(?:oneline|stat|name-only|name-status|numstat|shortstat|all|graph|decorate|follow|first-parent|merges|no-merges|reverse)|--(?:format|pretty)=.*)$/u;
+const LOG_VALUED = /^(?:-n|-S|-G|--max-count|--since|--until|--author|--grep|--date)$/u;
 const SUMMARY = /^--(?:stat|name-only|name-status|numstat|shortstat)$/u;
 // Je Befehl von Git, der nur Namen und Stände zeigt: die Schalter ohne Wert.
 const GIT_SHOWS = {
@@ -153,7 +157,10 @@ const GIT_SHOWS = {
 
 function git(args, piped) {
   let at = 0;
-  while (args[at] && !args[at].quoted && (args[at].value === "--no-pager" || args[at].value === "-C")) at += args[at].value === "-C" ? 2 : 1;
+  while (args[at] && !args[at].quoted && (args[at].value === "--no-pager" || args[at].value === "-C")) {
+    if (args[at].value === "-C" && !isValue(args[at + 1])) return null;
+    at += args[at].value === "-C" ? 2 : 1;
+  }
   const verb = args[at] && !args[at].quoted ? args[at].value : "";
   const rest = args.slice(at + 1);
   if (verb === "grep") return search(rest, piped);
@@ -180,11 +187,11 @@ const LISTING = {
   bash: {
     ls: (args) => options(args, /^-{1,2}[A-Za-z0-9][\w=-]*$/u),
     dir: (args) => options(args, /^-{1,2}[A-Za-z0-9][\w=-]*$/u),
-    test: (args) => args.length === 2 && /^-[fdesrwxhL]$/u.test(args[0].value),
-    "[": (args) => args.length === 3 && /^-[fdesrwxhL]$/u.test(args[0].value) && args[2].value === "]",
+    test: (args) => args.length === 2 && /^-[fdesrwxhL]$/u.test(args[0].value) && isValue(args[1]),
+    "[": (args) => args.length === 3 && /^-[fdesrwxhL]$/u.test(args[0].value) && isValue(args[1]) && args[2].value === "]",
     stat: (args) => options(args, /^-[Ltf]$|^--(?:format|printf)=.*$/u, /^-c$/u),
     du: (args) => options(args, /^-[ashkmcbx]+$|^-d\d+$|^--(?:summarize|human-readable|apparent-size|max-depth=\d+)$/u, /^-d$/u),
-    tree: (args) => options(args, /^-[adfinhsDFC]+$|^--(?:dirsfirst|noreport)$/u, /^-L$/u),
+    tree: (args) => options(args, /^-[adfinhsDFC]+$|^--(?:dirsfirst|noreport)$/u),
     find: (args) => options(args, /^-(?:not|o|a|print)$/u, FIND_VALUED),
   },
   ps: Object.fromEntries([
@@ -210,7 +217,7 @@ const SINKS = {
 const VERSIONED = new Set(["node", "npm", "pnpm", "yarn", "npx", "bun", "deno", "python", "python3", "py", "pip", "git", "gh", "docker", "vercel", "supabase", "ollama", "vite"]);
 const PROCESSES = {
   bash: {
-    ps: (args) => args.every(({ value }) => /^(?:-?[auxefw]+|-p|\d+|--forest)$/u.test(value)),
+    ps: (args) => args.every(({ value }, i) => /^(?:-?[auxefw]+|-p|\d+|--forest)$/u.test(value) && (value !== "-p" || isValue(args[i + 1]))),
     pgrep: (args) => options(args, /^-[flaix]+$/u),
     tasklist: () => true,
   },
@@ -223,7 +230,8 @@ const PROCESSES = {
 /** Nachsehen, was läuft und was installiert ist: startet nichts. */
 function looks(name, args, shell) {
   if (args.length === 1 && !args[0].quoted && ((args[0].value === "--version" && VERSIONED.has(name)) || (args[0].value === "-version" && /^(?:ffmpeg|ffprobe|java)$/u.test(name)))) return true;
-  if (/^(?:npm|pnpm|yarn)$/u.test(name)) return /^(?:ls|why|outdated|explain)$/u.test(args[0]?.value ?? "") && Boolean(options(args.slice(1), /^(?:--json|--all|-g|--depth=\d+)$/u, /^--depth$/u));
+  // „--depth“ mit eigenem Wort nur bei npm: pnpm und yarn sind hier nicht installiert.
+  if (/^(?:npm|pnpm|yarn)$/u.test(name)) return /^(?:ls|why|outdated|explain)$/u.test(args[0]?.value ?? "") && Boolean(options(args.slice(1), /^(?:--json|--all|-g|--depth=\d+)$/u, name === "npm" ? /^--depth$/u : null));
   return Object.hasOwn(PROCESSES[shell], name) && Boolean(PROCESSES[shell][name](args));
 }
 
@@ -267,7 +275,7 @@ function asks(name, args, shell) {
   const plain = args.map(({ value }) => value);
   if (name === "vercel") {
     const state = /^(?:promote|rollback)$/u.test(plain[0] ?? "") && plain[1] === "status" && plain.length <= 3 && !plain[2]?.startsWith("-");
-    const rolling = plain[0] === "rolling-release" && /^(?:inspect|fetch)$/u.test(plain[1] ?? "") && (plain.length === 2 || (plain.length === 4 && plain[2] === "--dpl"));
+    const rolling = plain[0] === "rolling-release" && /^(?:inspect|fetch)$/u.test(plain[1] ?? "") && (plain.length === 2 || (plain.length === 4 && plain[2] === "--dpl" && isValue(args[3])));
     return as("ask", state || rolling);
   }
   if (name === "supabase" && plain.length === 4 && plain[0] === "db" && plain[1] === "query" && plain.includes("--linked")) {

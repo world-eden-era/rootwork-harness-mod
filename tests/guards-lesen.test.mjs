@@ -326,3 +326,31 @@ test("nicht erkannt: Wege, auf denen eine erlaubte Form doch eine Datei ausgibt 
   ].filter((command) => simpleForms(command, "Bash") !== null);
   assert.deepEqual(offen, []);
 });
+
+// ---------- Ein Wort mit „-“ ist nie der Wert eines Schalters ----------
+
+test("bleibt angehalten: hinter „git log --pretty“ steht ein eigener Schalter", async (t) => {
+  const zeilen = [
+    ...["-p", "-u", "-c", "--cc", "--patch", "--remerge-diff"].map((schalter) => `git log --pretty ${schalter} -- .env`),
+    "git -C .accounts/person log --pretty -p", "git log --pretty --output=.accounts/person/token", "git log -1 --pretty --output=.env --format=\"format:x\"",
+  ];
+  await all(zeilen.flatMap((command) => [bash(command), power(command)]), zugang(setup(t)), true);
+});
+
+test("nicht erkannt: in jeder Form ein Wort mit „-“ dort, wo ein Wert stünde", () => {
+  const erkannt = [
+    ["grep -e -f x.txt", "Bash"], ["git commit -m -x", "Bash"], ["git log --grep -p", "Bash"], ["git -C -p status", "Bash"], ["find . -name -delete", "Bash"], ["stat -c -L x.txt", "Bash"],
+    ["du -d -x .", "Bash"], ["ls | head -n -5", "Bash"], ["test -f -e", "Bash"], ["ps -p -e", "Bash"], ["npm ls --depth -g", "Bash"], ["gh api repos/a/b -q -i", "Bash"],
+    ["gh issue list --search -x", "Bash"], ["curl -H -o https://example.com", "Bash"], ["vercel rolling-release inspect --dpl -y", "Bash"], ["harness karte bericht 2 --getan -x", "Bash"],
+    ["Select-String -Pattern -Path x.txt", "PowerShell"], ["Get-ChildItem -Filter -Recurse", "PowerShell"], ["ls | Select-Object -First -Last 1", "PowerShell"], ["Get-Process -Name -Id 1", "PowerShell"],
+    // Ohne „=“ nimmt das Programm den Wert nicht, oder es ließ sich hier nicht nachprüfen.
+    ["git log --pretty", "Bash"], ["git log --pretty oneline", "Bash"], ["git log --format %h", "Bash"], ["tree -L 2", "Bash"], ["pnpm ls --depth 0", "Bash"],
+  ].filter(([command, tool]) => simpleForms(command, tool) !== null);
+  assert.deepEqual(erkannt, []);
+});
+
+test("frei: „git log“ mit Werten, die wirklich Werte sind", async (t) => {
+  const zeilen = ["git log --pretty=oneline", "git log --format=%h -n 3", "git log --since=2026-12-01 --author=x"];
+  assert.deepEqual(zeilen.flatMap((command) => [[command, "Bash"], [command, "PowerShell"]]).filter(([command, tool]) => simpleForms(command, tool) === null), []);
+  await all(zeilen.flatMap((command) => [bash(`${command} -- .env`), power(`${command} -- .env`)]), zugang(setup(t)), false);
+});
