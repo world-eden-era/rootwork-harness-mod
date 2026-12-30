@@ -15,6 +15,8 @@ export const ROLE_NAMES = { ...AGENT_NAMES, sitzung: "Sitzung" };
 export const KINDS = { neu: "Neues Projekt", bestehend: "Bestehendes Projekt", recherche: "Recherche", direkt: "Direkt" };
 export const EFFORTS = ["low", "medium", "high", "xhigh", "max"];
 export const LEVELS = ["aus", "hinweis", "sperre"];
+/** Die Schalter, die aus der Freigabe-Sperre geworden sind: an heißt ohne Rückfrage, aus heißt nur mit dem Ja der Person (core/guards/release.mjs). */
+export const RELEASE_SWITCHES = ["nachMain", "liveStellen", "datenbankNetz", "geldZugaenge"];
 export const READY = ["weg", "herkunft", "jeder", "person"];
 export const COLUMNS = ["Backlog", "Ready", "Building", "QA", "Review", "Blocked", "Done"];
 
@@ -29,6 +31,7 @@ export const emptyLevel = () => ({
   readyAus: null,
   zweigeHochladen: null,
   kartenInRootwork: null,
+  ...Object.fromEntries(RELEASE_SWITCHES.map((name) => [name, null])),
   agenten: Object.fromEntries(TYPES.map((type) => [type, { modell: null, aufwand: null, ...(type === "bauer" ? { leicht: null, schwer: null } : {}) }])),
 });
 
@@ -41,6 +44,7 @@ export const defaults = () => ({
     readyAus: ["Backlog", "Ready", "Blocked"],
     zweigeHochladen: false,
     kartenInRootwork: false,
+    ...Object.fromEntries(RELEASE_SWITCHES.map((name) => [name, false])),
     agenten: {
       orchestrator: { modell: "claude-opus", aufwand: "medium" },
       planer: { modell: "claude-opus", aufwand: "medium" },
@@ -53,7 +57,7 @@ export const defaults = () => ({
   sitzungen: {},
   profile: [],
   untergrenzeGb: 4,
-  sperren: { loeschschutz: "sperre", zugangsdaten: "sperre", datenschutz: "sperre", freigabe: "sperre", arbeitsweg: "sperre" },
+  sperren: { loeschschutz: "sperre", zugangsdaten: "sperre", datenschutz: "sperre", arbeitsweg: "sperre" },
   aktualisierung: "handarbeit",
   quelle: { repo: "", zweig: "" },
   umstellung: { alteHooks: [] },
@@ -107,6 +111,10 @@ export const LEVEL_FIELDS = {
   readyAus: { art: "liste", werte: COLUMNS, person: true, text: "Aus welchen Spalten eine Karte nach Ready darf." },
   zweigeHochladen: { art: "jaNein", person: true, text: "Ob super-board im Software-Weg je Karte ihren eigenen Zweig auf GitHub hochladen darf (nie main). Ohne dieses Ja beginnt /super-board run dort keine Karte, auch keine einzelne; bis fünf Karten baut /implement-spec auf einem gemeinsamen Zweig." },
   kartenInRootwork: { art: "jaNein", text: "Ob das Board dieses Projekts in Rootwork angebunden ist. Nur dann öffnen Karten dort; sonst öffnen sie in der Roadmap auf diesem Rechner, denn Rootwork sagt zu einer Karte ohne angebundenes Board nur, dass es sie nicht gibt." },
+  nachMain: { art: "jaNein", person: true, text: "Hauptzweig: auf main hochladen oder dort zusammenführen. An heißt ohne Rückfrage, aus heißt nur mit deinem Ja." },
+  liveStellen: { art: "jaNein", person: true, text: "Live stellen: eine Seite live stellen, ein Paket oder ein Release veröffentlichen. An heißt ohne Rückfrage, aus heißt nur mit deinem Ja." },
+  datenbankNetz: { art: "jaNein", person: true, text: "Datenbank im Netz ändern. An heißt ohne Rückfrage, aus heißt nur mit deinem Ja." },
+  geldZugaenge: { art: "jaNein", person: true, text: "Kaufen. An heißt ohne Rückfrage, aus heißt nur mit deinem Ja." },
   "agenten.<typ>.modell": { art: "modell", text: "Das Modell dieses Agententyps." },
   "agenten.<typ>.aufwand": { werte: EFFORTS, text: "Der Aufwand dieses Agententyps." },
   "agenten.bauer.leicht": { art: "modell", text: "Das Modell des Bauers für leichte Karten." },
@@ -119,7 +127,6 @@ export const HARNESS_FIELDS = {
   "sperren.loeschschutz": { werte: LEVELS, person: true, text: "Löschen und Überschreiben auf GitHub nur mit deinem Wort." },
   "sperren.zugangsdaten": { werte: LEVELS, person: true, text: "Zugangsdateien lesen und echte Schlüssel schreiben." },
   "sperren.datenschutz": { werte: LEVELS, person: true, text: "Geschützte Quellen liest nur die Anmeldung der Firma." },
-  "sperren.freigabe": { werte: LEVELS, person: true, text: "Auf main hochladen oder zusammenführen, ein Release, eine Seite live stellen, eine Datenbank im Netz ändern, etwas kaufen: nur mit deinem Ja." },
   "sperren.arbeitsweg": { werte: LEVELS, person: true, text: "Was die Arbeitsweg-Sperre tut, wenn eine Sitzung ohne Karte Dateien ändert, löscht oder festhält, eine Karte an der Prüfung vorbei schließt oder verschiebt, selbst baut, wo ein Bauer bauen soll, oder beim Abschließen und Ausliefern etwas an der Karte fehlt." },
   aktualisierung: { werte: ["automatisch", "handarbeit"], person: true, text: "Ob der Harness sich beim Start einer Sitzung selbst aktualisiert." },
   "quelle.repo": { art: "text", person: true, text: "Aus welchem Git-Repo neue Fassungen des Harness kommen; leer heißt: aus dem, aus dem er eingerichtet wurde." },

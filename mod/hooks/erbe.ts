@@ -19,6 +19,10 @@ export const leereEbene = (): Ebenenwerte => ({
   readyAus: null,
   zweigeHochladen: null,
   kartenInRootwork: null,
+  nachMain: null,
+  liveStellen: null,
+  datenbankNetz: null,
+  geldZugaenge: null,
   agenten: Object.fromEntries(['orchestrator', 'planer', 'bauer', 'pruefer', 'tester'].map(t => [t, { modell: null, aufwand: null } as AgentenWahl])) as Ebenenwerte['agenten'],
 })
 

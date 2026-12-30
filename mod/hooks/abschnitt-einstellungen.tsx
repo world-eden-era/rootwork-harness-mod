@@ -5,10 +5,11 @@
 // Werte eines anderen. Ein leeres Feld heißt „von oben: …“ und zeigt, was es erbt; darunter steht klein und grau, was gilt und woher. Jede Wahl schreibt sofort `harness einstellung setzen`.
 // Aufbau nach dem Raster (raster.tsx; Owner 19.12.2026: „in so einem riesen Fenster wie Sperren, so eine lange Liste, vielleicht nochmal da drinne, das in eigene grau hinterlegte Felder
 // nochmal zu legen“): Abschnitte über die ganze Breite, jeder mit Titel, darin die Einstellungen als graue Felder, je nach Breite zu zweit, dritt oder viert nebeneinander. Die Sperren gelten für
-// den ganzen Harness und stehen nur auf der Ebene Harness; wer eine der vier Sperren nach außen abschwächt, drückt ein zweites Mal.
+// den ganzen Harness und stehen nur auf der Ebene Harness; wer eine der drei Sperren nach außen abschwächt, drückt ein zweites Mal. Die Freigaben (Hauptzweig, live stellen, Datenbank im
+// Netz, Kaufen) sind je ein Schalter auf allen drei Ebenen; wer einen anschaltet, drückt ebenfalls ein zweites Mal.
 import type { EngineInterface, RenderChildren, RenderInput } from 'claude-code'
 
-import type { Agententyp, Aufwand, Ebene, Lokal, ModellEinsetzen, Ready, Schwere, Sitzung, Spalte, SperrenName, Stufe, Wahl, Weg } from '../types'
+import type { Agententyp, Aufwand, Ebene, FreigabeName, Lokal, ModellEinsetzen, Ready, Schwere, Sitzung, Spalte, SperrenName, Stufe, Wahl, Weg } from '../types'
 import { zeichneEintragen } from './abschnitt-projekt'
 import { fensterBreite, imAbschnitt, imFeld } from './breite'
 import { type Geltend, type Ziel, boardProjekt, eigene, geltend, geltendAgent, profilAm, projektDerSitzung, softwareWeg, vonOben, zielDerWahl } from './erbe'
@@ -37,9 +38,10 @@ const AUFWAENDE: readonly Aufwand[] = ['low', 'medium', 'high', 'xhigh', 'max']
 const SCHWEREN: readonly Schwere[] = ['leicht', 'schwer']
 const EINSETZEN: readonly ModellEinsetzen[] = ['gestartete', 'alle', 'aus']
 const STUFEN: readonly Stufe[] = ['aus', 'hinweis', 'sperre']
-const SPERREN: readonly SperrenName[] = ['loeschschutz', 'zugangsdaten', 'datenschutz', 'freigabe', 'arbeitsweg']
-/** Die vier Sperren nach außen. */
-const NACH_AUSSEN: readonly SperrenName[] = ['loeschschutz', 'zugangsdaten', 'datenschutz', 'freigabe']
+const SPERREN: readonly SperrenName[] = ['loeschschutz', 'zugangsdaten', 'datenschutz', 'arbeitsweg']
+/** Die drei Sperren nach außen. */
+const NACH_AUSSEN: readonly SperrenName[] = ['loeschschutz', 'zugangsdaten', 'datenschutz']
+const FREIGABEN: readonly FreigabeName[] = ['nachMain', 'liveStellen', 'datenbankNetz', 'geldZugaenge']
 
 /** Woher ein geltender Wert kommt, als Nachsatz: „hier eingestellt“ oder „vom Harness“, „vom Projekt …“, „von der Sitzung …“. */
 function herkunftText(g: Geltend<unknown>, ziel: Ziel): string {
@@ -65,7 +67,7 @@ async function setzeZahl($: EngineInterface, feld: string, name: string, eingabe
   else await einstellenHarness($, feld, text)
 }
 
-/** Wählt eine Sperre aus; das Abschwächen einer der vier Sperren nach außen wartet auf den zweiten Druck. */
+/** Wählt eine Sperre aus; das Abschwächen einer der drei Sperren nach außen wartet auf den zweiten Druck. */
 async function waehleSperre($: EngineInterface, lokal: Lokal, name: SperrenName, stufe: Stufe): Promise<void> {
   if (NACH_AUSSEN.includes(name) && STUFEN.indexOf(stufe) < STUFEN.indexOf(lokal.werte.sperren[name])) {
     await setzeSperreWartet($, { sperre: name, stufe })
@@ -79,7 +81,19 @@ async function bestaetigeSperre($: EngineInterface): Promise<void> {
   const wartet = await leseSperreWartet($)
   if (wartet === null) return
   await setzeSperreWartet($, null)
-  await einstellenHarness($, `sperren.${wartet.sperre}`, wartet.stufe)
+  if ('schalter' in wartet) await einstellen($, wartet, wartet.schalter, wartet.wert)
+  else await einstellenHarness($, `sperren.${wartet.sperre}`, wartet.stufe)
+}
+
+/** Wählt einen Freigabe-Schalter. Geht er damit am Ziel an, auch durch „von oben“, wartet das auf den zweiten Druck. */
+async function waehleFreigabe($: EngineInterface, lokal: Lokal, ziel: Ziel, schalter: FreigabeName, wert: string | null): Promise<void> {
+  const danach = wert === null ? vonOben<boolean>(lokal, ziel, x => x[schalter]).wert === true : wert === 'an'
+  if (danach && geltend<boolean>(lokal, ziel, x => x[schalter]).wert !== true) {
+    await setzeSperreWartet($, { schalter, wert, ...ziel })
+    return
+  }
+  await setzeSperreWartet($, null)
+  await einstellen($, ziel, schalter, wert)
 }
 
 /**
@@ -499,21 +513,45 @@ export async function zeichneEinstellungen($: EngineInterface, e: RenderInput<'P
 
   // „Sperren“ (nur Ebene Harness): je Sperre ein Feld mit der Stufe und dem Satz, was sie hält; darunter die Nachfrage beim Abschwächen.
   const wartet = await leseSperreWartet($)
+  /** Die Nachfrage unter dem Feld, dessen Wahl wartet. */
+  const nachfrage = (key: string, hinweis: string, platz: number) => (
+    <Box key={`${key}-nachfrage`} {...WARN_BOX} flexDirection="column" gap={ABSTAND.zeile}>
+      <Text wrap="wrap">{hinweis}</Text>
+      <Box key={`${key}-knoepfe`} columnGap={ABSTAND.knoepfe} flexWrap="wrap">
+        {knopf($, e, `${key}-ja`, 'check', W.abschwaechen.ja, () => bestaetigeSperre($), { platz: imAbschnitt(platz), variant: 'primary' })}
+        {knopf($, e, `${key}-nein`, 'x', W.abschwaechen.nein, () => setzeSperreWartet($, null), { platz: imAbschnitt(platz) })}
+      </Box>
+    </Box>
+  )
+  // „Freigaben“ (jede Ebene): je Handlung ein Schalter. Wartet eine Wahl, steht die Nachfrage nur am Ziel, für das sie getroffen wurde.
+  const freigaben: RasterEintrag[] = FREIGABEN.map(name => {
+    const gilt = geltend<boolean>(lokal, ziel, x => x[name])
+    const oben = vonOben<boolean>(lokal, ziel, x => x[name])
+    const anAus = (wert: boolean | null): string => (wert === true ? W.board.an : W.board.aus)
+    const eigenes = hier[name] ?? null
+    return feld(`freigabe-${name}`, platz => [
+      auswahl(
+        `freigabe-${name}-wahl`,
+        W.freigaben.schalter[name].name,
+        [...(hoch ? [{ value: ERBT, label: W.einstellungen.erbtVon(anAus(oben.wert)) }] : []), { value: 'an', label: W.board.an }, { value: 'aus', label: W.board.aus }],
+        eigenes === null ? ERBT : jaNein(eigenes),
+        wert => waehleFreigabe($, lokal, ziel, name, wert === ERBT ? null : wert),
+      ),
+      <Text {...klein} wrap="wrap">
+        {W.freigaben.schalter[name].satz}
+      </Text>,
+      zeileGilt(anAus(gilt.wert), gilt),
+      wartet !== null && 'schalter' in wartet && wartet.schalter === name && wartet.ebene === ziel.ebene && wartet.projekt === ziel.projekt && wartet.sitzung === ziel.sitzung &&
+        nachfrage(`freigabe-${name}`, W.freigaben.satz, platz),
+    ])
+  })
   const sperren: RasterEintrag[] = SPERREN.map(s =>
     feld(`sperre-${s}`, platz => [
       <Select key={`sperre-${s}-stufe`} label={W.sperre[s].name} options={STUFEN.map(st => ({ value: st, label: W.stufe[st] }))} value={werte.sperren[s]} onSelect={wert => waehleSperre($, lokal, s, wert as Stufe)} />,
       <Text {...klein} wrap="wrap">
         {W.sperre[s].satz}
       </Text>,
-      wartet?.sperre === s && (
-        <Box key={`sperre-${s}-nachfrage`} {...WARN_BOX} flexDirection="column" gap={ABSTAND.zeile}>
-          <Text wrap="wrap">{`${W.abschwaechen.hinweis} ${W.abschwaechen.aus}`}</Text>
-          <Box key={`sperre-${s}-knoepfe`} columnGap={ABSTAND.knoepfe} flexWrap="wrap">
-            {knopf($, e, `sperre-${s}-ja`, 'check', W.abschwaechen.ja, () => bestaetigeSperre($), { platz: imAbschnitt(platz), variant: 'primary' })}
-            {knopf($, e, `sperre-${s}-nein`, 'x', W.abschwaechen.nein, () => setzeSperreWartet($, null), { platz: imAbschnitt(platz) })}
-          </Box>
-        </Box>
-      ),
+      wartet !== null && 'sperre' in wartet && wartet.sperre === s && nachfrage(`sperre-${s}`, `${W.abschwaechen.hinweis} ${W.abschwaechen.aus}`, platz),
     ]),
   )
 
@@ -538,6 +576,7 @@ export async function zeichneEinstellungen($: EngineInterface, e: RenderInput<'P
       {abschnitt('einst-zugaenge', 'profile', W.einstellungen.zugaenge(profil?.name ?? W.einstellungen.keinProfil), 'zugaenge-raster', zugangsFelder, zugaenge.mehr)}
       {abschnitt('einst-board', 'board', W.board.titel, 'board-raster', board)}
       {abschnitt('einst-agenten', 'agenten', W.einstellungen.agenten, 'agenten-raster', agenten)}
+      {abschnitt('einst-freigaben', 'sperren', W.freigaben.titel, 'freigaben-raster', freigaben)}
       {hoch ? (
         <Text key="einst-sperren-hinweis" {...klein} wrap="wrap">
           {W.einstellungen.nurHarness}

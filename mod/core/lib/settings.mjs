@@ -1,7 +1,7 @@
 // Der eine Speicher der Einstellungen: <Harness>/.rootwork-harness/settings.json. Die Datei trägt nur, was jemand gesetzt hat; alles andere kommt aus defaults.mjs.
 // Vererbung wie im Fenster (mod/hooks/erbe.ts): Sitzung, dann Projekt, dann Harness; leer (null) heißt von oben. Unbekannte Felder bleiben erhalten; eine kaputte Datei wird nie überschrieben.
 import path from "node:path";
-import { AGENT_NAMES, defaults, emptyLevel, HARNESS_FIELDS, LEVEL_FIELDS, SETTINGS_VERSION, TYPES } from "./defaults.mjs";
+import { AGENT_NAMES, defaults, emptyLevel, HARNESS_FIELDS, LEVEL_FIELDS, RELEASE_SWITCHES, SETTINGS_VERSION, TYPES } from "./defaults.mjs";
 import { readJson, writeJson } from "./files.mjs";
 import { withLock } from "./lock.mjs";
 import { HarnessError } from "./result.mjs";
@@ -20,8 +20,16 @@ const level = (own) => layer(emptyLevel(), own ?? {});
 
 // Die Namen der Wege vor Fassung 2: Ein gespeichertes „direkt“ meinte den Weg, der jetzt „einfach“ heißt. Ohne das Nachziehen änderte sich die Bedeutung still.
 const OLD_WAYS = { direkt: "einfach", allgemein: "erweitert" };
-/** Zieht eine ältere Datei auf die heutige Fassung nach; eine heutige bleibt, wie sie ist. */
-export function migrate(own) {
+// Aus der einen Freigabe-Sperre sind vier Schalter geworden (Owner 30.12.2026). Ihr gespeicherter Wert gilt für alle vier: „aus“ heißt an, „sperre“ und „hinweis“ heißen aus.
+// Das hängt am alten Schlüssel, nicht an der Fassung der Datei.
+function splitRelease(own) {
+  const { freigabe, ...sperren } = own.sperren ?? {};
+  if (freigabe === undefined) return own;
+  return { ...own, sperren, harness: { ...own.harness, ...Object.fromEntries(RELEASE_SWITCHES.map((name) => [name, freigabe === "aus"])) } };
+}
+/** Zieht eine ältere Datei auf den heutigen Stand nach; eine heutige bleibt, wie sie ist. */
+export function migrate(input) {
+  const own = splitRelease(input);
   if ((own.version ?? 1) >= SETTINGS_VERSION) return own;
   const renamed = (values) => (isPlain(values) && OLD_WAYS[values.arbeitsweg] ? { ...values, arbeitsweg: OLD_WAYS[values.arbeitsweg] } : values);
   const each = (levels) => (isPlain(levels) ? Object.fromEntries(Object.entries(levels).map(([id, values]) => [id, renamed(values)])) : levels);

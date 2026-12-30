@@ -11,7 +11,7 @@ export const AUFTRAG = 'Sichere jetzt deine Arbeit: committe nur die Dateien die
 
 const wahl = (modell: string | null, aufwand: AgentenWahl['aufwand']): AgentenWahl => ({ modell, aufwand })
 export const leer = (): Record<Agententyp, AgentenWahl> => ({ orchestrator: wahl(null, null), planer: wahl(null, null), bauer: wahl(null, null), pruefer: wahl(null, null), tester: wahl(null, null) })
-export const leereEbene = (teil: Partial<Ebenenwerte> = {}): Ebenenwerte => ({ arbeitsweg: null, profil: null, ready: null, readyAus: null, zweigeHochladen: null, kartenInRootwork: null, agenten: leer(), ...teil })
+export const leereEbene = (teil: Partial<Ebenenwerte> = {}): Ebenenwerte => ({ arbeitsweg: null, profil: null, ready: null, readyAus: null, zweigeHochladen: null, kartenInRootwork: null, nachMain: null, liveStellen: null, datenbankNetz: null, geldZugaenge: null, agenten: leer(), ...teil })
 
 const CLAUDE = ['opus', 'sonnet', 'haiku'].map(f => ({
   wert: `claude-${f}`,
@@ -31,6 +31,10 @@ export const LOKAL: Lokal = {
       readyAus: ['Backlog', 'Ready', 'Blocked'],
       zweigeHochladen: false,
       kartenInRootwork: false,
+      nachMain: false,
+      liveStellen: false,
+      datenbankNetz: false,
+      geldZugaenge: false,
       agenten: {
         orchestrator: wahl('claude-opus', 'medium'),
         planer: wahl('claude-opus', 'medium'),
@@ -46,7 +50,7 @@ export const LOKAL: Lokal = {
     },
     sitzungen: { bankabgleich: { ...leereEbene(), projekt: 'rootwork' } },
     untergrenzeGb: 4,
-    sperren: { loeschschutz: 'sperre', zugangsdaten: 'sperre', datenschutz: 'sperre', freigabe: 'sperre', arbeitsweg: 'sperre' },
+    sperren: { loeschschutz: 'sperre', zugangsdaten: 'sperre', datenschutz: 'sperre', arbeitsweg: 'sperre' },
     aktualisierung: 'handarbeit',
     hinweise: { dateien: 8, minuten: 120, namen: 3 },
     anmeldungWarnTage: 30,

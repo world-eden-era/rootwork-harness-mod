@@ -11,7 +11,7 @@ import { comparable, isInside, readText } from "../lib/files.mjs";
 import { findHarness, harnessOfPlugin, projectOf } from "../lib/root.mjs";
 import { effective, readSettings, withDefaults } from "../lib/settings.mjs";
 import { branchesOf, permit, refusal } from "./approval.mjs";
-import { CARD_BRANCH, gitOf, isOutward, normalizeRemote, releaseAction, stateOf } from "./release.mjs";
+import { CARD_BRANCH, gitOf, isOutward, needsYes, normalizeRemote, releaseAction, stateOf } from "./release.mjs";
 import { HOOK_NAMES, MARK } from "./settings.mjs";
 
 export { HOOK_NAMES };
@@ -91,10 +91,9 @@ async function prePush(harness, [remote, url], env, input) {
   if (!harness) return 0;
   let settings;
   try { settings = readSettings(harness); } catch { settings = withDefaults({}); }
-  const level = settings.sperren.freigabe;
   const address = url ?? remote ?? "?";
   const local = !isOutward(address) && (address.startsWith("file:") || fs.existsSync(address));
-  if (level === "aus" || local) return 0;
+  if (local) return 0;
   // Je Zeile: <lokaler Ref> <lokaler Stand> <ferner Ref> <ferner Stand>. Löschen (lauter Nullen) gehört dem Löschschutz.
   const branches = branchesOf(settings);
   const target = normalizeRemote(address);
@@ -104,13 +103,12 @@ async function prePush(harness, [remote, url], env, input) {
   const cards = named.filter((entry) => !entry.tag && CARD_BRANCH.test(entry.name)).map((entry) => entry.name).sort();
   const allowed = effective(settings, { projekt: projectOf(harness, process.cwd()), sitzung: env.CLAUDE_CODE_SESSION_ID }, "zweigeHochladen").wert === true;
   // Ein Push ist eine Handlung, auch wenn er mehrere geschützte Zweige trägt. Die Ziele heißen wie in release.mjs, damit ein Ja für beide Prüfungen reicht.
-  const actions = [
-    ...(shas.length ? [{ kind: "push", target: `push ${target}`, commit: stateOf(shas) }] : []),
+  const actions = needsYes({ harness, settings, session: env.CLAUDE_CODE_SESSION_ID }, [
+    ...(shas.length ? [{ kind: "push", target: `push ${target}`, dir: process.cwd(), commit: stateOf(shas) }] : []),
     ...await Promise.all(named.filter((entry) => entry.tag).map(async ({ name, sha }) => releaseAction(target, name, process.cwd(), { commit: await gitOf(env).commit(process.cwd(), sha) ?? sha }))),
     ...(cards.length && !allowed ? [{ kind: "branch", target: `branch ${target} ${cards.join(" ")}` }] : []),
-  ];
+  ]);
   if (!actions.length) return 0;
-  if (level === "hinweis") { process.stderr.write("Dieser Push braucht das Ja der Person.\n"); return 0; }
   const result = await permit({ harness, env, settings }, actions, { session: env.CLAUDE_CODE_SESSION_ID, git: true });
   if (result.ok) return 0;
   process.stderr.write(`${refusal(result, settings)}\n`);

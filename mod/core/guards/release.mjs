@@ -1,6 +1,7 @@
 // Freigabe-Sperre: Was nach außen geht, geht nur mit dem Ja der Person (approval.mjs): auf einen geschützten Zweig (freigabe.zweige) hochladen oder zusammenführen, ein Release oder ein
 // Versionsstand, eine Seite live stellen, ein Paket veröffentlichen, eine Datenbank im Netz ändern und etwas kaufen. Dieselbe Prüfung nutzt für Pushes der Git-Hook pre-push. Den Zweig einer einzelnen
 // Karte lädt nur hoch, wer es für das Projekt erlaubt hat (zweigeHochladen). Befehlserkennung nach harness-core/freigabe/sperre.mjs des alten Harness.
+// Hauptzweig, live stellen, Datenbank im Netz und Kaufen haben je einen Schalter auf allen drei Ebenen (SWITCH unten): an heißt ohne Rückfrage, aus heißt nur mit dem Ja.
 // Ein Ziel, das nur ein Ordner auf diesem Rechner ist, geht nicht nach außen. Grenze: Was ein eigenes Skript hinausträgt, sieht sie nur an dessen Namen.
 import fs from "node:fs";
 import path from "node:path";
@@ -9,7 +10,7 @@ import { run } from "../lib/exec.mjs";
 import { effective, value } from "../lib/settings.mjs";
 import { projectOf } from "../lib/root.mjs";
 import { pageId } from "../roadmap/address.mjs";
-import { ask, branchesOf, WHAT } from "./approval.mjs";
+import { ask, branchesOf } from "./approval.mjs";
 import { answer, branchOf, commands, currentBranch, followBranches, gitCall, nativePath, onlyAsks, programName, readApi, readGh, readPush, withAliases } from "./shell.mjs";
 
 const DYNAMIC = /[$`%*?[\]]/u;
@@ -413,12 +414,16 @@ export async function deliveries(input, ctx, { alle = false } = {}) {
   return kept;
 }
 
+/** Welcher Schalter eine Handlung ohne Rückfrage durchlässt. Ein Release gehört zu „live stellen“; der Zweig einer einzelnen Karte hat seinen eigenen (zweigeHochladen). */
+const SWITCH = { push: "nachMain", merge: "nachMain", release: "liveStellen", live: "liveStellen", database: "datenbankNetz", buy: "geldZugaenge" };
+
+/** Die Handlungen, für die es das Ja braucht: alle, deren Schalter dort, von wo sie ausgehen, aus ist. */
+export const needsYes = (ctx, actions) => actions.filter((action) => !SWITCH[action.kind]
+  || effective(ctx.settings, { projekt: projectOf(ctx.harness, action.dir), sitzung: ctx.session }, SWITCH[action.kind]).wert !== true);
+
 export async function handle(input, ctx) {
-  const level = ctx.settings.sperren.freigabe;
-  if (level === "aus") return null;
-  const actions = (await deliveries(input, ctx, { alle: true })).filter((action) => action.kind !== "local");
+  const actions = needsYes(ctx, (await deliveries(input, ctx, { alle: true })).filter((action) => action.kind !== "local"));
   if (!actions.length) return null;
-  if (level === "hinweis") return answer(level, `${WHAT[actions[0].kind](branchesOf(ctx.settings)).replace("Angehalten", "Hinweis")}.`);
   const missing = await ask(ctx, actions, { transcript: input.transcript_path, call: input.tool_use_id });
-  return missing && answer(level, missing);
+  return missing && answer("sperre", missing);
 }
