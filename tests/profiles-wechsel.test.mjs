@@ -32,7 +32,7 @@ const ghDir = (h, account) => path.join(h.harness, ".accounts", account, "gh");
 test("Profile stehen in den Einstellungen; die Anzeige nennt Konto und Zustand", (t) => {
   const h = twoProfiles(t);
   const saved = read(path.join(h.harness, ".rootwork-harness", "settings.json")).profile;
-  assert.deepEqual(saved[0], { id: "buero-firma", name: "Büro Firma", dienste: { github: { konto: "firma" }, claude: { konto: "firma" }, rootwork: { adresse: "https://rootwork.example" } } });
+  assert.deepEqual(saved[0], { id: "buero-firma", name: "Büro Firma", dienste: { github: { konto: "firma" }, claude: { konto: "firma" }, rootwork: { adresse: "https://rootwork.example" } }, selbstBenannt: true });
   const shown = state(dev(h));
   assert.equal(shown.profile[0].dienste.github.zustand, "angemeldet");
   assert.equal(shown.profile[0].dienste.rootwork.konto, "https://rootwork.example");

@@ -28,7 +28,7 @@ test("Anmelden in einem Profil ohne gewähltes Konto: das Konto steht danach im 
   const ended = await cliAsync(h, ["konto", "warten", "github", "--profil", "firma"]);
   assert.equal(ended.ok, true, ended.satz);
   assert.equal(ended.daten.stand, "fertig");
-  assert.deepEqual(profile(h, "firma").dienste.github, { konto: "person", zustand: "angemeldet", anmelden: "harness", grund: null });
+  assert.deepEqual(profile(h, "firma").dienste.github, { konto: "person", zustand: "angemeldet", anmelden: "harness", grund: null, wem: "probe-konto" });
   assert.equal(containsSecret(first.stdout + ended.stdout), false);
 });
 
@@ -41,13 +41,14 @@ test("Eine spätere Anmeldung ist sofort angeschlossen: Umgebung der Sitzungen, 
     return cliAsync(h, ["konto", "warten", "github", "--konto", account]);
   };
   const ended = await login("person", "probe-konto");
-  assert.equal(ended.satz, "Angemeldet als probe-konto.");
+  // Ob Firma oder privat, weiß der Harness hier nicht; die Frage kommt einmal mit der Meldung.
+  assert.match(ended.satz, /^Angemeldet als probe-konto\. Ist das Zugangs-Profil „Person“ für die Firma oder privat\?/u);
   const block = read(path.join(h.harness, ".claude", "settings.local.json")).env;
   assert.equal(block.GH_CONFIG_DIR, path.join(h.harness, ".accounts", "person", "gh"));
   assert.match(fs.readFileSync(path.join(h.harness, ".accounts", "person", "git", "gitconfig"), "utf8"), /11\+probe-konto@users\.noreply\.github\.com/u);
   const settings = () => read(path.join(h.harness, ".rootwork-harness", "settings.json"));
   assert.equal(settings().harness.profil, "person");
-  assert.deepEqual(settings().profile, [{ id: "person", name: "Person", dienste: { github: { konto: "person" } } }]);
+  assert.deepEqual(settings().profile, [{ id: "person", name: "Person", dienste: { github: { konto: "person" } }, zweckOffen: true }]);
 
   assert.equal((await login("agent", "agent-konto")).ok, true);
   assert.equal(settings().board.agentenkonto, "agent-konto");

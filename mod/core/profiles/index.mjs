@@ -99,14 +99,34 @@ export function serviceState(a, service, slug) {
   return { zustand: "fehlt" };
 }
 
-/** Je Konto die Dienste, bei denen es angemeldet ist, als Text: [{ slug, dienste: ["GitHub (name)"] }]. */
-export function loggedIn(ctx) {
+const ADDRESS_OF_PERSON = /^[^\s@\\/]+@[^\s@\\/]+$/u;
+
+/**
+ * Wem die Anmeldung gehört, soweit es schon auf diesem Rechner steht, sonst null: bei GitHub der Anmeldename, bei Google die Adresse, bei Claude die Adresse aus .claude.json.
+ * Gelesen wird nur dieser Name, nie ein Schlüssel oder Token, und nichts aus dem Netz.
+ */
+export function whoIs(a, service, slug) {
+  const found = serviceState(a, service, slug);
+  if (found.zustand === "fehlt" || found.name) return found.name ?? null;
+  const folderOf = (id) => cliOrdner(a.folder(slug), a.register.clis[id]);
+  try {
+    if (service.id === "claude") {
+      const email = JSON.parse(fs.readFileSync(path.join(folderOf("claude"), ".claude.json"), "utf8"))?.oauthAccount?.emailAddress;
+      return typeof email === "string" && ADDRESS_OF_PERSON.test(email) ? email : null;
+    }
+    if (service.id === "google") return fs.readdirSync(path.join(folderOf("gcloud"), "legacy_credentials")).filter((name) => ADDRESS_OF_PERSON.test(name)).sort().join(", ") || null;
+  } catch { /* nichts Lesbares: nicht feststellbar */ }
+  return null;
+}
+
+/** Je Konto die Dienste, bei denen es angemeldet ist, als Text: [{ slug, dienste: ["GitHub (name)"] }]. `wem`: hinter jedem Dienst, wem die Anmeldung gehört (für das Fenster, nicht für Sitzungen). */
+export function loggedIn(ctx, { wem = false } = {}) {
   const a = accounts(ctx);
   const checked = a.register.dienste.filter((service) => !service.grund && ["harness", "anleitung"].includes(service.anmelden));
   return slugs(ctx, a).all.map((slug) => ({
     slug,
     dienste: checked.map((service) => [service, serviceState(a, service, slug)]).filter(([, value]) => value.zustand !== "fehlt")
-      .map(([service, value]) => (value.name ? `${service.name} (${value.name})` : service.name)),
+      .map(([service, value]) => { const name = wem ? whoIs(a, service, slug) ?? "Konto nicht feststellbar" : value.name; return name ? `${service.name} (${name})` : service.name; }),
   })).filter((entry) => entry.dienste.length);
 }
 
@@ -120,15 +140,15 @@ export function state(ctx) {
     konto ? loginClis(service).map((id) => [id, cliOrdner(a.folder(konto), a.register.clis[id])]) : [], a.register, { profil: profile, gesund: zustand === "angemeldet" });
   const entry = (id, value = {}, profile) => {
     const service = serviceById.get(id);
-    if (service?.anmelden === "adresse") return { konto: value.adresse ?? null, zustand: value.adresse ? "angemeldet" : "fehlt", anmelden: "adresse" };
+    if (service?.anmelden === "adresse") return { konto: value.adresse ?? null, zustand: value.adresse ? "angemeldet" : "fehlt", anmelden: "adresse", ...(value.adresse ? { wem: null } : {}) };
     const konto = value.konto ?? null;
     if (!service) return { konto, zustand: "fehlt", anmelden: null, grund: null };
     const { zustand, tage } = konto ? serviceState(a, service, konto) : { zustand: "fehlt" };
-    return { konto, zustand, anmelden: service.anmelden, grund: reason(service, konto, profile, zustand), ...(tage === undefined ? {} : { tage }) };
+    return { konto, zustand, anmelden: service.anmelden, grund: reason(service, konto, profile, zustand), ...(tage === undefined ? {} : { tage }), ...(zustand === "fehlt" ? {} : { wem: whoIs(a, service, konto) }) };
   };
   const selectable = a.register.dienste.filter((service) => !service.grund);
   return {
-    profile: ctx.settings.profile.map((profile) => ({ id: profile.id, name: profile.name, dienste: Object.fromEntries(Object.entries(profile.dienste ?? {}).map(([id, value]) => [id, entry(id, value, profile.id)])) })),
+    profile: ctx.settings.profile.map((profile) => ({ id: profile.id, name: profile.name, ...(profile.zweckOffen ? { zweckOffen: true } : {}), dienste: Object.fromEntries(Object.entries(profile.dienste ?? {}).map(([id, value]) => [id, entry(id, value, profile.id)])) })),
     zugaenge: selectable.map((service) => {
       const names = service.anmelden === "harness" ? Object.fromEntries(all.map((slug) => [slug, serviceState(a, service, slug).name]).filter(([, name]) => name)) : {};
       return { id: service.id, name: service.name, anmelden: service.anmelden, konten: ["adresse", "claude"].includes(service.anmelden) ? [] : all, namen: names };

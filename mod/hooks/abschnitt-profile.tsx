@@ -108,6 +108,11 @@ export async function zeichneProfile($: EngineInterface, e: RenderInput<'Pane'>,
         <Box key={schluessel} {...FELD_BOX} flexDirection="column" flexGrow={1} gap={ABSTAND.zeile}>
           <Text weight={SCHRIFT.name}>{zugangName(d, lokal.zugaenge)}</Text>
           <Text wrap="wrap">{z.konto ?? W.keinKonto}</Text>
+          {z.wem !== undefined && (
+            <Text key={`${schluessel}-wem`} size={SCHRIFT.klein} dimColor wrap="wrap">
+              {W.profile.wem(z.wem)}
+            </Text>
+          )}
           {zustandsZeile($, e, dienstStil(z), zustandsWort(z), { schluessel: `${schluessel}-zustand`, klein: true })}
           {z.grund != null && z.grund !== '' && (
             <Text key={`${schluessel}-grund`} size={SCHRIFT.klein} dimColor wrap="wrap">
@@ -251,6 +256,15 @@ export async function zeichneProfile($: EngineInterface, e: RenderInput<'Pane'>,
               {kopf}
               {p.id === gilt && titel($, e, 'pin', W.profile.giltHier, { schluessel: `profil-${p.id}-gilt`, klein: true })}
             </Box>
+            {p.zweckOffen === true && (
+              <Box key={`profil-${p.id}-zweck`} flexDirection="column" gap={ABSTAND.zeile}>
+                <Text wrap="wrap">{W.profile.zweckFrage}</Text>
+                <Box key={`profil-${p.id}-zweck-knoepfe`} columnGap={ABSTAND.knoepfe} flexWrap="wrap">
+                  {knopf($, e, `profil-${p.id}-firma`, 'check', W.profile.firma, () => aendern($, ['profil', 'zweck', p.id, 'firma']), { platz: innen })}
+                  {knopf($, e, `profil-${p.id}-privat`, 'check', W.profile.privat, () => aendern($, ['profil', 'zweck', p.id, 'privat']), { platz: innen })}
+                </Box>
+              </Box>
+            )}
             {dienste.length === 0 ? (
               <Text dimColor wrap="wrap">
                 {W.profile.keinZugang}

@@ -91,8 +91,10 @@ export type Sitzung = { id: string; name: string; projekt: string | null; agente
 export type Anmeldung = { konto: string; dienste: readonly { id: Dienst | null; text: string }[] }
 
 /** `grund`: ein Satz, warum die letzte Anmeldung nicht geklappt hat; fehlt: es gibt nichts zu sagen. `tage`: nur bei `laeuftAb`, die Tage bis dahin, unter 0 ist sie abgelaufen. */
-export type ProfilDienst = { konto: string | null; zustand: DienstZustand; anmelden?: Anmeldeweg | null; grund?: string | null; tage?: number }
-export type Profil = { id: string; name: string; dienste: Record<Dienst, ProfilDienst> }
+/** `wem`: nur bei einer Anmeldung; wem sie gehört, null: lässt sich nicht feststellen. */
+export type ProfilDienst = { konto: string | null; zustand: DienstZustand; anmelden?: Anmeldeweg | null; grund?: string | null; tage?: number; wem?: string | null }
+/** `zweckOffen`: Der Harness weiß nicht, ob das Profil für die Firma oder privat ist, und fragt. */
+export type Profil = { id: string; name: string; zweckOffen?: boolean; dienste: Record<Dienst, ProfilDienst> }
 
 /** `typen`: für welche Agententypen ein Modell wählbar ist; `grund`: warum es noch gar nicht wählbar ist. */
 export type Modell = { wert: string; name: string; mitAufwand: boolean; typen: readonly Agententyp[]; grund?: string }

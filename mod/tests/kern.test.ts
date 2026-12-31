@@ -32,10 +32,10 @@ test('Kern: jeder Zugang sagt seinen Zustand, die Tage bis zum Ablauf und warum 
   const b = await ui.drawn()
   const zeilen = (key: string) => textZeilen(mitSchluessel(b, key))
   const grund = 'Letzte Anmeldung: Die Anmeldung wurde im Browser abgelehnt; nichts wurde geschrieben.'
-  expect(zeilen('profil-person-vercel')).toEqual(['Vercel', 'person', 'läuft in 5 Tagen ab', W.profile.anmelden])
-  expect(zeilen('profil-kunde-vercel')).toEqual(['Vercel', 'kunde', 'ist abgelaufen', W.profile.anmelden])
+  expect(zeilen('profil-person-vercel')).toEqual(['Vercel', 'person', W.profile.wem(null), 'läuft in 5 Tagen ab', W.profile.anmelden])
+  expect(zeilen('profil-kunde-vercel')).toEqual(['Vercel', 'kunde', W.profile.wem(null), 'ist abgelaufen', W.profile.anmelden])
   expect(zeilen('profil-firma-github')).toEqual(['GitHub', W.keinKonto, 'fehlt', grund, W.profile.anmelden])
-  expect(zeilen('profil-person-claude')).toEqual(['Claude', 'person', 'angemeldet'])
+  expect(zeilen('profil-person-claude')).toEqual(['Claude', 'person', W.profile.wem(null), 'angemeldet'])
   // Was bald abläuft, ist gelb; was abgelaufen ist, geht nicht mehr und ist rot.
   const farbe = (key: string) => String(alleKnoten(mitSchluessel(b, key), k => k.type === 'Svg')[0]?.props?.source)
   expect(farbe('profil-person-vercel-zustand')).toContain(LOKAL.werte.aussehen.farben.gelb)
@@ -59,7 +59,7 @@ test('Kern: ein weiteres Konto entsteht mit einem Befehl, kommt ins gewählte Pr
   expect(befehle(w.log)).toEqual(['konto login github --neues-konto Meine Firma --profil firma', 'konto warten github --konto meine-firma'].map(mit))
   expect(await text(ui)).toContain('Angemeldet als beispiel-firma.')
   await ui.press({ key: 'profil-firma-klappe' })
-  expect(textZeilen(mitSchluessel(await ui.drawn(), 'profil-firma-github'))).toEqual(['GitHub', 'meine-firma', 'angemeldet'])
+  expect(textZeilen(mitSchluessel(await ui.drawn(), 'profil-firma-github'))).toEqual(['GitHub', 'meine-firma', W.profile.wem('beispiel-firma'), 'angemeldet'])
   await ui.unmount()
 })
 

@@ -121,3 +121,18 @@ test('Profile: ist nirgends jemand angemeldet, steht das da, mit dem Weg zum ers
   expect(gibt(b, 'konto-anlegen')).toBe(true)
   await ui.unmount()
 })
+
+test('Profile: je Zugang steht, wem die Anmeldung gehört; ist der Zweck offen, beantwortet ein Knopf die Frage', async ($, on) => {
+  const lokal = kopie(LOKAL)
+  lokal.profile[0] = { id: 'privat', name: 'Privat', zweckOffen: true, dienste: { ...lokal.profile[0]!.dienste, github: { konto: 'person', zustand: 'angemeldet', anmelden: 'harness', wem: 'beispiel-person' }, claude: { konto: 'person', zustand: 'angemeldet', anmelden: 'claude', wem: null } } }
+  const w = await starte($, on, { lokal })
+  const ui = await oeffne($, w)
+  await zuReiter(ui, 'profile')
+  const b = await ui.drawn()
+  expect(textZeilen(mitSchluessel(b, 'profil-privat-github'))).toEqual(['GitHub', 'person', 'Gehört beispiel-person.', 'angemeldet'])
+  expect(textZeilen(mitSchluessel(b, 'profil-privat-claude'))).toContain(W.profile.wem(null))
+  expect(textZeilen(b)).toContain(W.profile.zweckFrage)
+  await ui.press({ key: 'profil-privat-firma' })
+  expect(befehle(w.log)).toEqual([mit('profil zweck privat firma')])
+  await ui.unmount()
+})

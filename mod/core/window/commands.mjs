@@ -55,7 +55,7 @@ export const PARTS = {
   speicher: ["Arbeitsspeicher", async () => { const memory = await load("system", "memory.mjs"); return { freeGb: await memory.freeGb(), totalGb: await memory.totalGb() }; }],
   repo: ["Git-Stand", (ctx) => ask(ctx, "repo", "stand")],
   hinweise: ["Hinweise", (ctx) => ask(ctx, "repo", "hinweise")],
-  profile: ["Zugangs-Profile", async (ctx) => { const profiles = await load("profiles", "index.mjs"); return { ...profiles.state(ctx), angemeldet: profiles.loggedIn(ctx) }; }],
+  profile: ["Zugangs-Profile", async (ctx) => { const profiles = await load("profiles", "index.mjs"); return { ...profiles.state(ctx), angemeldet: profiles.loggedIn(ctx, { wem: true }) }; }],
   sitzungen: ["Sitzungen", async (ctx) => {
     const sessions = await load("sessions", "index.mjs");
     const store = await load("sessions", "store.mjs");

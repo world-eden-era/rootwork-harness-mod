@@ -431,7 +431,7 @@ export const W = {
     inProfilen: (namen: string): string => `im Profil ${namen}`,
     inKeinem: 'in keinem Profil',
     daraus: 'Profil daraus anlegen',
-    darausFertig: (name: string): string => `Das Profil „${name}“ ist angelegt. Es gilt, sobald du es unter „Einstellungen“ als Zugangs-Profil wählst.`,
+    darausFertig: (name: string): string => `Das Profil aus dem Konto „${name}“ ist angelegt. Es gilt, sobald du es unter „Einstellungen“ als Zugangs-Profil wählst.`,
     weiteres: 'Weiteres Konto',
     weiteresSatz: 'Ein zweites Konto beim selben Dienst, zum Beispiel für die Firma. Danach steht es in jedem Profil zur Wahl.',
     kontoName: 'Name des Kontos',
@@ -444,6 +444,10 @@ export const W = {
     /** Warum die letzte Anmeldung nicht geklappt hat. */
     grund: (satz: string): string => `Letzte Anmeldung: ${satz}`,
     neuerName: (n: number): string => `Neues Profil ${n}`,
+    wem: (wem: string | null): string => (wem === null ? 'Wem die Anmeldung gehört, lässt sich nicht feststellen.' : `Gehört ${wem}.`),
+    zweckFrage: 'Ist dieses Profil für die Firma oder privat? Davon hängt ab, wie es heißt.',
+    firma: 'Firma',
+    privat: 'Privat',
     konto: 'Konto',
     /** Die Auswahl, aus der ein Profil einen Zugang dazunimmt (Owner 19.12.2026: „in so einem Dropdown“). */
     zugangHinzufuegen: 'Zugang hinzufügen',

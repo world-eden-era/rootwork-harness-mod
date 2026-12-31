@@ -33,7 +33,7 @@ export const KERN: { anfang: Stand; antworten: Record<string, Antwort>; danach: 
       },
     ],
     profile: [
-      { id: 'kunde', name: 'Kunde', dienste: { vercel: { konto: 'kunde', zustand: 'laeuftAb', anmelden: 'anleitung', grund: null, tage: -2 } } },
+      { id: 'kunde', name: 'Kunde', dienste: { vercel: { konto: 'kunde', zustand: 'laeuftAb', anmelden: 'anleitung', grund: null, tage: -2, wem: null } } },
       {
         id: 'person',
         name: 'Person',
@@ -43,9 +43,10 @@ export const KERN: { anfang: Stand; antworten: Record<string, Antwort>; danach: 
             zustand: 'angemeldet',
             anmelden: 'harness',
             grund: null,
+            wem: 'beispiel-person',
           },
-          claude: { konto: 'person', zustand: 'angemeldet', anmelden: 'anleitung', grund: null },
-          vercel: { konto: 'person', zustand: 'laeuftAb', anmelden: 'anleitung', grund: null, tage: 5 },
+          claude: { konto: 'person', zustand: 'angemeldet', anmelden: 'anleitung', grund: null, wem: null },
+          vercel: { konto: 'person', zustand: 'laeuftAb', anmelden: 'anleitung', grund: null, tage: 5, wem: null },
         },
       },
       {
@@ -53,7 +54,7 @@ export const KERN: { anfang: Stand; antworten: Record<string, Antwort>; danach: 
         name: 'Firma',
         dienste: {
           github: { konto: null, zustand: 'fehlt', anmelden: 'harness', grund: 'Die Anmeldung wurde im Browser abgelehnt; nichts wurde geschrieben.' },
-          vercel: { konto: 'kunde', zustand: 'laeuftAb', anmelden: 'anleitung', grund: null, tage: -2 },
+          vercel: { konto: 'kunde', zustand: 'laeuftAb', anmelden: 'anleitung', grund: null, tage: -2, wem: null },
         },
       },
     ],
@@ -107,7 +108,7 @@ export const KERN: { anfang: Stand; antworten: Record<string, Antwort>; danach: 
     'repo so-lassen': { ok: true, satz: 'Ein Fund bleibt, wie er ist. Der Harness meldet sich erst wieder, wenn etwas dazukommt.' },
     'rechner anschliessen --git-name Erika Muster --git-email erika@example.invalid': {
       ok: true,
-      satz: 'Git-Angaben für das Konto person: Erika Muster, erika@example.invalid. Anmeldungen angeschlossen: Konto person. Die Selbstprüfung hat 2 Fehler gefunden. Dazu kommt ein Hinweis.',
+      satz: 'Git-Angaben für das Konto person: Erika Muster, erika@example.invalid. Anmeldungen angeschlossen: Konto person. Die Selbstprüfung hat 2 Fehler gefunden. Dazu kommen 3 Hinweise.',
     },
     'rechner anschliessen --rootwork https://rootwork.example/': { ok: true, satz: 'Adresse von Rootwork eingetragen: https://rootwork.example/. Die Selbstprüfung hat 2 Fehler gefunden.' },
   },
@@ -124,28 +125,30 @@ export const KERN: { anfang: Stand; antworten: Record<string, Antwort>; danach: 
     selbstpruefung: [],
     hinweise: [],
     profile: [
-      { id: 'kunde', name: 'Kunde', dienste: { vercel: { konto: 'kunde', zustand: 'laeuftAb', anmelden: 'anleitung', grund: null, tage: -2 } } },
+      { id: 'kunde', name: 'Kunde', zweckOffen: true, dienste: { vercel: { konto: 'kunde', zustand: 'laeuftAb', anmelden: 'anleitung', grund: null, tage: -2, wem: null } } },
       {
         id: 'person',
         name: 'Person',
+        zweckOffen: true,
         dienste: {
           github: {
             konto: 'person',
             zustand: 'angemeldet',
             anmelden: 'harness',
             grund: null,
+            wem: 'beispiel-person',
           },
-          claude: { konto: 'person', zustand: 'angemeldet', anmelden: 'anleitung', grund: null },
-          vercel: { konto: 'person', zustand: 'laeuftAb', anmelden: 'anleitung', grund: null, tage: 5 },
-          rootwork: { konto: 'https://rootwork.example/', zustand: 'angemeldet', anmelden: 'adresse' },
+          claude: { konto: 'person', zustand: 'angemeldet', anmelden: 'anleitung', grund: null, wem: null },
+          vercel: { konto: 'person', zustand: 'laeuftAb', anmelden: 'anleitung', grund: null, tage: 5, wem: null },
+          rootwork: { konto: 'https://rootwork.example/', zustand: 'angemeldet', anmelden: 'adresse', wem: null },
         },
       },
       {
         id: 'firma',
         name: 'Firma',
         dienste: {
-          github: { konto: 'meine-firma', zustand: 'angemeldet', anmelden: 'harness', grund: null },
-          vercel: { konto: 'kunde', zustand: 'laeuftAb', anmelden: 'anleitung', grund: null, tage: -2 },
+          github: { konto: 'meine-firma', zustand: 'angemeldet', anmelden: 'harness', grund: null, wem: 'beispiel-firma' },
+          vercel: { konto: 'kunde', zustand: 'laeuftAb', anmelden: 'anleitung', grund: null, tage: -2, wem: null },
         },
       },
     ],

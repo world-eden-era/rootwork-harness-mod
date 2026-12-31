@@ -46,7 +46,7 @@ test("Einrichten schließt Anmeldungen an, legt Profil und Git-Angaben an und ü
 
   const own = settingsOf(box);
   assert.equal(own.harness.profil, "person");
-  assert.deepEqual(own.profile, [{ id: "person", name: "Person", dienste: { github: { konto: "person" }, claude: { konto: "person" }, rootwork: { adresse: "https://rootwork.example.invalid" } }, werte: { arbeitsweg: "einfach" } }]);
+  assert.deepEqual(own.profile, [{ id: "person", name: "Erika Muster – Firma", vergeben: "Erika Muster – Firma", dienste: { github: { konto: "person" }, claude: { konto: "person" }, rootwork: { adresse: "https://rootwork.example.invalid" } }, werte: { arbeitsweg: "einfach" } }]);
   assert.equal(own.board.agentenkonto, "agent-konto");
   assert.equal(own.roadmap.adresse, "https://roadmap.example.invalid/a");
   assert.equal(own.harness.arbeitsweg, "einfach", "der Weg, den der Mensch zuletzt gewählt hat");

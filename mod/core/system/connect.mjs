@@ -1,5 +1,5 @@
 // Macht den Harness nach dem Einrichten, Aktualisieren und Umstellen fertig: schließt vorhandene Anmeldungen an, gibt Git Name und E-Mail, legt Zugangs-Profile an und trägt die Adressen von Rootwork und Roadmap
-// und das Agentenkonto ein. Ein zweiter Lauf ändert nichts. Was sich nicht finden lässt, kommt als Punkt mit fertigem Befehl zurück; gefragt wird nie.
+// und das Agentenkonto ein. Ein zweiter Lauf ändert nichts. Was sich nicht finden lässt, kommt als Punkt mit fertigem Befehl zurück; nach dem Zweck eines Profils fragt ein solcher Punkt einmal.
 import path from "node:path";
 import { ausAltemHarness, NUR_NOCH_HIER, uebernommen, uebernommenText } from "../accounts/alter-harness.mjs";
 import { bind } from "../accounts/bind.mjs";
@@ -12,6 +12,7 @@ import { isFile, isInside, readJson, writeJson } from "../lib/files.mjs";
 import { HarnessError } from "../lib/result.mjs";
 import { runtimeDir } from "../lib/root.mjs";
 import { fieldOf, readOwn, setField, updateOwn } from "../lib/settings.mjs";
+import { accountsIn, harnessPurpose, nameProfiles, purposeOf } from "../profiles/names.mjs";
 import { stored } from "../switch/fields.mjs";
 import { findOld, isOldHarness, oldIdentity, readOld, readyWords } from "../switch/old.mjs";
 import { readRecord as readSwitch } from "../switch/record.mjs";
@@ -134,6 +135,7 @@ export async function connect(ctx, given = {}) {
       schreibeKontenRegister(accounts.kontenDir, register);
       steps.push(`Git-Angaben für das Konto ${account.slug}: ${git.name}, ${git.email}`);
     }
+    account.git = git;
     if (gitconfigSchreiben(cliOrdner(accounts.folder(account.slug), accounts.register.clis.git), git).geaendert && !steps.at(-1)?.startsWith("Git-Angaben")) steps.push(`Git-Einstellung für das Konto ${account.slug} geschrieben`);
     // Ohne diese Datei zöge das Programm gh die Anmeldung in den Tresor des Rechners um.
     ghOrdnerSichern(cliOrdner(accounts.folder(account.slug), accounts.register.clis.gh));
@@ -149,7 +151,7 @@ export async function connect(ctx, given = {}) {
     } catch (error) { points.push(point("nicht-angeschlossen", "fehler", `Das Konto ${main.slug} ließ sich nicht anschließen: ${error.message}`, command("konto", "bind", "--konto", main.slug))); }
   } else points.push(loginPoint(harness, accounts.konten));
 
-  await profiles(ctx, { accounts, main, offered, open, rootwork: values.rootwork, steps });
+  await profiles(ctx, { accounts, main, offered, open, rootwork: values.rootwork, purpose: harnessPurpose(harness, values.felder), steps, points });
   await settingsOf(ctx, { accounts, main, named, offered, steps, takeRest: () => take(pending(false), main) });
   if (taken.length) steps.push(takenWords(old, taken));
   if (values.fremd.length && old.ort !== "sicherung") notes.push(`Aus dem alten Harness nicht übernommen, weil es dafür hier keine Einstellung gibt: ${values.fremd.join(", ")}.`);
@@ -176,8 +178,11 @@ export function cameFromOld(harness, feld) {
  */
 export async function connectLogin(ctx) {
   try {
-    const missing = (await connect(ctx)).punkte.filter(isError).map((entry) => entry.satz);
-    return missing.length ? ` Noch offen: ${missing.join(" ")} Was zu tun ist, sagt: harness rechner pruefen.` : "";
+    const { punkte } = await connect(ctx);
+    const missing = punkte.filter(isError).map((entry) => entry.satz);
+    // Die Frage nach dem Zweck kommt nur einmal als Punkt; darum steht sie hier gleich dabei.
+    const asked = punkte.filter((entry) => entry.id.startsWith("profil-zweck-")).map((entry) => ` ${entry.satz} Antworte im Reiter „Profile“ oder mit: harness profil zweck ${entry.id.slice("profil-zweck-".length)} firma (oder privat).`).join("");
+    return `${missing.length ? ` Noch offen: ${missing.join(" ")} Was zu tun ist, sagt: harness rechner pruefen.` : ""}${asked}`;
   } catch (error) { return ` Das Konto ließ sich noch nicht anschließen: ${error.message} Noch einmal versuchen: harness rechner anschliessen.`; }
 }
 
@@ -260,26 +265,42 @@ export function loginPoint(harness, konten) {
 }
 
 /** Je Menschen-Konto ein Zugangs-Profil, auf einem Firmenrechner ohne Menschen eins für den Agenten; vorhandene bekommen nur dazu, was in ihrem Konto angemeldet ist und noch fehlt. */
-async function profiles(ctx, { accounts, main, offered, open, rootwork, steps }) {
+async function profiles(ctx, { accounts, main, offered, open, rootwork, purpose, steps, points }) {
   const { harness } = ctx;
   const own = readOwn(harness);
   const list = structuredClone(own.profile ?? []);
-  const accountsIn = (profile) => [...new Set(Object.values(profile.dienste ?? {}).map((entry) => entry?.konto).filter(Boolean))];
   const known = new Set(list.flatMap(accountsIn));
   const labels = Object.fromEntries(accounts.dienste.map((service) => [service.id, service.name]));
   for (const profile of list) profile.dienste ??= {};
-  for (const account of accounts.konten) {
-    if ((account.agent && account !== main) || !account.dienste.length) continue;
+  const usable = accounts.konten.filter((account) => (!account.agent || account === main) && account.dienste.length);
+  const made = [];
+  for (const account of usable) {
     const key = `konto:${account.slug}`;
     if (!known.has(account.slug) && !offered.has(key)) {
       let id = account.slug;
       for (let n = 2; list.some((profile) => profile.id === id); n += 1) id = `${account.slug}-${n}`;
-      list.push({ id, name: upper(account.slug), dienste: Object.fromEntries(account.dienste.map((service) => [service, { konto: account.slug }])) });
-      steps.push(`Zugangs-Profil „${upper(account.slug)}“ angelegt: ${account.dienste.map((service) => labels[service]).join(", ")}`);
+      const profile = { id, name: upper(account.slug), dienste: Object.fromEntries(account.dienste.map((service) => [service, { konto: account.slug }])) };
+      list.push(profile);
+      made.push({ profile, account });
     }
     offered.add(key);
+  }
+  // Erst jetzt die Namen: Ein neues Profil heißt gleich richtig, und ein früher vom Harness vergebener wird berichtigt.
+  const named = nameProfiles(list, { konten: accounts.konten, main, purpose });
+  for (const { profile, account } of made) steps.push(`Zugangs-Profil „${profile.name}“ angelegt: ${account.dienste.map((service) => labels[service]).join(", ")}`);
+  for (const [profile, before] of named.renamed) if (!made.some((entry) => entry.profile === profile)) steps.push(`Zugangs-Profil „${before}“ heißt jetzt „${profile.name}“`);
+  for (const profile of named.open) {
+    if (offered.has(`zweck:${profile.id}`)) continue;
+    offered.add(`zweck:${profile.id}`);
+    points.push(point(`profil-zweck-${profile.id}`, "hinweis", `Ist das Zugangs-Profil „${profile.name}“ für die Firma oder privat? Davon hängt ab, wie es heißt.`, ownCommand(harness, ["profil", "zweck", profile.id, "<firma|privat>"])));
+  }
+  for (const account of usable) {
     // Ein Profil, das mehrere Konten mischt, hat jemand mit Bedacht zusammengestellt; dort wird nichts ergänzt.
-    for (const profile of list.filter((entry) => { const names = accountsIn(entry); return names.length === 1 && names[0] === account.slug; })) for (const service of account.dienste) {
+    const mine = list.filter((entry) => { const names = accountsIn(entry); return names.length === 1 && names[0] === account.slug; });
+    const zweck = account === main ? purpose : null;
+    // Von selbst kommt eine Anmeldung nur in ein Profil, dessen Zweck passt; ist ihrer unbekannt und nennen die Profile verschiedene, in keines.
+    const mixed = new Set(mine.map(purposeOf).filter(Boolean)).size > 1;
+    for (const profile of mine.filter((entry) => !purposeOf(entry) || (zweck ? purposeOf(entry) === zweck : !mixed))) for (const service of account.dienste) {
       const once = `dienst:${profile.id}:${service}`;
       if (!offered.has(once) && !profile.dienste[service]?.konto) { profile.dienste[service] = { konto: account.slug }; steps.push(`Zugangs-Profil „${profile.name}“ ergänzt: ${labels[service]}`); }
       offered.add(once);
