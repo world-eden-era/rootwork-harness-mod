@@ -22,7 +22,7 @@ const day = (time) => new Date(time).toLocaleDateString("de-DE", { day: "2-digit
 const entry = (comment, max) => `— ${day(comment.createdAt)}: ${cut(plain(comment.body), max)}`;
 
 /** Entscheidungen sind, was so überschrieben ist oder ein Wort des Owners nennt; Berichte und Rückgaben zählen zu den Notizen. */
-function isDecision(comment) {
+export function isDecision(comment) {
   const mark = markOf(comment.body);
   if (mark?.entscheidung) return true;
   return !["bericht", "rueckgabe"].includes(mark?.art) && /^##[ \t]+Entscheidung|Wort des Owners/mu.test(comment.body);

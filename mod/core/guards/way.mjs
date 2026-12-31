@@ -187,6 +187,14 @@ function lacking(card) {
   return open ? `an ihr ${openSteps(open)} offen` : card.plan?.length ? null : "sie hat noch keinen Plan";
 }
 
+/** Die offenen Schritte beim Namen, und wie es weitergeht, wenn das Fertige jetzt hoch soll. */
+function moveOn(card, nummer) {
+  const open = (card.plan ?? []).map((step, index) => ({ ...step, nummer: index + 1 })).filter((step) => step.stand !== "erledigt");
+  if (!open.length) return "";
+  const names = open.slice(0, 10).map((step) => `${step.nummer}. ${step.text.length > 70 ? `${step.text.slice(0, 70)}…` : step.text}`);
+  return ` Offen sind: ${names.join("; ")}${open.length > names.length ? ` und ${open.length - names.length} weitere` : ""}. Soll das Fertige jetzt hoch, zieh das Offene auf eine oder mehrere neue Karten um und führ den Befehl dann noch einmal aus: „harness karte auslagern ${nummer} --titel <Titel> -- <Schritt> <Schritt>“. Zusammengehöriges kommt auf eine Karte, ein großer Punkt bekommt eine eigene; das tut der Orchestrator oder die Sitzung, die mit dem Menschen spricht.`;
+}
+
 /** Was an anderen Karten noch offen ist und trotzdem mit hinausginge, als Satz; `true`, wenn alles, was hinausgeht, zu fertigen Karten gehört; `false`, wenn von der eigenen, offenen Karte etwas dabei ist; null, wenn das nicht feststeht. */
 async function goingAlong(ctx, actions, list, projekt, ref, finished) {
   const going = await carried(ctx, actions, list, projekt, ref?.nummer ?? finished[0]?.nummer);
@@ -201,7 +209,7 @@ async function goingAlong(ctx, actions, list, projekt, ref, finished) {
     done = false;
     if (nummer === ref?.nummer) { mine = true; continue; } // dazu sagt atDelivery mehr
     const before = actions.every((action) => action.kind === "push") ? going.vor(nummer) : null;
-    return `Mit hinaus ginge Arbeit an Karte ${nummer}, und ${lack}. Lass sie erst fertig werden.${before ? ` Willst du nur hochladen, was davor fertig wurde, nenn im Befehl den letzten Commit davor: „git push origin ${before}:main“.` : ""}`;
+    return `Mit hinaus ginge Arbeit an Karte ${nummer}, und ${lack}. Lass sie erst fertig werden.${moveOn(card, nummer)}${before ? ` Willst du nur hochladen, was davor fertig wurde, nenn im Befehl den letzten Commit davor: „git push origin ${before}:main“.` : ""}`;
   }
   if (mine) return false;
   // „vercel --prod“ nimmt auch mit, was im Ordner liegt und nicht eingecheckt ist.
@@ -240,7 +248,7 @@ async function atDelivery(input, ctx, level, list) {
   if (!open || actions.every((action) => action.kind === "database")) return null;
   const earlier = pull || !finished.length ? "" : actions.every((action) => action.kind === "live")
     ? ` Willst du nur die fertige Karte ${finished[0].nummer} live stellen, leg ihren Stand in einen eigenen Ordner („git worktree add .claude/worktrees/fertig <Commit>“) und führ den Befehl dort aus.` : ` Willst du nur die fertige Karte ${finished[0].nummer} hochladen, nenn im Befehl den letzten Commit davor („git push origin <Commit>:main“).`;
-  return say(level, `An der Karte ${ref.nummer} ${openSteps(open)} offen: Erledige und hake ab, dann führe den Befehl noch einmal aus.${earlier}`);
+  return say(level, `An der Karte ${ref.nummer} ${openSteps(open)} offen: Erledige und hake ab, dann führe den Befehl noch einmal aus.${moveOn(card, ref.nummer)}${earlier}`);
 }
 
 async function cardOfPull(ctx, action, projekt) {

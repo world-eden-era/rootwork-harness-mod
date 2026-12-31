@@ -160,7 +160,7 @@ const NO_CARDS = ["bauer", "tester", "pruefer"];
  * Warum aus dieser Arbeit keine neue Karte entsteht, mit dem Weg, der bleibt, oder null: Bauer, Tester und Prüfer legen nie eine an, und auf dem direkten Weg gehört alles an die eine Karte, gleich ob
  * ihn das Etikett oder die Sitzung vorgibt. Ein Helfer arbeitet auf der Karte seiner Sitzung. Gefragt wird vor „harness karte anlegen“ und vor allem, was auf GitHub dasselbe tut (guards/card-work.mjs).
  */
-export function noNewCard(ctx) {
+export function noNewCard(ctx, { umzug = false } = {}) {
   if (ctx.person || !ctx.session) return null;
   const record = store.read(ctx.harness, ctx.session);
   const own = ctx.agent ? store.cardsOf(record).find((entry) => entry.agent === ctx.agent) : null;
@@ -168,7 +168,8 @@ export function noNewCard(ctx) {
   const typ = store.pluginType(ctx.agentType) ?? own?.typ ?? store.startedAs(record) ?? card?.typ;
   const set = effective(ctx.settings, { sitzung: ctx.session, projekt: card?.projekt ?? ctx.project }, "arbeitsweg");
   const direct = chosenDirect(set) || (card && (card.weg ?? sessionWay(ctx, record).wert) === "direkt");
-  if (!NO_CARDS.includes(typ) && !direct) return null;
+  // Offene Schritte zieht auch auf dem direkten Weg die Sitzung um, die mit dem Menschen spricht.
+  if (!NO_CARDS.includes(typ) && (!direct || umzug)) return null;
   const why = NO_CARDS.includes(typ) ? `Ein ${ROLE_NAMES[typ]} legt nie eine Karte an.` : "Auf dem direkten Weg entsteht keine neue Karte.";
   if (!card) return `${why} Beginne die Karte, um die es geht, mit „harness karte beginnen <Nummer>“; was dazukommt, wird mit „harness karte unterpunkte <Nummer> -- <Unterpunkt>“ ein Unterpunkt an ihr.`;
   const back = ["tester", "pruefer"].includes(typ) ? ` Einen Fehler an der Arbeit gibst du zurück: „harness karte zurueck ${card.nummer} --typ ${typ} --befund <Was ist falsch>“.` : "";

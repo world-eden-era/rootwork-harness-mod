@@ -5,7 +5,7 @@ description: Die vier Arbeitswege des Harness (direkt, einfach, erweitert, softw
 
 # Arbeitsweg
 
-Jede Arbeit, die etwas ändert, hat eine Karte. Ohne Karte gehen: Fragen beantworten, Planen, Karten pflegen und Aufräumen in Git. Unterpunkte, Folgearbeiten und Helfer bleiben auf derselben Karte. Bauer, Tester und Prüfer legen nie eine Karte an, auch nicht direkt auf GitHub: Was dazukommt, wird ein Unterpunkt (`harness karte unterpunkte <Nummer> --unter <Schritt> -- <Unterpunkt>`), was nicht zur Karte gehört, eine Notiz an ihr (`harness karte notiz <Nummer> <Was dir auffiel>`).
+Jede Arbeit, die etwas ändert, hat eine Karte. Ohne Karte gehen: Fragen beantworten, Planen, Karten pflegen und Aufräumen in Git. Unterpunkte, Folgearbeiten und Helfer bleiben auf derselben Karte; einzige Ausnahme: Soll Fertiges hoch, während noch Schritte offen sind, zieht der Orchestrator oder die Sitzung, die mit dem Menschen spricht, das Offene mit `harness karte auslagern <Nummer> --titel <Titel> -- <Schritt>` auf neue Karten um, Zusammengehöriges auf eine, einen großen Punkt auf eine eigene. Bauer, Tester und Prüfer legen nie eine Karte an, auch nicht direkt auf GitHub: Was dazukommt, wird ein Unterpunkt (`harness karte unterpunkte <Nummer> --unter <Schritt> -- <Unterpunkt>`), was nicht zur Karte gehört, eine Notiz an ihr (`harness karte notiz <Nummer> <Was dir auffiel>`).
 
 ## Welcher Weg gilt
 

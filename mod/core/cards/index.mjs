@@ -10,13 +10,14 @@ import { HarnessError } from "../lib/result.mjs";
 import { runtimeDir } from "../lib/root.mjs";
 import { effective, value } from "../lib/settings.mjs";
 import { seitenId } from "../roadmap/page.mjs";
+import { isDecision } from "../rules/card.mjs";
 import * as sessions from "../sessions/store.mjs";
 import * as cache from "./cache.mjs";
 import * as gitHub from "./github.mjs";
 import { howToQuote, namesCard, saidByOwner } from "./owner.mjs";
 import { builtBy, counts, demandProof, evidences, nextRound, reported, valid } from "./proof.mjs";
 import { quality } from "./quality.mjs";
-import { addSteps, checklist, fromOwner, markOf, missing, points, proofLine, proofsAt, saysNothing, supplement, tickLines, tooShort, withMark, withoutMarks } from "./text.mjs";
+import { addLine, addSteps, checklist, fromOwner, markOf, missing, points, proofLine, proofsAt, saysNothing, splitSteps, supplement, tickLines, tooShort, withMark, withoutMarks, withoutSection, withPlan } from "./text.mjs";
 import { labelLook, mayLabel, onBoard, wayLabel, wayOf, waysOn } from "./way.mjs";
 
 const WHO = { bauer: "builder", tester: "qa", pruefer: "reviewer", orchestrator: "orchestrator", planer: "orchestrator", sitzung: "builder" };
@@ -255,7 +256,7 @@ async function place(ctx, board, raw, column, projekt) {
  * `weg`: der Arbeitsweg, der als Etikett an die Karte kommt; `unter`: die Auftragskarte, unter der sie als Unterkarte steht; `art`: bug, feature oder qa, danach wählt super-board den Weg
  * durch die Spalten und die Skills des Bauers.
  */
-export async function createCard(ctx, { projekt = ctx.project, titel, text = "", spalte = null, zustaendige = null, weg = null, unter = null, art = null }) {
+export async function createCard(ctx, { projekt = ctx.project, titel, text = "", spalte = null, zustaendige = null, weg = null, unter = null, art = null, geerbt = false }) {
   const title = String(titel ?? "").replace(/\s+/gu, " ").trim();
   if (!title) throw new HarnessError("Eine Karte braucht einen Titel.", "TITEL_FEHLT");
   const column = spalte ? demandColumn(ctx, spalte) : "Backlog";
@@ -263,7 +264,8 @@ export async function createCard(ctx, { projekt = ctx.project, titel, text = "",
   const parent = unter === null ? null : await gitHub.readIssue(ctx, repo, number(unter), { projekt });
   if (parent && !parent.offen) throw new HarnessError(`Die Auftragskarte ${parent.nummer} ist geschlossen; darunter kommt keine neue Karte.`, "KARTE_ZU");
   const labels = weg ? [wayLabel(weg)] : [];
-  if (weg && weg !== "direkt" && !parent) mayLabel(ctx, { weg, projekt });
+  // `geerbt`: Der Weg kommt von der Karte, aus der die Schritte stammen; niemand wählt ihn neu.
+  if (weg && weg !== "direkt" && !parent && !geerbt) mayLabel(ctx, { weg, projekt });
   const way = wayOf(ctx, { labels, eltern: parent?.labels, projekt });
   if (way.weg === "direkt" && !parent) throw new HarnessError("Der direkte Weg erledigt Arbeit an einer Karte, die es schon gibt: Beginne sie mit „harness karte beginnen <Nummer>“. Als neue Karte gibt es ihn nur unter einer Auftragskarte (--unter <Nummer>).", "DIREKT_NEU");
   const board = gitHub.demandBoard(repo, await gitHub.boardOf(ctx, repo, { projekt }));
@@ -722,4 +724,53 @@ export async function finish(ctx, { projekt = ctx.project, nummer }) {
   }
   const rest = raw.eltern ? (await gitHub.readIssue(ctx, raw.eltern.repo ?? repo, raw.eltern.nummer, { projekt }).catch(() => null))?.unterkarten : null;
   return { nummer: raw.nummer, spalte: "Done", ...(rest ? { auftragskarte: raw.eltern.nummer, unterkartenOffen: rest.gesamt - rest.fertig } : {}) };
+}
+
+/**
+ * Zieht offene Schritte einer Karte auf eine neue um, damit das Fertige hochgehen kann: samt offenen Unterpunkten, Auftrag und den Worten des Owners; beide Karten nennen einander. Abgehaktes bleibt.
+ * Geht dabei etwas schief, wird die neue Karte als „nicht geplant“ geschlossen und die alte bleibt, damit kein Schritt doppelt offen steht.
+ */
+export async function moveSteps(ctx, { projekt = ctx.project, nummer, titel, schritte }) {
+  demandSelf(ctx);
+  const repo = await gitHub.repoOf(ctx, projekt);
+  const card = number(nummer);
+  const me = await gitHub.account(ctx, { projekt });
+  const result = await locked(ctx, repo, card, async () => {
+    const raw = await gitHub.readIssue(ctx, repo, card, { projekt });
+    ownCard(ctx, projekt, raw, me, "zieht ihre Schritte um");
+    const plan = checklist(raw.text);
+    const chosen = schritte.map((schritt) => plan[findStep(plan, schritt)]);
+    const done = chosen.find((step) => step.done);
+    if (done) throw new HarnessError(`Der Schritt „${done.text}“ ist abgehakt; Abgehaktes bleibt an Karte ${card}.`, "ERLEDIGT");
+    const split = splitSteps(raw.text, chosen.map((step) => step.zeile));
+    if (!checklist(split.rest).some((step) => step.done)) throw new HarnessError(`Dann bliebe an Karte ${card} nichts Abgehaktes stehen. Hake zuerst das Fertige mit Beleg ab („harness karte haken ${card} …“).`, "NICHTS_FERTIG");
+    const origin = `Ausgelagert aus #${card} („${raw.titel}“): Diese Schritte waren dort noch offen; Notizen und Berichte dazu stehen an #${card}.`;
+    const text = addLine(["Ausgelagert", "Herkunft dieser Karte"].reduce(withoutSection, withPlan(raw.text, split.moved)), "Herkunft dieser Karte", origin);
+    const parent = raw.eltern ? await gitHub.readIssue(ctx, repo, raw.eltern.nummer, { projekt }).catch(() => null) : null;
+    let made = null;
+    try {
+      made = await createCard(ctx, { projekt, titel, text, unter: parent?.offen ? parent.nummer : null, art: raw.labels.find((label) => gitHub.KINDS[label]) ?? null, weg: wayFor(ctx, projekt, raw).danach, geerbt: true, zustaendige: raw.zustaendige.length ? raw.zustaendige : null });
+      const comments = raw.mehrKommentare ? await gitHub.allComments(ctx, repo, card, { projekt }) : raw.kommentare;
+      const words = comments.filter((entry) => isDecision(entry) && entry.body.includes("Wort des Owners")).map((entry) => `— ${entry.createdAt.slice(0, 10)}: ${withoutMarks(entry.body)}`);
+      if (words.length) {
+        const fresh = await gitHub.readIssue(ctx, repo, made.nummer, { projekt });
+        await writeComment(ctx, { raw: fresh, projekt, art: "notiz", text: `## Entscheidungen aus Karte #${card}\n\n${words.join("\n\n")}`.slice(0, 60000) });
+      }
+      for (let attempt = 1; attempt <= 3; attempt += 1) {
+        const now = await gitHub.readIssue(ctx, repo, card, { projekt });
+        const rows = checklist(now.text).filter((step) => !step.done && split.texte.includes(step.text));
+        if (!rows.length) return { neu: made.nummer, url: made.url, umgezogen: split.texte.length, offen: checklist(now.text).filter((step) => !step.done).length };
+        const rest = splitSteps(now.text, rows.map((step) => step.zeile)).rest;
+        await gitHub.setBody(ctx, repo, card, addLine(rest, "Ausgelagert", `- #${made.nummer} („${String(titel).trim()}“): ${split.texte.length === 1 ? "1 offener Schritt" : `${split.texte.length} offene Schritte`}`), { projekt });
+      }
+      throw new HarnessError("Die Änderung ist dreimal wieder verschwunden: Jemand anderes schreibt gerade an der Karte.", "TEXT_WEG");
+    } catch (error) {
+      const open = made?.nummer ?? error.daten?.nummer;
+      if (!open) throw error;
+      const closed = await gitHub.gh(ctx, ["issue", "close", String(open), "-R", repo, "--reason", "not planned"], { projekt }).then(() => true, () => false);
+      throw new HarnessError(`Die Schritte sind nicht umgezogen: ${error.message} ${closed ? `Die schon angelegte Karte ${open} ist als „nicht geplant“ geschlossen, es steht nichts doppelt. Führ den Befehl danach noch einmal aus.` : `Die angelegte Karte ${open} ist noch offen: Schließ sie, bevor du es noch einmal versuchst.`}`, "UMZUG_FEHLER");
+    }
+  });
+  await forget(ctx);
+  return { nummer: card, ...result };
 }

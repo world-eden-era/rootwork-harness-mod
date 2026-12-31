@@ -288,3 +288,61 @@ export function markOf(body) {
 export const withMark = (art, values, text) => `<!-- harness-${art} ${Object.entries(values).filter(([, v]) => v !== null && v !== undefined && v !== "").map(([k, v]) => `${k}=${String(v).replace(/[^\w.:-]/gu, "-")}`).join(" ")} -->\n${text}`;
 
 export const withoutMarks = (body) => String(body ?? "").replace(/<!--[\s\S]*?-->\n?/gu, "").trim();
+
+/**
+ * Trennt die offenen Schritte in den Zeilen `zeilen` samt ihren offenen Unterpunkten vom Plan: { moved: ihre Zeilen für den Plan der neuen Karte, rest: der Text ohne sie, texte }.
+ * Abgehakte Unterpunkte bleiben stehen und rücken auf die Ebene des Schritts, unter dem sie standen.
+ */
+export function splitSteps(body, zeilen) {
+  const lines = String(body).split("\n");
+  const cr = String(body).includes("\r\n") ? "\r" : "";
+  const plan = checklist(body);
+  const gone = new Set();
+  const moved = [];
+  const texte = [];
+  for (const zeile of [...zeilen].sort((a, b) => a - b)) {
+    if (gone.has(zeile)) continue;
+    const depth = indent(lines[zeile]);
+    const family = [plan.find((step) => step.zeile === zeile)];
+    for (const step of plan.filter((entry) => entry.zeile > zeile)) { if (indent(lines[step.zeile]) <= depth) break; family.push(step); }
+    for (const step of family) {
+      const rows = Array.from({ length: 1 + proofsAt(body, step.zeile).length }, (_, at) => step.zeile + at);
+      if (step.done) {
+        const shift = indent(lines[step.zeile]) - depth;
+        for (const at of rows) lines[at] = lines[at].slice(Math.min(shift, indent(lines[at])));
+        continue;
+      }
+      texte.push(step.text);
+      for (const at of rows) { moved.push(lines[at].slice(Math.min(depth, indent(lines[at]))).replace(/\r$/u, "")); gone.add(at); }
+    }
+  }
+  return { moved, texte, rest: lines.filter((_, at) => !gone.has(at)).join("\n") };
+}
+
+/** Derselbe Kartentext mit `zeilen` als ganzem Plan: Auftrag, Entscheidungen und alles andere bleiben, wie sie sind. */
+export function withPlan(body, zeilen) {
+  const cr = String(body).includes("\r\n") ? "\r" : "";
+  const plan = checklist(body);
+  const gone = new Set(plan.flatMap((step) => Array.from({ length: 1 + proofsAt(body, step.zeile).length }, (_, at) => step.zeile + at)));
+  const lines = String(body).split("\n").filter((_, at) => !gone.has(at));
+  lines.splice(plan[0].zeile, 0, ...zeilen.map((line) => line + cr));
+  return lines.join("\n");
+}
+
+/** Hängt eine Zeile an den Abschnitt `name`; gibt es ihn nicht, entsteht er am Ende. */
+export function addLine(body, name, line) {
+  const lines = String(body).split("\n");
+  const cr = String(body).includes("\r\n") ? "\r" : "";
+  if (bounds(body, name)) append(lines, name, [line], cr);
+  else create(lines, () => false, [`## ${name}`, "", line], cr);
+  return lines.join("\n");
+}
+
+/** Der Text ohne den Abschnitt `name`. */
+export function withoutSection(body, name) {
+  const found = bounds(body, name);
+  if (!found) return String(body);
+  const lines = String(body).split("\n");
+  lines.splice(found.start, found.end - found.start);
+  return lines.join("\n");
+}

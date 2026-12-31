@@ -6,7 +6,7 @@ import { cardWay, noNewCard, startCard } from "../sessions/index.mjs";
 import * as sessions from "../sessions/store.mjs";
 import { connectBoard } from "./board.mjs";
 import { WAY_NAMES, WAYS } from "../lib/defaults.mjs";
-import { addSubSteps, columnName, comment, completeCard, createCard, demandColumn, demandSelf, findStep, finish, listColumn, listInWork, move, readCard, report, sendBack, setStatus, setWay, tickStep } from "./index.mjs";
+import { addSubSteps, columnName, comment, completeCard, createCard, demandColumn, demandSelf, findStep, finish, listColumn, listInWork, move, moveSteps, readCard, report, sendBack, setStatus, setWay, tickStep } from "./index.mjs";
 import { KINDS } from "./github.mjs";
 import { howToQuote, saidByOwner } from "./owner.mjs";
 import { quality } from "./quality.mjs";
@@ -206,6 +206,23 @@ export const commands = {
       if (!schritte.length) throw new HarnessError("Es fehlen die Unterpunkte nach „--“.", "TEXT_FEHLT");
       const made = await addSubSteps(ctx, { projekt: ctx.project, nummer: word(args), unter: text(args.unter) || null, schritte });
       return done(`An Karte ${made.nummer} stehen jetzt ${made.gesamt} Schritte, davon ${made.offen} offen.`, made);
+    },
+  },
+  auslagern: {
+    hilfe: `<Nummer> --titel <Titel der neuen Karte> ${PROJECT} -- <Schritt> <Schritt>  zieht offene Schritte (Nummer oder Wortlaut) auf eine neue Karte um, damit das Fertige hochgehen kann`,
+    async run(ctx, args) {
+      demandSelf(ctx);
+      const no = noNewCard(ctx, { umzug: true });
+      if (no) throw new HarnessError(no, "NEUE_KARTE");
+      const titel = text(args.titel);
+      if (!titel) throw new HarnessError("Es fehlt der Titel der neuen Karte (--titel).", "TITEL_FEHLT");
+      const max = ctx.settings.board.titelMax;
+      if ([...titel].length > max) throw new HarnessError(`Der Titel ist zu lang (höchstens ${max} Zeichen).`, "TITEL_LANG");
+      const schritte = args.rest.map(text).filter(Boolean);
+      if (!schritte.length) throw new HarnessError("Es fehlen die Schritte nach „--“.", "TEXT_FEHLT");
+      const made = await moveSteps(ctx, { projekt: ctx.project, nummer: word(args), titel, schritte });
+      const left = made.offen ? `An Karte ${made.nummer} ${made.offen === 1 ? "ist noch 1 Schritt" : `sind noch ${made.offen} Schritte`} offen.` : `An Karte ${made.nummer} ist nichts mehr offen; für main gilt jetzt nur noch der Schalter „nachMain“.`;
+      return done(`Karte ${made.neu} ist angelegt, ${made.umgezogen === 1 ? "1 offener Schritt" : `${made.umgezogen} offene Schritte`} aus Karte ${made.nummer} ${made.umgezogen === 1 ? "steht" : "stehen"} jetzt dort. ${left}`, made);
     },
   },
   stand: {

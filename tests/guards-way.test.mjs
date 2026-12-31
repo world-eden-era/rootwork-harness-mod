@@ -158,6 +158,7 @@ test("ausliefern: erst abhaken; mit der abgeschlossenen Karte geht es, ohne Kart
   const s = await working(t, EINFACH);
   const push = shell("git push origin main");
   assert.match((await way(push, s.ctx())).block, /An der Karte 1 sind noch 2 Schritte offen: Erledige und hake ab/u);
+  assert.match((await way(push, s.ctx())).block, /Offen sind: 1\. Erster Schritt; 2\. Zweiter Schritt\. Soll das Fertige jetzt hoch.*harness karte auslagern 1 /u);
   assert.match((await way(shell("git switch main && git merge neu"), s.ctx())).block, /offen/u);
   assert.match((await way(shell(`git -C "${s.dir}" merge neu`), s.ctx({ cwd: s.harness }))).block, /offen/u, "in einem anderen Ordner");
   assert.equal(await way(shell("git merge origin/main"), s.ctx()), null, "den Stand von GitHub nachziehen");
@@ -453,4 +454,13 @@ test("der Harness setzt vor jeden Kartenbefehl eines Agenten, wer ihn gibt", () 
   assert.equal(seen("node core/cli.mjs karte beginnen 3", "Bash", { agent: null }), null, "die Sitzung selbst braucht kein Kennzeichen");
   assert.doesNotMatch(seen("harness karte liste", "Bash", { agent: "x'; rm -rf /; '" }).command, /rm -rf/u, "nichts aus der Kennung wird ausgeführt");
   for (const tool of ["Bash", "PowerShell"]) assert.equal(seen(seen("harness karte liste", tool).command, tool), null, "schickt Claude den Befehl schon so, bleibt er, wie er ist");
+});
+
+test("ausliefern nach dem Auslagern: An der alten Karte ist nichts mehr offen, und die Sperre zum Arbeitsweg hält nichts mehr an", async (t) => {
+  const s = await working(t, EINFACH);
+  await s.run(["karte", "haken", "1", "1", ...belege()]);
+  const push = shell("git push origin main");
+  assert.match((await way(push, s.ctx())).block, /noch ein Schritt offen.*harness karte auslagern 1 /u);
+  await s.run(["karte", "auslagern", "1", "--titel", "Rest", "--", "2"]);
+  assert.equal(await way(push, s.ctx()), null);
 });

@@ -483,3 +483,54 @@ test("ohne Repo auf GitHub sagt der Befehl das und legt keins an", async (t) => 
   await fails(s.run(["karte", "board"], { mensch: true }), "KEIN_REPO");
   assert.equal(s.github.calls.length, 0);
 });
+
+const DREI = ["Liste sortieren", "Liste filtern", "Liste drucken"];
+const plan = (s, nummer) => checklist(s.github.issues.get(nummer).body).map((step) => [step.done, step.text]);
+const auslagern = ["karte", "auslagern", "1", "--titel", "Liste filtern und drucken", "--", "Liste filtern", "Liste drucken"];
+
+async function halbFertig(t) {
+  const s = setup(t, EINFACH);
+  await s.run(s.karte([], DREI));
+  await s.frei();
+  await s.run(["karte", "beginnen", "1"]);
+  await s.run(["karte", "unterpunkte", "1", "--unter", "2", "--", "Filter nach Name", "Filter nach Ort"]);
+  await s.run(["karte", "haken", "1", "Liste sortieren", ...belege()]);
+  await s.run(["karte", "haken", "1", "Filter nach Name", ...belege()]);
+  await s.run(["karte", "notiz", "1", "Wort des Owners (31.12.2026): „erst sortieren“"]);
+  return s;
+}
+
+test("auslagern: Offene Schritte ziehen samt Unterpunkten und den Worten des Owners auf eine neue Karte um; Abgehaktes bleibt, und beide Karten nennen einander", async (t) => {
+  const s = await halbFertig(t);
+  const done = await s.run(auslagern);
+  assert.match(done.satz, /Karte 2 ist angelegt, 3 offene Schritte aus Karte 1 stehen jetzt dort\. An Karte 1 ist nichts mehr offen/u);
+  assert.deepEqual(plan(s, 1), [[true, "Liste sortieren"], [true, "Filter nach Name"]]);
+  assert.deepEqual(plan(s, 2), [[false, "Liste filtern"], [false, "Filter nach Ort"], [false, "Liste drucken"]]);
+  const [alt, neu] = [1, 2].map((nummer) => s.github.issues.get(nummer).body);
+  assert.match(alt, /## Ausgelagert\s+- #2 \(„Liste filtern und drucken“\): 3 offene Schritte/u);
+  assert.match(neu, /Ausgelagert aus #1 \(„Liste sortieren“\)/u);
+  assert.match(neu, /\*\*Problem:\*\* Die Liste ist unsortiert\./u);
+  assert.match((await s.run(["karte", "zeigen", "2"])).text, /Wort des Owners \(31\.12\.2026\): „erst sortieren“/u);
+});
+
+test("auslagern geht nicht für Abgehaktes, nicht ohne etwas Fertiges und nicht für einen Bauer", async (t) => {
+  const s = await halbFertig(t);
+  await fails(s.run(["karte", "auslagern", "1", "--titel", "Rest", "--", "Liste sortieren"]), "ERLEDIGT");
+  await fails(s.run(auslagern, bau), "NEUE_KARTE");
+  await s.run(s.karte([], DREI));
+  await fails(s.run(["karte", "auslagern", "2", "--titel", "Rest", "--", "1"]), "NICHTS_FERTIG");
+  assert.equal(s.github.issues.size, 2);
+});
+
+test("auslagern bricht ab: Die neue Karte wird als „nicht geplant“ geschlossen, und an der alten bleibt jeder Schritt", async (t) => {
+  const s = await halbFertig(t);
+  const before = s.github.issues.get(1).body;
+  const gh = s.github.gh;
+  s.github.gh = async (args, options) => {
+    if (args[0] === "issue" && args[1] === "edit" && args[2] === "1") throw new Error("keine Verbindung");
+    return gh(args, options);
+  };
+  await fails(s.run(auslagern), "UMZUG_FEHLER");
+  assert.equal(s.github.issues.get(2).offen, false);
+  assert.equal(s.github.issues.get(1).body, before);
+});
