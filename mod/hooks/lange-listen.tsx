@@ -50,9 +50,10 @@ export async function langeListen($: EngineInterface, e: RenderInput<'Pane'>) {
     gesucht,
     suchfeld,
 
-    /** Ob ein Block offen ist, und der Knopf an seinem Kopf. `merke`: unter welchem Schlüssel die Wahl steht, wenn nicht unter seinem eigenen. */
-    klappe: (schluessel: string, wort: string, vorgabe: boolean, platz: number, merke = schluessel) => {
+    /** Ob ein Block offen ist, und der Knopf an seinem Kopf. `wort` darf davon abhängen, ob er offen ist. `merke`: unter welchem Schlüssel die Wahl steht, wenn nicht unter seinem eigenen. */
+    klappe: (schluessel: string, wort: string | ((offen: boolean) => string), vorgabe: boolean, platz: number, merke = schluessel) => {
       const offen = ansicht.klapp[merke] ?? vorgabe
+      const sagt = typeof wort === 'string' ? wort : wort(offen)
       return {
         offen,
         kopf: knopf(
@@ -60,7 +61,7 @@ export async function langeListen($: EngineInterface, e: RenderInput<'Pane'>) {
           e,
           `${schluessel}-klappe`,
           offen ? 'chevron-down' : 'chevron-right',
-          e.surface === 'desktop' ? wort : `${offen ? KLAPPE.offen : KLAPPE.zu} ${wort}`,
+          e.surface === 'desktop' ? sagt : `${offen ? KLAPPE.offen : KLAPPE.zu} ${sagt}`,
           () => aendereListen($, alt => ({ klapp: { ...alt.klapp, [merke]: !offen } })),
           { platz, dazu: W.listen.klapp(offen) },
         ),

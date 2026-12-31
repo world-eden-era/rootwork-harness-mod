@@ -163,6 +163,22 @@ export type ImportQuelle = { id: string; name: string; phasen: readonly string[]
 /** Ein Punkt der Selbstprüfung: was fehlt oder falsch ist, und was dagegen zu tun ist (null: nichts, nur zur Kenntnis). */
 export type Pruefpunkt = { id: string; stufe: 'fehler' | 'hinweis'; satz: string; tun: string | null }
 
+/** Eine Einstellung, die für alle Profile gilt: ihre Art, ihr Erklärsatz, der geltende und der mitgelieferte Wert, beide so geschrieben, wie der Befehl sie liest. `werte`: was zur Wahl steht; `von` und `bis`: der Bereich einer Zahl. */
+export type Feld = {
+  feld: string
+  art: 'jaNein' | 'werte' | 'zahl' | 'text' | 'texte' | 'liste' | 'farbe' | 'zuordnung' | 'daten'
+  text: string
+  werte?: readonly string[]
+  von?: number
+  bis?: number
+  wert: string
+  mitgeliefert: string
+  eingestellt: boolean
+}
+
+/** Warum die letzte Eingabe an einer der weiteren Einstellungen nicht ging; steht an ihrem Feld. */
+export type FeldFehler = { feld: string; satz: string } | null
+
 /** Alles, was `fenster lokal` liefert. Ein Teil, der sich nicht lesen ließ, ist leer und steht mit einem Satz in `meldungen`. */
 export type Lokal = {
   projekt: string | null
@@ -170,6 +186,8 @@ export type Lokal = {
   werte: Werte
   /** Der erlaubte Bereich jeder Zahl unter den Einstellungen, nach ihrem Feld („hinweise.dateien“). */
   grenzen: Record<string, { von: number; bis: number }>
+  /** Jede Einstellung für alle Profile, wie das Fenster sie zeichnet. Fehlt: der Harness ist älter als dieser Mod. */
+  felder?: Feld[]
   profile: Profil[]
   zugaenge: Zugang[]
   nichtWaehlbar: NichtWaehlbar[]
@@ -271,6 +289,7 @@ declare module 'claude-code' {
       boards: Record<string, boolean>
       zweigeSaetze: Record<string, string>
       sperreWartet: Shaped<SperreWartet>
+      feldFehler: Shaped<FeldFehler>
       lauf: Shaped<Lauf>
       /** Der Satz, warum der Stand sich zuletzt nicht lesen ließ; null: er ließ sich lesen. */
       standFehler: Shaped<string | null>

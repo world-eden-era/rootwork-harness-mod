@@ -5,7 +5,7 @@
 import type { EngineInterface } from 'claude-code'
 import { atom, read, update } from 'claude-code'
 
-import type { ImportArbeit, KartenStand, Lauf, ListenAnsicht, Lokal, Oeffnung, ProfilArbeit, Reiter, SperreWartet, StartArbeit, Wahl } from '../types'
+import type { FeldFehler, ImportArbeit, KartenStand, Lauf, ListenAnsicht, Lokal, Oeffnung, ProfilArbeit, Reiter, SperreWartet, StartArbeit, Wahl } from '../types'
 
 // Ändert sich die Form eines Wertes, wird die Kennung hochgezählt: eine frühere Fassung gespeicherter Werte gilt dann als nicht vorhanden.
 const lokalAtom = atom({ plugin: 'rootwork-harness', key: 'lokal' } as const, null as Lokal | null, { shape: 'lokal-2' })
@@ -25,6 +25,7 @@ const importArbeitAtom = atom({ plugin: 'rootwork-harness', key: 'importArbeit' 
 const sperreWartetAtom = atom({ plugin: 'rootwork-harness', key: 'sperreWartet' } as const, null as SperreWartet, { shape: 'sperrewartet-2' })
 const laufAtom = atom({ plugin: 'rootwork-harness', key: 'lauf' } as const, null as Lauf, { shape: 'lauf-1' })
 const standFehlerAtom = atom({ plugin: 'rootwork-harness', key: 'standFehler' } as const, null as string | null, { shape: 'standfehler-1' })
+const feldFehlerAtom = atom({ plugin: 'rootwork-harness', key: 'feldFehler' } as const, null as FeldFehler, { shape: 'feldfehler-1' })
 const listenAtom = atom({ plugin: 'rootwork-harness', key: 'listen' } as const, { mehr: {}, klapp: {}, suche: {} } as ListenAnsicht, { shape: 'listen-1' })
 const startArbeitAtom = atom({ plugin: 'rootwork-harness', key: 'startArbeit' } as const, { offen: false, art: null, projekt: '' } as StartArbeit, { shape: 'startarbeit-1' })
 const kontoDienstAtom = atom({ plugin: 'rootwork-harness', key: 'kontoDienst' } as const, '')
@@ -101,6 +102,14 @@ export function leseMeldung($: EngineInterface): Promise<string | null> {
 
 export function setzeMeldung($: EngineInterface, text: string | null): Promise<unknown> {
   return update($, meldungAtom, () => text)
+}
+
+export function leseFeldFehler($: EngineInterface): Promise<FeldFehler> {
+  return read($, feldFehlerAtom)
+}
+
+export function setzeFeldFehler($: EngineInterface, fehler: FeldFehler): Promise<unknown> {
+  return update($, feldFehlerAtom, () => fehler)
 }
 
 export function leseOeffnung($: EngineInterface): Promise<Oeffnung> {

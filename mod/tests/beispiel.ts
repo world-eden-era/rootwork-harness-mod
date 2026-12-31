@@ -1,5 +1,7 @@
 // Die Beispieldaten der Tests, in der Form der echten Befehle (`fenster lokal`, `fenster karten`; types/index.d.ts). Alles ist ausgedacht: Namen, Karten, Konten, Zahlen und Adressen
 // (`.example` führt nirgendwohin).
+import { defaults } from '../core/lib/defaults.mjs'
+import { harnessFelder } from '../core/lib/felder.mjs'
 import type { AgentenWahl, Agententyp, Ebenenwerte, Karte, Lokal } from '../types'
 
 export const SITZUNG = 'diese-sitzung'
@@ -77,6 +79,8 @@ export const LOKAL: Lokal = {
       beschriftungTerminal: true,
     },
   },
+  // Die echte Liste der Einstellungen, mit ihren mitgelieferten Werten.
+  felder: harnessFelder(defaults()),
   grenzen: {
     'hinweise.dateien': { von: 1, bis: 1000 },
     'hinweise.minuten': { von: 1, bis: 10080 },

@@ -10,6 +10,7 @@
 import type { EngineInterface, RenderChildren, RenderInput } from 'claude-code'
 
 import type { Agententyp, Aufwand, Ebene, FreigabeName, Lokal, ModellEinsetzen, Ready, Schwere, Sitzung, Spalte, SperrenName, Stufe, Wahl, Weg } from '../types'
+import { zeichneFelder } from './abschnitt-felder'
 import { zeichneEintragen } from './abschnitt-projekt'
 import { fensterBreite, imAbschnitt, imFeld } from './breite'
 import { type Geltend, type Ziel, boardProjekt, eigene, geltend, geltendAgent, profilAm, projektDerSitzung, routerMitgeliefert, softwareWeg, vonOben, zielDerWahl } from './erbe'
@@ -173,8 +174,11 @@ export async function zeichneEinstellungen($: EngineInterface, e: RenderInput<'P
         {W.einstellungen.gilt(wert, herkunftText(g, ziel))}
       </Text>
     )
+  /** Was hier oder im Reiter „Harness“ von Hand steht; es kommt unter „Weitere Einstellungen“ nicht noch einmal. */
+  const vonHand = new Set(['aktualisierung', 'board.zustaendige', 'modellEinsetzen', ...SPERREN.map(s => `sperren.${s}`)])
   /** Ein Feld für eine Zahl; darunter steht, was hineindarf. */
   const zahlFeld = (key: string, label: string, feldName: string, wert: number) => {
+    vonHand.add(feldName)
     const grenze = lokal.grenzen[feldName]
     return feld(key, () => [
       <Input key={`${key}-zahl`} label={label} value={String(wert)} submitLabel={W.profile.speichern} onSubmit={neu => setzeZahl($, feldName, label, neu, grenze)} />,
@@ -621,6 +625,7 @@ export async function zeichneEinstellungen($: EngineInterface, e: RenderInput<'P
       ) : (
         abschnitt('einst-sperren', 'sperren', W.einstellungen.sperren, 'sperren-raster', sperren)
       )}
+      {!hoch && (await zeichneFelder($, e, lokal, vonHand, listen, breite))}
       {eintragen}
     </Box>
   )

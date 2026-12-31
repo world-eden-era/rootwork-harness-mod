@@ -4,6 +4,8 @@
 import { spawn } from "node:child_process";
 import path from "node:path";
 import { HARNESS_FIELDS } from "../lib/defaults.mjs";
+import { harnessFelder } from "../lib/felder.mjs";
+import { readOwn } from "../lib/settings.mjs";
 import { done, HarnessError } from "../lib/result.mjs";
 
 const load = (folder, file) => import(new URL(`../${folder}/${file}`, import.meta.url).href);
@@ -98,6 +100,7 @@ export async function local(ctx, parts = PARTS) {
     ...read.filter((entry) => entry.error && !missing(entry.error)).map((entry) => `${entry.name} ließ sich nicht lesen: ${entry.error.message}`),
   ];
   const settings = ctx.settings;
+  const eigen = ctx.harness ? readOwn(ctx.harness) : {};
   const own = got.sitzungen?.eigene ?? null;
   const others = (got.sitzungen?.alle ?? []).map(sessionRow).filter((row) => row.id !== ctx.session);
   const mine = ctx.session ? [{ id: ctx.session, name: "Diese Sitzung", projekt: ctx.project, agententyp: own?.typ ?? own?.agententyp ?? got.sitzungen?.rolle ?? "orchestrator" }] : [];
@@ -106,6 +109,8 @@ export async function local(ctx, parts = PARTS) {
     sitzung: ctx.session,
     werte: settings,
     grenzen: LIMITS,
+    // Jede Einstellung für alle Profile mit Art, Erklärsatz, Wert und dem mitgelieferten Wert.
+    felder: harnessFelder(settings, eigen),
     profile: got.profile?.profile ?? [],
     zugaenge: got.profile?.zugaenge ?? [],
     nichtWaehlbar: got.profile?.nichtWaehlbar ?? [],

@@ -128,7 +128,7 @@ export function einstellen($: EngineInterface, stelle: Stelle, feld: string, wer
 }
 
 /** Eine Einstellung ohne Ebene: Sie gilt für alle Profile. */
-export function einstellenHarness($: EngineInterface, feld: string, wert: string): Promise<Antwort> {
+export function einstellenHarness($: EngineInterface, feld: string, wert: string | null): Promise<Antwort> {
   return einstellen($, { ebene: 'profil', projekt: '', sitzung: '' }, feld, wert)
 }
 
