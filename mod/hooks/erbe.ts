@@ -2,7 +2,7 @@
 // Funktionen ohne `$`, dieselbe Rechnung wie im Kern (core/lib/settings.mjs, `effective` und `effectiveAgent`; tests/window-erbe.test.mjs schickt dieselben Fälle durch beide): ein Wert, der
 // auf einer Ebene leer ist, kommt von der Ebene darüber. Eine Sitzung erbt von ihrem Projekt, dieses vom Profil, das am Ziel gilt; gilt keines, ist die oberste Ebene `werte.harness`.
 // Geschrieben wird nie hier, sondern mit `harness einstellung setzen`.
-import type { AgentenWahl, Agententyp, Aufwand, Ebene, Ebenenwerte, Lokal, Profil, Schwere, Wahl } from '../types'
+import type { AgentenWahl, Agententyp, Aufwand, Ebene, Ebenenwerte, Lokal, Profil, Schwere, Wahl, Weg } from '../types'
 
 /** Das Ziel einer Einstellung: die Ebene, dazu das Projekt, die Sitzung oder das Profil, falls die Ebene sie braucht; '': es gibt keines. */
 export type Ziel = { ebene: Ebene; projekt: string; sitzung: string; profil?: string }
@@ -24,6 +24,7 @@ export const leereEbene = (): Ebenenwerte => ({
   liveStellen: null,
   datenbankNetz: null,
   geldZugaenge: null,
+  modelRouter: null,
   agenten: Object.fromEntries(['orchestrator', 'planer', 'bauer', 'pruefer', 'tester'].map(t => [t, { modell: null, aufwand: null } as AgentenWahl])) as Ebenenwerte['agenten'],
 })
 
@@ -106,6 +107,9 @@ export function vonOben<T>(lokal: Lokal, ziel: Ziel, lies: (e: Ebenenwerte) => T
     lies,
   )
 }
+
+/** Der mitgelieferte Wert des Model Routers für einen Arbeitsweg: an auf den Wegen von super-board (core/lib/settings.mjs, `routerOn`). */
+export const routerMitgeliefert = (weg: Weg | null): boolean => weg === 'erweitert' || weg === 'software'
 
 /** Modell und Aufwand eines Agententyps, je Feld einzeln geerbt. Eine Schwere gibt es nur beim Bauer: Sein Modell dafür geht vor, sonst gilt sein gewöhnliches. */
 export function geltendAgent(lokal: Lokal, ziel: Ziel, typ: Agententyp, schwere: Schwere | null = null): { modell: Geltend<string>; aufwand: Geltend<Aufwand> } {

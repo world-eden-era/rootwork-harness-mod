@@ -2,7 +2,7 @@
 // Vererbung wie im Fenster (mod/hooks/erbe.ts): Sitzung, dann Projekt, dann das Zugangs-Profil; leer (null) heißt von oben. Die Werte eines Profils stehen an ihm unter `werte`; gilt kein Profil,
 // ist `harness` die oberste Ebene. Unbekannte Felder bleiben erhalten; eine kaputte Datei wird nie überschrieben.
 import path from "node:path";
-import { AGENT_NAMES, defaults, emptyLevel, HARNESS_FIELDS, LEVEL_FIELDS, RELEASE_SWITCHES, SETTINGS_VERSION, TYPES } from "./defaults.mjs";
+import { AGENT_NAMES, BOARD_WAYS, defaults, emptyLevel, HARNESS_FIELDS, LEVEL_FIELDS, RELEASE_SWITCHES, SETTINGS_VERSION, TYPES } from "./defaults.mjs";
 import { readJson, writeJson } from "./files.mjs";
 import { withLock } from "./lock.mjs";
 import { HarnessError } from "./result.mjs";
@@ -103,7 +103,10 @@ export function placeWords({ ebene, id, name }, session = null) {
   return "für alle Profile";
 }
 
-/** Modell und Aufwand eines Agententyps, je Feld einzeln geerbt. `schwere` („leicht“ oder „schwer“) gilt nur beim Bauer: Er bekommt sein Modell nach der Schwere der Karte. */
+/** Ob der Model Router gilt: was Sitzung, Projekt oder Profil gestellt haben, sonst der mitgelieferte Wert des Arbeitswegs – an auf den Wegen von super-board, sonst aus. */
+export const routerOn = (settings, target, weg) => effective(settings, target, "modelRouter").wert ?? BOARD_WAYS.includes(weg);
+
+/** Modell und Aufwand eines Agententyps, je Feld einzeln geerbt. `schwere` („leicht“ oder „schwer“) gilt nur beim Bauer: Er bekommt sein Modell nach der Schwere der Karte; wer sie mitgibt, hat den Model Router gefragt (models/router.mjs). */
 export const effectiveAgent = (settings, target, type, schwere = null) => ({
   modell: (type === "bauer" && schwere ? effective(settings, target, `agenten.bauer.${schwere}`).wert : null) ?? effective(settings, target, `agenten.${type}.modell`).wert,
   aufwand: effective(settings, target, `agenten.${type}.aufwand`).wert,

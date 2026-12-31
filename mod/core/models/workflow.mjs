@@ -7,6 +7,7 @@ import { isFile, readText } from "../lib/files.mjs";
 import { PLUGIN_NAME, projectDir, projectOf } from "../lib/root.mjs";
 import { choiceFor } from "./catalog.mjs";
 import { switchHint } from "./pre-tool.mjs";
+import { router } from "./router.mjs";
 import { CLUES, GENERAL } from "./types.mjs";
 
 const MARK = "/* rootwork-harness: Modell und Aufwand je Agententyp */ return await (async (agent) => {";
@@ -39,18 +40,25 @@ function dress(agent, plan) {
     const text = String(prompt ?? "");
     const [, lane, card] = (plan.board && /^(classify|preflight|build|qa|review):#(\d+)/u.exec(options.label ?? "")) || [];
     const role = { build: "bauer", qa: "tester", review: "pruefer" }[lane];
-    const start = (more) => {
+    const start = (more, note = "") => {
       // Die erste Zeile liest sessions/alive.mjs aus dem Protokoll des Agenten.
       const folder = lane ? `${role ? `Karte #${card}, Rolle ${role}.\n` : ""}` + `Ordner des Projekts: ${plan.folder} (dort liegen .claude/ und das Git; wechsle vor dem ersten Befehl dorthin).\n` : "";
       // Die Vorprüfung sieht mehrere Karten auf einmal; ihr Zusatz nennt, für welche er gilt.
       const plain = lane === "preflight" ? [...options.label.matchAll(/#(\d+)/gu)].map((found) => found[1]).filter((number) => plan.extra[number]?.vorpruefung) : [];
       const extra = plain.length ? `Die Karten ${plain.map((number) => `#${number}`).join(", ")} ${plan.extra[plain[0]].vorpruefung}` : plan.extra[card]?.[role] ?? "";
-      return agent(folder || extra ? `${folder}${text}${extra ? `\n\n${extra}` : ""}` : prompt, { ...options, ...more });
+      const after = [extra, note].filter(Boolean).join("\n\n");
+      return agent(folder || after ? `${folder}${text}${after ? `\n\n${after}` : ""}` : prompt, { ...options, ...more });
     };
     const kind = options.agentType ?? "";
     const own = kind.startsWith(`${plan.plugin}:`) ? kind.slice(plan.plugin.length + 1) : null;
     if (kind && !plan.general.includes(kind) && !plan.values?.[own]) return start({});
-    if (lane === "classify") return start({}).then((found) => { weight[card] = found?.complexity; return found; });
+    if (lane === "classify") {
+      if (plan.router) return start({}).then((found) => { weight[card] = found?.complexity; return found; });
+      // Model Router aus: Der Helfer läuft weiter, denn er setzt auch fehlende Art-Etiketten und darf den Lauf anhalten. Nach der Schwere wird er nicht gefragt, und eine genannte verfällt.
+      const { complexity, ...properties } = options.schema?.properties ?? {};
+      const schema = options.schema && { ...options.schema, properties, required: (options.schema.required ?? []).filter((name) => name !== "complexity") };
+      return start(schema ? { schema } : {}, "Die Schwere der Karte stufst du nicht ein: Der Model Router ist aus.").then((found) => found && { ...found, complexity: undefined });
+    }
     if (lane === "preflight") return start({});
     const line = /^[ \t>*-]*Agententyp:[ \t*]*(\p{L}+)[ \t*]*(?:\(([^)\n]*)\))?/imu.exec(text);
     const said = own ?? role ?? plan.names[line?.[1].toLowerCase()];
@@ -70,14 +78,14 @@ export function wrap(script, plan) {
   return `${plain.slice(0, end)}; ${MARK}${plain.slice(end).replace(/^[ \t]*;[ \t]?/u, "")}${END}((${dress.toString()})(agent, ${JSON.stringify(plan)}))\n`;
 }
 
-/** Modell und Aufwand je Agententyp. Ein Ablauf kann kein lokales Modell benutzen; dann springt Claude ein. */
-function valuesFor(ctx, projekt) {
+/** Modell und Aufwand je Agententyp, mit Model Router dazu das Modell des Bauers nach Schwere. Ein Ablauf kann kein lokales Modell benutzen; dann springt Claude ein. */
+function valuesFor(ctx, projekt, routed) {
   const value = (type, schwere) => { const { model, effort } = choiceFor(ctx, type, { projekt, schwere }); return { model, effort }; };
-  return { ...Object.fromEntries(TYPES.map((type) => [type, value(type)])), leicht: value("bauer", "leicht"), schwer: value("bauer", "schwer") };
+  return { ...Object.fromEntries(TYPES.map((type) => [type, value(type)])), ...(routed ? { leicht: value("bauer", "leicht"), schwer: value("bauer", "schwer") } : {}) };
 }
 
 const told = ({ bauer, leicht, schwer, ...others }) => [
-  `Bauer ${bauer.model} mit Aufwand ${bauer.effort} (leichte Karten ${leicht.model}, schwere ${schwer.model})`,
+  `Bauer ${bauer.model} mit Aufwand ${bauer.effort}${leicht ? ` (Model Router an: leichte Karten ${leicht.model}, schwere ${schwer.model})` : ""}`,
   ...["planer", "tester", "pruefer"].map((type) => `${AGENT_NAMES[type]} ${others[type].model} mit Aufwand ${others[type].effort}`),
 ].join(", ");
 
@@ -108,9 +116,10 @@ export async function handle(input, ctx, { check = null } = {}) {
   if (launch?.block) return { block: launch.block };
   if (off && !board) return null;
 
-  const values = off ? null : valuesFor(ctx, projekt);
+  const routed = router(ctx, { projekt, board }).an;
+  const values = off ? null : valuesFor(ctx, projekt, routed);
   const names = Object.fromEntries(TYPES.flatMap((type) => [[type, type], [AGENT_NAMES[type].toLowerCase(), type]]));
-  const next = wrap(found.text, { plugin: PLUGIN_NAME, general: GENERAL, clues: CLUES, names, values, board, folder: root.replaceAll("\\", "/"), extra: launch?.extra ?? {} });
+  const next = wrap(found.text, { plugin: PLUGIN_NAME, general: GENERAL, clues: CLUES, names, values, router: routed, board, folder: root.replaceAll("\\", "/"), extra: launch?.extra ?? {} });
   if (!next || next.length > LIMIT) return { hint: "Der Harness kann in diesem Ablauf keine Modelle einsetzen, weil das Skript anders aufgebaut oder zu lang ist; seine Agenten laufen mit den Werten dieser Sitzung." };
   const { scriptPath, name, ...rest } = given;
   const hints = [...(launch?.hints ?? []), ...(values ? [`In diesem Ablauf gelten die eingestellten Werte: ${told(values)}. Will der Mensch für diese Sitzung andere, stellst du sie vorher um, zum Beispiel: ${switchHint(ctx, "pruefer", "opus")}`] : [])];

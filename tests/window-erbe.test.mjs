@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { RELEASE_SWITCHES, TYPES } from "../mod/core/lib/defaults.mjs";
-import { effective, effectiveAgent, withDefaults } from "../mod/core/lib/settings.mjs";
+import { effective, effectiveAgent, routerOn, withDefaults } from "../mod/core/lib/settings.mjs";
 import * as store from "../mod/core/sessions/store.mjs";
 import { makeHarness } from "./helpers.mjs";
 
@@ -11,17 +11,17 @@ import { makeHarness } from "./helpers.mjs";
 const skip = process.features.typescript ? false : "Dieses Node liest kein TypeScript.";
 const fenster = skip ? null : await import("../mod/hooks/erbe.ts");
 
-const FIELDS = ["arbeitsweg", "profil", "ready", "readyAus", "zweigeHochladen", "kartenInRootwork", ...RELEASE_SWITCHES];
+const FIELDS = ["arbeitsweg", "profil", "ready", "readyAus", "zweigeHochladen", "kartenInRootwork", ...RELEASE_SWITCHES, "modelRouter"];
 const SETTINGS = {
   version: 3,
   harness: { arbeitsweg: "erweitert", profil: "privat", ready: "person" },
   // Jedes Profil mit eigenen Werten: Wer aus dem falschen liest, fällt auf.
   profile: [
-    { id: "privat", name: "Privat", dienste: {}, werte: { arbeitsweg: "einfach", liveStellen: true, agenten: { bauer: { leicht: "claude-sonnet" } } } },
+    { id: "privat", name: "Privat", dienste: {}, werte: { arbeitsweg: "einfach", liveStellen: true, modelRouter: true, agenten: { bauer: { leicht: "claude-sonnet" } } } },
     { id: "firma", name: "Firma", dienste: {}, werte: { arbeitsweg: "erweitert", ready: "person", zweigeHochladen: true, nachMain: true, datenbankNetz: true, agenten: { orchestrator: { aufwand: "low" }, bauer: { modell: "claude-haiku", schwer: "claude-opus" }, tester: { modell: "claude-sonnet" } } } },
   ],
   projekte: {
-    alpha: { arbeitsweg: "software", profil: "firma", ready: "jeder", readyAus: ["Backlog"], nachMain: false, agenten: { bauer: { modell: "claude-opus", leicht: "claude-haiku" }, pruefer: { modell: "claude-opus" } } },
+    alpha: { arbeitsweg: "software", profil: "firma", modelRouter: false, ready: "jeder", readyAus: ["Backlog"], nachMain: false, agenten: { bauer: { modell: "claude-opus", leicht: "claude-haiku" }, pruefer: { modell: "claude-opus" } } },
     beta: { zweigeHochladen: true, kartenInRootwork: true, geldZugaenge: true, agenten: { bauer: { aufwand: "low", schwer: "claude-haiku" } } },
   },
   sitzungen: {
@@ -122,4 +122,9 @@ test("Das Fenster hält ein Profil für dieselben Sitzungen fest wie der Befehl:
   hook({ hook_event_name: "SessionEnd", session_id: "laeuft" });
   assert.deepEqual(places(), []);
   assert.equal(cli(["profil", "loeschen", "privat"]).ok, true);
+});
+
+test("Der mitgelieferte Wert des Model Routers ist im Fenster derselbe wie im Kern", { skip }, () => {
+  const settings = withDefaults({});
+  for (const weg of ["direkt", "einfach", "erweitert", "software", null]) assert.equal(fenster.routerMitgeliefert(weg), routerOn(settings, {}, weg), String(weg));
 });

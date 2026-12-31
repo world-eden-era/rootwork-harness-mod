@@ -83,6 +83,48 @@ test("super-board: Bauer nach Schwere der Karte, Tester und Prüfer mit ihren We
   assert.equal(fs.readFileSync(file, "utf8"), original);
 });
 
+test("Model Router aus: super-board stuft keine Schwere ein, und jeder Bauer läuft mit dem eingestellten Modell", async (t) => {
+  const h = makeHarness(t);
+  const dir = makeRepo(path.join(h.harness, "user-projects", "alpha"));
+  write(path.join(dir, ".claude", "workflows", "super-board-wave.js"), fs.readFileSync(path.join(repo, "tests", "fixtures", "super-board-3.3.0", "super-board-wave.js"), "utf8"));
+  const { readSettings, setField } = await import("../mod/core/lib/settings.mjs");
+  const { handle } = await import("../mod/core/models/workflow.mjs");
+  await setField(h.harness, { ebene: "sitzung", id: "s-1", feld: "modelRouter", wert: false });
+  const cards = [1, 2].map((number) => ({ number, status: "Ready", title: `Karte ${number}`, lane: "build", labels: [] }));
+  const args = { configPath: ".claude/super-board/configs/alpha.json", cards };
+  const answer = await handle({ tool_name: "Workflow", tool_input: { scriptPath: ".claude/workflows/super-board-wave.js", args } },
+    { harness: h.harness, cwd: dir, env: h.env, settings: readSettings(h.harness), session: "s-1", project: "alpha", pluginRoot: h.plugin }, { check: async () => ({ extra: {} }) });
+  assert.doesNotMatch(answer.hint, /leichte Karten|Model Router/u);
+  const asked = [];
+  const { agenten } = await play(answer.updatedInput.script, { args, answer: (options) => {
+    const { label } = options;
+    if (label.startsWith("preflight")) return { verdicts: cards.map((card) => ({ number: card.number, verdict: "proceed", detail: "" })) };
+    if (label.startsWith("classify")) { asked.push(options.schema); return { kind: "feature", status: "ok", complexity: "high" }; }
+    return { status: "advanced", column: "QA", detail: "ok" };
+  } });
+  assert.deepEqual(asked.map((schema) => [Object.keys(schema.properties), schema.required]), [[["kind", "status"], ["kind"]], [["kind", "status"], ["kind"]]]);
+  assert.ok(agenten.filter((entry) => entry.label.startsWith("classify")).every((entry) => /Die Schwere der Karte stufst du nicht ein/u.test(entry.prompt)));
+  assert.deepEqual(agenten.filter((entry) => entry.label.startsWith("build")).map(values), Array(2).fill({ model: "sonnet", effort: "xhigh", agentType: "rootwork-harness:bauer" }));
+});
+
+test("Ein eigener Ablauf: „Bauer (schwer)“ zählt nur mit Model Router; ein Lauf von super-board hat ihn auch auf dem einfachen Weg", async (t) => {
+  const h = makeHarness(t, { settings: { version: 3, harness: { arbeitsweg: "einfach" } } });
+  h.hook({ hook_event_name: "SessionStart" });
+  const script = `${META}return agent('Agententyp: Bauer (schwer)\\nBaue X.')\n`;
+  const model = async () => (await play(wrapped(h, { script }).script)).agenten[0].model;
+  assert.equal(await model(), "sonnet", "auf dem einfachen Weg ohne Wahl aus");
+  assert.equal(h.cli(["einstellung", "setzen", "--feld", "modelRouter", "--wert", "an", "--sitzung", "s-1"]).ok, true);
+  assert.equal(await model(), "opus");
+  h.cli(["einstellung", "setzen", "--feld", "modelRouter", "--von-oben", "--sitzung", "s-1"]);
+  const board = `export const meta = { name: 'super-board-wave', description: 'x' }\nreturn agent('Stufe ein.', { label: 'classify:#1', schema: { properties: { kind: {}, complexity: {} }, required: ['kind', 'complexity'] } })\n`;
+  const { handle } = await import("../mod/core/models/workflow.mjs");
+  const { readSettings } = await import("../mod/core/lib/settings.mjs");
+  const answer = await handle({ tool_name: "Workflow", tool_input: { script: board } },
+    { harness: h.harness, cwd: h.harness, env: h.env, settings: readSettings(h.harness), session: "s-1", project: null, pluginRoot: h.plugin }, { check: async () => ({ extra: {} }) });
+  const { agenten } = await play(answer.updatedInput.script);
+  assert.deepEqual(Object.keys(agenten[0].schema.properties), ["kind", "complexity"]);
+});
+
 test("Eine spätere Wahl gilt beim nächsten Lauf, ohne super-board neu einzurichten", async (t) => {
   const h = makeHarness(t);
   h.hook({ hook_event_name: "SessionStart" });

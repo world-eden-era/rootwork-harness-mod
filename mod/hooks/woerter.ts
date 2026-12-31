@@ -203,6 +203,10 @@ export const W = {
       alle: 'Der Harness setzt das Modell ihres Sitzungstyps auch in Sitzungen ein, die du selbst öffnest; auf dem einfachen und dem direkten Weg ist das der Orchestrator.',
       aus: 'Der Harness setzt keines dieser Modelle ein; überall gilt die Wahl in Claude.',
     } satisfies Record<ModellEinsetzen, string>,
+    router: 'Model Router',
+    routerSatz:
+      'An: Die Schwere der Karte bestimmt das Modell des Bauers – für leichte und schwere Karten die beiden Felder darunter, für mittlere sein Modell. Aus: Nichts wird eingestuft, es gilt sein Modell. Der Aufwand kommt immer aus der Einstellung. Ohne eigene Wahl an auf dem erweiterten und dem Software-Weg, aus auf dem einfachen und dem direkten.',
+    routerMitgeliefert: (wert: string, weg: string): string => `mitgeliefert: ${wert} (${weg})`,
     modellSchwere: { leicht: 'Modell für leichte Karten', schwer: 'Modell für schwere Karten' },
     sperren: 'Sperren',
     modell: 'Modell',

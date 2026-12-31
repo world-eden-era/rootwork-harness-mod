@@ -32,6 +32,7 @@ export const emptyLevel = () => ({
   zweigeHochladen: null,
   kartenInRootwork: null,
   ...Object.fromEntries(RELEASE_SWITCHES.map((name) => [name, null])),
+  modelRouter: null,
   agenten: Object.fromEntries(TYPES.map((type) => [type, { modell: null, aufwand: null, ...(type === "bauer" ? { leicht: null, schwer: null } : {}) }])),
 });
 
@@ -46,6 +47,8 @@ export const defaults = () => ({
     zweigeHochladen: false,
     kartenInRootwork: false,
     ...Object.fromEntries(RELEASE_SWITCHES.map((name) => [name, false])),
+    // Ohne Wahl gilt der Wert des Arbeitswegs (lib/settings.mjs, routerOn).
+    modelRouter: null,
     agenten: {
       orchestrator: { modell: "claude-opus", aufwand: "medium" },
       planer: { modell: "claude-opus", aufwand: "medium" },
@@ -116,6 +119,7 @@ export const LEVEL_FIELDS = {
   liveStellen: { art: "jaNein", person: true, text: "Live stellen: eine Seite live stellen, ein Paket oder ein Release veröffentlichen. An heißt ohne Rückfrage, aus heißt nur mit deinem Ja." },
   datenbankNetz: { art: "jaNein", person: true, text: "Datenbank im Netz ändern. An heißt ohne Rückfrage, aus heißt nur mit deinem Ja." },
   geldZugaenge: { art: "jaNein", person: true, text: "Kaufen. An heißt ohne Rückfrage, aus heißt nur mit deinem Ja." },
+  modelRouter: { art: "jaNein", person: true, text: "Model Router: An bestimmt die Schwere der Karte das Modell des Bauers, aus gilt sein eingestelltes Modell; der Aufwand kommt immer aus der Einstellung. Ohne eigene Wahl ist er auf dem erweiterten und dem Software-Weg an, sonst aus." },
   "agenten.<typ>.modell": { art: "modell", text: "Das Modell dieses Agententyps." },
   "agenten.<typ>.aufwand": { werte: EFFORTS, text: "Der Aufwand dieses Agententyps." },
   "agenten.bauer.leicht": { art: "modell", text: "Das Modell des Bauers für leichte Karten." },

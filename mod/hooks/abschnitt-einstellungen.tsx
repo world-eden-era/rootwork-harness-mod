@@ -12,7 +12,7 @@ import type { EngineInterface, RenderChildren, RenderInput } from 'claude-code'
 import type { Agententyp, Aufwand, Ebene, FreigabeName, Lokal, ModellEinsetzen, Ready, Schwere, Sitzung, Spalte, SperrenName, Stufe, Wahl, Weg } from '../types'
 import { zeichneEintragen } from './abschnitt-projekt'
 import { fensterBreite, imAbschnitt, imFeld } from './breite'
-import { type Geltend, type Ziel, boardProjekt, eigene, geltend, geltendAgent, profilAm, projektDerSitzung, softwareWeg, vonOben, zielDerWahl } from './erbe'
+import { type Geltend, type Ziel, boardProjekt, eigene, geltend, geltendAgent, profilAm, projektDerSitzung, routerMitgeliefert, softwareWeg, vonOben, zielDerWahl } from './erbe'
 import { aendern, anmelden, einstellen, einstellenHarness, neuLaden, pruefeBoard } from './harness'
 import { andereSitzung, modellTyp } from './modell'
 import { langeListen } from './lange-listen'
@@ -430,6 +430,36 @@ export async function zeichneEinstellungen($: EngineInterface, e: RenderInput<'P
       {W.einstellungen.giltClaude}
     </Text>
   )
+  // Der Model Router steht beim Bauer. Ohne Wahl auf einer Ebene gilt der mitgelieferte Wert des Weges, der am Ziel eingestellt ist; er wird als mitgeliefert angezeigt.
+  const routerEigen = hier.modelRouter ?? null
+  const routerGilt = geltend<boolean>(lokal, ziel, x => x.modelRouter)
+  const routerOben = vonOben<boolean>(lokal, ziel, x => x.modelRouter)
+  const routerWeg = geltend<Weg>(lokal, ziel, x => x.arbeitsweg).wert
+  const anOderAus = (wert: boolean): string => (wert ? W.board.an : W.board.aus)
+  const mitgeliefert = W.einstellungen.routerMitgeliefert(anOderAus(routerMitgeliefert(routerWeg)), routerWeg === null ? W.einstellungen.keinWert : W.weg[routerWeg])
+  const routerFeld = () => [
+    auswahl(
+      'bauer-router-wahl',
+      W.einstellungen.router,
+      [
+        { value: ERBT, label: routerOben.wert === null ? mitgeliefert : W.einstellungen.erbtVon(anOderAus(routerOben.wert)) },
+        { value: 'an', label: W.board.an },
+        { value: 'aus', label: W.board.aus },
+      ],
+      routerEigen === null ? ERBT : jaNein(routerEigen),
+      wert => einstellen($, ziel, 'modelRouter', wert === ERBT ? null : wert),
+    ),
+    <Text key="bauer-router-satz" {...klein} wrap="wrap">
+      {W.einstellungen.routerSatz}
+    </Text>,
+    routerGilt.wert === null ? (
+      <Text key="bauer-router-gilt" {...klein} wrap="wrap">
+        {mitgeliefert}
+      </Text>
+    ) : (
+      zeileGilt(anOderAus(routerGilt.wert), routerGilt)
+    ),
+  ]
   const typen: RasterEintrag[] = AGENTEN.map(typ => {
     const g = geltendAgent(lokal, ziel, typ)
     const obenModell = vonOben<string>(lokal, ziel, x => x.agenten[typ].modell)
@@ -457,6 +487,7 @@ export async function zeichneEinstellungen($: EngineInterface, e: RenderInput<'P
       <Text weight={SCHRIFT.name}>{W.agent[typ]}</Text>,
       modellWahl('modell', W.einstellungen.modell, eigenesModell, obenModell.wert),
       typ === selbst && eigenesModell == null ? zeileSelbst : zeileGilt(modellName(g.modell.wert), g.modell),
+      ...(typ === 'bauer' ? routerFeld() : []),
       ...(typ === 'bauer'
         ? SCHWEREN.flatMap(schwere => {
             const gilt = geltendAgent(lokal, ziel, typ, schwere).modell

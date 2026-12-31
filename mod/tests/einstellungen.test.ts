@@ -129,6 +129,31 @@ test('Einstellungen: die vier Freigaben stehen auf jeder Ebene; wer eine anschal
   await ui.unmount()
 })
 
+test('Einstellungen: der Model Router steht beim Bauer, auf jeder Ebene; ohne Wahl zeigt er den mitgelieferten Wert des Weges', async ($, on) => {
+  const w = await starte($, on)
+  const ui = await oeffne($, w)
+  await zuReiter(ui, 'einstellungen')
+  expect(await text(ui)).toContain(W.einstellungen.routerSatz)
+  expect(await text(ui)).toContain(W.einstellungen.routerMitgeliefert(W.board.an, W.weg.erweitert))
+  await ui.select({ key: 'bauer-router-wahl', value: 'aus' })
+  await ui.press({ key: 'ebene-projekt' })
+  // Das Projekt steht auf dem einfachen Weg.
+  expect(await text(ui)).toContain(W.einstellungen.routerMitgeliefert(W.board.aus, W.weg.einfach))
+  await ui.select({ key: 'bauer-router-wahl', value: 'an' })
+  await ui.press({ key: 'ebene-sitzung' })
+  await ui.select({ key: 'bauer-router-wahl', value: 'an' })
+  await ui.select({ key: 'bauer-router-wahl', value: '__erbt__' })
+  expect(befehle(w.log)).toEqual(
+    [
+      'einstellung setzen --feld modelRouter --wert aus --ebene profil --profil privat',
+      'einstellung setzen --feld modelRouter --wert an --ebene projekt --projekt rootwork-harness-mod',
+      `einstellung setzen --feld modelRouter --wert an --ebene sitzung --sitzung ${SITZUNG}`,
+      `einstellung setzen --feld modelRouter --von-oben --ebene sitzung --sitzung ${SITZUNG}`,
+    ].map(mit),
+  )
+  await ui.unmount()
+})
+
 test('Einstellungen: eine wartende Freigabe steht nur beim Profil, für das sie gewählt wurde', async ($, on) => {
   const w = await starte($, on)
   const ui = await oeffne($, w)

@@ -1,12 +1,13 @@
 // Die Regeltexte liegen neben diesem Modul: block.md (bei jeder Nachricht und für jeden Agenten), checkers.md (Tester und Prüfer auf den Wegen von super-board) und readers.md (Agenten, die nur lesen).
 // Je Regel eine Zeile mit „- “. Der Text einer Rolle hat genau eine Quelle: für die Agententypen ihre Datei in mod/agents, für die Sitzung des Menschen sitzung.md.
-// Wann gefragt wird, sagen die Schalter: workRules setzt sie bei jeder Nachricht in block.md ein, filled an die Stelle von SWITCH_SENTENCE in den übrigen Texten, die der Harness ausgibt.
+// Wann gefragt wird, sagen die Schalter: workRules setzt sie bei jeder Nachricht in block.md ein (dazu den Satz zum Model Router), filled an die Stelle von SWITCH_SENTENCE in den übrigen Texten, die der Harness ausgibt.
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { BOARD_WAYS, ROLE_NAMES } from "../lib/defaults.mjs";
 import { readText } from "../lib/files.mjs";
 import { pluginRoot } from "../lib/root.mjs";
 import { effective, value } from "../lib/settings.mjs";
+import { router } from "../models/router.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 export const ruleCount = (text) => text.split(/\r?\n/u).filter((line) => line.startsWith("- ")).length;
@@ -23,6 +24,12 @@ export const SWITCH_SENTENCE = "Bei Hauptzweig, Live stellen, Datenbank im Netz 
 // Je Schalter: wie die Sache heißt, solange gefragt wird, und wie, wenn er an ist.
 const SWITCHES = [["geldZugaenge", "Geld", "Kaufen"], ["nachMain", "Hochladen auf main", "Hochladen auf main"], ["liveStellen", "Veröffentlichen", "Live stellen und Veröffentlichen"], ["datenbankNetz", "Datenbank im Netz", "Datenbank im Netz"]];
 const switched = (ctx) => SWITCHES.map(([feld, asked, free]) => ({ an: effective(ctx.settings, { sitzung: ctx.session, projekt: ctx.project }, feld).wert === true, asked, free }));
+/** Ohne super-board stuft niemand ein: Ist der Model Router an, tut es die Sitzung, die den Bauer startet. */
+export const ROUTER_SENTENCE = "Der Model Router ist an: Startest du einen Bauer, schreib „Agententyp: Bauer (leicht)“ oder „(schwer)“ in den Auftrag, bei mittlerer Schwere ohne Zusatz, und die Stufe mit Grund als Notiz an die Karte.";
+const routerWords = (ctx) => {
+  const { an, weg } = router(ctx);
+  return an && !BOARD_WAYS.includes(weg) ? ` ${ROUTER_SENTENCE}` : "";
+};
 const freeWords = (names) => (names.length ? `Eingestellt, also immer ohne Rückfrage: ${names.join(", ")}.` : "");
 
 /** Die Regeln für die Arbeit, wie sie hier gerade gelten. Löschen auf GitHub folgt seiner eigenen Einstellung; nur „aus“ nimmt die Rückfrage weg. */
@@ -31,7 +38,7 @@ export function workRules(ctx) {
   const deletes = value(ctx.settings, "sperren.loeschschutz") === "aus";
   const asked = [money.an ? null : money.asked, "Zugängen", ...rest.filter(({ an }) => !an).map((row) => row.asked), deletes ? null : "Löschen auf GitHub"];
   const free = [...[money, ...rest].filter(({ an }) => an).map((row) => row.free), ...(deletes ? ["Löschen auf GitHub"] : [])];
-  return rules("block.md").replace("{fragen}", asked.filter(Boolean).join(", ")).replace("{frei}", free.length ? ` ${freeWords(free)}` : "");
+  return rules("block.md").replace("{fragen}", asked.filter(Boolean).join(", ")).replace("{frei}", free.length ? ` ${freeWords(free)}` : "").replace("{router}", () => routerWords(ctx));
 }
 
 /** Ein fester Text, in dem statt des Satzes zu den Schaltern steht, was hier gerade gilt. */

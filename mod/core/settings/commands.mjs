@@ -37,6 +37,9 @@ async function prepare(ctx, settings, { feld, ebene, id }, weg) {
 }
 export const inWords = (wert) => (wert === null || wert === undefined ? "leer" : Array.isArray(wert) ? wert.map((entry) => (typeof entry === "string" ? entry : entry.name ?? JSON.stringify(entry))).join(", ") || "leer" : typeof wert === "boolean" ? (wert ? "an" : "aus") : typeof wert === "object" ? JSON.stringify(wert) : String(wert));
 
+/** Der Wert eines Feldes in Worten; beim Model Router heißt „leer“, dass der Arbeitsweg entscheidet. */
+const wordsFor = (feld, wert) => (feld === "modelRouter" && wert === null ? "nicht gewählt, also an auf dem erweiterten und dem Software-Weg und sonst aus" : inWords(wert));
+
 /** Alle Einstellungen, die es je Ebene gibt, mit dem Wert, der für dieses Ziel gilt, und der Ebene, von der er kommt. */
 export function levelRows(settings, target) {
   const names = Object.keys(LEVEL_FIELDS).flatMap((name) => (name.includes("<typ>") ? Object.keys(AGENT_NAMES).map((type) => name.replace("<typ>", type)) : [name]));
@@ -57,7 +60,7 @@ export const commands = {
       // Das Etikett an der Karte, an der die Sitzung arbeitet, geht der Einstellung vor, außer sie steht selbst auf „Direkt“.
       const card = typeof args.projekt === "string" || !target.sitzung ? null : ownCard(read(ctx.harness, target.sitzung));
       const label = (row) => (row.feld === "arbeitsweg" && card?.weg && card.weg !== row.wert && !(row.wert === "direkt" && row.ebene === "sitzung") ? `. An Karte ${card.nummer} gilt aber: ${WAY_NAMES[card.weg]} (Etikett)` : "");
-      const line = (row) => `${row.feld}: ${inWords(row.wert)}${row.ebene ? ` (eingestellt ${placeWords(row, ctx.session)})` : ""}${label(row)}`;
+      const line = (row) => `${row.feld}: ${wordsFor(row.feld, row.wert)}${row.ebene ? ` (eingestellt ${placeWords(row, ctx.session)})` : ""}${label(row)}`;
       return { ...done(rows.length === 1 ? line(rows[0]) : `${rows.length} Einstellungen gelten.`, { einstellungen: rows }), text: rows.length === 1 ? undefined : rows.map(line).join("\n") };
     },
   },
@@ -82,7 +85,7 @@ export const commands = {
       const settings = await setField(ctx.harness, { ebene, id, feld, wert: reset ? null : args.wert });
       const now = HARNESS_FIELDS[feld] ? { ...own, wert: value(settings, feld) } : effective(settings, ebene === "sitzung" ? { sitzung: id, projekt: projectOfSession(ctx, id) } : ebene === "projekt" ? { projekt: id } : { profil: own.id }, feld);
       const mine = ctx.env.CLAUDE_CODE_SESSION_ID ?? null;
-      const what = reset && ebene !== "profil" ? `kommt jetzt von oben. Es gilt ${inWords(now.wert)}${now.ebene ? ` (eingestellt ${placeWords(now, mine)})` : ""}` : `ist jetzt ${inWords(now.wert)}`;
+      const what = reset && ebene !== "profil" ? `kommt jetzt von oben. Es gilt ${wordsFor(feld, now.wert)}${now.ebene ? ` (eingestellt ${placeWords(now, mine)})` : ""}` : `ist jetzt ${wordsFor(feld, now.wert)}`;
       return done(`Gespeichert ${placeWords(own, mine)}: ${feld} ${what}.${await prepare(ctx, settings, { feld, ebene, id }, now.wert)}`, { feld, ...own, ...now });
     },
   },

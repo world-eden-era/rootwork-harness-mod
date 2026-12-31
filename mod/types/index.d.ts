@@ -116,6 +116,8 @@ export type Ebenenwerte = {
   liveStellen: boolean | null
   datenbankNetz: boolean | null
   geldZugaenge: boolean | null
+  /** Model Router; null: je Arbeitsweg mitgeliefert. */
+  modelRouter: boolean | null
   agenten: Record<Agententyp, AgentenWahl>
 }
 

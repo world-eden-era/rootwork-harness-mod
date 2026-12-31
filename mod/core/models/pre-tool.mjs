@@ -1,10 +1,11 @@
 // Vor dem Start eines Agenten oder einer Untersitzung: Modell und Aufwand des Agententyps einsetzen, auch wenn die Sitzung etwas anderes angibt (Frage 34).
-// Der Typ steht in `subagent_type` (rootwork-harness:bauer) oder in der Zeile „Agententyp: Bauer“, bei schweren und leichten Karten „Bauer (schwer)“; sonst zeigt ihn der Auftrag selbst
+// Der Typ steht in `subagent_type` (rootwork-harness:bauer) oder in der Zeile „Agententyp: Bauer“, mit Model Router bei schweren und leichten Karten „Bauer (schwer)“; sonst zeigt ihn der Auftrag selbst
 // (types.mjs). Explore, Plan und die Agenten anderer Plugins behalten ihre Werte. Die App wendet bei Untersitzungen nur an, was nicht über der rufenden Sitzung liegt.
 import { ROLE_NAMES } from "../lib/defaults.mjs";
 import { PLUGIN_NAME, projectOf } from "../lib/root.mjs";
 import { choiceFor } from "./catalog.mjs";
 import { startLocalRun } from "./local.mjs";
+import { router } from "./router.mjs";
 import { GENERAL, guessType, lineIsGuess, lineProject, lineType, pluginType, typeLine } from "./types.mjs";
 
 export { lineIsGuess, lineType };
@@ -44,7 +45,9 @@ export function handle(input, ctx) {
   };
   if (type === "sitzung" || ctx.settings.modellEinsetzen === "aus" || (session && (given.context === "fork" || given.target === "cloud"))) return answer([]);
 
-  const choice = choiceFor(ctx, type, { projekt: (session && given.cwd ? projectOf(ctx.harness, given.cwd) : null) ?? lineProject(given.prompt, ctx.settings) ?? ctx.project, schwere: line?.schwere ?? null });
+  const projekt = (session && given.cwd ? projectOf(ctx.harness, given.cwd) : null) ?? lineProject(given.prompt, ctx.settings) ?? ctx.project;
+  // „(schwer)“ im Auftrag zählt nur, wenn hier der Model Router an ist.
+  const choice = choiceFor(ctx, type, { projekt, schwere: line?.schwere && router(ctx, { projekt }).an ? line.schwere : null });
   next.model = choice.model;
   next.effort = choice.effort;
   const hints = [];
