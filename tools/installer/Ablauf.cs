@@ -787,7 +787,7 @@ namespace RootworkInstaller
         public string EigenesKontoSatz(string angemeldet)
         {
             string eigen = Plan == null ? "" : Plan.EigenesKonto;
-            if (Plan == null || Plan.IstFirma || Plan.Privat || eigen.Length == 0 || angemeldet.Length == 0 || string.Equals(angemeldet, eigen, StringComparison.OrdinalIgnoreCase)) return "";
+            if (Plan == null || Plan.IstFirma || Plan.OhneVerbindung || eigen.Length == 0 || angemeldet.Length == 0 || string.Equals(angemeldet, eigen, StringComparison.OrdinalIgnoreCase)) return "";
             if (Plan.AgentKonto.Length > 0 && string.Equals(angemeldet, Plan.AgentKonto, StringComparison.OrdinalIgnoreCase))
                 return "Angemeldet ist dein Agentenkonto @" + angemeldet + ". Hier gehört dein eigenes Konto @" + eigen + " hin: Klicke auf „Mit anderem Konto anmelden“.";
             return "Angemeldet ist @" + angemeldet + ", Rootwork nennt dein eigenes Konto @" + eigen + ". Klicke auf „Mit anderem Konto anmelden“ und melde dich als @" + eigen + " an.";
@@ -2625,7 +2625,7 @@ namespace RootworkInstaller
         public const string AgentkontoSlug = "agent";
 
         /// <summary>Fragt der Installer auf diesem Rechner das Agentenkonto ab? Bei einer Person ja; der Firmenrechner hat den Agenten der Firma und keine Seite dafür.</summary>
-        public bool AgentkontoGefragt { get { return Plan != null && !Plan.IstFirma && !Plan.Privat; } }
+        public bool AgentkontoGefragt { get { return Plan != null && !Plan.IstFirma && !Plan.OhneVerbindung; } }
 
         /// <summary>Der Name des Agentenkontos laut Rootwork (das verbundene Konto, sonst der Name nach der Regel der Organisation); leer, wenn Rootwork keinen nennt.</summary>
         public string AgentkontoName { get { return Plan == null ? "" : Plan.AgentKonto; } }
@@ -3500,12 +3500,32 @@ namespace RootworkInstaller
             }
             if (!Harness.Belegt) throw HarnessFehler("Der Harness ist im Ordner " + HarnessOrdner + " nicht zu finden, obwohl seine Einrichtung ihn meldet. " + RunnerSaetze.NochEinmal);
             harnessGescheitert = false;
+            if (Reparieren && Harness.NeuereFassung.Length == 0) { Harness.Aktualisierung = "aktuell"; Log("[harness] repariert (Version " + Harness.Version + ")", true); return "repariert: die Dateien sind auf dem ausgelieferten Stand"; }
             if (!warDa) { Log("[harness] installiert (Version " + Harness.Version + ")", true); return alt ? "installiert, der alte Harness ist abgelöst" : "installiert"; }
             if (Harness.NeuereFassung.Length > 0) { Harness.Aktualisierung = "aktuell"; return "war schon installiert, in einer neueren Fassung (" + Harness.NeuereFassung + ")"; }
             Harness.Aktualisierung = Harness.Version != vorher ? "aktualisiert" : "aktuell";
             if (Harness.Aktualisierung == "aktuell") return "war schon installiert, ist aktuell";
             Log("[harness] aktualisiert auf " + Harness.Version, true);
             return "aktualisiert auf Version " + Harness.Version;
+        }
+
+        /// <summary>Die Person hat „Reparieren“ gewählt: die Dateien des Harness kommen auf den ausgelieferten Stand; Projekte, Anmeldungen und Einstellungen bleiben.</summary>
+        public bool Reparieren;
+
+        /// <summary>Geänderte und fehlende Dateien ersetzt die Einrichtung selbst. Zwei Dateien, die sie nur liest, halten sie an, wenn sie unlesbar sind: Die kommen vorher zur Seite (nie gelöscht).</summary>
+        void KaputtesBeiseite(string ziel)
+        {
+            foreach (string datei in new string[] { HarnessMerkmal(ziel), Path.Combine(ziel, HarnessEigenerOrdner, "plugin", ".claude-plugin", "marketplace.json") })
+            {
+                if (!File.Exists(datei)) continue;
+                try { if (new System.Web.Script.Serialization.JavaScriptSerializer().DeserializeObject(File.ReadAllText(datei, Encoding.UTF8)) is Dictionary<string, object>) continue; }
+                catch (Exception) { }
+                string beiseite = Path.Combine(ziel, "runtime", "installer", "vor-reparatur");
+                Directory.CreateDirectory(beiseite);
+                string nach = Path.Combine(beiseite, DateTime.Now.ToString("yyyyMMdd-HHmmss") + "-" + Path.GetFileName(datei));
+                File.Move(datei, nach);
+                Log("[reparieren] unlesbar, liegt jetzt in " + nach, true);
+            }
         }
 
         /// <summary>Zugang prüfen, laden, den Ordner als Git-Repo anlegen (falls er noch keines ist), einrichten, einen alten Harness ablösen, das Konto binden. Jeder Fehler ist ein Satz für die Person mit dem nächsten Schritt.</summary>
@@ -3524,6 +3544,7 @@ namespace RootworkInstaller
             try
             {
                 string installer = Path.Combine(HarnessLaden(temp), "install.mjs");
+                if (Reparieren) KaputtesBeiseite(ziel);
                 Melde("Der Harness wird eingerichtet …", 40);
                 GitRepoSichern(ziel);
                 HarnessEinrichtungOderFehler(installer, ziel);
@@ -3901,7 +3922,7 @@ namespace RootworkInstaller
         // Die Karten laufen dann über die Boards auf GitHub.
 
         /// <summary>Hat die Person „Privater Harness“ gewählt? Nur im Modus person.</summary>
-        public bool Privat { get { return Plan != null && Plan.Privat && !Plan.IstFirma; } }
+        public bool Privat { get { return Plan != null && Plan.OhneVerbindung; } }
 
         /// <summary>Jeder private Harness heißt rootwork-harness-&lt;Name&gt;.</summary>
         public const string PrivatPraefix = "rootwork-harness-";

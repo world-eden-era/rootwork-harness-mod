@@ -243,7 +243,7 @@ namespace RootworkInstaller
 
         /// <summary>Die Seiten dieses Laufs: bei einer Person zehn (mit „Agentenkonto“ nach den Anmeldungen), beim Firmenrechner neun, mit „Anmeldungen des Agenten“ an der Stelle der Anmeldungen, wenn die Nutzlast einen Block runner trägt.</summary>
         /// <summary>Der Titel einer Seite in diesem Lauf: beim privaten Harness heißt „Verbinden“ „Harness laden“ (es gibt dort keine Verbindung zu Rootwork).</summary>
-        string TitelVon(int nr) { return plan.Privat && nr == SVerbinden ? "Harness laden" : Titel[nr]; }
+        string TitelVon(int nr) { return plan.OhneVerbindung && nr == SVerbinden ? "Harness laden" : Titel[nr]; }
 
         int[] Folge
         {
@@ -764,6 +764,8 @@ namespace RootworkInstaller
         void Willkommen()
         {
             if (plan.IstFirma) { WillkommenFirma(); return; }
+            if (ablauf.Reparieren) { WillkommenReparieren(); return; }
+            if (plan.OhneRootwork && !plan.Privat) { WillkommenOhneRootwork(); return; }
             if (plan.Privat) { WillkommenPrivat(); return; }
             Ueberschrift("Hier wird der Rootwork-Harness installiert");
             int y = Absaetze(54, "Dieser Installer richtet deinen Rechner für Rootwork ein. Er prüft, was schon da ist, bringt mit, was fehlt (Node.js, Git, GitHub CLI und Claude Code, zusammen bis zu " + GroesseGesamt() + " aus dem Internet), und verbindet deinen Rechner mit Rootwork. Danach lädt dieser Installer den Harness von GitHub in deinen Ordner.",
@@ -780,6 +782,21 @@ namespace RootworkInstaller
             int y = Absaetze(54, "Dieser Installer prüft deinen Rechner, bringt mit, was fehlt (Node.js, Git, GitHub CLI und Claude Code, zusammen bis zu " + GroesseGesamt() + " aus dem Internet), und lädt danach deinen privaten Harness von GitHub in deinen Ordner.",
                 "Ein privater Harness arbeitet ohne Rootwork: Deine Karten laufen über die Boards auf GitHub. Sein Ordner heißt immer „" + Ablauf.PrivatPraefix + "“ und dann ein Name, den du auf der nächsten Seite wählst. Nichts wird installiert, bevor du „Installieren“ wählst.",
                 "Du brauchst nichts vorab zu installieren, keine Befehle und keine Administratorrechte. Für die Anmeldungen öffnet sich der Browser; dort bestätigst du.");
+        }
+
+        void WillkommenOhneRootwork()
+        {
+            Ueberschrift("Hier wird der Rootwork-Harness installiert oder aktualisiert");
+            Absaetze(54, "Dieser Installer prüft deinen Rechner, bringt mit, was fehlt (Node.js, Git, GitHub CLI und Claude Code, zusammen bis zu " + GroesseGesamt() + " aus dem Internet), und lädt danach den Harness von GitHub in deinen Ordner.",
+                "Eine Verbindung zu Rootwork richtet er hier nicht ein; eine vorhandene bleibt, wie sie ist. Nichts wird installiert, bevor du „Installieren“ wählst.",
+                "Du brauchst nichts vorab zu installieren, keine Befehle und keine Administratorrechte. Für die Anmeldungen öffnet sich der Browser; dort bestätigst du.");
+        }
+
+        void WillkommenReparieren()
+        {
+            Ueberschrift("Hier wird dein Harness repariert");
+            Absaetze(54, "Dieser Installer lädt den Harness von GitHub und bringt seine Dateien auf den ausgelieferten Stand. Fehlt auf dem Rechner etwas, was er braucht, bringt er es mit.",
+                "Deine Projekte, deine Anmeldungen und deine Einstellungen bleiben, wie sie sind.");
         }
 
         void WillkommenFirma()
@@ -827,7 +844,7 @@ namespace RootworkInstaller
             Statuszeile vorgabe = Absatz("Vorgabe aus Rootwork: " + vorgabePfad, 214, 44);
             vorgabe.Name = "ordner-vorgabe";
             Action vorgabeZeigen = delegate { vorgabe.Visible = !string.Equals((Ablauf.HarnessPlatz(ordner) ?? "").TrimEnd('\\', '/'), vorgabePfad.TrimEnd('\\', '/'), StringComparison.OrdinalIgnoreCase); };
-            if (privat) vorgabeZeigen = delegate { vorgabe.Visible = false; };
+            if (privat || plan.OhneRootwork) vorgabeZeigen = delegate { vorgabe.Visible = false; };
             vorgabeZeigen();
             // issue-166, I2: der Satz sagt, woher der vorgeschlagene Ordner kommt (er bleibt änderbar)
             if (frueherOrdner.Length > 0 && !ablauf.Gekoppelt && !privat)
@@ -1205,10 +1222,10 @@ namespace RootworkInstaller
             // Person (Owner 25.11.2026: „Er fragt mich bei dem privaten Installer wieder nicht, welches Konto. … Welches Konto soll ich da nehmen?“): die Seite nennt die Konten aus Rootwork, das eigene GitHub-Konto, die Adresse für Claude und das Agentenkonto für den nächsten Schritt
             string eigen = plan.EigenesKonto, adresse = plan.Adresse, agentName = plan.AgentKonto;
             // privater Harness (Nachtrag 03.12.2026): deine eigenen Konten, ohne Vorgabe aus Rootwork
-            if (plan.Privat) { eigen = ""; adresse = ""; agentName = ""; }
+            if (plan.OhneVerbindung) { eigen = ""; adresse = ""; agentName = ""; }
             // Claude hat nicht jede Person: den Zugang legt die Leitung auf Anfrage an (Owner 17.11.2026: „ansonsten müssen ja nicht alle User Claude haben“)
             string einleitung = plan.IstFirma ? "Melde dich mit dem GitHub-Konto an, mit dem dieser Rechner den Harness der Firma laden soll (ein Konto der Organisation), und bei Claude, jeweils im Browser. " + SatzToken
-                : "Melde dich mit deinen eigenen Konten an: bei GitHub " + (eigen.Length > 0 ? "als @" + eigen : "mit deinem eigenen Konto") + ", bei Claude " + (adresse.Length > 0 ? "mit " + adresse : "mit deinem eigenen Konto") + "." + (agentName.Length > 0 ? " Dein Agentenkonto @" + agentName + " meldest du im nächsten Schritt an." : "") + (plan.Privat ? " Bei Claude nur, wenn du einen Zugang hast." : " Bei Claude nur, wenn du einen Zugang hast; sonst fragst du ihn in Rootwork an.");
+                : "Melde dich mit deinen eigenen Konten an: bei GitHub " + (eigen.Length > 0 ? "als @" + eigen : "mit deinem eigenen Konto") + ", bei Claude " + (adresse.Length > 0 ? "mit " + adresse : "mit deinem eigenen Konto") + "." + (agentName.Length > 0 ? " Dein Agentenkonto @" + agentName + " meldest du im nächsten Schritt an." : "") + (plan.OhneVerbindung ? " Bei Claude nur, wenn du einen Zugang hast." : " Bei Claude nur, wenn du einen Zugang hast; sonst fragst du ihn in Rootwork an.");
             Statuszeile kopfSatz = Absatz(einleitung, 50, Stil.HoeheVon(einleitung, Font, 700) + 6);
             int ghOben = kopfSatz.Bottom + 12;
             Statuszeile gh = new Statuszeile { Name = "github", Left = 0, Top = ghOben + 8, Width = 450, Height = 24 };
@@ -1283,7 +1300,7 @@ namespace RootworkInstaller
                     zugang.ForeColor = ablauf.ZugangStatus == "ja" ? Gruen : (nein ? Rot : Grau);
                 }
                 // auch bei „nicht geprüft“ (die Verbindung antwortete nicht): ein Knopf, der noch einmal misst
-                erneut.Visible = nein || (ghAn && ablauf.ZugangStatus.Length == 0); rootwork.Visible = nein; erneut.Enabled = !misst;
+                erneut.Visible = nein || (ghAn && ablauf.ZugangStatus.Length == 0); rootwork.Visible = nein && !plan.OhneRootwork; erneut.Enabled = !misst;
                 ghKnopf.Text = !ghAn ? (laufend != null && laufend.Beendet ? "Neuen Code holen" : "Bei GitHub anmelden") : "Mit anderem Konto anmelden";
                 ghKnopf.Enabled = !misst && (laufend == null || laufend.Beendet);
                 // je Zustand ein Knopf: solange ein Code läuft, nur „GitHub öffnen“
@@ -1623,7 +1640,7 @@ namespace RootworkInstaller
         void Verbinden()
         {
             // ohne „Danach“: das Laden ist ein Schritt dieser Seite, und der Satz stimmt auch, wenn er schon fertig ist
-            SchrittAnzeige a = plan.Privat ? Schrittseite("Dein privater Harness wird geladen", "Der Installer lädt oder aktualisiert deinen Harness von GitHub. Eine Verbindung zu Rootwork gibt es dabei nicht. Lass dieses Fenster offen.", false) : Schrittseite(plan.IstFirma ? "Dieser Rechner wird mit Rootwork verbunden" : "Dein Rechner wird mit Rootwork verbunden", plan.IstFirma ? (plan.Runner != null ? "Der Installer koppelt den Rechner, lädt oder aktualisiert den Harness und richtet den Agenten ein. Lass dieses Fenster offen." : "Der Installer koppelt den Rechner, lädt den Harness und stellt den Rechner als Firmenrechner bereit. Lass dieses Fenster offen.") : "Der Installer koppelt den Rechner, lädt den Harness und startet die Verbindung. Lass dieses Fenster offen.", false);
+            SchrittAnzeige a = plan.OhneVerbindung ? Schrittseite(ablauf.Reparieren ? "Dein Harness wird repariert" : "Dein Harness wird geladen", "Der Installer lädt oder aktualisiert deinen Harness von GitHub. Eine Verbindung zu Rootwork gibt es dabei nicht. Lass dieses Fenster offen.", false) : Schrittseite(plan.IstFirma ? "Dieser Rechner wird mit Rootwork verbunden" : "Dein Rechner wird mit Rootwork verbunden", plan.IstFirma ? (plan.Runner != null ? "Der Installer koppelt den Rechner, lädt oder aktualisiert den Harness und richtet den Agenten ein. Lass dieses Fenster offen." : "Der Installer koppelt den Rechner, lädt den Harness und stellt den Rechner als Firmenrechner bereit. Lass dieses Fenster offen.") : "Der Installer koppelt den Rechner, lädt den Harness und startet die Verbindung. Lass dieses Fenster offen.", false);
             // wer zurückkehrt, sieht das Ergebnis: die Kopplung läuft nie ein zweites Mal (der Code gilt einmal)
             if (verbindenStand != null)
             {
@@ -1664,7 +1681,7 @@ namespace RootworkInstaller
                 Schritte = ablauf.Verbindungsschritte(),
                 OkSatz = delegate
                 {
-                    if (plan.Privat) return ablauf.Harness.Belegt ? "✓ Dein privater Harness ist installiert." : "✗ Der Harness fehlt noch: Der Grund steht in der Zusammenfassung.";
+                    if (plan.OhneVerbindung) return ablauf.Harness.Belegt ? (ablauf.Reparieren ? "✓ Dein Harness ist repariert." : "✓ Dein Harness ist installiert.") : "✗ Der Harness fehlt noch: Der Grund steht in der Zusammenfassung.";
                     if (ablauf.KopplungFehlt) return "✗ Die Verbindung zu Rootwork fehlt.";
                     if (!ablauf.Harness.Belegt) return "✓ Verbunden. ✗ Der Harness fehlt noch: Der Grund steht in der Zusammenfassung.";
                     if (!plan.IstFirma) return "✓ Dein Rechner ist mit Rootwork verbunden, der Harness ist installiert.";
@@ -2424,6 +2441,7 @@ namespace RootworkInstaller
                 }
             }
             if (ende.Firma && ende.Alles) zeile("Lass diesen Rechner eingeschaltet: Er holt jetzt Aufträge der Organisation ab. In Rootwork steht sein Stand bei Einstellungen › KI › Firmenrechner. Die Verbindung startet nach jeder Anmeldung von selbst.", normal, Grau, 44);
+            else if (ende.HarnessOk && !ende.Firma && plan.OhneRootwork) zeile("Starte Claude Code neu und öffne eine Sitzung in diesem Ordner.", normal, Grau, 44);
             else if (ende.HarnessOk && !ende.Firma && plan.Privat) zeile((ende.ClaudeAngemeldet ? "Starte Claude Code neu und öffne eine Sitzung in diesem Ordner. " : "") + "Deine Karten laufen über die Boards auf GitHub; eine Verbindung zu Rootwork gibt es nicht.", normal, Grau, 44);
             else if (ende.HarnessOk && !ende.Firma) zeile((ende.ClaudeAngemeldet ? "Starte Claude Code neu und öffne eine Sitzung in diesem Ordner. " : "") + "In Rootwork zeigt der Abschnitt „Lokale KI und Harness“ unter Einstellungen › Meine Verbindungen den Stand. Die Verbindung startet nach jeder Anmeldung von selbst.", normal, Grau, 44);
             // der Pfad des Protokolls steht nicht noch einmal da: „Protokoll öffnen“ unten öffnet es (und nennt den Pfad, wenn das nicht geht)
@@ -2436,8 +2454,8 @@ namespace RootworkInstaller
         void StartSeite()
         {
             // issue-166, Nachtrag 03.12.2026 (Owner: „willst du einen privaten Harness oder einen Firmenharness installieren … ganz zum Anfang“): auf dem Rechner einer Person zuerst die Art des Harness; ein Wechsel sucht neu und baut die Seite neu
-            bool artFrage = !plan.IstFirma;
-            Ueberschrift(artFrage ? "Welcher Harness, und was soll geschehen?" : "Installieren, aktualisieren oder deinstallieren?");
+            bool artFrage = !plan.IstFirma && !plan.OhneRootwork;
+            Ueberschrift(artFrage ? "Welcher Harness, und was soll geschehen?" : "Was soll geschehen?");
             int artOben = 50;
             if (artFrage)
             {
@@ -2471,21 +2489,25 @@ namespace RootworkInstaller
             s.Name = "start-satz";
             s.ForeColor = Stil.Nebel;
             int oben = s.Bottom + (artFrage ? 8 : 16);
-            string[] titel = new string[] { "Installieren", "Aktualisieren", "Deinstallieren" };
+            string[] titel = new string[] { "Installieren", "Aktualisieren", "Reparieren", "Deinstallieren" };
+            bool reparierbar = Startwahl.Reparierbar(startGefunden);
             string[] saetze = new string[]
             {
                 "Der Installer richtet " + DeinenRechner + " ein und lädt den Harness in einen Ordner deiner Wahl.",
                 gefunden && Ablauf.HatAltenHarness(startGefunden) ? "Dort liegt der alte Harness. Der Installer ersetzt ihn durch den neuen; deine Projekte und Anmeldungen bleiben, alles andere wird gesichert."
                     : gefunden && Ablauf.HatHarnessDatei(startGefunden) && !Ablauf.HarnessEingerichtet(startGefunden) ? "Der Harness auf diesem Rechner ist noch nicht fertig eingerichtet. Mit „Installieren“ bringt der Installer es zu Ende."
                     : gefunden ? "Der Harness liegt schon auf diesem Rechner. Der Installer bringt ihn auf den neuesten Stand." : "Du wählst gleich den Ordner, in dem der Harness liegt. Der Installer bringt ihn auf den neuesten Stand.",
+                reparierbar ? "Die Dateien des Harness kommen auf den ausgelieferten Stand. Projekte, Anmeldungen und Einstellungen bleiben." : "Hier liegt kein Harness, den der Installer reparieren kann.",
                 gefunden ? "Der Installer entfernt den Harness von diesem Rechner. Vorher zeigt er dir, was verschwindet, und du wählst, was bleibt." : "Auf diesem Rechner ist kein Harness gefunden. Es gibt nichts zu entfernen."
             };
-            Startweg[] wege = new Startweg[] { Startweg.Installieren, Startweg.Aktualisieren, Startweg.Deinstallieren };
+            Startweg[] wege = new Startweg[] { Startweg.Installieren, Startweg.Aktualisieren, Startweg.Reparieren, Startweg.Deinstallieren };
             List<Wahlkarte> karten = new List<Wahlkarte>();
-            for (int i = 0; i < 3; i++)
+            // vier Karten: mit der Frage nach der Art oben stehen sie enger
+            int hoehe = artFrage ? 72 : 84, schritt = artFrage ? 78 : 94;
+            for (int i = 0; i < 4; i++)
             {
                 Startweg wahl = wege[i];
-                Wahlkarte k = new Wahlkarte { Name = "start-" + titel[i].ToLowerInvariant(), Titel = titel[i], Satz = saetze[i], Left = 0, Top = oben + i * 96, Width = 700, Height = 84, Gewaehlt = startWahl == wahl, Waehlbar = wahl != Startweg.Deinstallieren || gefunden };
+                Wahlkarte k = new Wahlkarte { Name = "start-" + titel[i].ToLowerInvariant(), Titel = titel[i], Satz = saetze[i], Left = 0, Top = oben + i * schritt, Width = 700, Height = hoehe, Gewaehlt = startWahl == wahl, Waehlbar = wahl == Startweg.Reparieren ? reparierbar : wahl != Startweg.Deinstallieren || gefunden };
                 k.Angeklickt += delegate
                 {
                     startWahl = wahl;
@@ -2502,8 +2524,10 @@ namespace RootworkInstaller
         {
             deinstallieren = startWahl == Startweg.Deinstallieren && startGefunden.Length > 0;
             if (deinstallieren) { DeinVorbereiten(); return; }
+            ablauf.Reparieren = startWahl == Startweg.Reparieren && Startwahl.Reparierbar(startGefunden);
+            if (ablauf.Reparieren) { plan.Ordner = startGefunden; ordner = startGefunden; }
             ablauf.AlsAktivMerken();
-            if (startWahl == Startweg.Aktualisieren && startGefunden.Length > 0 && (!ablauf.Gekoppelt || plan.Privat)) { plan.Ordner = startGefunden; ordner = startGefunden; }
+            if (startWahl == Startweg.Aktualisieren && startGefunden.Length > 0 && (!ablauf.Gekoppelt || plan.OhneVerbindung)) { plan.Ordner = startGefunden; ordner = startGefunden; }
             // ein neuer privater Harness: der Vorschlag rootwork-harness-<Name des Windows-Kontos> neben dem Ordner aus Rootwork (die Seite „Ordner“ zeigt ihn, der Name behält immer das Präfix)
             else if (plan.Privat && startWahl == Startweg.Installieren) { ordner = Ablauf.PrivatVorschlag(plan); plan.Ordner = ordner; }
         }

@@ -73,6 +73,19 @@ namespace RootworkInstaller
         /// (Karten über die Boards auf GitHub) und wird ohne Verbindung installiert (Owner 03.12.2026: „willst du einen privaten Harness oder einen Firmenharness installieren … ganz zum Anfang“;
         /// „die haben immer vorne die bezeichnung (so wie jetzt auch mit rootwork-harness-''name'')“; „funktioniert der hanress ohne rootwork? einfach mit gh board dann erst mal?“).</summary>
         public bool Privat;
+        /// <summary>Der Installer liegt im Harness und startet ohne Angaben von Rootwork: kein Kopplungscode, keine Verbindung. Der Ordner heißt, wie er heißt.</summary>
+        public bool OhneRootwork;
+        /// <summary>Arbeitet dieser Lauf ohne Rootwork (ohne Angaben oder als privater Harness)?</summary>
+        public bool OhneVerbindung { get { return OhneRootwork || (Privat && !IstFirma); } }
+        /// <summary>Die Angaben eines Laufs ohne Rootwork für den Harness in diesem Ordner.</summary>
+        public static Nutzlast OhneAngaben(string ordner)
+        {
+            Nutzlast p = new Nutzlast();
+            p.Fassung = HoechsteFassung;
+            p.OhneRootwork = true;
+            p.Ordner = p.OrdnerRoh = p.VorgabeOrdner = ordner;
+            return p;
+        }
         public string Code = "";
         public string Url = "";
         public string Key = "";

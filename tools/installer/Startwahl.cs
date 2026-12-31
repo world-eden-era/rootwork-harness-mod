@@ -11,7 +11,7 @@ using System.Windows.Forms;
 
 namespace RootworkInstaller
 {
-    public enum Startweg { Installieren, Aktualisieren, Deinstallieren }
+    public enum Startweg { Installieren, Aktualisieren, Reparieren, Deinstallieren }
 
     public static class Startwahl
     {
@@ -85,11 +85,17 @@ namespace RootworkInstaller
             return Ablauf.HarnessEingerichtet(gefunden) || Ablauf.HatAltenHarness(gefunden) ? Startweg.Aktualisieren : Startweg.Installieren;
         }
 
+        /// <summary>Reparieren geht mit einem Harness dieser Art im Ordner, nicht mit dem alten und nicht mit dem Rest eines entfernten.</summary>
+        public static bool Reparierbar(string gefunden)
+        {
+            return gefunden.Length > 0 && !Ablauf.HatDeinstallationsRest(gefunden) && !Ablauf.HatAltenHarness(gefunden) && Ablauf.HatEinenHarness(gefunden);
+        }
+
         /// <summary>Die Zeile des Selbsttests: was die Startseite vorwählt und was möglich ist.</summary>
         public static string Zeile(Nutzlast p)
         {
             string g = HarnessFinden(p);
-            return "Start: Vorwahl " + Vorwahl(g).ToString().ToLowerInvariant() + ", Harness gefunden " + (g.Length > 0 ? "ja (" + g + ")" : "nein") + ", Deinstallieren " + (g.Length > 0 ? "möglich" : "nicht möglich");
+            return "Start: Vorwahl " + Vorwahl(g).ToString().ToLowerInvariant() + ", Harness gefunden " + (g.Length > 0 ? "ja (" + g + ")" : "nein") + ", Reparieren " + (Reparierbar(g) ? "möglich" : "nicht möglich") + ", Deinstallieren " + (g.Length > 0 ? "möglich" : "nicht möglich");
         }
     }
 

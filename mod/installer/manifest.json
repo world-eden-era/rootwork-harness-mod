@@ -1,0 +1,9 @@
+{
+  "schema": 1,
+  "name": "rootwork-installer",
+  "file": "Rootwork-Installer.exe",
+  "fassung": "1.0.0-alpha.10",
+  "sha256": "0df7f2f614a1fdf9e22fd5d34b00806f98bc95e1b9aac7280ca927505302fb35",
+  "size": 510976,
+  "sourceSha256": "c40ebb1a20319fad32d99255097ce1b1034352f8aa4aac286feeeadc0ec86e21"
+}

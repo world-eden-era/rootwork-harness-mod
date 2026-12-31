@@ -227,7 +227,7 @@ namespace RootworkInstaller
             List<string> z = new List<string>();
             z.Add("Der Harness mit seinen Programmen und Einstellungen im Ordner " + Ordner + ".");
             if (HatInhalt(Path.Combine(Ordner, "runtime"))) z.Add("Die Laufzeitdaten des Harness: Protokolle und die Liste dessen, was der Installer installiert hat.");
-            z.Add("Die Verbindung dieses Rechners mit Rootwork: Der Installer beendet sie und trennt sie auf diesem Rechner.");
+            z.Add("Die Verbindung dieses Rechners mit Rootwork, falls es eine gibt: Der Installer beendet sie und trennt sie auf diesem Rechner.");
             z.Add("Der Autostart und die geplanten Aufgaben dieses Harness, falls es sie gibt.");
             z.Add("Alles andere in diesem Ordner, außer dem, was unten bleibt.");
             return z;

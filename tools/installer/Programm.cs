@@ -23,7 +23,7 @@ namespace RootworkInstaller
         /// <summary>Der Satz zu einer Angabe beim Aufruf, die es nicht gibt (nur ein lesbarer Name steht darin).</summary>
         static string AngabeUnbekannt(string angabe)
         {
-            return "Der Installer kennt die Angabe " + (Regex.IsMatch(angabe, "^--?[A-Za-z][A-Za-z0-9-]{0,39}\\z") ? "„" + angabe + "“ " : "") + "nicht. Er braucht keine: Alles, was er wissen muss, steht in der Datei aus Rootwork. Öffne sie mit einem Doppelklick.";
+            return "Der Installer kennt die Angabe " + (Regex.IsMatch(angabe, "^--?[A-Za-z][A-Za-z0-9-]{0,39}\\z") ? "„" + angabe + "“ " : "") + "nicht. Er braucht keine: Öffne ihn mit einem Doppelklick.";
         }
 
         [STAThread]
@@ -43,14 +43,21 @@ namespace RootworkInstaller
             // ein unerwarteter Fehler in irgendeinem Thread (Prüfung 24.11.2026, „was, wenn ein Schritt abstürzt?“): der Installer schreibt eine Zeile ins Protokoll, beendet alle seine Prozesse samt Kindern und sagt in einem Satz, was zu tun ist;
             // sonst bliebe ein laufender `git clone` verwaist liegen, und Windows zeigte nur „funktioniert nicht mehr“
             AppDomain.CurrentDomain.UnhandledException += delegate (object quelle, UnhandledExceptionEventArgs e) { Absturz(e.ExceptionObject as Exception); };
-            string nutzlastDatei = null;
+            string nutzlastDatei = null, harnessOrdner = null;
             // eine Angabe, die es nicht gibt, übergeht der Installer nie still (Fehlerliste 102: die Anleitung im Firmen-Repo nannte --firm)
             for (int i = 0; i < args.Length; i++)
             {
                 if (args[i] == "--selbsttest" || args[i] == "--auto") continue;
                 if (args[i] == "--nutzlast" && i + 1 < args.Length) { nutzlastDatei = args[++i]; continue; }
+                if (args[i] == "--harness" && i + 1 < args.Length) { harnessOrdner = args[++i]; continue; }
                 return Fehler(konsole, AngabeUnbekannt(args[i]));
             }
+
+            // Liegt diese Datei in einem Harness, läuft eine Kopie aus dem Temp-Ordner weiter: Aktualisieren und Deinstallieren tauschen und löschen den Ordner, und eine laufende Datei ließe das nicht zu.
+            string eigene = Assembly.GetExecutingAssembly().Location;
+            string umschliessend = HarnessUm(eigene);
+            if (umschliessend != null && harnessOrdner == null && !selbsttest) return StarteAusTemp(eigene, umschliessend, args);
+            if (harnessOrdner == null) harnessOrdner = umschliessend;
 
             // ohne Voraussetzungen: zuerst TLS 1.2 für alle Downloads und die Prüfung von Windows-Version und Bauart (ein Satz, Exitcode 3, es wird nichts geladen)
             Rechner.NetzEinrichten();
@@ -72,9 +79,9 @@ namespace RootworkInstaller
             Nutzlast nutzlast;
             try
             {
-                string text = nutzlastDatei != null ? File.ReadAllText(nutzlastDatei, Encoding.UTF8) : Nutzlast.LiesText(Assembly.GetExecutingAssembly().Location);
-                if (text == null) return Fehler(konsole, "Diese Datei kommt nicht von Rootwork: es fehlen die Angaben. Lade den Installer in Rootwork noch einmal.");
-                nutzlast = Nutzlast.Parse(text);
+                string text = nutzlastDatei != null ? File.ReadAllText(nutzlastDatei, Encoding.UTF8) : Nutzlast.LiesText(eigene);
+                // ohne Angaben von Rootwork: der Harness, in dem diese Datei liegt (oder der genannte), sonst ein neuer unter WORKSPACES
+                nutzlast = text != null ? Nutzlast.Parse(text) : Nutzlast.OhneAngaben(harnessOrdner != null ? Path.GetFullPath(harnessOrdner) : StandardOrdner());
             }
             catch (Exception e)
             {
@@ -85,6 +92,12 @@ namespace RootworkInstaller
             {
                 if (nutzlast.HatGueltigBis) Console.WriteLine("Code gilt bis " + nutzlast.GueltigBis.ToString("yyyy-MM-dd HH:mm") + " UTC (abgelaufen: " + (nutzlast.Abgelaufen(DateTime.UtcNow) ? "ja" : "nein") + ")");
                 string[] seiten = InstallerFenster.SeitenTitel(!nutzlast.IstFirma);
+                if (nutzlast.OhneRootwork)
+                {
+                    Console.WriteLine("Ohne Rootwork: Ordner " + nutzlast.Ordner);
+                    Console.WriteLine(Startwahl.Zeile(nutzlast));
+                    return 0;
+                }
                 Console.WriteLine("Nutzlast ok: Code " + nutzlast.Code.Substring(0, 4) + "-…, Seite " + nutzlast.Seite + ", Ordner " + nutzlast.Ordner + ", Werkzeuge " + nutzlast.Auswahl.Count + ", Fassung " + nutzlast.Fassung + ", Modus " + nutzlast.Modus + ", Seiten " + seiten.Length + " (" + string.Join(" > ", seiten) + ")");
                 // die Prüfung des Ordners (Sätze je Ursache, Schreibtest) ohne Fenster: nur wenn der Prüfmodus einen Ordner nennt
                 string ordnerProbe = Environment.GetEnvironmentVariable("RW_INSTALLER_ORDNER_PRUEFEN");
@@ -149,6 +162,40 @@ namespace RootworkInstaller
             if (auto && Environment.GetEnvironmentVariable("RW_INSTALLER_WEG") == "zugaenge") { int rcz = ZugaengeProbe(nutzlast); Ablauf.AbbruchAbwarten(); return rcz; }
             if (auto) { int rc = Probe(nutzlast); Ablauf.AbbruchAbwarten(); return rc; }
             return Oberflaeche.Starte(nutzlast);
+        }
+
+        /// <summary>Wohin ein neuer Harness ohne Angaben von Rootwork kommt.</summary>
+        static string StandardOrdner()
+        {
+            return Path.Combine(Environment.GetEnvironmentVariable("USERPROFILE") ?? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "WORKSPACES", "rootwork-harness");
+        }
+
+        /// <summary>Der Harness-Ordner, wenn diese Datei in seinem eigenen Ordner (.rootwork-harness) liegt, sonst null.</summary>
+        static string HarnessUm(string datei)
+        {
+            for (string o = Path.GetDirectoryName(datei); !string.IsNullOrEmpty(o); o = Path.GetDirectoryName(o))
+                if (string.Equals(Path.GetFileName(o), Ablauf.HarnessEigenerOrdner, StringComparison.OrdinalIgnoreCase)) return Path.GetDirectoryName(o);
+            return null;
+        }
+
+        /// <summary>Kopiert diese Datei in einen eigenen Temp-Ordner und startet sie dort für denselben Harness. Ältere Kopien, die nicht mehr laufen, räumt sie weg.</summary>
+        static int StarteAusTemp(string eigene, string harness, string[] args)
+        {
+            try
+            {
+                foreach (string alt in Directory.GetDirectories(Path.GetTempPath(), "rootwork-installer-lauf-*"))
+                    try { File.Delete(Path.Combine(alt, Path.GetFileName(eigene))); Directory.Delete(alt, true); } catch (Exception) { }
+                string ziel = Path.Combine(Path.GetTempPath(), "rootwork-installer-lauf-" + Guid.NewGuid().ToString("N").Substring(0, 8));
+                Directory.CreateDirectory(ziel);
+                string kopie = Path.Combine(ziel, Path.GetFileName(eigene));
+                File.Copy(eigene, kopie);
+                StringBuilder a = new StringBuilder();
+                foreach (string x in args) a.Append("\"" + x.TrimEnd('\\') + "\" ");
+                a.Append("--harness \"" + harness.TrimEnd('\\') + "\"");
+                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(kopie, a.ToString()) { UseShellExecute = false, WorkingDirectory = ziel });
+                return 0;
+            }
+            catch (Exception e) { return Fehler(konsole, "Der Installer konnte sich nicht in den Temp-Ordner kopieren: " + e.Message); }
         }
 
         // gesetzt in Main: ohne Fenster (--selbsttest, --auto) geht jede Meldung auf die Fehlerausgabe
@@ -338,6 +385,7 @@ namespace RootworkInstaller
 
         static int Probe(Nutzlast nutzlast)
         {
+            bool reparieren = Environment.GetEnvironmentVariable("RW_INSTALLER_WEG") == "reparieren";
             // wie die Ordnerseite der Oberfläche: eine andere Wahl der Person ersetzt die Vorgabe (VorgabeOrdner bleibt); liegen dort fremde Dateien, nimmt der Installer selbst einen freien Unterordner
             string anderer = Environment.GetEnvironmentVariable("RW_INSTALLER_ORDNER");
             if (!string.IsNullOrEmpty(anderer)) nutzlast.Ordner = anderer;
@@ -345,6 +393,7 @@ namespace RootworkInstaller
             if (Environment.GetEnvironmentVariable("RW_INSTALLER_PRIVAT") == "1" && !nutzlast.IstFirma) nutzlast.Privat = true;
             Ablauf ablauf = new Ablauf(nutzlast);
             ablauf.ProbeEinschalten();
+            ablauf.Reparieren = reparieren;
             // wie die Ordnerseite der Oberfläche: der Ordner steht fest, bevor etwas geprüft oder angemeldet wird (Anmeldungen und Protokoll liegen im Harness-Ordner)
             ablauf.OrdnerFestlegen();
             ablauf.Protokoll = delegate (string zeile) { Console.WriteLine(zeile); };

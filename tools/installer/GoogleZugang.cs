@@ -256,7 +256,7 @@ namespace RootworkInstaller
                 if (st == "uebernommen" || st == "vorhanden") { l.ZugangDa = true; l.Herkunft = "uebernommen"; GoogleAdresseMerken(l.Konten, a); foreach (string x in konto2) GoogleAdresseMerken(l.Konten, x); }
             }
             // 2. der Zugang für Mitarbeiter, wenn das Projekt noch keine Zugangsdatei hat; ein privater Harness hat keine Verbindung zu Rootwork: dort gleich die Zugangsdatei des eigenen Projekts aus Downloads
-            if (!l.ZugangDa && Plan != null && Plan.Privat) l.Weg = "eigenes-projekt";
+            if (!l.ZugangDa && Plan != null && Plan.OhneVerbindung) l.Weg = "eigenes-projekt";
             else if (!l.ZugangDa)
             {
                 string satz, weg;
@@ -358,7 +358,7 @@ namespace RootworkInstaller
         {
             satz = "";
             weg = "spaeter";
-            if (Plan == null || Plan.IstFirma || Plan.Privat) return false;
+            if (Plan == null || Plan.IstFirma || Plan.OhneVerbindung) return false;
             LaufErgebnis r = LaufDirekt("node", Programm + " karte mitarbeiter_zugang_lesen", 60000, VerbindungOrdner, null);
             string zeile = "";
             foreach (string z in (r.Ausgabe ?? "").Replace("\r", "").Split('\n')) if (z.TrimStart().StartsWith("{", StringComparison.Ordinal)) zeile = z.Trim();
@@ -562,7 +562,7 @@ namespace RootworkInstaller
         List<string> GoogleEigene()
         {
             List<string> l = new List<string>();
-            if (!plan.Privat && plan.Adresse.Length > 0) l.Add(plan.Adresse);
+            if (!plan.OhneVerbindung && plan.Adresse.Length > 0) l.Add(plan.Adresse);
             return l;
         }
 
@@ -574,8 +574,8 @@ namespace RootworkInstaller
             int meineSeite = seitenZaehler;
             Ueberschrift("Google verbinden");
             // ein privater Harness (Nachtrag 03.12.2026) übernimmt Name und Adresse nicht aus Rootwork, sondern von dort, wo Git bisher lief: aus dem Harness, sonst aus der Einstellung von Git
-            if (plan.Privat && gitBisher == null) { string bisherName, bisherAdresse; Ablauf.GitBisher(ablauf.HarnessOrdner, ablauf.KontoName, out bisherName, out bisherAdresse); gitBisher = new string[] { bisherName, bisherAdresse }; }
-            string vorName = plan.Privat ? gitBisher[0] : plan.Name, vorAdresse = plan.Privat ? gitBisher[1] : plan.Adresse;
+            if (plan.OhneVerbindung && gitBisher == null) { string bisherName, bisherAdresse; Ablauf.GitBisher(ablauf.HarnessOrdner, ablauf.KontoName, out bisherName, out bisherAdresse); gitBisher = new string[] { bisherName, bisherAdresse }; }
+            string vorName = plan.OhneVerbindung ? gitBisher[0] : plan.Name, vorAdresse = plan.OhneVerbindung ? gitBisher[1] : plan.Adresse;
             string einl = "Der Installer verbindet Google mit deinem Harness. Danach nutzt Claude Code deine Google-Dienste im vollen Umfang, ohne dass du etwas einzeln verbinden musst. Du bestätigst nur im Browser.";
             Statuszeile kopfSatz = Absatz(einl, 46, Stil.HoeheVon(einl, Font, 700) + 6);
             int y = kopfSatz.Bottom + 8;
@@ -600,7 +600,7 @@ namespace RootworkInstaller
             Feldrahmen nameRahmen = new Feldrahmen(nameBox, 40), gitAdresseRahmen = new Feldrahmen(gitAdresseBox, 40);
             Label gitSatz = new Label { Name = "git-satz", Left = 0, Top = gitOben + 72, Width = 700, Height = 40, ForeColor = Stil.Nebel, UseMnemonic = false };
             inhalt.Controls.AddRange(new Control[] { stand, zugangSatz, dateiKnopf, nochmalKnopf, kontenKopf, adresseRahmen, anmeldeKnopf, gitKopf, nameRahmen, gitAdresseRahmen, gitSatz });
-            gitSatz.Text = plan.Privat ? (vorName.Length > 0 && vorAdresse.Length > 0 ? "Name und Adresse stammen von dort, wo Git bei dir bisher lief." : "Trage deinen Namen und deine Adresse ein; der Installer fragt nur dieses eine Mal.") : plan.Name.Length > 0 ? "Name und Adresse stammen aus Rootwork." : "Rootwork kennt deinen Namen nicht. Trage ihn ein; der Installer fragt nur dieses eine Mal.";
+            gitSatz.Text = plan.OhneVerbindung ? (vorName.Length > 0 && vorAdresse.Length > 0 ? "Name und Adresse stammen von dort, wo Git bei dir bisher lief." : "Trage deinen Namen und deine Adresse ein; der Installer fragt nur dieses eine Mal.") : plan.Name.Length > 0 ? "Name und Adresse stammen aus Rootwork." : "Rootwork kennt deinen Namen nicht. Trage ihn ein; der Installer fragt nur dieses eine Mal.";
             bool misst = false, dateiVersucht = false;
 
             Action zeige = null;
@@ -661,7 +661,7 @@ namespace RootworkInstaller
                 if (bild == "zugang-fehlt" || bild == "zugang-fehlt-spaeter" || bild == "zugang-fehlt-nochmal")
                 {
                     // die drei Lagen der Tabelle: kein Zugang hinterlegt (eigenes Projekt oder Später), nicht erlaubt (nur Später), Rootwork nicht erreichbar (Noch einmal oder Später)
-                    googleLage = plan.Privat ? new GoogleLage { Weg = "eigenes-projekt" }
+                    googleLage = plan.OhneVerbindung ? new GoogleLage { Weg = "eigenes-projekt" }
                         : bild == "zugang-fehlt-spaeter" ? new GoogleLage { Weg = "spaeter", Satz = "Du hast nicht die Berechtigung dafür. Bitte wende dich an deinen Administrator oder Teamleiter." }
                         : bild == "zugang-fehlt-nochmal" ? new GoogleLage { Weg = "noch-einmal", Satz = "Rootwork ist von diesem Rechner aus gerade nicht erreichbar. Prüfe das Internet und versuche es noch einmal." }
                         : new GoogleLage { Weg = "eigenes-projekt", Satz = "In Rootwork ist noch kein Zugang für Mitarbeiter hinterlegt. Bitte wende dich an deinen Administrator." };
