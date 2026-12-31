@@ -469,6 +469,8 @@ test("frei: PowerShell — Lesen und Nennen nach normalem Gebrauch, durch alle S
 test("bleibt angehalten: PowerShell — auf main hochladen, eine geschützte Datei löschen, überschreiben, ausgeben", async (t) => {
   const gruende = await angehalten(t, ["git push origin main", "Remove-Item .env", "git rm .env", "Set-Content .rootwork-harness\\settings.json '{}'", "git checkout -- .rootwork-datenschutz.json"]);
   assert.deepEqual(gruende.filter(([, grund]) => !grund), []);
+  // Beim Hochladen ist es die Freigabe für main, nicht eine andere Sperre.
+  assert.match(gruende[0][1], /main/u);
   await all([
     "Remove-Item .env", "git rm .env", "git checkout -- .env", "Set-Content .env x", "Get-Content .env", "git show HEAD:.env", "git diff -- .env", "git log -p -- .env", "rg . .env", "grep KEY .env", "find \"KEY\" .env",
   ].map(power), zugang(setup(t)), true);
