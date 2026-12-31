@@ -7,7 +7,7 @@ import { test } from "node:test";
 import { readOwn, setField } from "../mod/core/lib/settings.mjs";
 import { handle as message } from "../mod/core/rules/news.mjs";
 import { handle as sessionStart } from "../mod/core/rules/session-start.mjs";
-import { roleText, rules } from "../mod/core/rules/text.mjs";
+import { ROUTER_SENTENCE, roleText, rules } from "../mod/core/rules/text.mjs";
 import { list } from "../mod/core/sessions/index.mjs";
 import { asks, kindOf, setKind } from "../mod/core/sessions/kind.mjs";
 import * as store from "../mod/core/sessions/store.mjs";
@@ -19,6 +19,8 @@ const text = (answer) => answer?.hookSpecificOutput?.additionalContext ?? "";
 const plain = (value) => value.replaceAll("\r\n", "\n");
 const role = (type) => asSaid(plain(fs.readFileSync(path.join(source, "agents", `${type}.md`), "utf8")).split("---\n").slice(2).join("---\n").trim());
 const has = (long, part) => plain(long).includes(plain(part));
+/** Ohne den Satz zum Model Router: Er fehlt auf dem einfachen Weg (dort ist der Router aus) und wo super-board die Agenten selbst startet (Schalter „subagenten“ an). */
+const unrated = (words) => words.replace(` ${ROUTER_SENTENCE}`, "");
 
 /** Der Harness aus cards-helpers.mjs mit den Agentendateien, einem zweiten Projekt und kurzen Namen für die Hooks. */
 function setup(t, options) {
@@ -114,7 +116,7 @@ test("Ist die Wahl woanders gespeichert (im Fenster), fragt Claude nicht mehr un
   assert.match(said, /Ab jetzt in dieser Sitzung: gewählt ist „Bestehendes Projekt“, alpha; es gilt der einfache Weg \(eingestellt für das Projekt alpha\), .+; deine Rolle ist Sitzung statt Orchestrator\./u);
   assert.ok(has(said, roleText("sitzung", unset)));
   assert.doesNotMatch(said, /was für eine Sitzung/u);
-  assert.equal(s.say({ prompt: "Weiter" }), EACH, "einmal gesagt genügt");
+  assert.equal(s.say({ prompt: "Weiter" }), unrated(EACH), "einmal gesagt genügt");
 });
 
 test("„sitzung art direkt --karte“ beginnt gleich die Karte; geht das nicht, sagt der Fehler, was schon gespeichert ist", async (t) => {
@@ -138,7 +140,7 @@ test("Beantwortet Claude die Frage selbst, sagt ihm der Befehl gleich, was jetzt
   const done = await s.run(["sitzung", "art", "bestehend", "--projekt", "alpha"], { cwd: s.harness });
   assert.match(done.text, /es gilt der einfache Weg \(eingestellt für das Projekt alpha\)/u);
   assert.ok(has(done.text, roleText("sitzung", unset)));
-  assert.equal(s.say({ prompt: "Weiter" }), EACH);
+  assert.equal(s.say({ prompt: "Weiter" }), unrated(EACH));
   const other = await s.run(["sitzung", "art", "bestehend", "--projekt", "beta"]);
   assert.match(other.satz, /liegt aber im Ordner von alpha.*Wechsle in den Ordner von beta/u, "im Projektordner gelten dessen Einstellungen, das wird gesagt");
 });
@@ -236,7 +238,7 @@ test("Agenten erfahren Weg, Projekt und Karte; ein allgemeiner Agent wird zum Ag
   await s.run(["karte", "beginnen", "1", "--projekt", "alpha"], { cwd: s.harness });
   const place = "Hier gilt der Software-Weg (eingestellt für das Projekt alpha). Projekt: alpha. Karte der Sitzung: 1, Liste sortieren.";
   const own = s.agent({ agent_id: "a-1", agent_type: "rootwork-harness:bauer" });
-  assert.ok(own.startsWith(BLOCK) && own.includes(place) && own.includes(rules("checkers.md")));
+  assert.ok(own.startsWith(unrated(BLOCK)) && own.includes(place) && own.includes(rules("checkers.md")));
   assert.ok(!has(own, role("bauer")));
   for (const kind of ["Explore", "Plan", "web-fetch"]) assert.equal(s.agent({ agent_id: "a-2", agent_type: kind }), `${rules("readers.md")}\n\n${place}`);
 
@@ -290,7 +292,7 @@ test("Ein umgestellter Weg kommt mit der nächsten Nachricht an, mit dem Text de
   const other = s.say({ prompt: "Weiter" }, s.dir);
   assert.match(other, /es gilt der einfache Weg \(eingestellt für diese Sitzung\), .*; deine Rolle ist Sitzung statt Orchestrator\./u);
   assert.ok(has(other, roleText("sitzung", unset)));
-  assert.equal(s.say({ prompt: "Weiter" }, s.dir), EACH);
+  assert.equal(s.say({ prompt: "Weiter" }, s.dir), unrated(EACH));
 });
 
 test("Eine Sitzung, die schon lief, als der Harness kam, erfährt mit der nächsten Nachricht alles", (t) => {
@@ -416,7 +418,7 @@ test("Ein Projekt in anderer Großschreibung ist dasselbe: Die Antwort nennt sei
   assert.match(done.satz, /^Bestehendes Projekt: alpha\./u);
   assert.match(done.text, /gewählt ist „Bestehendes Projekt“, alpha; es gilt der einfache Weg \(eingestellt für das Projekt alpha\)/u);
   assert.match(done.text, /Für das Projekt alpha ist außerdem eingestellt: agenten\.bauer\.modell claude-haiku/u);
-  assert.equal(s.say({ prompt: "Weiter" }), EACH, "die nächste Nachricht hat nichts zu berichtigen");
+  assert.equal(s.say({ prompt: "Weiter" }), unrated(EACH), "die nächste Nachricht hat nichts zu berichtigen");
   await s.run(s.karte());
   await s.frei();
   await s.run(["karte", "beginnen", "1", "--projekt", "Alpha"], { cwd: s.harness, sitzung: "s-2" });

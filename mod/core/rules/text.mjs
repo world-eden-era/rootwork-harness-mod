@@ -42,11 +42,13 @@ const autoWords = (ctx) => {
 // Je Schalter: wie die Sache heißt, solange gefragt wird, und wie, wenn er an ist.
 const SWITCHES = [["geldZugaenge", "Geld", "Kaufen"], ["nachMain", "Hochladen auf main", "Hochladen auf main"], ["liveStellen", "Veröffentlichen", "Live stellen und Veröffentlichen"], ["datenbankNetz", "Datenbank im Netz", "Datenbank im Netz"]];
 const switched = (ctx) => SWITCHES.map(([feld, asked, free]) => ({ an: effective(ctx.settings, { sitzung: ctx.session, projekt: ctx.project }, feld).wert === true, asked, free }));
-/** Ohne super-board stuft niemand ein: Ist der Model Router an, tut es die Sitzung, die den Bauer startet. */
+/** Ohne einen Lauf von super-board stuft niemand ein: Ist der Model Router an, tut es die Sitzung, die den Bauer startet. */
 export const ROUTER_SENTENCE = "Der Model Router ist an: Startest du einen Bauer, schreib „Agententyp: Bauer (leicht)“ oder „(schwer)“ in den Auftrag, bei mittlerer Schwere ohne Zusatz, und die Stufe mit Grund als Notiz an die Karte.";
 const routerWords = (ctx) => {
   const { an, weg } = router(ctx);
-  return an && !BOARD_WAYS.includes(weg) ? ` ${ROUTER_SENTENCE}` : "";
+  // Auf den Wegen mit Board stuft nur ein Lauf von super-board selbst ein. Laufen die Rollen als sichtbare Sitzungen (Schalter „subagenten“ aus, mit Bedienung), tut es auch dort der Orchestrator.
+  const run = BOARD_WAYS.includes(weg) && (ctx.env?.CLAUDE_CODE_SESSION_ATTENDED === "0" || effective(ctx.settings, { sitzung: ctx.session, projekt: ctx.project }, "subagenten").wert === true);
+  return an && !run ? ` ${ROUTER_SENTENCE}` : "";
 };
 const freeWords = (names) => (names.length ? `Eingestellt, also immer ohne Rückfrage: ${names.join(", ")}.` : "");
 

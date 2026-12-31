@@ -6,6 +6,8 @@ import path from "node:path";
 import { test } from "node:test";
 import { makeHarness, makeRepo, repo, write } from "./helpers.mjs";
 
+/** Ein Ablauf läuft nur mit dem Schalter „subagenten“; ohne ihn hält die Sperre ihn an (sessions-sichtbar.test.mjs). */
+const allowed = (t, settings = {}) => makeHarness(t, { settings: { ...settings, harness: { subagenten: true } } });
 const AsyncFunction = (async () => {}).constructor;
 /** Führt ein Skript aus wie das Werkzeug; liefert { ergebnis, agenten: [{ prompt, ...options }] }. */
 async function play(script, { args, answer = () => "fertig" } = {}) {
@@ -24,7 +26,7 @@ const META = "export const meta = { name: 'probe', description: 'Eine Probe' }\n
 const values = ({ model, effort, agentType }) => ({ model, effort, agentType });
 
 test("Ein Ablauf: Jeder Agent läuft mit den Werten seines Typs, erkannt am Namen, an der Zeile, an der Bezeichnung oder am Auftrag", async (t) => {
-  const h = makeHarness(t);
+  const h = allowed(t);
   const script = `${META}phase('Bau')
 await agent('Baue die Seite.')
 await agent('Sieh dir das an.', { label: 'pruefen:seite', model: 'opus' })
@@ -126,7 +128,7 @@ test("Ein eigener Ablauf: „Bauer (schwer)“ zählt nur mit Model Router; ein 
 });
 
 test("Eine spätere Wahl gilt beim nächsten Lauf, ohne super-board neu einzurichten", async (t) => {
-  const h = makeHarness(t);
+  const h = allowed(t);
   h.hook({ hook_event_name: "SessionStart" });
   const script = `${META}return agent('Prüfe die Seite.')\n`;
   assert.equal((await play(wrapped(h, { script }).script)).agenten[0].model, "haiku");
@@ -135,7 +137,7 @@ test("Eine spätere Wahl gilt beim nächsten Lauf, ohne super-board neu einzuric
 });
 
 test("Die Hülle kommt nur einmal, und ein fortgesetzter Lauf behält die Werte, mit denen er begonnen hat", async (t) => {
-  const h = makeHarness(t);
+  const h = allowed(t);
   h.hook({ hook_event_name: "SessionStart" });
   const first = wrapped(h, { script: `${META}return agent('Baue X.')\n` }).script;
   assert.equal(start(h, { script: first, resumeFromRunId: "wf_abc123" }), null);
@@ -146,7 +148,7 @@ test("Die Hülle kommt nur einmal, und ein fortgesetzter Lauf behält die Werte,
 });
 
 test("Der Kopf des Skripts darf aussehen, wie er will; Zeilennummern bleiben gleich", async (t) => {
-  const h = makeHarness(t);
+  const h = allowed(t);
   const script = "// Vorwort { mit Klammer\r\n/* noch eins } */\r\nexport const meta = {\r\n  name: 'a}b', // } im Kommentar\r\n  description: \"c{d\\\"e\",\r\n  phases: [{ title: `x}` }],\r\n};\r\nconst x = await agent('Teste das.')\r\nreturn x\r\n";
   const next = wrapped(h, { script }).script;
   assert.equal((await play(next)).agenten[0].effort, "medium");
@@ -154,7 +156,7 @@ test("Der Kopf des Skripts darf aussehen, wie er will; Zeilennummern bleiben gle
 });
 
 test("Ein gespeicherter Ablauf mit Namen wird gelesen; ein unbekannter läuft unverändert, und die Sitzung erfährt es", async (t) => {
-  const h = makeHarness(t);
+  const h = allowed(t);
   const dir = makeRepo(path.join(h.harness, "user-projects", "alpha"));
   write(path.join(dir, ".claude", "workflows", "aufraeumen.js"), `${META}return agent('Baue X.')\n`);
   assert.equal((await play(wrapped(h, { name: "aufraeumen" }, { cwd: dir }).script)).agenten[0].model, "sonnet");
@@ -164,6 +166,6 @@ test("Ein gespeicherter Ablauf mit Namen wird gelesen; ein unbekannter läuft un
 });
 
 test("Einstellung „aus“: Der Harness setzt in Abläufen nichts ein", (t) => {
-  const h = makeHarness(t, { settings: { modellEinsetzen: "aus" } });
+  const h = allowed(t, { modellEinsetzen: "aus" });
   assert.equal(start(h, { script: `${META}return agent('Baue X.')\n` }), null);
 });

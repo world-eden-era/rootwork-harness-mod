@@ -269,7 +269,7 @@ export const W = {
     karteLesen: 'Karte lesen, bevor etwas geändert wird',
     karteLesenSatz: 'An: Kam der Inhalt der Karte beim Start oder nach einer Zusammenfassung nicht an, hält der Harness die Sitzung einmal an, bevor sie etwas ändert oder eine Sitzung startet. Aus: nie.',
     subagenten: 'Subagenten und Hintergrund-Abläufe erlauben',
-    subagentenSatz: 'Aus: Planer, Bauer, Tester und Prüfer laufen als eigene, sichtbare Sitzungen; eine Rolle als Agent und den Ablauf von super-board hält der Harness an. An: super-board arbeitet mit seinen Agenten.',
+    subagentenSatz: 'Aus: Planer, Bauer, Tester und Prüfer laufen als eigene, sichtbare Sitzungen; der Harness startet dann keinen Agenten und keinen Workflow, auch keinen, der nur liest. An: super-board arbeitet mit seinen Agenten.',
     uhr: 'Uhr des Orchestrators (Minuten)',
     still: 'Minuten ohne Fortschritt',
     stillSatz: 'So lange darf sich eine Sitzung nicht melden, dann stößt der Orchestrator sie an.',

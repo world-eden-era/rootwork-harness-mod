@@ -44,7 +44,7 @@ Die Karte gibt es schon, und sie ist freigegeben. Du klärst nichts neu mit dem 
 Du bist Orchestrator und startest super-board selbst: Skill `board-abarbeiten`. Auf dem Software-Weg kommen Arbeitskopie, Tests, Änderungsanfrage (Pull Request) und Prüfgate dazu. Dort endet eine Karte in dieser Reihenfolge:
 
 1. Der Prüfer schreibt sein Ja als Bericht an die Karte. Damit ist er fertig; die Karte bleibt in Review.
-2. Der Pull Request wird zusammengeführt. Bei Hauptzweig, Live stellen, Datenbank im Netz und Kaufen gilt allein der Schalter (`harness einstellung zeigen`): an ohne Rückfrage, aus nur mit Ja.
+2. Der Pull Request wird zusammengeführt. Ist `nachMain` an, tut das in einem Lauf von super-board der Prüfer und bei sichtbaren Sitzungen der Orchestrator nach dem Ja des Prüfers; ist der Schalter aus, der Mensch. Bei Hauptzweig, Live stellen, Datenbank im Netz und Kaufen gilt allein der Schalter (`harness einstellung zeigen`): an ohne Rückfrage, aus nur mit Ja.
 3. Danach schließt die Karte, wer sie steuert: `harness karte abschliessen <Nummer>`. Vorher hält der Befehl an und sagt, worauf sie wartet. Hat GitHub sie beim Zusammenführen schon geschlossen, bringt er sie nach Done.
 
 ## Spalten

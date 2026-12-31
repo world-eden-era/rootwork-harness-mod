@@ -31,10 +31,12 @@ const HALTED = /„Alles anhalten“/u;
 const workflow = { script: 'export const meta = { name: "super-board-wave", description: "x" }\nreturn 1' };
 const runner = { command: "bash .claude/bin/super-board-run.sh" };
 
-test("Aus hält der Harness Rollen als Agent und den Ablauf von super-board an, an nicht; der Schalter gilt auf drei Ebenen", async (t) => {
+test("Aus startet kein Agent und kein Workflow, auch kein lesender; an alle; der Schalter gilt auf drei Ebenen", async (t) => {
   const s = setup(t);
   s.begin("o1");
-  const starts = [["Agent", { subagent_type: "rootwork-harness:bauer", prompt: "Bau." }], ["Agent", { subagent_type: "general-purpose", prompt: "Agententyp: Tester\nTeste." }], ["Workflow", workflow], ["Bash", runner]];
+  const other = { script: 'export const meta = { name: "suche", description: "x" }\nreturn 1' };
+  const starts = [["Agent", { subagent_type: "rootwork-harness:bauer", prompt: "Bau." }], ["Agent", { subagent_type: "general-purpose", prompt: "Agententyp: Tester\nTeste." }], ["Workflow", workflow], ["Bash", runner],
+    ["Agent", { subagent_type: "Explore", prompt: "Suche." }], ["Agent", { subagent_type: "general-purpose", prompt: "Fasse zusammen." }], ["Task", { subagent_type: "web-fetch", prompt: "Lies die Seite." }], ["Workflow", other]];
   const check = (on, where) => {
     for (const [tool, input] of starts) (on ? assert.doesNotMatch : assert.match)(s.why("o1", tool, input), INVISIBLE, `${where}: ${tool} ${input.subagent_type ?? ""}`);
   };
@@ -43,8 +45,8 @@ test("Aus hält der Harness Rollen als Agent und den Ablauf von super-board an, 
     await s.set(ebene, "subagenten", wert);
     check(on, `${ebene}=${wert}`);
   }
-  // Wer nur liest oder keine Rolle hat, läuft weiter; ein Lauf ohne Bedienung hat keine sichtbaren Sitzungen.
-  for (const input of [{ subagent_type: "Explore", prompt: "Suche." }, { subagent_type: "general-purpose", prompt: "Fasse zusammen." }]) assert.doesNotMatch(s.why("o1", "Agent", input), INVISIBLE);
+  // Ein Lauf ohne Bedienung hat keine sichtbaren Sitzungen und bleibt, wie er ist.
+  assert.match(s.why("o1", ...starts[4]), /auch keiner, der nur liest \(die Einstellung „subagenten“ ist aus\)/u);
   assert.doesNotMatch(s.why("o1", ...starts[0], { CLAUDE_CODE_SESSION_ATTENDED: "0" }), INVISIBLE);
 });
 
@@ -106,4 +108,9 @@ test("„Alles anhalten“ bleibt nach einem Neustart: keine Aufträge, keine Ma
 test("„stopp“ zählt wie „alles anhalten“, wenn es allein als Satz steht", () => {
   for (const text of ["stopp", "Stopp!", "sofort stopp", "stoppe alles", "Stop.", "Nein. Stopp!", "Alles anhalten", "halt alles an"]) assert.equal(said(text), "an", text);
   for (const text of ["Bau das bis zum stopp weiter.", "Was macht „stopp“?", "stopp das nicht", "Der Stopp-Knopf fehlt."]) assert.equal(said(text), null, text);
+});
+
+test("Weiterlaufen lässt man mit den üblichen Sätzen, auch mit „ja“, „ok“ oder „jetzt“ davor; ein Nein und eine Frage zählen nicht", () => {
+  for (const text of ["weiter", "Mach weiter", "Ja, mach weiter.", "ok weiter", "Okay, macht weiter!", "jetzt weitermachen", "Ja. Mach bitte weiter.", "Du kannst jetzt weitermachen.", "Ihr könnt weiterarbeiten", "Lass alles weiterlaufen.", "Arbeite jetzt weiter.", "Weiter geht's!", "Mach wieder weiter", "Fahr fort."]) assert.equal(said(text), "weiter", text);
+  for (const text of ["Mach nicht weiter.", "Ja, mach weiter?", "Machst du weiter?", "Kannst du weitermachen?", "Nein, nicht weiter.", "Weiter unten steht der Fehler.", "Mach weiter mit dem Plan, aber starte nichts."]) assert.equal(said(text), null, text);
 });

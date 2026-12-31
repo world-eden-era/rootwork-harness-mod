@@ -91,6 +91,18 @@ test("In den Auftragszweig zusammenführen und ihn hochladen geht ohne Rückfrag
   assert.equal(await main(), null);
 });
 
+test("Den geprüften Pull Request darf der Orchestrator mit dem Schalter selbst zusammenführen, ohne ihn nicht", async (t) => {
+  const s = setup(t, { projekte: { alpha: { arbeitsweg: "software" } } });
+  await s.run(s.karte());
+  await s.frei();
+  s.begin("o1");
+  s.say("o1", "Arbeite das Board ab.");
+  const merge = () => s.why("o1", "Bash", { command: "gh pr merge 5 --squash" });
+  assert.match(merge(), /main/u);
+  await s.set("profil", "nachMain", true);
+  assert.equal(merge(), "");
+});
+
 test("„Zweige hochladen“ ist mitgeliefert an; wer es ausstellt, behält aus, und main bleibt davon unberührt", async (t) => {
   const s = setup(t);
   s.begin("o1");

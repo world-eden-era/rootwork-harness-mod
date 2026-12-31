@@ -64,7 +64,13 @@ test("Das Etikett an der Karte bestimmt den Weg und damit den mitgelieferten Wer
 test("Der Satz zum Einstufen steht nur dort, wo der Router an ist und kein super-board einstuft", () => {
   const says = (where) => workRules(where).includes(ROUTER_SENTENCE);
   for (const weg of ["direkt", "einfach"]) assert.deepEqual([says(ctx(weg, { sitzung: true })), says(ctx(weg, { sitzung: false })), says(ctx(weg))], [true, false, false], weg);
-  for (const weg of ["erweitert", "software"]) assert.deepEqual([says(ctx(weg, { sitzung: true })), says(ctx(weg))], [false, false], weg);
+  // Auf den Wegen mit Board: Mit sichtbaren Sitzungen (mitgeliefert) stuft der Orchestrator ein, bei einem Lauf von super-board und ohne Bedienung nicht.
+  for (const weg of ["erweitert", "software"]) {
+    const run = { eigen: { subagenten: true } };
+    assert.deepEqual([says(ctx(weg, { sitzung: true })), says(ctx(weg)), says(ctx(weg, { sitzung: false }))], [true, true, false], weg);
+    assert.deepEqual([says(ctx(weg, { sitzung: true, ...run })), says(ctx(weg, run))], [false, false], weg);
+    assert.equal(says({ ...ctx(weg), env: { CLAUDE_CODE_SESSION_ATTENDED: "0" } }), false, weg);
+  }
   for (const weg of WAYS) assert.doesNotMatch(workRules(ctx(weg, { sitzung: true })), /\{router\}/u);
 });
 

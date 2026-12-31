@@ -24,6 +24,7 @@ Wie die Karten laufen, sagt `harness einstellung zeigen --feld subagenten`.
 1. Starte gleich am Anfang, noch im Zug des Menschen, mit `start_session` je Rolle, die du brauchst, eine Sitzung: Weckt dich später eine Sitzungsmeldung, darfst du meist keine neue mehr starten.
 2. Jeder Auftrag nennt „Agententyp: Bauer“ (oder Tester, Prüfer), „Karte: #<Nummer>“, das Projekt und den Skill (`super-build`, `super-qa`, `super-review`) und sagt, dass die Sitzung die Karte selbst beginnt.
 3. Weitere Karten gibst du derselben Sitzung mit `SendMessage`. Sie laufen nacheinander oder höchstens so viele zugleich, wie `board.gleichzeitig` sagt; den Stand führt die Karte.
+4. Hat eine Karte einen Pull Request, führst du ihn nach dem Ja des Prüfers selbst zusammen, wenn `nachMain` an ist (`harness einstellung zeigen --feld nachMain`), und schließt die Karte ab (`harness karte abschliessen <Nummer>`). Ist der Schalter aus, bleibt sie in Review; nach dem Zusammenführen schließt du sie ab.
 
 **An:** Starte `/super-board run`, wie unten beschrieben.
 
