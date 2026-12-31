@@ -6,7 +6,7 @@ import { terminalCommand } from "../lib/root.mjs";
 import { placesOf } from "./old.mjs";
 import { materialOf, oldParts } from "./parts.mjs";
 
-/** Was im neuen Harness ein Regeltext tut, den jede Sitzung von selbst bekommt (rules/block.md). */
+/** Was im neuen Harness ein Regeltext tut, den jede Sitzung von selbst bekommt (rules/block.md und die Stichpunkte aus rules/antwortform.md). */
 export const RULE_BLOCK = "die Regeln, die der neue Harness bei jeder Nachricht mitgibt";
 // Nur, was der neue Harness nachweislich unter anderem Namen tut. Der Test hält diese Liste gegen die wirklichen Befehle, Skills und Agenten.
 export const RENAMED = {

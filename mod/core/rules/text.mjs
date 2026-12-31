@@ -1,4 +1,4 @@
-// Die Regeltexte liegen neben diesem Modul: block.md (bei jeder Nachricht und für jeden Agenten), checkers.md (Tester und Prüfer auf den Wegen von super-board) und readers.md (Agenten, die nur lesen).
+// Die Regeltexte liegen neben diesem Modul: block.md (die Arbeit: bei jeder Nachricht und für jeden Agenten), antwortform.md (das Reden: ganz am Anfang jeder Sitzung, in Stichpunkten bei jeder Nachricht), checkers.md (Tester und Prüfer auf den Wegen von super-board) und readers.md (Agenten, die nur lesen).
 // Je Regel eine Zeile mit „- “. Der Text einer Rolle hat genau eine Quelle: für die Agententypen ihre Datei in mod/agents, für die Sitzung des Menschen sitzung.md.
 // Wann gefragt wird, sagen die Schalter: workRules setzt sie bei jeder Nachricht in block.md ein (dazu den Satz zum Model Router), filled an die Stelle von SWITCH_SENTENCE in den übrigen Texten, die der Harness ausgibt.
 import path from "node:path";
@@ -16,6 +16,15 @@ export const ruleCount = (text) => text.split(/\r?\n/u).filter((line) => line.st
 export function rules(name) {
   const text = (readText(path.join(here, name)) ?? "").trim();
   return ruleCount(text) ? text : "";
+}
+
+/** Die ganze Antwortform mit ihren Beispielen, oder "", wo der Schalter „Antwortform“ aus ist. `ziel` ersetzt, was aus der Sitzung kommt. */
+export const answerForm = (ctx, ziel = {}) => (effective(ctx.settings, { sitzung: ctx.session, projekt: ctx.project, ...ziel }, "antwortform").wert === true ? rules("antwortform.md") : "");
+
+/** Ihre Stichpunkte: das fett gesetzte Stichwort jeder Regel. So steht jede Regel nur in der einen Datei. */
+export function answerPoints(ctx) {
+  const points = [...answerForm(ctx).matchAll(/^- \*\*(.+?)\*\*/gmu)].map(([, words]) => `- ${words}`);
+  return points.length ? ["# Antwortform in Stichpunkten", ...points].join("\n") : "";
 }
 
 /** Der eine Satz zu den vier Schaltern in den Dateien, die Claude Code selbst liest (Agenten und Skills), und in den Texten, die der Harness ausgibt. */

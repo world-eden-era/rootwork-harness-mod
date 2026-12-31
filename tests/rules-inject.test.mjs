@@ -6,27 +6,27 @@ import { test } from "node:test";
 import { readSettings, setField } from "../mod/core/lib/settings.mjs";
 import { handle as sessionStart } from "../mod/core/rules/session-start.mjs";
 import { ruleCount, rules } from "../mod/core/rules/text.mjs";
-import { BLOCK, makeHarness, write } from "./helpers.mjs";
+import { BLOCK, EACH, makeHarness, write } from "./helpers.mjs";
 
 const context = (answer) => answer?.hookSpecificOutput?.additionalContext ?? "";
 const software = (h) => setField(h.harness, { ebene: "projekt", id: "app", feld: "arbeitsweg", wert: "software" });
 const project = (h) => { const dir = path.join(h.harness, "user-projects", "app"); fs.mkdirSync(path.join(dir, ".git"), { recursive: true }); return dir; };
 const session = (h, extra = {}) => ({ harness: h.harness, cwd: h.harness, env: h.env, settings: readSettings(h.harness), session: "s-1", project: null, ...extra });
 
-test("Regelblock: höchstens 15 Regeln, je eine Zeile, ohne Zitate und ohne Fundnummern", () => {
+test("Regelblock für die Arbeit: höchstens 15 Regeln, je eine Zeile, ohne Zitate und ohne Fundnummern", () => {
   const block = rules("block.md");
-  assert.equal(ruleCount(block), 15);
+  assert.equal(ruleCount(block), 8);
   const lines = block.split(/\r?\n/u).filter(Boolean);
   assert.ok(lines.every((line) => line.startsWith("- ") || line.startsWith("# ")), "jede Regel steht in einer Zeile");
   assert.doesNotMatch(block, /\[Owner|Anlass|Stichpunkt|\bF\d{2,}\b/u);
-  for (const needed of [/super-board/u, /direkt .*einfach .*erweitert .*software/u, /Geprüft gegen:/u]) assert.match(block, needed);
+  for (const needed of [/super-board/u, /direkt .*einfach .*erweitert .*software/u, /Fehler in deinem Auftrag/u]) assert.match(block, needed);
 });
 
 test("Bei jeder Nachricht kommt der Block; ist der Sitzung schon alles gesagt, kommt nichts dazu", (t) => {
   const h = makeHarness(t, { settings: { startfrage: false } });
   h.hook({ hook_event_name: "SessionStart", source: "startup" });
-  assert.ok(context(h.hook({ hook_event_name: "UserPromptSubmit", prompt: "Hallo" })).startsWith(BLOCK));
-  assert.equal(context(h.hook({ hook_event_name: "UserPromptSubmit", prompt: "Weiter" })), BLOCK);
+  assert.ok(context(h.hook({ hook_event_name: "UserPromptSubmit", prompt: "Hallo" })).startsWith(EACH));
+  assert.equal(context(h.hook({ hook_event_name: "UserPromptSubmit", prompt: "Weiter" })), EACH);
 });
 
 test("Agenten bekommen den Block mit dem geltenden Weg; wo super-board arbeitet, dazu die Regeln für Tester und Prüfer, auch als Agent eines Workflows", async (t) => {
@@ -79,8 +79,8 @@ test("Start: die Kopfzeile der Rollentabelle ist nie eine Sitzung, wie sie auch 
 test("Start: ein zu langer Block wird einmal beim Start gemeldet und nicht gekürzt", async (t) => {
   const h = makeHarness(t, { settings: { startfrage: false } });
   assert.doesNotMatch((await sessionStart({ source: "startup" }, session(h))).context, /Regelblock hat/u);
-  await setField(h.harness, { ebene: "profil", feld: "regeln.hoechstens", wert: "10" });
-  assert.match((await sessionStart({ source: "startup" }, session(h))).context, /Der Regelblock hat 15 Regeln, eingestellt sind höchstens 10/u);
+  await setField(h.harness, { ebene: "profil", feld: "regeln.hoechstens", wert: "5" });
+  assert.match((await sessionStart({ source: "startup" }, session(h))).context, /Der Regelblock hat 8 Regeln, eingestellt sind höchstens 5/u);
   assert.doesNotMatch((await sessionStart({ source: "compact" }, session(h))).context, /Regelblock hat/u);
   assert.ok(context(h.hook({ hook_event_name: "UserPromptSubmit" })).startsWith(BLOCK));
 });

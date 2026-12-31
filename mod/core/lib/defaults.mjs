@@ -36,6 +36,7 @@ export const emptyLevel = () => ({
   kartenInRootwork: null,
   ...Object.fromEntries(RELEASE_SWITCHES.map((name) => [name, null])),
   modelRouter: null,
+  antwortform: null,
   ...Object.fromEntries(Object.keys(SUPER_BOARD).map((name) => [name, null])),
   agenten: Object.fromEntries(TYPES.map((type) => [type, { modell: null, aufwand: null, ...(type === "bauer" ? { leicht: null, schwer: null } : {}) }])),
 });
@@ -53,6 +54,7 @@ export const defaults = () => ({
     ...Object.fromEntries(RELEASE_SWITCHES.map((name) => [name, false])),
     // Ohne Wahl gilt der Wert des Arbeitswegs (lib/settings.mjs, routerOn).
     modelRouter: null,
+    antwortform: true,
     // Die Werte, mit denen super-board rechnet (SUPER_BOARD).
     laufart: "workflow",
     volumenGrenze: 95,
@@ -129,6 +131,7 @@ export const LEVEL_FIELDS = {
   datenbankNetz: { art: "jaNein", person: true, text: "Datenbank im Netz ändern. An heißt ohne Rückfrage, aus heißt nur mit deinem Ja." },
   geldZugaenge: { art: "jaNein", person: true, text: "Kaufen. An heißt ohne Rückfrage, aus heißt nur mit deinem Ja." },
   modelRouter: { art: "jaNein", person: true, text: "Model Router: An bestimmt die Schwere der Karte das Modell des Bauers, aus gilt sein eingestelltes Modell; der Aufwand kommt immer aus der Einstellung. Ohne eigene Wahl ist er auf dem erweiterten und dem Software-Weg an, sonst aus." },
+  antwortform: { art: "jaNein", person: true, text: "Antwortform: An bekommt jede Sitzung am Anfang und nach jeder Zusammenfassung die ganze Form für ihre Antworten und bei jeder Nachricht die Stichpunkte dazu, und jeder Auftrag an eine eigene Sitzung trägt sie. Aus kommt nichts davon." },
   laufart: { werte: ["workflow", "claude-p"], person: true, text: "Laufart von super-board: workflow arbeitet in der offenen Sitzung, claude-p startet stattdessen eigene Läufe von Claude ohne sie, und dort gelten die Modelle je Rolle nicht." },
   volumenGrenze: { art: "zahl", min: 1, max: 100, person: true, text: "Ab wie viel Prozent des Volumens (5 Stunden oder Woche) super-board keine neue Welle startet. Wirkt nur bei der Laufart workflow und nur, wenn die Statuszeile den Verbrauch mitschreibt." },
   gegenpruefung: { werte: ["off", "non-trivial", "always"], person: true, text: "Wann der Prüfer von super-board zwei Gegenprüfer dazuholt: off nie, non-trivial ab 10 geänderten Zeilen oder bei Sicherheit, Datenbank, Geld und Anmeldung, always bei jeder Karte." },
@@ -177,7 +180,7 @@ export const HARNESS_FIELDS = {
   "speicher.befehle": { art: "daten", person: true, text: "Große Prozesse, vor deren Start der freie Arbeitsspeicher geprüft wird, mit ihrem Bedarf in GB („modell“ heißt: die Größe des Modells); eine leere Liste schaltet die Prüfung ab." },
   "speicher.sitzungGb": { art: "zahl", min: 0, max: 16, text: "So viel Arbeitsspeicher rechnet der Harness für jede Sitzung, die er selbst im Hintergrund startet." },
   "lokal.typen": { art: "liste", werte: TYPES, person: true, text: "Welche Agententypen ein lokales Modell (Ollama) bekommen dürfen." },
-  "regeln.hoechstens": { art: "zahl", min: 1, max: 100, text: "Ab wie vielen Regeln bei jeder Nachricht der Harness meldet, dass es zu viele werden." },
+  "regeln.hoechstens": { art: "zahl", min: 1, max: 100, text: "Ab wie vielen Regeln im Regelblock für die Arbeit, der bei jeder Nachricht kommt, der Harness meldet, dass es zu viele werden." },
   "regeln.rolleZeichen": { art: "zahl", min: 20, max: 500, text: "Wie viele Zeichen je Rolle aus der Rollentabelle am Anfang einer Sitzung stehen." },
   "regeln.leseagenten": { art: "texte", text: "Agenten von Claude, die nur lesen und dem Harness keine Arbeit an Karten abnehmen; sie bekommen beim Start statt des Regelblocks nur die Regeln fürs Lesen." },
   "regeln.konzept": { art: "texte", text: "Wo das Konzept eines Projekts liegen kann; die erste Datei, die es gibt, nennt der Harness am Anfang einer Sitzung." },

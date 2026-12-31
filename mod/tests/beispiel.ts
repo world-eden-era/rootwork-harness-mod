@@ -13,7 +13,7 @@ export const AUFTRAG = 'Sichere jetzt deine Arbeit: committe nur die Dateien die
 
 const wahl = (modell: string | null, aufwand: AgentenWahl['aufwand']): AgentenWahl => ({ modell, aufwand })
 export const leer = (): Record<Agententyp, AgentenWahl> => ({ orchestrator: wahl(null, null), planer: wahl(null, null), bauer: wahl(null, null), pruefer: wahl(null, null), tester: wahl(null, null) })
-export const leereEbene = (teil: Partial<Ebenenwerte> = {}): Ebenenwerte => ({ arbeitsweg: null, profil: null, ready: null, readyAus: null, zweigeHochladen: null, kartenInRootwork: null, nachMain: null, liveStellen: null, datenbankNetz: null, geldZugaenge: null, modelRouter: null, laufart: null, volumenGrenze: null, gegenpruefung: null, pruefSchwelle: null, agenten: leer(), ...teil })
+export const leereEbene = (teil: Partial<Ebenenwerte> = {}): Ebenenwerte => ({ arbeitsweg: null, profil: null, ready: null, readyAus: null, zweigeHochladen: null, kartenInRootwork: null, nachMain: null, liveStellen: null, datenbankNetz: null, geldZugaenge: null, modelRouter: null, antwortform: null, laufart: null, volumenGrenze: null, gegenpruefung: null, pruefSchwelle: null, agenten: leer(), ...teil })
 
 const CLAUDE = ['opus', 'sonnet', 'haiku'].map(f => ({
   wert: `claude-${f}`,
@@ -35,6 +35,7 @@ const oben = (): Ebenenwerte => ({
   datenbankNetz: false,
   geldZugaenge: false,
   modelRouter: null,
+  antwortform: true,
   laufart: 'workflow',
   volumenGrenze: 95,
   gegenpruefung: 'non-trivial',

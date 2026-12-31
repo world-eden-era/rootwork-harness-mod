@@ -248,6 +248,8 @@ export const W = {
       aus: 'Der Harness setzt keines dieser Modelle ein; überall gilt die Wahl in Claude.',
     } satisfies Record<ModellEinsetzen, string>,
     router: 'Model Router',
+    antwortform: 'Antwortform',
+    antwortformSatz: 'Die feste Form für Antworten: ganz am Anfang jeder Sitzung, nach jeder Zusammenfassung und in jedem Auftrag an eine eigene Sitzung, dazu ihre Stichpunkte bei jeder Nachricht.',
     routerSatz:
       'An: Die Schwere der Karte bestimmt das Modell des Bauers – für leichte und schwere Karten die beiden Felder darunter, für mittlere sein Modell. Aus: Nichts wird eingestuft, es gilt sein Modell. Der Aufwand kommt immer aus der Einstellung. Ohne eigene Wahl an auf dem erweiterten und dem Software-Weg, aus auf dem einfachen und dem direkten.',
     routerMitgeliefert: (wert: string, weg: string): string => `mitgeliefert: ${wert} (${weg})`,

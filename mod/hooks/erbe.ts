@@ -25,6 +25,7 @@ export const leereEbene = (): Ebenenwerte => ({
   datenbankNetz: null,
   geldZugaenge: null,
   modelRouter: null,
+  antwortform: null,
   laufart: null,
   volumenGrenze: null,
   gegenpruefung: null,

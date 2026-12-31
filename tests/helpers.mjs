@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { withDefaults } from "../mod/core/lib/settings.mjs";
-import { filled, workRules } from "../mod/core/rules/text.mjs";
+import { answerForm, answerPoints, filled, workRules } from "../mod/core/rules/text.mjs";
 
 export const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 export const source = path.join(repo, "mod");
@@ -13,6 +13,9 @@ export const source = path.join(repo, "mod");
 /** Ohne eigene Einstellungen: was bei jeder Nachricht kommt, und wie ein fester Text mit dem Satz zu den Schaltern ausgegeben wird. */
 export const unset = { settings: withDefaults({}), session: null, project: null };
 export const BLOCK = workRules(unset);
+export const FORM = answerForm(unset);
+export const POINTS = answerPoints(unset);
+export const EACH = `${BLOCK}\n\n${POINTS}`;
 export const asSaid = (text) => filled(text, unset);
 
 /**

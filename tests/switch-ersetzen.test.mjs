@@ -215,7 +215,7 @@ test("Jeder neue Name, den die Umstellung nennt, gibt es wirklich", () => {
     const [, skill, foreign] = /^der Skill (\S+)( von super-board)?$/u.exec(target) ?? [];
     if (foreign) assert.ok(packed.includes(skill), target);
     else if (skill) assert.ok(fs.existsSync(path.join(plugin, "skills", skill, "SKILL.md")), target);
-    else if (target === RULE_BLOCK) assert.ok(rules("block.md").includes("ganzen Sätzen und einfachem Deutsch"), target);
+    else if (target === RULE_BLOCK) assert.ok(rules("antwortform.md").includes("Einfaches Deutsch, ganze Sätze"), target);
     else { const [, area, name] = target.split(" "); assert.ok(areas[area]?.[name], target); }
   }
 });

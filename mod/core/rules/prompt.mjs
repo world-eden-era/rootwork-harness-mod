@@ -1,7 +1,7 @@
-// Bei jeder Nachricht: der Regelblock (Frage 39).
-import { workRules } from "./text.mjs";
+// Bei jeder Nachricht: der Regelblock für die Arbeit (Frage 39) und die Stichpunkte zum Reden.
+import { answerPoints, workRules } from "./text.mjs";
 
 export function handle(input, ctx) {
-  const block = workRules(ctx);
-  return block ? { context: block } : null;
+  const context = [workRules(ctx), answerPoints(ctx)].filter(Boolean).join("\n\n");
+  return context ? { context } : null;
 }

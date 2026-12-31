@@ -45,13 +45,16 @@ export const HANDLERS = {
     { file: "profiles/pre-tool.mjs", tools: /^PowerShell$/u, beside: true, raw: true },
     { file: "sessions/pre-tool.mjs", tools: /^(Bash|PowerShell)$/u, beside: true, raw: true },
     { file: "software/pre-tool.mjs", tools: /^(Bash|PowerShell)$/u, beside: true, raw: true },
-    { file: "rules/pre-tool.mjs", tools: /^(Agent|Task)$/u, raw: true },
+    { file: "rules/pre-tool.mjs", tools: START, raw: true },
     { file: "rules/agent-role.mjs" },
   ],
   PostToolUse: [{ file: "guards/outgoing.mjs", tools: /^(Bash|PowerShell)$/u, beside: true }, { file: "projects/post-tool.mjs", tools: /^(Bash|PowerShell)$/u, beside: true }],
   Stop: [{ file: "guards/way-stop.mjs", instead: OLD_CARD_LOCK }, { file: "repo/stop.mjs" }],
   SessionEnd: [{ file: "sessions/session-end.mjs", beside: true }],
 };
+
+/** Die Antwortform kommt mit einem eigenen Aufruf („hook.mjs antwortform“), damit sie nicht mit den übrigen Texten zusammen über die Grenze von Claude gerät (rules/form.mjs). */
+export const FORM_HANDLERS = { SessionStart: [{ file: "rules/form.mjs" }], SubagentStart: [{ file: "rules/form.mjs" }] };
 
 export function logError(harness, where, error) {
   try {
@@ -123,7 +126,7 @@ function deny(event, reason) {
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   try {
-    const answer = await handle(JSON.parse(fs.readFileSync(0, "utf8")));
+    const answer = await handle(JSON.parse(fs.readFileSync(0, "utf8")), process.argv[2] === "antwortform" ? { handlers: FORM_HANDLERS } : {});
     // Ein Gang zu GitHub, auf den ein Modul nicht länger gewartet hat, hielte sonst den ganzen Hook auf.
     process.stdout.write(answer ? JSON.stringify(answer) : "", () => process.exit(0));
   } catch { /* Eine unlesbare Eingabe stört die Sitzung nie. */ }

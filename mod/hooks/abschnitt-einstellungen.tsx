@@ -255,7 +255,9 @@ export async function zeichneEinstellungen($: EngineInterface, e: RenderInput<'P
     )
   }
 
-  // „Allgemein“: Arbeitsweg und Zugangs-Profil auf jeder Ebene, die Schwellen der Erinnerungen nur auf der Ebene Profil.
+  // „Allgemein“: Arbeitsweg, Zugangs-Profil und Antwortform auf jeder Ebene, die Schwellen der Erinnerungen nur auf der Ebene Profil.
+  const formGilt = geltend<boolean>(lokal, ziel, x => x.antwortform)
+  const formOben = vonOben<boolean>(lokal, ziel, x => x.antwortform)
   const allgemein: RasterEintrag[] = [
     feld('einst-arbeitsweg', () => [
       auswahl(
@@ -285,6 +287,23 @@ export async function zeichneEinstellungen($: EngineInterface, e: RenderInput<'P
       <Text {...klein} wrap="wrap">
         {W.einstellungen.profilAbWann}
       </Text>,
+    ]),
+    feld('einst-antwortform', () => [
+      auswahl(
+        'einst-antwortform-wahl',
+        W.einstellungen.antwortform,
+        [
+          ...(hoch ? [{ value: ERBT, label: W.einstellungen.erbtVon(formOben.wert === true ? W.board.an : W.board.aus) }] : []),
+          { value: 'an', label: W.board.an },
+          { value: 'aus', label: W.board.aus },
+        ],
+        hier.antwortform === null ? ERBT : jaNein(hier.antwortform),
+        wert => einstellen($, ziel, 'antwortform', wert === ERBT ? null : wert),
+      ),
+      <Text {...klein} wrap="wrap">
+        {W.einstellungen.antwortformSatz}
+      </Text>,
+      zeileGilt(formGilt.wert === true ? W.board.an : W.board.aus, formGilt),
     ]),
     ...(hoch
       ? []
