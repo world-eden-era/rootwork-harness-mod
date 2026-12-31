@@ -122,6 +122,10 @@ export type Ebenenwerte = {
   rueckmeldung: boolean | null
   subagenten: boolean | null
   uhrMinuten: number | null
+  autoModus: boolean | null
+  /** null: folgt dem Auto-Modus, wie auch `ready`. */
+  fragenSelbst: boolean | null
+  archivierenSelbst: boolean | null
   /** Die Werte für super-board; null: es gilt seine Board-Datei, sonst sein eigener Wert. */
   laufart: 'workflow' | 'claude-p' | null
   volumenGrenze: number | null

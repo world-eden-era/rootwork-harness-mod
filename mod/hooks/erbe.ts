@@ -28,6 +28,9 @@ export const leereEbene = (): Ebenenwerte => ({
   antwortform: null,
   rueckmeldung: null,
   subagenten: null,
+  autoModus: null,
+  fragenSelbst: null,
+  archivierenSelbst: null,
   uhrMinuten: null,
   laufart: null,
   volumenGrenze: null,
@@ -114,6 +117,17 @@ export function vonOben<T>(lokal: Lokal, ziel: Ziel, lies: (e: Ebenenwerte) => T
     kette(lokal, ziel).filter(g => g.ebene !== ziel.ebene),
     lies,
   )
+}
+
+/** Was ohne eigene Wahl dem Auto-Modus folgt (core/lib/settings.mjs, `FOLGT_AUTO`): je Feld der Wert mit ihm und der ohne ihn. */
+export const FOLGT_AUTO = { ready: ['jeder', 'weg'], fragenSelbst: [true, false], archivierenSelbst: [true, false] } as const
+
+/** Der geltende Wert eines Feldes, das dem Auto-Modus folgt; `folgt`: Nirgends ist etwas gewählt, die Herkunft ist dann die des Auto-Modus. */
+export function mitAuto<T>(lokal: Lokal, ziel: Ziel, lies: (e: Ebenenwerte) => T | null | undefined, [an, aus]: readonly [T, T]): Geltend<T> & { wert: T; folgt: boolean } {
+  const gewaehlt = geltend<T>(lokal, ziel, lies)
+  if (gewaehlt.wert !== null) return { ...gewaehlt, wert: gewaehlt.wert, folgt: false }
+  const auto = geltend<boolean>(lokal, ziel, e => e.autoModus)
+  return auto.wert === true ? { ...auto, wert: an, folgt: true } : { wert: aus, ebene: null, name: null, folgt: true }
 }
 
 /** Der mitgelieferte Wert des Model Routers für einen Arbeitsweg: an auf den Wegen von super-board (core/lib/settings.mjs, `routerOn`). */

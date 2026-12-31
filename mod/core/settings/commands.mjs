@@ -61,7 +61,7 @@ export const commands = {
       // Das Etikett an der Karte, an der die Sitzung arbeitet, geht der Einstellung vor, außer sie steht selbst auf „Direkt“.
       const card = typeof args.projekt === "string" || !target.sitzung ? null : ownCard(read(ctx.harness, target.sitzung));
       const label = (row) => (row.feld === "arbeitsweg" && card?.weg && card.weg !== row.wert && !(row.wert === "direkt" && row.ebene === "sitzung") ? `. An Karte ${card.nummer} gilt aber: ${WAY_NAMES[card.weg]} (Etikett)` : "");
-      const line = (row) => `${row.feld}: ${wordsFor(row.feld, row.wert)}${row.ebene ? ` (eingestellt ${placeWords(row, ctx.session)})` : ""}${label(row)}`;
+      const line = (row) => `${row.feld}: ${wordsFor(row.feld, row.wert)}${row.ebene ? ` (${row.folgt ? "folgt dem Auto-Modus, " : ""}eingestellt ${placeWords(row, ctx.session)})` : row.folgt ? " (nicht gewählt, folgt dem Auto-Modus: aus)" : ""}${label(row)}`;
       return { ...done(rows.length === 1 ? line(rows[0]) : `${rows.length} Einstellungen gelten.`, { einstellungen: rows }), text: rows.length === 1 ? undefined : rows.map(line).join("\n") };
     },
   },

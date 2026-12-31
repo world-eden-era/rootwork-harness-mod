@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { RELEASE_SWITCHES, TYPES } from "../mod/core/lib/defaults.mjs";
-import { effective, effectiveAgent, routerOn, withDefaults } from "../mod/core/lib/settings.mjs";
+import { effective, effectiveAgent, FOLGT_AUTO, routerOn, withDefaults } from "../mod/core/lib/settings.mjs";
 import * as store from "../mod/core/sessions/store.mjs";
 import { makeHarness } from "./helpers.mjs";
 
@@ -11,23 +11,25 @@ import { makeHarness } from "./helpers.mjs";
 const skip = process.features.typescript ? false : "Dieses Node liest kein TypeScript.";
 const fenster = skip ? null : await import("../mod/hooks/erbe.ts");
 
-const FIELDS = ["arbeitsweg", "profil", "ready", "readyAus", "zweigeHochladen", "kartenInRootwork", ...RELEASE_SWITCHES, "modelRouter"];
+test("Fenster und Kern kennen dasselbe, was dem Auto-Modus folgt", { skip }, () => assert.deepEqual(fenster.FOLGT_AUTO, FOLGT_AUTO));
+
+const FIELDS = ["arbeitsweg", "profil", "ready", "readyAus", "zweigeHochladen", "kartenInRootwork", ...RELEASE_SWITCHES, "modelRouter", "autoModus", "fragenSelbst", "archivierenSelbst"];
 const SETTINGS = {
   version: 3,
   harness: { arbeitsweg: "erweitert", profil: "privat", ready: "person" },
   // Jedes Profil mit eigenen Werten: Wer aus dem falschen liest, fällt auf.
   profile: [
     { id: "privat", name: "Privat", dienste: {}, werte: { arbeitsweg: "einfach", liveStellen: true, modelRouter: true, agenten: { bauer: { leicht: "claude-sonnet" } } } },
-    { id: "firma", name: "Firma", dienste: {}, werte: { arbeitsweg: "erweitert", ready: "person", zweigeHochladen: true, nachMain: true, datenbankNetz: true, agenten: { orchestrator: { aufwand: "low" }, bauer: { modell: "claude-haiku", schwer: "claude-opus" }, tester: { modell: "claude-sonnet" } } } },
+    { id: "firma", name: "Firma", dienste: {}, werte: { arbeitsweg: "erweitert", ready: "person", zweigeHochladen: true, nachMain: true, datenbankNetz: true, autoModus: true, fragenSelbst: false, agenten: { orchestrator: { aufwand: "low" }, bauer: { modell: "claude-haiku", schwer: "claude-opus" }, tester: { modell: "claude-sonnet" } } } },
   ],
   projekte: {
     alpha: { arbeitsweg: "software", profil: "firma", modelRouter: false, ready: "jeder", readyAus: ["Backlog"], nachMain: false, agenten: { bauer: { modell: "claude-opus", leicht: "claude-haiku" }, pruefer: { modell: "claude-opus" } } },
-    beta: { zweigeHochladen: true, kartenInRootwork: true, geldZugaenge: true, agenten: { bauer: { aufwand: "low", schwer: "claude-haiku" } } },
+    beta: { autoModus: true, archivierenSelbst: false, zweigeHochladen: true, kartenInRootwork: true, geldZugaenge: true, agenten: { bauer: { aufwand: "low", schwer: "claude-haiku" } } },
   },
   sitzungen: {
     "nur-weg": { arbeitsweg: "software" },
     "in-beta": { projekt: "beta", agenten: { orchestrator: { modell: "claude-haiku" }, bauer: { schwer: "claude-sonnet" } } },
-    "in-alpha": { projekt: "alpha", profil: "privat", datenbankNetz: false, geldZugaenge: true },
+    "in-alpha": { projekt: "alpha", autoModus: false, fragenSelbst: true, profil: "privat", datenbankNetz: false, geldZugaenge: true },
   },
 };
 
@@ -51,7 +53,9 @@ for (const [name, given] of [["mit Standardprofil", SETTINGS], ["ohne Standardpr
       const where = `${own}: ${ziel.ebene} ${target.sitzung ?? target.projekt ?? target.profil ?? ""}`;
       for (const field of FIELDS) {
         const { wert, ebene } = effective(settings, target, field);
-        const seen = fenster.geltend(lokal, ziel, (level) => level[field]);
+        // Was ohne Wahl dem Auto-Modus folgt, rechnet das Fenster mit `mitAuto`.
+        const lies = (level) => level[field];
+        const seen = FOLGT_AUTO[field] ? fenster.mitAuto(lokal, ziel, lies, FOLGT_AUTO[field]) : fenster.geltend(lokal, ziel, lies);
         assert.deepEqual([seen.wert, seen.ebene], [wert, ebene], `${where}, ${field}`);
         cases += 1;
       }

@@ -5,7 +5,7 @@ import path from "node:path";
 import { test } from "node:test";
 import { RELEASE_SWITCHES } from "../mod/core/lib/defaults.mjs";
 import { readSettings, setField } from "../mod/core/lib/settings.mjs";
-import { roleText, SWITCH_SENTENCE } from "../mod/core/rules/text.mjs";
+import { AUTO_SENTENCE, roleText, SWITCH_SENTENCE } from "../mod/core/rules/text.mjs";
 import { makeHarness, source, write } from "./helpers.mjs";
 
 /** Wie jeder Schalter heißt, solange gefragt wird (`ask`), und wie, wenn er an ist (`free`). */
@@ -138,4 +138,13 @@ test("Der Satz zu den Schaltern steht überall gleich, und wo er steht, wird er 
     "agents/bauer.md", "agents/orchestrator.md", "agents/pruefer.md", "core/rules/sitzung.md", "core/software/zusatz/pruefer.md", "skills/arbeitsweg/SKILL.md",
     "skills/board-abarbeiten/SKILL.md", "skills/projekt-anlegen/SKILL.md", "skills/roadmap/SKILL.md", "skills/sichern/SKILL.md",
   ]);
+});
+
+test("Der Satz zum Auto-Modus steht in den Texten überall gleich, und kein Text sagt fest, wer nach Ready zieht", () => {
+  const files = [...FIXED, path.join("core", "software", "files", "issue-tracker.md")];
+  const text = (file) => fs.readFileSync(path.join(source, file), "utf8");
+  assert.deepEqual(files.filter((file) => text(file).includes(AUTO_SENTENCE)).map((file) => file.replaceAll("\\", "/")).sort(), [
+    "agents/orchestrator.md", "agents/planer.md", "core/software/files/issue-tracker.md", "skills/arbeitsweg/SKILL.md", "skills/board-abarbeiten/SKILL.md",
+  ]);
+  for (const file of files) assert.doesNotMatch(text(file), /zieht (?:sie )?der Mensch|der Mensch sie nach Ready|Blocked liegt, legst du dem Menschen/u, file);
 });

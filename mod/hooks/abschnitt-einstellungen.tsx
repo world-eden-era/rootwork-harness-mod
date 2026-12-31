@@ -13,7 +13,7 @@ import type { Agententyp, Aufwand, Ebene, FreigabeName, Lokal, ModellEinsetzen, 
 import { zeichneFelder } from './abschnitt-felder'
 import { zeichneEintragen } from './abschnitt-projekt'
 import { fensterBreite, imAbschnitt, imFeld } from './breite'
-import { type Geltend, type Ziel, boardProjekt, eigene, geltend, geltendAgent, profilAm, projektDerSitzung, routerMitgeliefert, ZAHL_BEREICH, softwareWeg, vonOben, zielDerWahl } from './erbe'
+import { type Geltend, type Ziel, boardProjekt, eigene, FOLGT_AUTO, geltend, geltendAgent, mitAuto, profilAm, projektDerSitzung, routerMitgeliefert, ZAHL_BEREICH, softwareWeg, vonOben, zielDerWahl } from './erbe'
 import { aendern, anmelden, einstellen, einstellenHarness, neuLaden, pruefeBoard } from './harness'
 import { andereSitzung, modellTyp } from './modell'
 import { langeListen } from './lange-listen'
@@ -182,6 +182,14 @@ export async function zeichneEinstellungen($: EngineInterface, e: RenderInput<'P
         {W.einstellungen.gilt(wert, herkunftText(g, ziel))}
       </Text>
     )
+  const zeileFolgt = (wert: string, g: Geltend<unknown> & { folgt: boolean }) =>
+    g.folgt ? (
+      <Text {...klein} wrap="wrap">
+        {W.einstellungen.folgtAuto(wert, g.ebene === null ? W.einstellungen.autoIstAus : herkunftText(g, ziel))}
+      </Text>
+    ) : (
+      zeileGilt(wert, g)
+    )
   /** Was hier oder im Reiter „Harness“ von Hand steht; es kommt unter „Weitere Einstellungen“ nicht noch einmal. */
   const vonHand = new Set(['aktualisierung', 'board.zustaendige', 'modellEinsetzen', ...SPERREN.map(s => `sperren.${s}`)])
   /** Ein Feld für eine Zahl; darunter steht, was hineindarf. */
@@ -265,6 +273,33 @@ export async function zeichneEinstellungen($: EngineInterface, e: RenderInput<'P
   const uhrGilt = geltend<number>(lokal, ziel, x => x.uhrMinuten)
   const uhrOben = vonOben<number>(lokal, ziel, x => x.uhrMinuten)
   const uhrWort = (wert: number | null): string => (wert === null ? W.einstellungen.keinWert : String(wert))
+  const autoGilt = geltend<boolean>(lokal, ziel, x => x.autoModus)
+  const autoOben = vonOben<boolean>(lokal, ziel, x => x.autoModus)
+  const schalterWort = (wert: boolean): string => (wert ? W.board.an : W.board.aus)
+  const nachReady = mitAuto<Ready>(lokal, ziel, x => x.ready, FOLGT_AUTO.ready)
+  /** Ein Ja-oder-Nein, das ohne eigene Wahl dem Auto-Modus folgt. */
+  const autoFolger = (name: 'fragenSelbst' | 'archivierenSelbst') => {
+    const gilt = mitAuto<boolean>(lokal, ziel, x => x[name], FOLGT_AUTO[name])
+    const oben = vonOben<boolean>(lokal, ziel, x => x[name])
+    const eigen = hier[name] ?? null
+    return feld(`einst-${name}`, () => [
+      auswahl(
+        `einst-${name}-wahl`,
+        W.einstellungen[name],
+        [
+          { value: ERBT, label: oben.wert === null ? W.einstellungen.wieAuto(schalterWort(FOLGT_AUTO[name][autoGilt.wert === true ? 0 : 1])) : W.einstellungen.erbtVon(schalterWort(oben.wert)) },
+          { value: 'an', label: W.board.an },
+          { value: 'aus', label: W.board.aus },
+        ],
+        eigen === null ? ERBT : jaNein(eigen),
+        wert => einstellen($, ziel, name, wert === ERBT ? null : wert),
+      ),
+      <Text {...klein} wrap="wrap">
+        {W.einstellungen[`${name}Satz`]}
+      </Text>,
+      zeileFolgt(schalterWort(gilt.wert), gilt),
+    ])
+  }
   const allgemein: RasterEintrag[] = [
     feld('einst-arbeitsweg', () => [
       auswahl(
@@ -295,6 +330,28 @@ export async function zeichneEinstellungen($: EngineInterface, e: RenderInput<'P
         {W.einstellungen.profilAbWann}
       </Text>,
     ]),
+    feld('einst-autoModus', () => [
+      auswahl(
+        'einst-autoModus-wahl',
+        W.einstellungen.autoModus,
+        [
+          ...(hoch ? [{ value: ERBT, label: W.einstellungen.erbtVon(schalterWort(autoOben.wert === true)) }] : []),
+          { value: 'an', label: W.board.an },
+          { value: 'aus', label: W.board.aus },
+        ],
+        hier.autoModus == null ? ERBT : jaNein(hier.autoModus),
+        wert => einstellen($, ziel, 'autoModus', wert === ERBT ? null : wert),
+      ),
+      <Text {...klein} wrap="wrap">
+        {W.einstellungen.autoModusSatz}
+      </Text>,
+      zeileGilt(schalterWort(autoGilt.wert === true), autoGilt),
+      <Text {...klein} wrap="wrap">
+        {W.einstellungen.nachReady(nachReady.folgt ? W.einstellungen.folgtAuto(W.board.stufe[nachReady.wert], nachReady.ebene === null ? W.einstellungen.autoIstAus : herkunftText(nachReady, ziel)) : W.einstellungen.gilt(W.board.stufe[nachReady.wert], herkunftText(nachReady, ziel)))}
+      </Text>,
+    ]),
+    autoFolger('fragenSelbst'),
+    autoFolger('archivierenSelbst'),
     feld('einst-antwortform', () => [
       auswahl(
         'einst-antwortform-wahl',
@@ -396,7 +453,7 @@ export async function zeichneEinstellungen($: EngineInterface, e: RenderInput<'P
   )
 
   // „Board“: wer nach Ready zieht, aus welchen Spalten, das Ja zum Hochladen von Zweigen und, für alle Profile, die Zahlen des Boards.
-  const readyGilt = geltend<Ready>(lokal, ziel, x => x.ready)
+  const readyGilt = mitAuto<Ready>(lokal, ziel, x => x.ready, FOLGT_AUTO.ready)
   const readyOben = vonOben<Ready>(lokal, ziel, x => x.ready)
   const spaltenGilt = geltend<Spalte[]>(lokal, ziel, x => x.readyAus)
   const zweigeGilt = geltend<boolean>(lokal, ziel, x => x.zweigeHochladen)
@@ -472,18 +529,16 @@ export async function zeichneEinstellungen($: EngineInterface, e: RenderInput<'P
         'board-ready-wahl',
         W.board.ready,
         [
-          ...(hoch ? [{ value: ERBT, label: W.einstellungen.erbtVon(readyOben.wert === null ? W.einstellungen.keinWert : W.board.stufe[readyOben.wert]) }] : []),
+          { value: ERBT, label: readyOben.wert === null ? W.einstellungen.wieAuto(W.board.stufe[FOLGT_AUTO.ready[autoGilt.wert === true ? 0 : 1]]) : W.einstellungen.erbtVon(W.board.stufe[readyOben.wert]) },
           ...READY.map(r => ({ value: r, label: W.board.stufe[r] })),
         ],
         hier.ready ?? ERBT,
         wert => einstellen($, ziel, 'ready', wert === ERBT ? null : wert),
       ),
-      readyGilt.wert !== null && (
-        <Text {...klein} wrap="wrap">
-          {W.board.satz[readyGilt.wert]}
-        </Text>
-      ),
-      zeileGilt(readyGilt.wert === null ? W.einstellungen.keinWert : W.board.stufe[readyGilt.wert], readyGilt),
+      <Text {...klein} wrap="wrap">
+        {W.board.satz[readyGilt.wert]}
+      </Text>,
+      zeileFolgt(W.board.stufe[readyGilt.wert], readyGilt),
     ]),
     feld('board-spalten', () => [
       <Text weight={SCHRIFT.name} wrap="wrap">

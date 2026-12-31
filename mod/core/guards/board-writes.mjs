@@ -215,6 +215,7 @@ async function releasing(ctx, place, { nummer, karte, column }) {
     const { spalte = null } = raw.felder.find((field) => field.id === karte) ?? raw.felder[0] ?? {};
     const at = cards.columnKey(ctx, spalte);
     if (raw.offen && (RELEASED.includes(at) || (at === "Blocked" && await freed(ctx, place, raw)))) return null;
+    if (column === "Ready" && at === "Blocked" && cards.answersItself(ctx, place.projekt)) return `Karte ${nummer} liegt in Blocked. Beantworte die Frage und bring die Karte mit „harness karte ready ${nummer} --frage … --antwort …“ zurück, damit die Antwort an ihr steht.`;
     // Derselbe Maßstab wie in „harness karte spalte“ (cards/index.mjs, move).
     if (column !== "Ready" && at === "Blocked") return `Karte ${nummer} liegt in Blocked und wartet auf den Owner. Ist die Frage geklärt, geht sie über Ready weiter.`;
     cards.demandRelease(ctx, { projekt: place.projekt, card: raw, column: spalte });

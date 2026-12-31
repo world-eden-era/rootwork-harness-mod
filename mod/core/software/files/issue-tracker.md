@@ -10,7 +10,7 @@ Aufträge und Karten dieses Projekts sind Issues auf GitHub mit einem Board. Ang
   `harness karte anlegen --unter <Auftragskarte> --weg erweitert --titel "…" --problem "…" --intent "…" --goal "…" --scope "…" --fix "<What to build>" --nach <Nummern> -- "<Acceptance criterion>" "<Acceptance criterion>"`
 - **Der Weg je Karte:** `--weg software`, wenn Code entsteht, `--weg erweitert`, wenn nicht, `--weg direkt`, wenn die Sitzung die Unterkarte selbst abarbeitet.
 - **Die Art je Karte:** `--art bug` für einen Fehler, `--art qa`, wenn nur geprüft wird, was es schon gibt, sonst `--art feature`.
-- **Kein Etikett `ready-for-agent`.** Freigegeben ist eine Karte, wenn der Mensch sie nach Ready zieht.
+- **Kein Etikett `ready-for-agent`.** Freigegeben ist eine Karte, wenn sie in Ready liegt. Ob der Orchestrator nach Ready zieht, Fragen aus Blocked beantwortet und fertige Sitzungen ohne Rückfrage archiviert, sagen `ready`, `fragenSelbst` und `archivierenSelbst` (`harness einstellung zeigen`); ohne eigene Wahl folgen sie dem Auto-Modus.
 
 ## Wenn ein Skill „fetch the relevant ticket“ sagt
 

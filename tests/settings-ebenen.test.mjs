@@ -5,7 +5,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 import { defaults, LEVEL_FIELDS, TYPES } from "../mod/core/lib/defaults.mjs";
-import { effective, effectiveAgent, readOwn, readSettings, setField, settingsFile, updateOwn } from "../mod/core/lib/settings.mjs";
+import { effective, effectiveAgent, FOLGT_AUTO, readOwn, readSettings, setField, settingsFile, updateOwn } from "../mod/core/lib/settings.mjs";
 import { makeHarness, read, tempDir, write } from "./helpers.mjs";
 
 const PROFILE = [{ id: "privat", name: "Privat", dienste: {} }, { id: "firma", name: "Firma", dienste: {} }];
@@ -54,7 +54,8 @@ test("Nachziehen: eine vorhandene settings.json liefert für jedes vorhandene Pr
     const before = (target, field) => {
       const session = old.sitzungen[target.sitzung];
       const project = old.projekte[target.projekt ?? session?.projekt];
-      return get(session, field) ?? get(project, field) ?? get(top, field) ?? get(defaults().harness, field) ?? null;
+      // Was dem Auto-Modus folgt, gilt ohne Wahl so, als wäre er aus.
+      return get(session, field) ?? get(project, field) ?? get(top, field) ?? get(defaults().harness, field) ?? FOLGT_AUTO[field]?.[1] ?? null;
     };
     const targets = [{}, { projekt: "app" }, { projekt: "web" }, { sitzung: "s1" }, { sitzung: "s2" }, { sitzung: "ohne" }];
     const same = (settings, label) => {
@@ -96,7 +97,7 @@ test("Der Befehl stellt das Profil ein, das gilt oder genannt ist, und nennt die
   assert.equal(show("--projekt", "web"), "arbeitsweg: einfach (eingestellt für das Profil Firma)");
   assert.equal(show("--projekt", "app"), "arbeitsweg: erweitert (eingestellt für das Profil Privat)");
   assert.equal(put("--feld", "ready", "--wert", "jeder").satz, "Gespeichert für das Profil Privat: ready ist jetzt jeder.");
-  assert.equal(h.cli(["einstellung", "zeigen", "--feld", "ready", "--projekt", "web"]).satz, "ready: weg (eingestellt für das Profil Firma)");
+  assert.equal(h.cli(["einstellung", "zeigen", "--feld", "ready", "--projekt", "web"]).satz, "ready: weg (nicht gewählt, folgt dem Auto-Modus: aus)");
   assert.equal(put("--feld", "untergrenzeGb", "--wert", "6").satz, "Gespeichert für alle Profile: untergrenzeGb ist jetzt 6.");
   assert.equal(put("--feld", "arbeitsweg", "--wert", "einfach", "--profil", "nie").code, "PROFIL_UNBEKANNT");
   assert.equal(put("--feld", "arbeitsweg", "--wert", "einfach", "--ebene", "harness").satz, "Die Ebene „harness“ gibt es nicht. Es gibt: profil, projekt, sitzung.");

@@ -30,6 +30,15 @@ export function answerPoints(ctx) {
 /** Der eine Satz zu den vier Schaltern in den Dateien, die Claude Code selbst liest (Agenten und Skills), und in den Texten, die der Harness ausgibt. */
 export const SWITCH_SENTENCE = "Bei Hauptzweig, Live stellen, Datenbank im Netz und Kaufen gilt allein der Schalter (`harness einstellung zeigen`): an ohne Rückfrage, aus nur mit Ja.";
 
+/** Wie SWITCH_SENTENCE, für das, was der Orchestrator selbst darf. */
+export const AUTO_SENTENCE = "Ob der Orchestrator nach Ready zieht, Fragen aus Blocked beantwortet und fertige Sitzungen ohne Rückfrage archiviert, sagen `ready`, `fragenSelbst` und `archivierenSelbst` (`harness einstellung zeigen`); ohne eigene Wahl folgen sie dem Auto-Modus.";
+const READY_WORDS = { weg: "auf dem erweiterten und dem Software-Weg tut das nur der Mensch, auf dem einfachen genügt sein Auftrag im Chat", herkunft: "der Orchestrator zieht, was der Mensch selbst beauftragt hat", jeder: "der Orchestrator zieht selbst", person: "das tut nur der Mensch" };
+const autoWords = (ctx) => {
+  const now = (feld) => effective(ctx.settings, { sitzung: ctx.session, projekt: ctx.project }, feld).wert;
+  const questions = now("fragenSelbst") === true ? "der Orchestrator beantwortet sie selbst und schreibt jede Antwort an die Karte" : "sie gehen an den Menschen";
+  return `Nach Ready ziehen: ${READY_WORDS[now("ready")]}. Fragen aus Blocked: ${questions}. Fertige Sitzungen archivieren: ${now("archivierenSelbst") === true ? "ohne Rückfrage" : "erst fragen"}.`;
+};
+
 // Je Schalter: wie die Sache heißt, solange gefragt wird, und wie, wenn er an ist.
 const SWITCHES = [["geldZugaenge", "Geld", "Kaufen"], ["nachMain", "Hochladen auf main", "Hochladen auf main"], ["liveStellen", "Veröffentlichen", "Live stellen und Veröffentlichen"], ["datenbankNetz", "Datenbank im Netz", "Datenbank im Netz"]];
 const switched = (ctx) => SWITCHES.map(([feld, asked, free]) => ({ an: effective(ctx.settings, { sitzung: ctx.session, projekt: ctx.project }, feld).wert === true, asked, free }));
@@ -50,9 +59,9 @@ export function workRules(ctx) {
   return rules("block.md").replace("{fragen}", asked.filter(Boolean).join(", ")).replace("{frei}", free.length ? ` ${freeWords(free)}` : "").replace("{router}", () => routerWords(ctx));
 }
 
-/** Ein fester Text, in dem statt des Satzes zu den Schaltern steht, was hier gerade gilt. */
+/** Ein fester Text, in dem statt der beiden Sätze zu den Einstellungen steht, was hier gerade gilt. */
 export function filled(text, ctx) {
-  return text.replaceAll(SWITCH_SENTENCE, () => {
+  return text.replaceAll(AUTO_SENTENCE, () => autoWords(ctx)).replaceAll(SWITCH_SENTENCE, () => {
     const rows = switched(ctx);
     const asked = rows.filter(({ an }) => !an).map((row) => row.asked);
     return [asked.length ? `Vorher fragen: ${asked.join(", ")}.` : "", freeWords(rows.filter(({ an }) => an).map((row) => row.free))].filter(Boolean).join(" ");

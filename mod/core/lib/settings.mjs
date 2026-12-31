@@ -77,8 +77,19 @@ const lookup = (value, dotted) => dotted.split(".").reduce((at, key) => (at === 
 /** Ein Wert ohne Ebene, gültig für alle Profile, zum Beispiel value(settings, "live.taktSekunden"). */
 export const value = (settings, dotted) => lookup(settings, dotted);
 
-/** Der geltende Wert eines Feldes einer Ebene mit seiner Herkunft. `target`: { sitzung?, projekt?, profil? }; `profil` nennt das Profil der obersten Ebene ausdrücklich. */
+/** Was dem Auto-Modus folgt, solange es nirgends gewählt ist: je Feld der Wert mit ihm und der ohne ihn. */
+export const FOLGT_AUTO = { ready: ["jeder", "weg"], fragenSelbst: [true, false], archivierenSelbst: [true, false] };
+
+/** Der geltende Wert eines Feldes einer Ebene mit seiner Herkunft. `target`: { sitzung?, projekt?, profil? }; `profil` nennt das Profil der obersten Ebene ausdrücklich. `folgt`: aus dem Auto-Modus. */
 export function effective(settings, target, dotted) {
+  const found = chosen(settings, target, dotted);
+  const follows = FOLGT_AUTO[dotted];
+  if (found.wert !== null || !follows) return found;
+  const auto = chosen(settings, target, "autoModus");
+  return auto.wert === true ? { ...auto, wert: follows[0], folgt: true } : { wert: follows[1], ebene: null, id: null, folgt: true };
+}
+
+function chosen(settings, target, dotted) {
   const session = target?.sitzung ? settings.sitzungen[target.sitzung] : undefined;
   // Ein genanntes Projekt geht vor: Eine Karte aus einem anderen Projekt folgt den Einstellungen dort.
   const project = target?.projekt ?? session?.projekt ?? null;

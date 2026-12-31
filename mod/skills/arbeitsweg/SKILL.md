@@ -49,4 +49,4 @@ Du bist Orchestrator und startest super-board selbst: Skill `board-abarbeiten`. 
 
 ## Spalten
 
-Backlog (angelegt), Ready (freigegeben), Building (in Arbeit), QA (wird ausprobiert), Review (wird geprüft), Blocked (wartet auf einen Menschen), Done (fertig). Auf dem erweiterten Weg und dem Software-Weg zieht der Mensch nach Ready.
+Backlog (angelegt), Ready (freigegeben), Building (in Arbeit), QA (wird ausprobiert), Review (wird geprüft), Blocked (wartet auf eine Antwort), Done (fertig). Ob der Orchestrator nach Ready zieht, Fragen aus Blocked beantwortet und fertige Sitzungen ohne Rückfrage archiviert, sagen `ready`, `fragenSelbst` und `archivierenSelbst` (`harness einstellung zeigen`); ohne eigene Wahl folgen sie dem Auto-Modus.

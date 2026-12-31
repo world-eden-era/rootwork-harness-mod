@@ -12,7 +12,7 @@ Die Karten aus Ready bearbeiten Planer, Bauer, Tester und Prüfer. Du verteilst 
 1. **Steht super-board?** `harness software stand --projekt <Name>` nennt, was fehlt; `harness software einrichten --projekt <Name>` richtet es ein. Ein Board legt nur ein Mensch an (im Fenster, „Board einrichten“).
 2. **Gibt es die Karten?** Sonst starte den Planer mit `start_session` (Zeile „Agententyp: planer“ im Auftrag, dazu Projekt, Kartennummer und der Wortlaut des Menschen). Er legt eine Auftragskarte an und je Teilschritt eine Unterkarte mit eigenem Weg. Was er vom Menschen wissen muss, fragst du ihn.
 3. **Sind die Karten gut genug?** Das klärst du, solange sie in Backlog liegen, denn `/super-board lint` sieht dort nicht hin. `harness karte liste --spalte Backlog --projekt <Name>` nennt je Karte die Güte. Halte jede außerdem gegen die Tabelle „Lint criteria“ in `references/lint.md`; die Datei liegt neben der, die `harness software anleitung super-board` nennt. Was fehlt, trägt der Planer nach, bevor der Mensch die Karte sieht.
-4. **Sind sie freigegeben?** Bearbeitet werden nur Karten in Ready, und dorthin zieht sie der Mensch. Nenn ihm die Karten, die bereit sind.
+4. **Sind sie freigegeben?** Bearbeitet werden nur Karten in Ready. Ob der Orchestrator nach Ready zieht, Fragen aus Blocked beantwortet und fertige Sitzungen ohne Rückfrage archiviert, sagen `ready`, `fragenSelbst` und `archivierenSelbst` (`harness einstellung zeigen`); ohne eigene Wahl folgen sie dem Auto-Modus. Darfst du sie nicht selbst ziehen, nenn dem Menschen die Karten, die bereit sind.
 5. **Ist vor dem Lauf noch etwas offen?** Die freigegebenen Karten prüft jetzt `/super-board lint`; es schreibt auch auf, was der Mensch vor dem Lauf noch tun muss (`docs/super-board/pre-flight.md`).
 
 ## Lauf
@@ -32,13 +32,26 @@ Wie die Karten laufen, sagt `harness einstellung zeigen --feld subagenten`.
 - Mit dem Beginn eines Auftrags startest du selbst einen Loop (`/loop`, `ScheduleWakeup`). Den Abstand in Minuten nennt `harness einstellung zeigen --feld uhrMinuten`.
 - In jedem Takt liest du nur den Zustand deiner Sitzungen (`list_sessions` mit `linked`) und die Karten und stößt an, was steht. Sind alle fertig, endet der Loop.
 - Sagt der Mensch „Alles anhalten“ (schreibt er es anders, führe `harness sitzung anhalten` aus), halte jede deiner Sitzungen mit `stop_session` an und beende den Loop. „Angehalten“ meldest du erst, wenn du den Zustand jeder Sitzung nachgesehen hast. Weiter geht es nur, wenn der Mensch es sagt.
+- Solange angehalten ist, geht keine Karte nach Ready oder aus Blocked, und du archivierst nichts, auch im Auto-Modus.
+
+## Fragen aus Blocked
+
+Das gilt für beide Arten des Laufs. Was du darfst, sagt `harness einstellung zeigen --feld fragenSelbst`.
+
+- **Aus:** Leg dem Menschen die Karte, die Frage und deine Empfehlung vor.
+- **An:** Beantworte die Frage selbst, auch nach der letzten Runde mit Befund. Such zuerst, ob der Owner sie schon entschieden hat. Dann bringst du die Karte mit `harness karte ready <Nummer> --frage "…" --moeglichkeiten "…" --antwort "…" --grund "…"` zurück; stützt du dich auf seine Worte, kommen `--wort "…" --datum …` dazu, sonst steht „selbst entschieden“ an der Karte. Ist die Änderung dazu eingecheckt, trägst du den Commit nach: `harness karte notiz <Nummer> "Commit zur Entscheidung: …"`.
+- Die Schalter für Hauptzweig, Live stellen, Datenbank, Kaufen und Löschen und die Wahl des Arbeitswegs bleiben davon unberührt.
+
+## Sitzungen archivieren
+
+Archiviert wird eine Sitzung erst, wenn ihre Karte geprüft ist, alles eingecheckt und zusammengeführt ist und in ihr nichts mehr läuft. Vorher siehst du in ihrem Arbeitsordner mit `git status --ignored` nach, ob dort Dateien liegen, die Git ignoriert (Ergebnisse, lokale Datenbanken, `.env`): Die App kann sie beim Archivieren endgültig löschen, darum sicherst du sie zuerst. Ist `archivierenSelbst` an (`harness einstellung zeigen --feld archivierenSelbst`), archivierst du dann mit `archive_session` ohne Rückfrage; ist es aus, fragst du vorher.
 
 ## Lauf mit super-board (Schalter an)
 
 1. Wechsle in den Ordner des Projekts und starte `/super-board run`. Die Auftragskarte selbst läuft nicht mit, nur ihre Unterkarten.
 2. Modell und Aufwand je Agententyp setzt der Harness ein. Er prüft jeden Start: Steht dort „Angehalten: …“, tu, was der Satz sagt, und starte dann neu. Er sagt auch, wie viele Karten gerade gleichzeitig laufen dürfen. Laufart, Volumengrenze, Gegenprüfung und die Zahl gleicher Fehler bekommt super-board aus den Einstellungen (`harness einstellung zeigen`); in seine Board-Datei schreibst du dafür nichts.
 3. Ein bis fünf Karten mit Code gehen auch ohne Lauf auf einem gemeinsamen Zweig: `/implement-spec`. Ist es unklar und groß, hilft vorher `/wayfinder`.
-4. Was in Blocked liegt, legst du dem Menschen vor: die Karte, die Frage, deine Empfehlung.
+4. Was in Blocked liegt, behandelst du nach „Fragen aus Blocked“.
 5. Auf dem Software-Weg schließt eine Karte erst, wenn ihr Pull Request zusammengeführt ist. Der Prüfer schreibt sein Ja als Bericht an sie. In einem Lauf von super-board führt er sie selbst zusammen, wenn der Schalter für den Hauptzweig an ist; sonst bleibt sie in Review, bis jemand zusammengeführt hat. Um das Warten kümmerst du dich. Bei Hauptzweig, Live stellen, Datenbank im Netz und Kaufen gilt allein der Schalter (`harness einstellung zeigen`): an ohne Rückfrage, aus nur mit Ja. Ist der Pull Request zusammengeführt, schließt du die Karte: `harness karte abschliessen <Nummer>`.
 
 Soll ein Rechner das Board ohne offene Sitzung abarbeiten, zum Beispiel ein Firmenrechner, ist das der Runner: `harness runner einrichten` legt ihn ausgeschaltet an, `harness runner stand` zeigt ihn. Einschalten kann ihn nur der Mensch (`harness runner einschalten`) oder der Installer.

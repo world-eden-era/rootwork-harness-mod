@@ -18,6 +18,12 @@ const WAY = WAYS.join("|");
 // `args._` sind die Angaben nach Bereich und Befehl; die erste ist die Nummer der Karte.
 const word = (args, at = 0) => args._[at];
 const text = (value) => (typeof value === "string" ? value.trim() : "");
+const ANSWER = "[--frage <Die Frage> --moeglichkeiten <Was zur Wahl stand> --antwort <Deine Antwort> --grund <Warum> [--wort <Worte des Owners> --datum <Tag>]]";
+/** Die Schalter einer selbst gegebenen Antwort, oder null. „--grund“ allein ist keine: Damit nennt „spalte“, warum eine Karte nach Blocked geht. */
+const answerOf = (args) => {
+  const names = ["frage", "moeglichkeiten", "antwort", "wort", "datum"];
+  return names.some((name) => args[name] !== undefined) ? Object.fromEntries([...names, "grund"].map((name) => [name, text(args[name])])) : null;
+};
 const card = (ctx, args) => ({ projekt: ctx.project, nummer: word(args), typ: text(args.typ) || undefined });
 const marks = { erledigt: "[x]", laeuft: "[>]", fehlgeschlagen: "[!]", offen: "[ ]" };
 
@@ -248,19 +254,19 @@ export const commands = {
     },
   },
   spalte: {
-    hilfe: `<Nummer> <Spalte|aktiv> [--grund <Warum>] ${TYPE} ${PROJECT}`,
+    hilfe: `<Nummer> <Spalte|aktiv> [--grund <Warum>] ${ANSWER} ${TYPE} ${PROJECT}`,
     async run(ctx, args) {
       const spalte = args._.slice(1).join(" ");
       if (spalte.toLowerCase() === "aktiv") return commands.beginnen.run(ctx, args);
       if (!spalte) throw new HarnessError("Es fehlt die Spalte.", "SPALTE_FEHLT");
-      const moved = await move(ctx, { projekt: ctx.project, nummer: word(args), spalte, grund: text(args.grund) });
+      const moved = await move(ctx, { projekt: ctx.project, nummer: word(args), spalte, grund: text(args.grund), antwort: answerOf(args) });
       return done(moved.spalte ? `Karte ${moved.nummer} steht jetzt in ${columnName(ctx, moved.spalte)}.` : `Ohne Board hat Karte ${moved.nummer} keine Spalte; nichts geändert.`, moved);
     },
   },
   ready: {
-    hilfe: `<Nummer> ${PROJECT}  gibt die Karte zur Arbeit frei`,
+    hilfe: `<Nummer> ${ANSWER} ${PROJECT}  gibt die Karte zur Arbeit frei; aus Blocked mit der Antwort, die an die Karte kommt`,
     async run(ctx, args) {
-      const moved = await move(ctx, { projekt: ctx.project, nummer: word(args), spalte: "Ready" });
+      const moved = await move(ctx, { projekt: ctx.project, nummer: word(args), spalte: "Ready", antwort: answerOf(args) });
       return done(moved.spalte ? `Karte ${moved.nummer} ist bereit.` : "Ohne Board gibt es kein Ready; die Karte ist sofort frei.", moved);
     },
   },

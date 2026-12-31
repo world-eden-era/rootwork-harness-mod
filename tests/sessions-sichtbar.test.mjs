@@ -68,7 +68,7 @@ test("„Alles anhalten“ bleibt nach einem Neustart: keine Aufträge, keine Ma
   s.begin("o1");
   s.say("o1", "Arbeite das Board ab.");
   const order = { title: "Auftrag", prompt: "Agententyp: Bauer\nKarte: #1\nBau." };
-  const orders = [["mcp__ccd_session__start_session", order], ["SendMessage", { to: "local_r1", message: "Weiter mit Karte 2." }], ["mcp__ccd_session_mgmt__send_message", { session_id: "local_r1", message: "Weiter." }], ["ScheduleWakeup", { delaySeconds: 900, prompt: "Takt", reason: "Uhr" }]];
+  const orders = [["mcp__ccd_session__start_session", order], ["SendMessage", { to: "local_r1", message: "Weiter mit Karte 2." }], ["mcp__ccd_session_mgmt__send_message", { session_id: "local_r1", message: "Weiter." }], ["ScheduleWakeup", { delaySeconds: 900, prompt: "Takt", reason: "Uhr" }], ["mcp__ccd_session_mgmt__archive_session", { session_id: "local_r1" }]];
   const check = (stopped, where) => {
     for (const [tool, input] of orders) (stopped ? assert.match : assert.doesNotMatch)(s.why("o1", tool, input), HALTED, `${where}: ${tool}`);
   };

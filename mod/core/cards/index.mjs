@@ -542,12 +542,16 @@ export async function setWay(ctx, { projekt = ctx.project, nummer, weg }) {
  * Ob ein Agent diese Karte zur Arbeit freigeben darf: nach Ready ziehen, aus dem Backlog beginnen oder weiterschieben. Alle drei gehen hier durch, sonst ließe sich die Regel
  * mit einer anderen Spalte umgehen. „weg“: Auf den Wegen von super-board zieht der Mensch, auf dem einfachen Weg ist sein Auftrag im Chat die Freigabe.
  */
-export function demandRelease(ctx, { projekt, card, column }) {
+export function demandRelease(ctx, { projekt, card, column, answered = false }) {
   if (ctx.person) return;
-  const setting = settingFor(ctx, projekt, "ready");
-  const rule = setting !== "weg" ? setting : onBoard(wayFor(ctx, projekt, card).danach) ? "person" : "herkunft";
-  const from = settingFor(ctx, projekt, "readyAus");
+  demandRunning(ctx);
   const at = columnKey(ctx, column) ?? "Backlog";
+  const ready = effective(ctx.settings, { sitzung: ctx.session, projekt }, "ready");
+  // Was in Blocked liegt, gibt der Auto-Modus nicht über „ready“ frei: Darüber entscheidet „fragenSelbst“.
+  const setting = at === "Blocked" && ready.folgt ? "weg" : ready.wert;
+  // `answered`: Die Karte wartet nur noch auf diese Antwort; „weg“ hält sie dann nicht zurück, eine eigene Wahl schon.
+  const rule = setting !== "weg" ? setting : answered ? "jeder" : onBoard(wayFor(ctx, projekt, card).danach) ? "person" : "herkunft";
+  const from = settingFor(ctx, projekt, "readyAus");
   if (rule === "person") throw new HarnessError(`Karte ${card.nummer} ist noch nicht freigegeben: Nach Ready zieht hier nur ein Mensch, auf dem Board oder im Fenster.`, "NUR_PERSON");
   if (!from.includes(at)) throw new HarnessError(`Karte ${card.nummer} ist noch nicht freigegeben: Aus der Spalte ${at} zieht sie hier nur ein Mensch nach Ready, auf dem Board oder im Fenster; du darfst das nur aus ${from.join(", ")}.`, "READY_AUS");
   if (rule === "herkunft" && !ordered(card) && !namesCard(ctx, card.nummer)) {
@@ -555,8 +559,30 @@ export function demandRelease(ctx, { projekt, card, column }) {
   }
 }
 
-/** Setzt eine Karte in eine Spalte. `intern`: schon geprüft (Rückgabe, Abschluss, Beginnen). Done geht immer über `finish`. */
-export async function move(ctx, { projekt = ctx.project, nummer, spalte, grund, intern = false }) {
+/** Ob hier der Orchestrator Fragen aus Blocked selbst beantwortet. */
+export const answersItself = (ctx, projekt) => settingFor(ctx, projekt, "fragenSelbst") === true;
+
+/** „Alles anhalten“ geht jeder Einstellung vor. */
+function demandRunning(ctx) {
+  if (ctx.session && sessions.halted(ctx.harness, sessions.read(ctx.harness, ctx.session))) throw new HarnessError("Angehalten: Der Mensch hat „Alles anhalten“ gesagt. Keine Karte geht nach Ready oder aus Blocked, bis er weiterlaufen lässt.", "ANGEHALTEN");
+}
+
+const PARTS = { frage: "Frage", moeglichkeiten: "Möglichkeiten", antwort: "Antwort", grund: "Grund" };
+/** Eine selbst gegebene Antwort, wie sie an der Karte steht: als Entscheidung des Agenten zu erkennen. */
+function decision(ctx, given) {
+  const line = (value) => String(value ?? "").replace(/\s+/gu, " ").trim();
+  const missing = Object.keys(PARTS).filter((name) => !line(given[name])).map((name) => `--${name}`);
+  if (missing.length) throw new HarnessError(`Der Antwort fehlt: ${missing.join(", ")}.`, "ANTWORT_UNVOLLSTAENDIG");
+  const wort = line(given.wort);
+  if (wort && !line(given.datum)) throw new HarnessError("Zu den Worten des Owners gehört der Tag, an dem er sie geschrieben hat (--datum).", "ANTWORT_UNVOLLSTAENDIG");
+  if (wort && !saidByOwner(ctx, wort)) throw new HarnessError("Diese Worte stehen in keinem Gespräch mit dem Owner. Gib sie wörtlich an oder lass --wort weg; dann steht „selbst entschieden“ an der Karte.", "WORT_UNBELEGT");
+  const basis = wort ? `Wort des Owners vom ${line(given.datum)}: „${wort}“` : "selbst entschieden";
+  const when = new Date().toLocaleString("de-DE", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
+  return ["## Entscheidung des Agenten", "", ...Object.entries(PARTS).map(([name, title]) => `- ${title}: ${line(given[name])}`), `- Stützt sich auf: ${basis}`, `- Geantwortet: Sitzung ${sessionId(ctx).slice(0, 8)}, ${when}`].join("\n");
+}
+
+/** Setzt eine Karte in eine Spalte. `antwort`: die selbst gegebene Antwort, mit der sie Blocked verlässt. `intern`: schon geprüft (Rückgabe, Abschluss, Beginnen). Done geht immer über `finish`. */
+export async function move(ctx, { projekt = ctx.project, nummer, spalte, grund, antwort = null, intern = false }) {
   demandSelf(ctx);
   const column = demandColumn(ctx, spalte);
   if (column === "Done" && !intern) return finish(ctx, { projekt, nummer });
@@ -564,17 +590,32 @@ export async function move(ctx, { projekt = ctx.project, nummer, spalte, grund, 
   const board = await gitHub.boardOf(ctx, repo, { projekt });
   const current = columnOn(raw, board);
   const at = columnKey(ctx, current);
+  let entry = null;
   if (!intern && !ctx.person) {
     if (!raw.offen) throw new HarnessError(`Karte ${raw.nummer} ist geschlossen.`, "KARTE_ZU");
     const forward = ["Building", "QA", "Review"].includes(column);
     if (forward && at === "Blocked") throw new HarnessError(`Karte ${raw.nummer} liegt in Blocked und wartet auf den Owner. Ist die Frage geklärt, geht sie über Ready weiter.`, "BLOCKIERT");
-    if (column === "Ready" || (forward && board && [null, "Backlog"].includes(at))) demandRelease(ctx, { projekt, card: raw, column: current });
+    const leaving = at === "Blocked" && ["Backlog", "Ready"].includes(column);
+    const itself = leaving && answersItself(ctx, projekt);
+    if (leaving) demandRunning(ctx);
+    if (antwort) {
+      if (!leaving) throw new HarnessError(`Karte ${raw.nummer} liegt nicht in Blocked oder soll dort bleiben; eine Antwort braucht sie nur auf dem Weg hinaus.`, "NICHT_BLOCKIERT");
+      if (!itself) throw new HarnessError("Fragen aus Blocked beantwortet hier der Mensch (die Einstellung „fragenSelbst“ ist aus). Leg ihm die Frage mit deiner Empfehlung vor.", "NUR_PERSON");
+      entry = decision(ctx, antwort);
+    } else if (itself) {
+      throw new HarnessError(`Karte ${raw.nummer} liegt in Blocked und geht nur mit der Antwort an der Karte weiter: harness karte ready ${raw.nummer} --frage "…" --moeglichkeiten "…" --antwort "…" --grund "…" (stützt sie sich auf Worte des Owners: --wort "…" --datum …).`, "ANTWORT_FEHLT");
+    }
+    // Sonst ginge sie über das Backlog und die Freigabe des Auto-Modus doch ohne Antwort weiter.
+    const ready = effective(ctx.settings, { sitzung: ctx.session, projekt }, "ready");
+    if (leaving && column === "Backlog" && !itself && ready.folgt && ready.wert === "jeder") throw new HarnessError(`Karte ${raw.nummer} liegt in Blocked und wartet auf den Owner.`, "BLOCKIERT");
+    if (column === "Ready" || (forward && board && [null, "Backlog"].includes(at))) demandRelease(ctx, { projekt, card: raw, column: current, answered: Boolean(entry) });
   }
   if (column === "Blocked" && !intern && !String(grund ?? "").trim()) throw new HarnessError("Nach Blocked nur mit einem Grund (--grund).", "GRUND_FEHLT");
   if (!board) {
     if (onBoard(wayFor(ctx, projekt, raw).danach)) throw noBoard();
     return { nummer: raw.nummer, spalte: null, von: null };
   }
+  if (entry) await writeComment(ctx, { raw, projekt, art: "notiz", werte: { entscheidung: "agent" }, text: entry });
   await locked(ctx, repo, raw.nummer, () => place(ctx, board, raw, column, projekt));
   if (["Backlog", "Ready", "Blocked"].includes(column)) await waiting(ctx, raw);
   if (column === "Blocked" && String(grund ?? "").trim()) await writeComment(ctx, { raw, projekt, art: "notiz", text: `## Blockade\n\n${String(grund).trim()}` });

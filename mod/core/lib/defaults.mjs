@@ -40,6 +40,9 @@ export const emptyLevel = () => ({
   rueckmeldung: null,
   subagenten: null,
   uhrMinuten: null,
+  autoModus: null,
+  fragenSelbst: null,
+  archivierenSelbst: null,
   ...Object.fromEntries(Object.keys(SUPER_BOARD).map((name) => [name, null])),
   agenten: Object.fromEntries(TYPES.map((type) => [type, { modell: null, aufwand: null, ...(type === "bauer" ? { leicht: null, schwer: null } : {}) }])),
 });
@@ -50,7 +53,8 @@ export const defaults = () => ({
   harness: {
     arbeitsweg: "erweitert",
     profil: null,
-    ready: "weg",
+    // Ohne Wahl folgt es dem Auto-Modus (lib/settings.mjs, FOLGT_AUTO).
+    ready: null,
     readyAus: ["Backlog", "Ready", "Blocked"],
     zweigeHochladen: false,
     kartenInRootwork: false,
@@ -60,6 +64,9 @@ export const defaults = () => ({
     antwortform: true,
     rueckmeldung: true,
     subagenten: false,
+    autoModus: false,
+    fragenSelbst: null,
+    archivierenSelbst: null,
     uhrMinuten: 15,
     // Die Werte, mit denen super-board rechnet (SUPER_BOARD).
     laufart: "workflow",
@@ -128,7 +135,7 @@ export const defaults = () => ({
 export const LEVEL_FIELDS = {
   arbeitsweg: { werte: WAYS, nurSitzung: ["direkt"], person: true, text: "Der Arbeitsweg: einfach (du und eine Sitzung, eine Karte), erweitert (super-board: Agenten arbeiten ein Board ab) oder software (super-board mit Code und Pull Request); für eine Sitzung auch direkt (sie erledigt die Arbeit an einer Karte, die es schon gibt). Ein Etikett weg:… an der Karte geht vor." },
   profil: { art: "profil", text: "Das Zugangs-Profil: welches Konto je Dienst gilt." },
-  ready: { werte: READY, person: true, text: "Wer Karten nach Ready zieht: weg (auf dem einfachen Weg gibt dein Auftrag im Chat frei, auf dem erweiterten und dem Software-Weg ziehst nur du), herkunft (Agenten nur Karten mit deinem Wortlaut), jeder (jeder Agent) oder person (nur du)." },
+  ready: { werte: READY, person: true, text: "Wer Karten nach Ready zieht: weg (auf dem einfachen Weg gibt dein Auftrag im Chat frei, auf dem erweiterten und dem Software-Weg ziehst nur du), herkunft (Agenten nur Karten mit deinem Wortlaut), jeder (jeder Agent) oder person (nur du). Ohne eigene Wahl gilt weg, mit Auto-Modus jeder." },
   readyAus: { art: "liste", werte: COLUMNS, person: true, text: "Aus welchen Spalten eine Karte nach Ready darf." },
   zweigeHochladen: { art: "jaNein", person: true, text: "Ob super-board im Software-Weg je Karte ihren eigenen Zweig auf GitHub hochladen darf (nie main). Ohne dieses Ja beginnt /super-board run dort keine Karte, auch keine einzelne; bis fünf Karten baut /implement-spec auf einem gemeinsamen Zweig." },
   kartenInRootwork: { art: "jaNein", text: "Ob das Board dieses Projekts in Rootwork angebunden ist. Nur dann öffnen Karten dort; sonst öffnen sie in der Roadmap auf diesem Rechner, denn Rootwork sagt zu einer Karte ohne angebundenes Board nur, dass es sie nicht gibt." },
@@ -140,6 +147,9 @@ export const LEVEL_FIELDS = {
   antwortform: { art: "jaNein", person: true, text: "Antwortform: An bekommt jede Sitzung am Anfang und nach jeder Zusammenfassung die ganze Form für ihre Antworten und bei jeder Nachricht die Stichpunkte dazu, und jeder Auftrag an eine eigene Sitzung trägt sie. Aus kommt nichts davon." },
   rueckmeldung: { art: "jaNein", person: true, text: "Rollen melden sich beim Orchestrator zurück: An schickt jede Rollensitzung ihrem Orchestrator am Ende denselben vollen Bericht, den sie an die Karte schreibt. Aus bleibt nur der Bericht an der Karte. Gilt für Sitzungen, die danach starten." },
   subagenten: { art: "jaNein", person: true, text: "Subagenten und Hintergrund-Abläufe erlauben: Aus laufen Planer, Bauer, Tester und Prüfer als eigene, sichtbare Sitzungen; eine Rolle als Agent und den Ablauf von super-board hält der Harness an. An läuft „/super-board run“ mit seinen Agenten. Läufe ohne Bedienung betrifft es nicht." },
+  autoModus: { art: "jaNein", person: true, text: "Auto-Modus: An darf der Orchestrator selbst, was du darunter nicht eigens gewählt hast: Karten nach Ready ziehen, Fragen aus Blocked beantworten, fertige Sitzungen archivieren. Hauptzweig, Live stellen, Datenbank, Kaufen, Löschen und der Arbeitsweg bleiben, wie sie stehen." },
+  fragenSelbst: { art: "jaNein", person: true, text: "Fragen selbst beantworten: An beantwortet der Orchestrator Fragen aus Blocked und schreibt jede Antwort an die Karte. Aus legt er sie dir vor. Ohne eigene Wahl folgt es dem Auto-Modus." },
+  archivierenSelbst: { art: "jaNein", person: true, text: "Fertige Sitzungen ohne Rückfrage archivieren. Ohne eigene Wahl folgt es dem Auto-Modus." },
   uhrMinuten: { art: "zahl", min: 1, max: 60, person: true, text: "Uhr des Orchestrators: alle wie viele Minuten er nach seinen Sitzungen und den Karten sieht." },
   laufart: { werte: ["workflow", "claude-p"], person: true, text: "Laufart von super-board: workflow arbeitet in der offenen Sitzung, claude-p startet stattdessen eigene Läufe von Claude ohne sie, und dort gelten die Modelle je Rolle nicht." },
   volumenGrenze: { art: "zahl", min: 1, max: 100, person: true, text: "Ab wie viel Prozent des Volumens (5 Stunden oder Woche) super-board keine neue Welle startet. Wirkt nur bei der Laufart workflow und nur, wenn die Statuszeile den Verbrauch mitschreibt." },
