@@ -4,6 +4,7 @@ import { spawnSync } from "node:child_process";
 import path from "node:path";
 import { test } from "node:test";
 import { handle as wayStop } from "../mod/core/guards/way-stop.mjs";
+import { said } from "../mod/core/sessions/halt.mjs";
 import { setField } from "../mod/core/lib/settings.mjs";
 import * as store from "../mod/core/sessions/store.mjs";
 import { setup as cards } from "./cards-helpers.mjs";
@@ -100,4 +101,9 @@ test("„Alles anhalten“ bleibt nach einem Neustart: keine Aufträge, keine Ma
   check(true, "Knopf");
   assert.equal((await s.run(["sitzung", "weiter", "--sitzung", "o1"], { mensch: true })).ok, true);
   check(false, "Knopf weiter");
+});
+
+test("„stopp“ zählt wie „alles anhalten“, wenn es allein als Satz steht", () => {
+  for (const text of ["stopp", "Stopp!", "sofort stopp", "stoppe alles", "Stop.", "Nein. Stopp!", "Alles anhalten", "halt alles an"]) assert.equal(said(text), "an", text);
+  for (const text of ["Bau das bis zum stopp weiter.", "Was macht „stopp“?", "stopp das nicht", "Der Stopp-Knopf fehlt."]) assert.equal(said(text), null, text);
 });

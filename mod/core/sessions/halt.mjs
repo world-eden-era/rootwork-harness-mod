@@ -2,7 +2,8 @@
 export const STOPPED = "Alles anhalten. Der Harness lässt ab jetzt keine neuen Aufträge und Weckrufe durch. Halte jede deiner Sitzungen mit stop_session an (list_sessions mit linked nennt sie), beende deinen Loop, sieh danach den Zustand jeder Sitzung nach und melde erst dann „angehalten“.";
 export const RESUMED = "Der Mensch lässt weiterlaufen: Aufträge und Weckrufe gehen wieder. Sieh mit list_sessions (linked) und an den Karten nach, was steht, und starte deine Uhr neu.";
 
-const STOP = /^(?:bitte[,\s]+)?(?:alles(?:\s+(?:sofort|jetzt))?\s+anhalten|halte?t?\s+alles(?:\s+(?:sofort|jetzt))?\s+an)(?:\s+bitte)?[.!]*$/iu;
+// Jede Form zählt nur, wenn sie allein als Satz steht.
+const STOP = /^(?:bitte[,\s]+)?(?:(?:sofort|jetzt)\s+)?(?:alles(?:\s+(?:sofort|jetzt))?\s+anhalten|halte?t?\s+alles(?:\s+(?:sofort|jetzt))?\s+an|stopp?(?:e|t)?(?:\s+(?:sofort|jetzt))?(?:\s+alles)?(?:\s+(?:sofort|jetzt))?)(?:\s+bitte)?[.!]*$/iu;
 const GO = /^(?:bitte\s+)?(?:(?:alles\s+)?weiter|mach(?:t)?\s+weiter|weiter\s?machen|weiterlaufen)(?:\s+bitte)?[.!]*$/iu;
 
 /** "an", "weiter" oder null. Was eine andere Sitzung oder die App schickt, steht in spitzen Klammern und zählt nicht; eine Frage nach dem Befehl auch nicht. */
