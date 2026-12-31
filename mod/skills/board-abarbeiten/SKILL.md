@@ -34,7 +34,7 @@ Wie die Karten laufen, sagt `harness einstellung zeigen --feld subagenten`.
 - Ist eine Karte geprüft, führst du ihren Zweig selbst in den Auftragszweig zusammen und lädst ihn hoch. Die nächste Karte beginnt von dort. Einen Konflikt gibst du als Folgeauftrag an den Bauer der Karte.
 - Nach main geht nur der ganze fertige Auftrag in einem Stück, nie Karte für Karte, auf dem Software-Weg als Pull Request vom Auftragszweig: Ist `nachMain` an, ohne Rückfrage, sonst nur mit Ja (`harness einstellung zeigen --feld nachMain`).
 - Auf dem Software-Weg geht der Pull Request jeder Karte in den Auftragszweig, nicht nach main. Der Auftrag an die Rolle sagt, dass er statt `base_branch` aus der Board-Datei gilt (`gh pr create --base auftrag/karte-<Nummer>`); den Zweig der Karte benennt dort super-build (`issue-<Nummer>-…`). Nach dem Ja des Prüfers führst du den Pull Request selbst zusammen und schließt die Karte ab (`harness karte abschliessen <Nummer>`).
-- Bei einem Lauf von super-board steht der Ordner, aus dem du ihn startest, auf dem Auftragszweig: Dann gibt der Harness dem Lauf diesen Zweig als `base_branch`, und der Prüfer führt dorthin zusammen.
+- Bei einem Lauf von super-board steht der Ordner, aus dem du ihn startest, auf dem Auftragszweig: Dann gibt der Harness dem Lauf diesen Zweig als `base_branch`, und der Prüfer führt dorthin zusammen. Ist der Auftrag nach main gegangen, stellst du den Ordner wieder auf main: Sonst baut der nächste Lauf vom alten Auftragszweig.
 
 ## Uhr und Anhalten
 
