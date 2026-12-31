@@ -20,16 +20,8 @@ export const RELEASE_SWITCHES = ["nachMain", "liveStellen", "datenbankNetz", "ge
 export const READY = ["weg", "herkunft", "jeder", "person"];
 export const COLUMNS = ["Backlog", "Ready", "Building", "QA", "Review", "Blocked", "Done"];
 
-/**
- * Die Werte von super-board, die man je Ebene umstellen kann: Feld, Name in seiner Board-Datei und der Wert, mit dem super-board ohne Angabe rechnet. Leer (null) heißt: Die Board-Datei bleibt,
- * wie sie ist (software/local.mjs, boardValues).
- */
-export const SUPER_BOARD = {
-  laufart: { schluessel: "worker_backend", standard: "workflow" },
-  volumenGrenze: { schluessel: "usage_pause_pct", standard: 95 },
-  gegenpruefung: { schluessel: "truth_gate", standard: "non-trivial" },
-  pruefSchwelle: { schluessel: "truth_threshold", standard: 70 },
-};
+/** Die Werte von super-board, die man je Ebene umstellen kann: Feld und Name in seiner Board-Datei. Was hier gilt, geht immer in die Board-Datei eines Laufs (software/local.mjs, boardValues). */
+export const SUPER_BOARD = { laufart: "worker_backend", volumenGrenze: "usage_pause_pct", gegenpruefung: "truth_gate", pruefSchwelle: "truth_threshold" };
 
 /** Die Fassung der Einstellungsdatei. 2: Der frühere Weg „direkt“ heißt „einfach“, „allgemein“ heißt „erweitert“. 3: Die oberste Ebene ist das Zugangs-Profil (settings.mjs zieht ältere Dateien nach). */
 export const SETTINGS_VERSION = 3;
@@ -61,8 +53,11 @@ export const defaults = () => ({
     ...Object.fromEntries(RELEASE_SWITCHES.map((name) => [name, false])),
     // Ohne Wahl gilt der Wert des Arbeitswegs (lib/settings.mjs, routerOn).
     modelRouter: null,
-    // Ohne Wahl gilt die Board-Datei des Projekts, sonst der Wert von super-board.
-    ...Object.fromEntries(Object.keys(SUPER_BOARD).map((name) => [name, null])),
+    // Die Werte, mit denen super-board rechnet (SUPER_BOARD).
+    laufart: "workflow",
+    volumenGrenze: 95,
+    gegenpruefung: "non-trivial",
+    pruefSchwelle: 70,
     agenten: {
       orchestrator: { modell: "claude-opus", aufwand: "medium" },
       planer: { modell: "claude-opus", aufwand: "medium" },
@@ -134,10 +129,10 @@ export const LEVEL_FIELDS = {
   datenbankNetz: { art: "jaNein", person: true, text: "Datenbank im Netz ändern. An heißt ohne Rückfrage, aus heißt nur mit deinem Ja." },
   geldZugaenge: { art: "jaNein", person: true, text: "Kaufen. An heißt ohne Rückfrage, aus heißt nur mit deinem Ja." },
   modelRouter: { art: "jaNein", person: true, text: "Model Router: An bestimmt die Schwere der Karte das Modell des Bauers, aus gilt sein eingestelltes Modell; der Aufwand kommt immer aus der Einstellung. Ohne eigene Wahl ist er auf dem erweiterten und dem Software-Weg an, sonst aus." },
-  laufart: { werte: ["workflow", "claude-p"], person: true, text: "Laufart von super-board: workflow arbeitet in der offenen Sitzung, claude-p startet stattdessen eigene Läufe von Claude ohne sie, und dort gelten die Modelle je Rolle nicht. Ohne eigene Wahl gilt die Board-Datei, sonst workflow." },
-  volumenGrenze: { art: "zahl", min: 1, max: 100, person: true, text: "Ab wie viel Prozent des Volumens (5 Stunden oder Woche) super-board keine neue Welle startet. Wirkt nur bei der Laufart workflow und nur, wenn die Statuszeile den Verbrauch mitschreibt. Ohne eigene Wahl gilt die Board-Datei, sonst 95." },
-  gegenpruefung: { werte: ["off", "non-trivial", "always"], person: true, text: "Wann der Prüfer von super-board zwei Gegenprüfer dazuholt: off nie, non-trivial ab 10 geänderten Zeilen oder bei Sicherheit, Datenbank, Geld und Anmeldung, always bei jeder Karte. Ohne eigene Wahl gilt die Board-Datei, sonst non-trivial." },
-  pruefSchwelle: { art: "zahl", min: 0, max: 100, person: true, text: "Wie sicher die Gegenprüfer mindestens sein müssen (0 bis 100), darunter geht die Karte nach Blocked. Ohne eigene Wahl gilt die Board-Datei, sonst 70." },
+  laufart: { werte: ["workflow", "claude-p"], person: true, text: "Laufart von super-board: workflow arbeitet in der offenen Sitzung, claude-p startet stattdessen eigene Läufe von Claude ohne sie, und dort gelten die Modelle je Rolle nicht." },
+  volumenGrenze: { art: "zahl", min: 1, max: 100, person: true, text: "Ab wie viel Prozent des Volumens (5 Stunden oder Woche) super-board keine neue Welle startet. Wirkt nur bei der Laufart workflow und nur, wenn die Statuszeile den Verbrauch mitschreibt." },
+  gegenpruefung: { werte: ["off", "non-trivial", "always"], person: true, text: "Wann der Prüfer von super-board zwei Gegenprüfer dazuholt: off nie, non-trivial ab 10 geänderten Zeilen oder bei Sicherheit, Datenbank, Geld und Anmeldung, always bei jeder Karte." },
+  pruefSchwelle: { art: "zahl", min: 0, max: 100, person: true, text: "Wie sicher die Gegenprüfer mindestens sein müssen (0 bis 100), darunter geht die Karte nach Blocked." },
   "agenten.<typ>.modell": { art: "modell", text: "Das Modell dieses Agententyps." },
   "agenten.<typ>.aufwand": { werte: EFFORTS, text: "Der Aufwand dieses Agententyps." },
   "agenten.bauer.leicht": { art: "modell", text: "Das Modell des Bauers für leichte Karten." },

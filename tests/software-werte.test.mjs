@@ -1,4 +1,4 @@
-// Die Werte, nach denen super-board arbeitet, stehen je Ebene in den Einstellungen und kommen beim Start in die Board-Datei des Laufs; ohne eigene Wahl bleibt sie, wie sie ist. Die Wache für das
+// Die Werte, nach denen super-board arbeitet, stehen je Ebene in den Einstellungen und kommen beim Start in die Board-Datei des Laufs, die mitgelieferten auch ohne eigene Wahl. Die Wache für das
 // Volumen ist das unveränderte Skript aus 3.3.0. Nie das Netz, nie ein echtes GitHub.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -37,7 +37,7 @@ const BODY = `## Auftrag
 const CONFIGS = ".claude/super-board/configs";
 const SHARED = `${CONFIGS}/demo.json`;
 const STANDING = `${CONFIGS}/rootwork-lokal.json`;
-const KEYS = ["usage_pause_pct", "truth_gate", "truth_threshold"];
+const SHIPPED = { worker_backend: "workflow", usage_pause_pct: 95, truth_gate: "non-trivial", truth_threshold: 70, rebuild_cap: 3 };
 const RUN_SH = "bash .claude/bin/super-board-run.sh";
 const USAGE_SH = `bash .claude/bin/super-board-usage.sh check --config ${STANDING}`;
 
@@ -90,7 +90,7 @@ for (const { feld, key, werte, in: stored } of LEVELS) {
     const s = await ready(t);
     const [profile, project, session] = werte;
     const now = async () => (await started(s))[key];
-    assert.equal(await now(), undefined);
+    assert.equal(await now(), SHIPPED[key]);
     await set(s, "profil", feld, profile);
     assert.equal(await now(), stored(profile));
     await set(s, "projekt", feld, project);
@@ -103,7 +103,7 @@ for (const { feld, key, werte, in: stored } of LEVELS) {
     await set(s, "projekt", feld, null);
     assert.equal(await now(), stored(profile));
     await set(s, "profil", feld, null);
-    assert.equal(await now(), undefined);
+    assert.equal(await now(), SHIPPED[key]);
   });
 }
 
@@ -130,25 +130,16 @@ test("laufart: Profil, Projekt, Sitzung und zurück stehen als worker_backend in
   assert.equal(await stopped(), undefined);
 });
 
-test("Ohne eigene Wahl steht in der Board-Datei des Laufs dasselbe wie in der dieses Rechners, bis auf rebuild_cap", async (t) => {
+test("Steht in der Board-Datei etwas anderes und niemand hat etwas gewählt, stehen in der Datei des Laufs die mitgelieferten Werte", async (t) => {
   const s = await ready(t);
-  const shared = read(path.join(s.dir, SHARED));
-  for (const key of [...KEYS, "rebuild_cap"]) assert.equal(shared[key], undefined, key);
+  const other = { ...read(path.join(s.dir, SHARED)), worker_backend: "claude-p", usage_pause_pct: 50, truth_gate: "always", truth_threshold: 10, rebuild_cap: 9 };
+  write(path.join(s.dir, SHARED), other);
+  for (const copy of [await started(s), await startedLocal(s)]) assert.deepEqual(Object.fromEntries(Object.keys(SHIPPED).map((key) => [key, copy[key]])), SHIPPED);
+  // Alles andere kommt unverändert aus der Datei, und die geteilte bleibt, wie sie ist.
   const copy = await startedLocal(s);
-  const standing = read(path.join(s.dir, STANDING));
-  assert.deepEqual(copy, { ...standing, rebuild_cap: 3 });
-  for (const key of KEYS) assert.equal(key in copy, false, key);
-  assert.equal(copy.worker_backend, shared.worker_backend);
-  assert.equal(copy.model_tier, shared.model_tier);
-
-  // Ein Wert, den jemand in die geteilte Datei geschrieben hat, bleibt, solange niemand etwas anderes wählt.
-  write(path.join(s.dir, SHARED), { ...shared, truth_gate: "always", rebuild_cap: 9 });
-  const own = await started(s);
-  assert.equal(own.truth_gate, "always");
-  assert.equal(own.rebuild_cap, 3, "die Runden bis zur Rückfrage gelten auch für super-board");
-  await set(s, "projekt", "gegenpruefung", "off");
-  assert.equal((await started(s)).truth_gate, "off");
-  assert.equal(read(path.join(s.dir, SHARED)).truth_gate, "always", "die geteilte Datei bleibt, wie sie ist");
+  assert.deepEqual(copy, { ...read(path.join(s.dir, STANDING)), ...SHIPPED });
+  assert.equal(copy.model_tier, other.model_tier);
+  assert.deepEqual(read(path.join(s.dir, SHARED)), other);
 });
 
 for (const rounds of [1, 2, 4]) {
@@ -165,9 +156,9 @@ for (const rounds of [1, 2, 4]) {
   });
 }
 
-test("Die Wache für das Volumen aus super-board pausiert bei der Grenze dieser Sitzung; ohne eigene Wahl bleibt ihr Aufruf, wie er ist", async (t) => {
+test("Die Wache für das Volumen aus super-board pausiert bei der Grenze dieser Sitzung; ohne eigene Wahl bei 95, was auch in der Board-Datei steht", async (t) => {
   const s = await ready(t);
-  assert.equal((await viaShell(s, USAGE_SH)).answer, null);
+  write(path.join(s.dir, STANDING), { ...read(path.join(s.dir, STANDING)), usage_pause_pct: 50 });
 
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "rootwork-volumen-"));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
@@ -177,7 +168,8 @@ test("Die Wache für das Volumen aus super-board pausiert bei der Grenze dieser 
   const script = path.join(FIXTURES, "super-board-usage.sh").replaceAll("\\", "/");
   const guard = (command) => spawnSync(bashProgram(process.env), ["-c", command.replace("bash .claude/bin/super-board-usage.sh", `bash '${script}'`)], { cwd: s.dir, encoding: "utf8", env: { ...process.env, SB_USAGE_FILE: snapshot.replaceAll("\\", "/") } });
 
-  assert.equal(guard(USAGE_SH).status, 0, "mit 95 läuft es bei 70 weiter");
+  assert.equal(guard(USAGE_SH).status, 10, "ohne den Harness gälte die Datei");
+  assert.equal(guard((await viaShell(s, USAGE_SH)).command).status, 0, "mit den mitgelieferten 95 läuft es bei 70 weiter");
   await set(s, "sitzung", "volumenGrenze", "60");
   const limited = await viaShell(s, USAGE_SH);
   assert.match(limited.command, /--config \.claude\/super-board\/configs\/rootwork-lokal-sitzung-s-1\.json$/u);
@@ -218,20 +210,16 @@ test("Eine Wahl für Profil oder Projekt steht gleich in der Datei dieses Rechne
   await choose({ feld: "volumenGrenze", wert: "70", ebene: "projekt", projekt: "demo" });
   assert.equal(standing().usage_pause_pct, 70);
   await choose({ feld: "volumenGrenze", "von-oben": true, ebene: "projekt", projekt: "demo" });
-  assert.equal("usage_pause_pct" in standing(), false);
+  assert.equal(standing().usage_pause_pct, 95);
   await choose({ feld: "volumenGrenze", wert: "55", ebene: "sitzung", sitzung: "s-1" });
-  assert.equal("usage_pause_pct" in standing(), false);
+  assert.equal(standing().usage_pause_pct, 95);
   await choose({ feld: "board.runden", wert: "5" });
   assert.equal(standing().rebuild_cap, 5);
-  assert.match(await choose({ feld: "pruefSchwelle", "von-oben": true, ebene: "sitzung", sitzung: "s-1" }), /wie in der Board-Datei, sonst 70/u);
+  assert.match(await choose({ feld: "pruefSchwelle", "von-oben": true, ebene: "sitzung", sitzung: "s-1" }), /Es gilt 70 \(eingestellt auf der Ebene Profil\)/u);
 
   await set(s, "projekt", "laufart", "claude-p");
-  const ctx = s.ctx(s.dir);
-  const values = boardValues(ctx.settings, { projekt: "demo" });
-  const found = checkBoard(s.dir, "demo", { werte: values });
-  assert.equal(found.probleme.some((entry) => entry.startsWith("worker_backend")), false, found.probleme.join(" "));
-  assert.ok(checkBoard(s.dir, "demo").probleme.some((entry) => entry.startsWith("worker_backend")));
-  const slug = boardForRun(s.dir, "demo", found.config, "my-agent", false, values);
+  const found = checkBoard(s.dir, "demo");
+  const slug = boardForRun(s.dir, "demo", found.config, "my-agent", false, boardValues(s.ctx(s.dir).settings, { projekt: "demo" }));
   const copy = read(path.join(s.dir, CONFIGS, `${slug}.json`));
   assert.deepEqual([copy.worker_backend, copy.rebuild_cap], ["claude-p", 5]);
 });

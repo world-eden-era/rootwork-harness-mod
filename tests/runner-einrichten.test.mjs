@@ -71,7 +71,7 @@ test("Ein leerer Firmenrechner wird Schritt für Schritt fertig, und eingeschalt
   assert.match(on.satz, /Zweig hochladen, nie main/u);
   assert.equal(r.task().Settings.Enabled, true);
   const project = read(r.at(".rootwork-harness", "settings.json")).projekte.shop;
-  assert.deepEqual([project.zweigeHochladen, project.arbeitsweg ?? null], [true, null], "der erweiterte Weg des Harness passt schon und bleibt");
+  assert.deepEqual([project.zweigeHochladen, project.arbeitsweg ?? null, project.laufart], [true, null, "claude-p"], "der erweiterte Weg des Harness passt schon und bleibt");
 
   const last = await r.harness(SET_UP);
   assert.deepEqual([last.daten.ergebnis, last.daten.offen, last.daten.aufgabe], ["fertig", [], "eingeschaltet"]);
@@ -250,6 +250,18 @@ test("Was schon da ist und nicht passt, wird genannt und nie angefasst", { skip 
     assert.equal(read(file).projekte.shop.zweigeHochladen, false);
     assert.equal(r.task().Settings.Enabled, false);
   });
+  await t.test("eine ausdrücklich gewählte Laufart mit Sitzung", async (t2) => {
+    const r = makeRunner(t2);
+    await r.harness(SET_UP);
+    const file = r.at(".rootwork-harness", "settings.json");
+    const settings = read(file);
+    settings.projekte.shop.laufart = "workflow";
+    write(file, settings);
+    const result = await r.ask(["runner", "einschalten", "--board", "shop"]);
+    assert.equal(result.code, "PROJEKT_ANDERS");
+    assert.match(result.satz, /--feld laufart --wert claude-p --projekt shop/u);
+    assert.equal(r.task().Settings.Enabled, false);
+  });
 });
 
 test("Auf dem einfachen Weg arbeitet kein Agent ein Board ab: Einschalten stellt nur das Projekt um, und nur, wenn dort nichts gewählt ist", { skip }, async (t) => {
@@ -292,7 +304,6 @@ test("Fehlt im Repo die Board-Datei, ist das offen; liegt sie später auf GitHub
 
 test("Eine Board-Datei, mit der kein Lauf ohne Sitzung geht, ist ein Fehler mit Grund", { skip }, async (t) => {
   for (const [extra, said, file] of [
-    [{ worker_backend: "workflow" }, /worker_backend muss "claude-p" sein/u],
     [{ max_dispatches: 0 }, /max_dispatches muss eine ganze Zahl über 0 sein/u],
     [{ max_dispatches: undefined }, /max_dispatches .*es fehlt/u],
     [{ max_workers: 0 }, /max_workers/u],

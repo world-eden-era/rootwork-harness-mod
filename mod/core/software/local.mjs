@@ -72,10 +72,10 @@ export function withMergeRule(config, direkt) {
   return { ...config, human_approves_merge: false, merge_policy: { ...config.merge_policy, default: "auto", auto_max_lines: 0, always_human: {}, allow_auto_on_production: true } };
 }
 
-/** Was aus den Einstellungen in die Board-Datei geht, unter deren Namen: die eigene Wahl je Feld von SUPER_BOARD und die Runden bis zur Rückfrage als rebuild_cap. Ohne eigene Wahl steht ein Feld nicht da. */
+/** Was aus den Einstellungen in die Board-Datei geht, unter deren Namen: was am Ziel für jedes Feld von SUPER_BOARD gilt und die Runden bis zur Rückfrage als rebuild_cap. Die Datei hat dabei kein Wort mitzureden. */
 export function boardValues(settings, target) {
-  const chosen = Object.entries(SUPER_BOARD).map(([feld, { schluessel }]) => [schluessel, effective(settings, target, feld).wert]).filter(([, wert]) => wert !== null);
-  return { ...Object.fromEntries(chosen), rebuild_cap: value(settings, "board.runden") };
+  const values = Object.entries(SUPER_BOARD).map(([feld, key]) => [key, effective(settings, target, feld).wert]);
+  return { ...Object.fromEntries(values), rebuild_cap: value(settings, "board.runden") };
 }
 
 /**

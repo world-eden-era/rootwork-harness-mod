@@ -52,16 +52,14 @@ const shown = (entry) => (entry === undefined ? "es fehlt" : `es ist ${JSON.stri
 export const mayMergeAlone = (dir, config) => !((config.base_branch || "main") === "main" && goesLive(dir));
 
 /** Die Board-Datei: { config, fehlt, probleme, hinweise }. Ein Problem heißt: Damit startet nichts. */
-export function checkBoard(dir, board, { direkt = false, werte = {} } = {}) {
+export function checkBoard(dir, board, { direkt = false } = {}) {
   const file = configFile(dir, board);
   if (!isFile(file)) return { config: null, fehlt: true, probleme: [], hinweise: [] };
   let config = null;
   try { config = readJson(file); } catch { /* unten */ }
   if (!isObject(config)) return { config: null, fehlt: false, probleme: ["Die Datei ist nicht lesbar."], hinweise: [] };
   const probleme = []; const hinweise = [];
-  // Geprüft wird, womit der Lauf rechnet: die Datei mit den eingestellten Werten.
-  const { worker_backend: backend, max_dispatches: dispatches, max_workers: workers, no_progress_cycles: cycles, base_branch: base, human_approves_merge: human } = { ...config, ...werte };
-  if (backend !== "claude-p") probleme.push(`worker_backend muss "claude-p" sein (${shown(backend)}): Der andere Weg braucht eine offene Sitzung.`);
+  const { max_dispatches: dispatches, max_workers: workers, no_progress_cycles: cycles, base_branch: base, human_approves_merge: human } = config;
   if (!Number.isInteger(dispatches) || dispatches <= 0) probleme.push(`max_dispatches muss eine ganze Zahl über 0 sein (${shown(dispatches)}): Ohne Obergrenze startet kein Lauf.`);
   else if (dispatches < 4) hinweise.push(`max_dispatches ist ${dispatches}; eine Karte braucht mindestens vier Aufträge.`);
   if ((workers ?? null) !== null && (!Number.isInteger(workers) || workers < 1)) probleme.push(`max_workers muss eine ganze Zahl ab 1 sein (${shown(workers)}).`);
@@ -96,8 +94,8 @@ export function boardForRun(dir, board, config, agent, direkt = false, werte = {
   return RUN_COPY;
 }
 
-export function requireBoard(dir, board, werte = {}) {
-  const found = checkBoard(dir, board, { werte });
+export function requireBoard(dir, board) {
+  const found = checkBoard(dir, board);
   const missing = missingPrograms(dir);
   if (missing.length) throw new HarnessError(`Im Projekt fehlt super-board (${missing.join(", ")}).`, "SUPER_BOARD_FEHLT");
   if (found.fehlt) throw new HarnessError(`Im Projekt fehlt die Board-Datei ${CONFIGS}/${board}.json.`, "BOARD_DATEI_FEHLT");

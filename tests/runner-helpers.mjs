@@ -16,7 +16,7 @@ export const READ_TOKEN = `rwt_${"Lt5".repeat(12)}`;
 export const AGENT = "shop-agent";
 export const EMAIL = "agent@example.invalid";
 /** Die Einstellungen eines Harness, in dem der Agent arbeiten darf. */
-export const READY = { board: { agentenkonto: AGENT }, projekte: { shop: { zweigeHochladen: true } } };
+export const READY = { board: { agentenkonto: AGENT }, projekte: { shop: { zweigeHochladen: true, laufart: "claude-p" } } };
 /** Der Name des Kontos, wie er in Rootwork steht: mit Leerzeichen und Umlaut, wie Menschen Konten nennen. */
 export const ACCOUNT = "Büro Rechner";
 export const SET_UP = ["runner", "einrichten", "--board", "shop", "--projekt-repo", "acme/shop", "--konto", ACCOUNT, "--grenzen-url", LIMITS_URL, "--zweig", "main"];

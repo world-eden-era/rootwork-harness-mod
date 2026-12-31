@@ -56,8 +56,9 @@ const notNow = (satz) => ({ satz });
 /** Alles, was vor dem Start stimmen muss: gibt { satz }, wenn es nur jetzt nicht geht, sonst, womit gestartet wird. Was ein Mensch beheben muss, ist ein Fehler. */
 async function prepare({ ctx, out, board, host, dir, state, save }) {
   if (!isDirectory(dir)) throw new HarnessError(`Das Projekt ${dir} fehlt. Richte den Agenten noch einmal ein.`, "PROJEKT_FEHLT");
-  const werte = boardValues(ctx.settings, { projekt: host.projekt });
-  const config = requireBoard(dir, board, werte);
+  const config = requireBoard(dir, board);
+  const laufart = effective(ctx.settings, { projekt: host.projekt }, "laufart").wert;
+  if (laufart !== "claude-p") throw new HarnessError(`Im Projekt ${host.projekt} steht die Laufart auf ${laufart}, der Agent arbeitet aber ohne Sitzung. Umstellen: ${terminalCommand(["einstellung", "setzen", "--feld", "laufart", "--wert", "claude-p", "--projekt", host.projekt])}`, "LAUFART");
   if (!mayUpload(ctx, host.projekt)) throw new HarnessError(`Im Projekt ${host.projekt} darf der Agent seine Zweige nicht hochladen, dann bliebe jede Karte bei ihm liegen. Erlauben: ${terminalCommand(["einstellung", "setzen", "--feld", "zweigeHochladen", "--wert", "ja", "--projekt", host.projekt])}`, "HOCHLADEN");
   if (await otherRunner(out)) return notNow("Auf diesem Rechner arbeitet schon ein Agent an einem Board. Es geht immer nur einer.");
 
@@ -93,7 +94,7 @@ async function prepare({ ctx, out, board, host, dir, state, save }) {
     save();
     if (seen.halt) return notNow(`${seen.halt.grund}.${seen.halt.bis ? ` Weiter geht es ab ${inWords(seen.halt.bis)}.` : ""}`);
   }
-  return { account, config, env, bash, slug: boardForRun(dir, board, config, agent, effective(ctx.settings, { projekt: host.projekt }, "nachMain").wert === true, werte) };
+  return { account, config, env, bash, slug: boardForRun(dir, board, config, agent, effective(ctx.settings, { projekt: host.projekt }, "nachMain").wert === true, boardValues(ctx.settings, { projekt: host.projekt })) };
 }
 
 /** Startet super-board und bleibt, bis es fertig ist. In jedem Takt kommt die Frage nach dem Limit; ist Schluss, hält es an. */

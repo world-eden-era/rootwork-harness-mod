@@ -13,7 +13,7 @@ import type { Agententyp, Aufwand, Ebene, FreigabeName, Lokal, ModellEinsetzen, 
 import { zeichneFelder } from './abschnitt-felder'
 import { zeichneEintragen } from './abschnitt-projekt'
 import { fensterBreite, imAbschnitt, imFeld } from './breite'
-import { type Geltend, type Ziel, boardProjekt, eigene, geltend, geltendAgent, profilAm, projektDerSitzung, routerMitgeliefert, SUPER_BOARD, SUPER_BOARD_BEREICH, softwareWeg, vonOben, zielDerWahl } from './erbe'
+import { type Geltend, type Ziel, boardProjekt, eigene, geltend, geltendAgent, profilAm, projektDerSitzung, routerMitgeliefert, SUPER_BOARD_BEREICH, softwareWeg, vonOben, zielDerWahl } from './erbe'
 import { aendern, anmelden, einstellen, einstellenHarness, neuLaden, pruefeBoard } from './harness'
 import { andereSitzung, modellTyp } from './modell'
 import { langeListen } from './lange-listen'
@@ -339,45 +339,39 @@ export async function zeichneEinstellungen($: EngineInterface, e: RenderInput<'P
   const projektImBoard = boardProjekt(lokal, ziel)
   const ohneBoard = projektImBoard !== null && (await leseBoards($))[projektImBoard] === false
   const zweigeSatz = projektImBoard !== null && softwareWeg(lokal, ziel) ? (await leseZweigeSaetze($))[projektImBoard] : undefined
-  /** Eine Auswahl für super-board: ohne eigene Wahl gilt seine Board-Datei, sonst der mitgelieferte Wert. */
+  /** Eine Auswahl für super-board, wie die Freigaben: auf Projekt und Sitzung auch „von oben“. */
   const superBoardWahl = (name: 'laufart' | 'gegenpruefung'): RasterEintrag => {
     const worte = W.board.wahl[name]
     const werte: Record<string, string> = worte.werte
     const gilt = geltend<string>(lokal, ziel, x => x[name])
     const oben = vonOben<string>(lokal, ziel, x => x[name])
-    const mitgeliefert = W.board.mitgeliefert(werte[SUPER_BOARD[name]]!)
+    const wort = (wert: string | null): string => (wert === null ? W.einstellungen.keinWert : werte[wert]!)
     return feld(`board-${name}`, () => [
       auswahl(
         `board-${name}-wahl`,
         worte.name,
-        [{ value: ERBT, label: oben.wert === null ? mitgeliefert : W.einstellungen.erbtVon(werte[oben.wert]!) }, ...Object.entries(werte).map(([value, label]) => ({ value, label }))],
+        [...(hoch ? [{ value: ERBT, label: W.einstellungen.erbtVon(wort(oben.wert)) }] : []), ...Object.entries(werte).map(([value, label]) => ({ value, label }))],
         hier[name] ?? ERBT,
         wert => einstellen($, ziel, name, wert === ERBT ? null : wert),
       ),
       <Text {...klein} wrap="wrap">
         {worte.satz}
       </Text>,
-      gilt.wert === null ? (
-        <Text key={`board-${name}-gilt`} {...klein} wrap="wrap">
-          {mitgeliefert}
-        </Text>
-      ) : (
-        zeileGilt(werte[gilt.wert]!, gilt)
-      ),
+      zeileGilt(wort(gilt.wert), gilt),
     ])
   }
-  /** Eine Zahl für super-board: leer heißt von oben, sonst wie bei der Auswahl. */
+  /** Eine Zahl für super-board; ein leeres Feld heißt von oben. */
   const superBoardZahl = (name: 'volumenGrenze' | 'pruefSchwelle'): RasterEintrag => {
     const worte = W.board.zahl[name]
     const gilt = geltend<number>(lokal, ziel, x => x[name])
     const oben = vonOben<number>(lokal, ziel, x => x[name])
-    const mitgeliefert = W.board.mitgeliefert(String(SUPER_BOARD[name]))
+    const wort = (wert: number | null): string => (wert === null ? W.einstellungen.keinWert : String(wert))
     const eigene = hier[name] ?? null
     return feld(`board-${name}`, () => [
       <Input
         key={`board-${name}-zahl`}
         label={worte.name}
-        placeholder={oben.wert === null ? mitgeliefert : W.einstellungen.erbtVon(String(oben.wert))}
+        placeholder={hoch ? W.einstellungen.erbtVon(wort(oben.wert)) : ''}
         value={eigene === null ? '' : String(eigene)}
         submitLabel={W.profile.speichern}
         onSubmit={neu => setzeSuperBoardZahl($, ziel, name, worte.name, neu)}
@@ -385,13 +379,7 @@ export async function zeichneEinstellungen($: EngineInterface, e: RenderInput<'P
       <Text {...klein} wrap="wrap">
         {worte.satz}
       </Text>,
-      gilt.wert === null ? (
-        <Text key={`board-${name}-gilt`} {...klein} wrap="wrap">
-          {mitgeliefert}
-        </Text>
-      ) : (
-        zeileGilt(String(gilt.wert), gilt)
-      ),
+      zeileGilt(wort(gilt.wert), gilt),
     ])
   }
   const board: RasterEintrag[] = [

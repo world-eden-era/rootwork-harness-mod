@@ -19,8 +19,6 @@ export async function handle(input, ctx) {
   const usage = run ? null : USAGE.exec(command);
   if (!run && !usage) return null;
   const target = { projekt: ctx.project, sitzung: ctx.session };
-  // Die Wache braucht aus der Datei nur die Grenze; ohne eigene Wahl bleibt ihr Aufruf, wie er ist.
-  if (usage && effective(ctx.settings, target, "volumenGrenze").wert === null) return null;
   const dir = [ctx.cwd, projectDir(ctx.harness, ctx.settings, ctx.project)].find((place) => isDirectory(path.join(place, BOARD, "configs")));
   if (!dir) return null;
   const slug = run && (run[2]?.trim() ?? (readText(path.join(dir, BOARD, "active")) ?? "").trim().replace(/\.json$/u, ""));

@@ -38,12 +38,8 @@ async function prepare(ctx, settings, { feld, ebene, id }, weg) {
 }
 export const inWords = (wert) => (wert === null || wert === undefined ? "leer" : Array.isArray(wert) ? wert.map((entry) => (typeof entry === "string" ? entry : entry.name ?? JSON.stringify(entry))).join(", ") || "leer" : typeof wert === "boolean" ? (wert ? "an" : "aus") : typeof wert === "object" ? JSON.stringify(wert) : String(wert));
 
-/** Der Wert eines Feldes in Worten; beim Model Router heißt „leer“, dass der Arbeitsweg entscheidet, bei einem Wert für super-board, dass seine Board-Datei gilt. */
-const wordsFor = (feld, wert) => {
-  if (wert !== null) return inWords(wert);
-  if (feld === "modelRouter") return "nicht gewählt, also an auf dem erweiterten und dem Software-Weg und sonst aus";
-  return SUPER_BOARD[feld] ? `nicht gewählt, also wie in der Board-Datei, sonst ${SUPER_BOARD[feld].standard}` : inWords(wert);
-};
+/** Der Wert eines Feldes in Worten; beim Model Router heißt „leer“, dass der Arbeitsweg entscheidet. */
+const wordsFor = (feld, wert) => (feld === "modelRouter" && wert === null ? "nicht gewählt, also an auf dem erweiterten und dem Software-Weg und sonst aus" : inWords(wert));
 
 /** Alle Einstellungen, die es je Ebene gibt, mit dem Wert, der für dieses Ziel gilt, und der Ebene, von der er kommt. */
 export function levelRows(settings, target) {

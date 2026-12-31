@@ -2,8 +2,8 @@
 import { expect } from 'claude-code/testing'
 import { test } from './zeit'
 
-import { LEVEL_FIELDS, SUPER_BOARD as KERN } from '../core/lib/defaults.mjs'
-import { SUPER_BOARD, SUPER_BOARD_BEREICH, eigene, geltend, geltendAgent, kette, leereEbene, profilAm, profilGiltFuer, rootworkVerbindung, vonOben } from '../hooks/erbe'
+import { LEVEL_FIELDS } from '../core/lib/defaults.mjs'
+import { SUPER_BOARD_BEREICH, eigene, geltend, geltendAgent, kette, leereEbene, profilAm, profilGiltFuer, rootworkVerbindung, vonOben } from '../hooks/erbe'
 import { LOKAL, ROOTWORK } from './beispiel'
 
 const profilZiel = { ebene: 'profil', projekt: 'rootwork', sitzung: 'bankabgleich' } as const
@@ -61,7 +61,6 @@ test('Erbe: das Profil am Ziel, wo es gilt, und ob Rootwork verbunden ist (Zugan
   expect(rootworkVerbindung(ohneBoard, sitzungZiel)).toEqual({ verbunden: false, adresse: null })
 })
 
-test('Erbe: was das Fenster als mitgeliefert zeigt und annimmt, ist dasselbe wie im Kern', () => {
-  expect(Object.entries(SUPER_BOARD)).toEqual(Object.entries(KERN).map(([feld, { standard }]) => [feld, standard]))
+test('Erbe: die Zahlen für super-board nimmt das Fenster in denselben Grenzen an wie der Kern', () => {
   for (const [feld, { von, bis }] of Object.entries(SUPER_BOARD_BEREICH)) expect([von, bis]).toEqual([LEVEL_FIELDS[feld]!.min, LEVEL_FIELDS[feld]!.max])
 })

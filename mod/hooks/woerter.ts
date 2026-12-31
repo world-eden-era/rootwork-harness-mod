@@ -302,7 +302,6 @@ export const W = {
     gleichzeitig: 'Karten gleichzeitig',
     runden: 'Runden bis zur Rückfrage',
     rundenSatz: 'super-board bekommt dieselbe Zahl: So oft darf dort derselbe Fehler an einer Karte nacheinander auftreten.',
-    mitgeliefert: (wert: string): string => `mitgeliefert: ${wert}`,
     wahl: {
       laufart: {
         name: 'Laufart von super-board',

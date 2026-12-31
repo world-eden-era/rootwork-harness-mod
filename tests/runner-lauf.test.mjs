@@ -14,6 +14,8 @@ const RUN = ["runner", "lauf", "--board", "shop"];
 const WEEK = (used, extra = {}) => ({ code: 0, stdout: limitEvent({ rateLimitType: "seven_day", utilization: used, resetsAt: Date.parse("2026-12-28T06:00:00Z") / 1000, ...extra }) });
 const asked = (r, program) => r.world.calls.filter((call) => call.program === program && call.args[0] !== "auth").length;
 
+const VALUES = { worker_backend: "claude-p", usage_pause_pct: 95, truth_gate: "non-trivial", truth_threshold: 70, rebuild_cap: 3 };
+
 function ready(t, options = {}) {
   const r = makeRunner(t, { settings: READY, ...options });
   r.prepared();
@@ -49,8 +51,8 @@ test("Ein Lauf holt die Grenzen, prüft Konto und Limit, startet super-board mit
   // Auf den Karten steht das Agentenkonto dieses Harness, nicht der Name aus der geteilten Datei; das Repo bleibt sauber.
   assert.deepEqual([child.script, child.slug], [".claude/bin/super-board-run.sh", "rootwork-lokal-lauf"]);
   const copy = read(path.join(r.project, ".claude", "super-board", "configs", "rootwork-lokal-lauf.json"));
-  // Dazu die Runden bis zur Rückfrage, die super-board als rebuild_cap liest.
-  assert.deepEqual(copy, { ...boardConfig(), rebuild_cap: 3, notifications: { bot_identity: AGENT } });
+  // Dazu die eingestellten Werte, die super-board aus der Datei liest.
+  assert.deepEqual(copy, { ...boardConfig(), ...VALUES, notifications: { bot_identity: AGENT } });
   assert.equal(git(r.project, "status", "--porcelain"), "");
 
   const { env, cwd } = child.options;
@@ -77,7 +79,7 @@ test("Ein Lauf holt die Grenzen, prüft Konto und Limit, startet super-board mit
 });
 
 test("Steht in der Board-Datei schon alles, was gilt, startet das Board selbst; ein Lauf ohne Arbeit hinterlässt kein Protokoll", async (t) => {
-  const r = ready(t, { board: boardConfig({ rebuild_cap: 3, notifications: { bot_identity: AGENT.toUpperCase() } }) });
+  const r = ready(t, { board: boardConfig({ ...VALUES, notifications: { bot_identity: AGENT.toUpperCase() } }) });
   const { result, child } = await started(r);
   assert.equal(child.slug, "shop");
   child.finish();
@@ -249,7 +251,9 @@ test("Mit einem falschen oder fehlenden Konto startet nichts", async (t) => {
 });
 
 test("Stimmt am Projekt oder am Harness etwas nicht, startet nichts und der Grund steht da", async (t) => {
-  await t.test("Zweige hochladen nicht erlaubt", async (t2) => { await refused(ready(t2, { settings: { ...READY, projekte: { shop: {} } } }), "HOCHLADEN", /zweigeHochladen/u); });
+  // Die Board-Datei sagt claude-p; es gilt aber allein die Einstellung.
+  await t.test("Laufart mit Sitzung", async (t2) => { await refused(ready(t2, { settings: { ...READY, projekte: { shop: { zweigeHochladen: true } } } }), "LAUFART", /--feld laufart --wert claude-p --projekt shop/u); });
+  await t.test("Zweige hochladen nicht erlaubt", async (t2) => { await refused(ready(t2, { settings: { ...READY, projekte: { shop: { laufart: "claude-p" } } } }), "HOCHLADEN", /zweigeHochladen/u); });
   await t.test("kein Agentenkonto", async (t2) => { await refused(ready(t2, { settings: { ...READY, board: {} } }), "NICHT_BEREIT", /board\.agentenkonto/u); });
   await t.test("das Profil eines Menschen gilt", async (t2) => {
     await refused(ready(t2, { settings: { ...READY, profile: [{ id: "person", name: "Person", dienste: { github: { konto: "person" } } }], harness: { profil: "person" } } }), "NICHT_BEREIT", /„Person“/u);

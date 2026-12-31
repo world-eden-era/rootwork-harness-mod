@@ -24,6 +24,8 @@ async function allow(ctx, repo) {
     { feld: "arbeitsweg", wert: "software", good: (now) => BOARD_WAYS.includes(now), satz: `Im Projekt ${repo} gilt ab jetzt der Software-Weg.`,
       no: (now) => `Im Projekt ${repo} ist der Arbeitsweg „${WAY_NAMES[now]}“ gewählt, auf dem arbeiten keine Agenten ein Board ab. Ändern: ${command("arbeitsweg", "software")}` },
   ];
+  wanted.push({ feld: "laufart", wert: "claude-p", good: (now) => now === "claude-p", satz: `Im Projekt ${repo} läuft super-board ab jetzt ohne Sitzung (Laufart claude-p).`,
+    no: (now) => `Im Projekt ${repo} ist die Laufart „${now}“ gewählt, der Agent arbeitet aber ohne Sitzung. Ändern: ${command("laufart", "claude-p")}` });
   const open = wanted.filter(({ feld, good }) => !good(effective(ctx.settings, { projekt: repo }, feld).wert));
   for (const { feld, no } of open) if ((ctx.settings.projekte[repo]?.[feld] ?? null) !== null) throw new HarnessError(no(ctx.settings.projekte[repo][feld]), "PROJEKT_ANDERS");
   for (const { feld, wert } of open) await setField(ctx.harness, { ebene: "projekt", id: repo, feld, wert });
