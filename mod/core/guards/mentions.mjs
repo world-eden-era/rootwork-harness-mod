@@ -5,8 +5,8 @@
 // Umleiten nur ins Nichts: „2>/dev/null“, „>/dev/null“, „2>&1“, in PowerShell „2>$null“, „2>&1“. Außerhalb von Anführungszeichen gibt es keine Ersetzung, Variable, Klammer, kein Block,
 // keinen Kommentar und in Bash keinen „\“. Die Formen selbst stehen in form().
 //
-// In PowerShell gehören nur eingebaute Befehle dazu (builtIn()), nie ein fremdes Programm: Windows PowerShell 5.1 reicht ihm Wörter anders weiter, als sie dastehen
-// („git -C '' log“ kommt als „git -C log“ an).
+// In PowerShell gelten für die eingebauten Befehle eigene Formen (builtIn()) und für fremde Programme dieselben wie in Bash, solange jedes Wort so ankommt, wie es dasteht (ordinary()).
+// Außen vor bleiben dort „curl“ und „find“: Unter Windows sind das andere Programme.
 
 const SHELLS = { Bash: "bash", Monitor: "bash", PowerShell: "ps" };
 const PLAIN = { bash: /[\p{L}\p{N}_./:=,@%+~*?[\]-]/u, ps: /[\p{L}\p{N}_./\\:=,@%+~*?[\]-]/u };
@@ -203,8 +203,7 @@ const LISTING = {
     find: (args) => options(args, /^-(?:not|o|a|print)$/u, FIND_VALUED),
   },
   ps: Object.fromEntries([
-    // „ls“ fehlt: In PowerShell 7 unter Linux und macOS ist es ein fremdes Programm.
-    ...["dir", "get-childitem", "gci"].map((name) => [name, (args) => options(args, /^-(?:recurse|force|name|file|directory|hidden)$/iu, /^-(?:path|literalpath|filter|include|exclude|depth|erroraction)$/iu)]),
+    ...["ls", "dir", "get-childitem", "gci"].map((name) => [name, (args) => options(args, /^-(?:recurse|force|name|file|directory|hidden)$/iu, /^-(?:path|literalpath|filter|include|exclude|depth|erroraction)$/iu)]),
     ...["get-item", "gi", "test-path", "get-itemproperty", "gp"].map((name) => [name, (args) => options(args, /^-force$/iu, /^-(?:path|literalpath|pathtype|erroraction)$/iu)]),
   ]),
 };
@@ -306,7 +305,13 @@ function report(args) {
  */
 const reshaped = ({ value, prefix, quoted }) => (quoted ? prefix.startsWith("-") : value.startsWith("]") || (value.startsWith("-") && !/^-[A-Za-z]+$/u.test(value)));
 
-/** Die eingebauten Befehle von PowerShell samt ihren Aliasen. Mehr kennt die Erkennung dort nicht; ein Rohr endet in SINKS.ps. */
+/**
+ * Ein fremdes Programm bekommt in PowerShell ein gewöhnliches Wort so, wie es dasteht. Gemessen mit Windows PowerShell 5.1: Ein leeres fällt weg, „"“ zerlegt das Wort,
+ * und ohne Anführungszeichen kommen „]x“ und „-o.x“ als zwei Angaben an.
+ */
+const ordinary = ({ value, quoted }) => value !== "" && !value.includes("\"") && (quoted || !/^\]|^-(?!-).*\./u.test(value));
+
+/** Die eingebauten Befehle von PowerShell samt ihren Aliasen, ein Rohr endet in SINKS.ps; „undefined“ für jeden anderen Namen. */
 function builtIn(name, args) {
   if (/^(?:select-string|sls)$/u.test(name)) {
     // „-Pattern“ gehört nicht zur Form: Das Suchwort ist auch hier das erste Wort ohne Schalter.
@@ -317,21 +322,25 @@ function builtIn(name, args) {
   if (Object.hasOwn(LISTING.ps, name)) return as("list", LISTING.ps[name](args));
   if (/^(?:get-process|gps)$/u.test(name)) return as("look", options(args, null, /^-(?:name|id)$/iu));
   // Der Ordner wechselt: Er zählt weiter, wie er dasteht.
-  return /^(?:cd|set-location)$/u.test(name) ? as("keep", args.length === 1) : null;
+  return /^(?:cd|set-location)$/u.test(name) ? as("keep", args.length === 1) : undefined;
 }
 
 /** Die Form eines Aufrufs: { kind, texts, reads }; null, wenn er zu keiner gehört. */
 function form({ words: [first, ...args], piped }, shell) {
-  if (first.quoted || (shell === "ps" && args.some(reshaped))) return null;
+  if (first.quoted) return null;
   const name = shell === "ps" ? first.value.toLowerCase() : first.value;
+  const own = shell === "ps" ? builtIn(name, args) : undefined;
+  // Ein eingebauter Befehl liest seine Schalter selbst, ein fremdes Programm bekommt die Wörter weitergereicht.
+  const cmdlet = own !== undefined || (shell === "ps" && Object.hasOwn(SINKS.ps, name));
+  if (shell === "ps" && (cmdlet ? args.some(reshaped) : /^(?:curl|find)$/u.test(name) || !args.every(ordinary))) return null;
   // Ein Muster („*“, „?“, „[“) setzt Bash selbst ein; nur beim Auflisten und Ausgeben zählt nicht, was daraus wird.
   if (shell === "bash" && !/^(?:ls|dir|echo|\[)$/u.test(name) && args.some(({ value, quoted }) => !quoted && /[*?[\]]/u.test(value))) return null;
   if (piped) {
     if (Object.hasOwn(SINKS[shell], name)) return as("keep", SINKS[shell][name](args)?.plain.length === 0 || (shell === "ps" && SINKS[shell][name](args)));
     if (shell !== "bash" || !/^(?:grep|egrep|fgrep|rg)$/u.test(name)) return null;
   }
-  if (shell === "ps") return builtIn(name, args);
-  // Ab hier Bash. 1. Commit-Nachricht (und „git add“ davor), 5. git beim Auflisten
+  if (own !== undefined) return own;
+  // 1. Commit-Nachricht (und „git add“ davor), 5. git beim Auflisten
   if (name === "git" && !looks(name, args)) return git(args, piped);
   // 2. Suchwort
   if (/^(?:grep|egrep|fgrep|rg)$/u.test(name)) return search(name === "rg" ? RG_BARE : GREP_BARE, args, piped);

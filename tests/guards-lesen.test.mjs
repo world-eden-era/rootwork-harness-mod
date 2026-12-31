@@ -354,8 +354,8 @@ test("nicht erkannt: in jeder Form ein Wort mit „-“ dort, wo ein Wert stünd
 
 test("frei: „git log“ mit Werten, die wirklich Werte sind", async (t) => {
   const zeilen = ["git log --pretty=oneline", "git log --format=%h -n 3", "git log --since=2026-12-01 --author=x"];
-  assert.deepEqual(zeilen.filter((command) => simpleForms(command, "Bash") === null), []);
-  await all(zeilen.map((command) => bash(`${command} -- .env`)), zugang(setup(t)), false);
+  assert.deepEqual(zeilen.flatMap((command) => [[command, "Bash"], [command, "PowerShell"]]).filter(([command, tool]) => simpleForms(command, tool) === null), []);
+  await all(zeilen.flatMap((command) => [bash(`${command} -- .env`), power(`${command} -- .env`)]), zugang(setup(t)), false);
 });
 
 // ---------- Die Suche kennt nur Schalter ohne Wert ----------
@@ -399,15 +399,16 @@ test("nicht erkannt: PowerShell-Zeilen mit einem Rückstrich am Ende eines Worts
 test("frei: Commit-Nachrichten und Suchen ohne „\"“ im Wert", async (t) => {
   const zeilen = ["git commit -m 'liest .env nicht'", "git commit -m \"liest .env nicht\"", "rg -n '\\.env' src", "git grep -n \"id_rsa\"", "Select-String '.env' README.md", "Write-Host \".accounts/person fehlt\""];
   await all(zeilen.map(power), zugang(setup(t)), false);
+  assert.deepEqual(zeilen.filter((command) => simpleForms(command, "PowerShell") === null), []);
 });
 
 test("frei: Suchen mit Schaltern ohne Wert", async (t) => {
   const zeilen = [String.raw`grep -rn "\.env" src`, String.raw`rg -n "\.env" src`, String.raw`git grep -n "\.env"`];
   await all(zeilen.flatMap((command) => [bash(command), power(command)]), zugang(setup(t)), false);
-  assert.deepEqual(zeilen.filter((command) => simpleForms(command, "Bash") === null), []);
+  assert.deepEqual(zeilen.filter((command) => simpleForms(command, "Bash") === null || simpleForms(command, "PowerShell") === null), []);
 });
 
-// ---------- PowerShell: frei sind nur eingebaute Befehle ----------
+// ---------- PowerShell: Wörter, die anders ankommen, als sie dastehen ----------
 
 // Windows PowerShell 5.1 reicht einem Programm Wörter anders weiter, als sie dastehen: Aus „git -C '' log“ wird „git -C log“.
 test("bleibt angehalten: PowerShell — leerer Wert und geteiltes Wort", async (t) => {
@@ -428,20 +429,48 @@ test("nicht erkannt: PowerShell — Wörter, die sie anders liest, als sie daste
   assert.deepEqual(erkannt, []);
 });
 
-test("nicht erkannt: PowerShell — kein fremdes Programm, in Bash bleibt die Form", () => {
-  const zeilen = [
-    "git status", "git --version", "git commit -m x", "gh search code x", "rg x y", "grep x y", "egrep x y", "fgrep x y", "harness karte notiz 2 x", "node C:/h/core/cli.mjs karte notiz 2 x",
-    "node --version", "npm ls vite", "pnpm ls", "yarn ls", "curl https://example.com", "vercel promote status", "supabase db query --linked \"select 1\"", "tasklist", "ffmpeg -version",
-    // „ls“ ist in PowerShell 7 unter Linux und macOS ein fremdes Programm.
-    "ls x",
-  ];
+test("nicht erkannt: PowerShell — ein anderes Programm gleichen Namens und ein Wort, das anders ankommt", () => {
+  // „curl“ und „find“ sind unter Windows andere Programme; „find“ gibt dort die Zeilen einer Datei aus.
+  const zeilen = ["curl https://example.com", "find . -name x", "git -C '' status", "git log --grep 'a \"b\"'", "rg -- -a.b notiz.txt"];
   assert.deepEqual(zeilen.filter((command) => simpleForms(command, "PowerShell") !== null || simpleForms(command, "Bash") === null), []);
-  assert.deepEqual(["gci | grep x", "dir; git status", "echo x && tasklist"].filter((command) => simpleForms(command, "PowerShell") !== null), []);
+  assert.deepEqual(["gci | grep x", "gci | rg x"].filter((command) => simpleForms(command, "PowerShell") !== null), []);
 });
 
-test("bleibt angehalten: PowerShell — mit einem fremden Programm wie ohne Erkennung", async (t) => {
+test("frei: PowerShell — fremde Programme mit denselben Formen wie in Bash", async (t) => {
+  const zeilen = [
+    "git status", "git --version", "git commit -m x", "gh search code x", "rg x y", "grep x y", "egrep x y", "fgrep x y", "harness karte notiz 2 x", "node C:/h/core/cli.mjs karte notiz 2 x",
+    "node --version", "npm ls vite", "pnpm ls", "yarn ls", "vercel promote status", "supabase db query --linked \"select 1\"", "tasklist", "ffmpeg -version", "ls x", "dir; git status", "echo x && tasklist",
+  ];
+  assert.deepEqual(zeilen.filter((command) => simpleForms(command, "PowerShell") === null || simpleForms(command, "Bash") === null), []);
   await all([
     "git log --oneline -- .env", "git log --pretty=oneline -- .env", "node C:/h/core/cli.mjs karte notiz 2 'liegt in .env'", "gh search code '.env' --repo acme/alpha", "npm ls .env", "ls .env",
+  ].map(power), zugang(setup(t)), false);
+});
+
+/** Was der Grund nennt, wenn die PowerShell-Zeile auf dem echten Weg durch alle Sperren angehalten wird. */
+async function angehalten(t, zeilen) {
+  const s = cards(t, EINFACH);
+  write(path.join(s.harness, ".rootwork-datenschutz.json"), QUELLEN);
+  const { ask } = hooked(s);
+  const gruende = [];
+  for (const command of zeilen) gruende.push([command, await ask("PowerShell", { command })]);
+  return gruende;
+}
+
+test("frei: PowerShell — Lesen und Nennen nach normalem Gebrauch, durch alle Sperren", async (t) => {
+  const gruende = await angehalten(t, [
+    "git status", "git log --oneline -5 -- .env", "git diff --stat", "git commit -m \"Text, der .env nennt\"", "rg -n \"accounts\" docs", "gh issue view 2",
+    "harness karte bericht 2 --typ bauer --getan \".env und Kundendaten nicht gelesen\"", "node C:/h/core/cli.mjs karte notiz 2 \"in .rootwork-harness/settings.json steht nichts\"",
+    "git commit -m 'Kundendaten und der Schalter „nachMain“ erklärt'", "git log --oneline -- .rootwork-harness/settings.json",
+  ]);
+  assert.deepEqual(gruende.filter(([, grund]) => grund), []);
+});
+
+test("bleibt angehalten: PowerShell — auf main hochladen, eine geschützte Datei löschen, überschreiben, ausgeben", async (t) => {
+  const gruende = await angehalten(t, ["git push origin main", "Remove-Item .env", "git rm .env", "Set-Content .rootwork-harness\\settings.json '{}'", "git checkout -- .rootwork-datenschutz.json"]);
+  assert.deepEqual(gruende.filter(([, grund]) => !grund), []);
+  await all([
+    "Remove-Item .env", "git rm .env", "git checkout -- .env", "Set-Content .env x", "Get-Content .env", "git show HEAD:.env", "git diff -- .env", "git log -p -- .env", "rg . .env", "grep KEY .env", "find \"KEY\" .env",
   ].map(power), zugang(setup(t)), true);
 });
 
