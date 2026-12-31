@@ -251,7 +251,7 @@ export const W = {
     antwortform: 'Antwortform',
     antwortformSatz: 'Die feste Form für Antworten: ganz am Anfang jeder Sitzung, nach jeder Zusammenfassung und in jedem Auftrag an eine eigene Sitzung, dazu ihre Stichpunkte bei jeder Nachricht.',
     rueckmeldung: 'Rollen melden sich beim Orchestrator zurück',
-    rueckmeldungSatz: 'An: Planer, Bauer, Tester und Prüfer in eigener Sitzung schicken ihrem Orchestrator am Ende denselben Bericht, den sie an die Karte schreiben. Aus: nur der Bericht an der Karte.',
+    rueckmeldungSatz: 'An: Planer, Bauer, Tester und Prüfer in eigener Sitzung schicken ihrem Orchestrator am Ende denselben Bericht, den sie an die Karte schreiben. Aus: nur der Bericht an der Karte. Gilt für Sitzungen, die danach starten.',
     routerSatz:
       'An: Die Schwere der Karte bestimmt das Modell des Bauers – für leichte und schwere Karten die beiden Felder darunter, für mittlere sein Modell. Aus: Nichts wird eingestuft, es gilt sein Modell. Der Aufwand kommt immer aus der Einstellung. Ohne eigene Wahl an auf dem erweiterten und dem Software-Weg, aus auf dem einfachen und dem direkten.',
     routerMitgeliefert: (wert: string, weg: string): string => `mitgeliefert: ${wert} (${weg})`,

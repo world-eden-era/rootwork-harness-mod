@@ -137,22 +137,16 @@ export async function startCard(ctx, { card, type }) {
     if (builds) await remember(ctx, `${repo}#${found.nummer}`);
   }
   await setStatus(ctx, { projekt, nummer: found.nummer, typ, stand: "laeuft", schritt: next < 0 ? null : next + 1, text: next < 0 ? "" : found.plan[next].text });
-  hinweise.push(...(await noteLeader(ctx, { projekt, repo, nummer: found.nummer, typ })));
+  await noteLeader(ctx, { projekt, nummer: found.nummer, typ, key: `${repo}#${found.nummer}` });
   return { nummer: found.nummer, titel: found.titel, spalte, typ, weg: found.weg, danach: found.danach, hinweise: [...(nichtFrei ? ["Sie ist noch nicht freigegeben: Du schreibst und liest nur an ihr, Projektdateien änderst du nicht."] : []), ...place.hinweise, ...hinweise], mehr };
 }
 
-/** An einer Karte steht einmal, welche Sitzung mit welcher Rolle daran arbeitet und zu welchem Orchestrator sie gehört. Gibt einen Hinweis zurück, wenn das gerade nicht ging. */
-async function noteLeader(ctx, { projekt, repo, nummer, typ }) {
+/** An einer Karte steht einmal, welche Sitzung mit welcher Rolle daran arbeitet und zu welchem Orchestrator sie gehört. */
+async function noteLeader(ctx, { projekt, nummer, typ, key }) {
   const record = ctx.session && !ctx.agent ? store.read(ctx.harness, ctx.session) : null;
-  const key = `${repo}#${nummer}`;
-  if (!record?.orchestrator || record.zugeordnet?.includes(key)) return [];
-  try { await comment(ctx, { projekt, nummer, typ, text: `🔗 ${ROLE_NAMES[typ]} an dieser Karte: Sitzung ${record.app ?? record.id}, Orchestrator ${record.orchestrator}` }); }
-  catch (error) {
-    if (!(error instanceof HarnessError)) throw error;
-    return [`Die Notiz zum Orchestrator steht noch nicht an der Karte: ${error.message}`];
-  }
+  if (!record?.orchestrator || record.zugeordnet?.includes(key)) return;
+  await comment(ctx, { projekt, nummer, typ, text: `🔗 ${ROLE_NAMES[typ]} an dieser Karte: Sitzung ${record.app ?? record.id}, Orchestrator ${record.orchestrator}` });
   await store.update(ctx.harness, ctx.session, (entry) => { entry.zugeordnet = [...(entry.zugeordnet ?? []), key]; });
-  return [];
 }
 
 /** Ob die Karte freigegeben ist. Aus dem Backlog baut ein Agent nur, was er auch nach Ready ziehen dürfte; wer nicht baut, darf an jede, ändert dort aber keine Projektdatei (guards/card-work.mjs). */

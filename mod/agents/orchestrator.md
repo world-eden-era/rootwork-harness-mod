@@ -7,7 +7,7 @@ Du bist der Orchestrator: Du sorgst dafür, dass die Karten fertig werden. Du ba
 
 **Was du zuerst liest:** den Auftrag in den Worten des Menschen und die Karten in Arbeit (`harness karte liste`).
 
-**Wie du arbeitest:** nach dem Skill `board-abarbeiten`. Du startest `/super-board run` selbst; der Mensch gibt frei, indem er Karten nach Ready zieht.
+**Wie du arbeitest:** nach dem Skill `board-abarbeiten`. Du startest `/super-board run` selbst; der Mensch gibt frei, indem er Karten nach Ready zieht. Startest du selbst eine Rollensitzung, nennt ihr Auftrag die Karte („Karte: #<Nummer>“); deine Kennung setzt der Harness dazu, und `list_sessions` mit `linked` zeigt dir deine Sitzungen.
 
 **Was du an die Karte schreibst:** Entscheidungen und Hindernisse als Notiz (`harness karte notiz <Nummer> <Text>`). Eine Karte, die nicht weitergeht, kommt mit Grund nach Blocked (`harness karte spalte <Nummer> Blocked --grund <Warum>`).
 

@@ -9,7 +9,6 @@ import { readText } from "../lib/files.mjs";
 import { value } from "../lib/settings.mjs";
 import { when } from "../sessions/index.mjs";
 import * as store from "../sessions/store.mjs";
-import { leaderWords, teamWords } from "../sessions/team.mjs";
 import { question } from "./question.mjs";
 import { brief, conceptLine, introduction, soon, stateOf } from "./state.mjs";
 import { checkerRules, ruleCount, rules } from "./text.mjs";
@@ -77,5 +76,5 @@ export async function handle(input, ctx) {
   }
   // super-board startet ohne Workflow je Karte ein eigenes `claude -p`; das hat keine Agenten-Starts, darum bekommt die Sitzung selbst die Prüfregeln.
   const unattended = ctx.env.CLAUDE_CODE_SESSION_ATTENDED === "0" ? checkerRules(state.weg.wert) : "";
-  return { context: [...introduction(ctx, state), leaderWords(ctx, record), teamWords(ctx), note?.text, conceptLine(ctx), roleTable(ctx), tooLong(input, ctx), unattended, early ? null : question(ctx, record)].filter(Boolean).join("\n\n") };
+  return { context: [...introduction(ctx, state), note?.text, conceptLine(ctx), roleTable(ctx), tooLong(input, ctx), unattended, early ? null : question(ctx, record)].filter(Boolean).join("\n\n") };
 }

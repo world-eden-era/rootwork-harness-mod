@@ -3,7 +3,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { lineIsGuess, lineType } from "../models/pre-tool.mjs";
-import { cardLine, namedLeader } from "../models/types.mjs";
+import { namedLeader } from "../models/types.mjs";
 import { defaults, ROLE_NAMES, TYPES } from "../lib/defaults.mjs";
 import { readJson, writeJson } from "../lib/files.mjs";
 import { withLock } from "../lib/lock.mjs";
@@ -163,12 +163,8 @@ export const pluginType = (name) => TYPES.find((type) => name === `${PLUGIN_NAME
 const first = (record) => record?.auftrag ?? startPrompt(record?.transcript);
 /** Merkt aus der ersten Nachricht, als was die Sitzung gestartet ist: Dann steht sie noch in keinem Protokoll. Gemerkt wird nur die Zeile mit dem Typ, nie der Auftrag. */
 export function rememberStart(record, prompt) {
-  // Orchestrator und Karte nennt nur die erste Nachricht, die dieser Merker sieht; bei einem Seitenchat stehen im Protokoll davor schon die seiner Vorlage.
-  if (record.orchestrator === undefined) {
-    const leader = namedLeader(prompt);
-    record.orchestrator = leader === record.app ? null : leader;
-    record.auftragKarte = cardLine(prompt);
-  }
+  // Den Orchestrator nennt nur die erste Nachricht, die dieser Merker sieht; bei einem Seitenchat stehen im Protokoll davor schon die seiner Vorlage.
+  if (record.orchestrator === undefined) record.orchestrator = namedLeader(prompt);
   if (record.auftrag !== undefined || startPrompt(record.transcript)) return;
   const type = lineType(prompt);
   record.auftrag = type ? `Agententyp: ${ROLE_NAMES[type]}${lineIsGuess(prompt) ? " (vom Harness gesetzt)" : ""}` : "";
