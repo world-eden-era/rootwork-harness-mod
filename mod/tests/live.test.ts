@@ -7,7 +7,7 @@ import { SUCHE_WARTET_MS } from '../hooks/stil'
 import { W } from '../hooks/woerter'
 import type { Karte, KartenStand, Lokal, Spalte } from '../types'
 import { alleKnoten, gibt, mitSchluessel, schluessel, textVon, textZeilen } from './baum'
-import { KARTEN, LOKAL, ROOTWORK } from './beispiel'
+import { KARTEN, LOKAL, ROOTWORK, SITZUNG } from './beispiel'
 import { type Antwort, FENSTER, ZEIT, ansicht, befehle, browserRufe, kopie, mit, oeffne, rufe, starte, text } from './welt'
 import { test } from './zeit'
 
@@ -46,6 +46,7 @@ const WECKRUF = new Date(Date.UTC(2099, 0, 1, 12, 5))
 const UHREN = [
   ['gestellt', { weckruf: WECKRUF.getTime() }, W.live.uhr(`${String(WECKRUF.getHours()).padStart(2, '0')}:${String(WECKRUF.getMinutes()).padStart(2, '0')}`)],
   ['nicht gestellt', { weckruf: null }, W.live.uhr(null)],
+  ['ausgefallen', { weckruf: null, ausgefallen: WECKRUF.getTime() }, W.live.uhrAusgefallen(`${String(WECKRUF.getHours()).padStart(2, '0')}:${String(WECKRUF.getMinutes()).padStart(2, '0')}`)],
   ['keine Uhr', null, null],
 ] as const
 for (const [lage, uhr, satz] of UHREN) {
@@ -553,3 +554,21 @@ for (const [an, befehl] of [[false, 'sitzung anhalten'], [true, 'sitzung weiter'
     await ui.unmount()
   })
 }
+
+test('Ein ausgefallener Weckruf wird angestoßen: die eigene Sitzung mit einem Auftrag, eine andere mit einer Nachricht', async ($, on) => {
+  const gesendet: [unknown, string][] = []
+  on('session.send', (_, e) => {
+    gesendet.push([e.to, e.text])
+    return { isDelivered: true }
+  })
+  let faellig: { sitzung: string; app: string | null; satz: string }[] = []
+  const w = await starte($, on, { antworten: args => (args[1] === 'wecken' ? { ok: true, satz: 'gelesen', daten: { faellig } } : undefined) })
+  faellig = [
+    { sitzung: SITZUNG, app: null, satz: 'Weckruf ausgefallen' },
+    { sitzung: 'andere', app: 'local_andere', satz: 'Weckruf ausgefallen' },
+  ]
+  await w.uhr.advance(5 * 60_000)
+  await w.uhr.settle()
+  expect(w.log.auftraege).toEqual(['Weckruf ausgefallen'])
+  expect(gesendet).toEqual([['local_andere', 'Weckruf ausgefallen']])
+})

@@ -24,24 +24,25 @@ Wie die Karten laufen, sagt `harness einstellung zeigen --feld subagenten`.
 1. Starte gleich am Anfang, noch im Zug des Menschen, mit `start_session` je Rolle, die du brauchst, eine Sitzung: Weckt dich später eine Sitzungsmeldung, darfst du meist keine neue mehr starten.
 2. Jeder Auftrag nennt „Agententyp: Bauer“ (oder Tester, Prüfer), „Karte: #<Nummer>“, das Projekt und den Skill (`super-build`, `super-qa`, `super-review`) und sagt, dass die Sitzung die Karte selbst beginnt.
 3. Weitere Karten gibst du derselben Sitzung mit `SendMessage`. Sie laufen nacheinander oder höchstens so viele zugleich, wie `board.gleichzeitig` sagt; den Stand führt die Karte.
-4. Hat eine Karte einen Pull Request, führst du ihn nach dem Ja des Prüfers selbst zusammen, wenn `nachMain` an ist (`harness einstellung zeigen --feld nachMain`), und schließt die Karte ab (`harness karte abschliessen <Nummer>`). Ist der Schalter aus, bleibt sie in Review; nach dem Zusammenführen schließt du sie ab.
 
 **An:** Starte `/super-board run`, wie unten beschrieben.
 
 ## Auftragszweig
 
-- Jeder Auftrag hat einen eigenen Zweig: `auftrag/karte-<Nummer der Auftragskarte>`. Du legst ihn beim Beginn vom Stand von main an.
+- Jeder Auftrag hat einen eigenen Zweig: `auftrag/karte-<Nummer der Auftragskarte>`. Du legst ihn beim Beginn vom Stand von main an und lädst ihn hoch.
 - Jeder Auftrag an eine Rolle nennt ihn. Die Karte wird auf ihrem eigenen Zweig `karte-<Nummer>` gebaut, begonnen vom Auftragszweig.
 - Ist eine Karte geprüft, führst du ihren Zweig selbst in den Auftragszweig zusammen und lädst ihn hoch. Die nächste Karte beginnt von dort. Einen Konflikt gibst du als Folgeauftrag an den Bauer der Karte.
-- Nach main geht nur der ganze fertige Auftrag in einem Stück, nie Karte für Karte: Ist `nachMain` an, ohne Rückfrage, sonst nur mit Ja (`harness einstellung zeigen --feld nachMain`).
-- Auf dem Software-Weg bleibt es beim Pull Request je Karte.
+- Nach main geht nur der ganze fertige Auftrag in einem Stück, nie Karte für Karte, auf dem Software-Weg als Pull Request vom Auftragszweig: Ist `nachMain` an, ohne Rückfrage, sonst nur mit Ja (`harness einstellung zeigen --feld nachMain`).
+- Auf dem Software-Weg geht der Pull Request jeder Karte in den Auftragszweig, nicht nach main. Der Auftrag an die Rolle sagt, dass er statt `base_branch` aus der Board-Datei gilt (`gh pr create --base auftrag/karte-<Nummer>`); den Zweig der Karte benennt dort super-build (`issue-<Nummer>-…`). Nach dem Ja des Prüfers führst du den Pull Request selbst zusammen und schließt die Karte ab (`harness karte abschliessen <Nummer>`).
+- Bei einem Lauf von super-board steht der Ordner, aus dem du ihn startest, auf dem Auftragszweig: Dann gibt der Harness dem Lauf diesen Zweig als `base_branch`, und der Prüfer führt dorthin zusammen.
 
 ## Uhr und Anhalten
 
 - Mit dem Beginn eines Auftrags startest du selbst einen Loop: `/loop` ohne Abstand, und am Ende jedes Takts stellst du mit `ScheduleWakeup` den nächsten Weckruf. Den Abstand in Minuten nennt `harness einstellung zeigen --feld uhrMinuten`.
 - Sagt der Harness beim Start, dass die Sitzung neu gestartet ist, stellst du die Uhr neu.
+- Fällt ein Weckruf aus, stößt dich der Harness aus einer noch laufenden Sitzung an, höchstens so oft, wie `anstoesse` sagt. Läuft keine mehr, merkt es niemand; im Fenster steht es unter „Live“.
 - In jedem Takt liest du nur den Zustand deiner Sitzungen (`list_sessions` mit `linked`) und die Karten und stößt an, was steht. Sind alle fertig, endet der Loop.
-- Ohne Fortschritt heißt: seit so vielen Minuten, wie `stillMinuten` sagt, kein Haken, kein Commit, keine Notiz und keine Nachricht. Dann stößt du die Sitzung mit `SendMessage` an und schreibst an die Karte die Notiz „Anstoß 1 von 3“, mit der Zahl aus `anstoesse`. Ist sie erreicht und bewegt sich noch nichts, hältst du die Sitzung mit `stop_session` an und legst sie dem Menschen vor.
+- Ohne Fortschritt heißt: seit so vielen Minuten, wie `stillMinuten` sagt, kein Haken, kein Commit und keine Notiz; eine Antwort allein zählt nicht. Dann stößt du die Sitzung mit `SendMessage` an und schreibst an die Karte die Notiz „Anstoß 1 von 3“, mit der Zahl aus `anstoesse`. Ist sie erreicht und bewegt sich noch nichts, hältst du die Sitzung mit `stop_session` an und legst sie dem Menschen vor.
 - Sagt der Mensch „Alles anhalten“ (schreibt er es anders, führe `harness sitzung anhalten` aus), halte jede deiner Sitzungen mit `stop_session` an und beende den Loop. „Angehalten“ meldest du erst, wenn du den Zustand jeder Sitzung nachgesehen hast. Weiter geht es nur, wenn der Mensch es sagt.
 - Solange angehalten ist, geht keine Karte nach Ready oder aus Blocked, und du archivierst nichts, auch im Auto-Modus.
 
@@ -63,7 +64,7 @@ Archiviert wird eine Sitzung erst, wenn ihre Karte geprüft ist, alles eingechec
 2. Modell und Aufwand je Agententyp setzt der Harness ein. Er prüft jeden Start: Steht dort „Angehalten: …“, tu, was der Satz sagt, und starte dann neu. Er sagt auch, wie viele Karten gerade gleichzeitig laufen dürfen. Laufart, Volumengrenze, Gegenprüfung und die Zahl gleicher Fehler bekommt super-board aus den Einstellungen (`harness einstellung zeigen`); in seine Board-Datei schreibst du dafür nichts.
 3. Ein bis fünf Karten mit Code gehen auch ohne Lauf auf einem gemeinsamen Zweig: `/implement-spec`. Ist es unklar und groß, hilft vorher `/wayfinder`.
 4. Was in Blocked liegt, behandelst du nach „Fragen aus Blocked“.
-5. Auf dem Software-Weg schließt eine Karte erst, wenn ihr Pull Request zusammengeführt ist. Der Prüfer schreibt sein Ja als Bericht an sie. In einem Lauf von super-board führt er sie selbst zusammen, wenn der Schalter für den Hauptzweig an ist; sonst bleibt sie in Review, bis jemand zusammengeführt hat. Um das Warten kümmerst du dich. Bei Hauptzweig, Live stellen, Datenbank im Netz und Kaufen gilt allein der Schalter (`harness einstellung zeigen`): an ohne Rückfrage, aus nur mit Ja. Ist der Pull Request zusammengeführt, schließt du die Karte: `harness karte abschliessen <Nummer>`.
+5. Auf dem Software-Weg schließt eine Karte erst, wenn ihr Pull Request zusammengeführt ist. Der Prüfer schreibt sein Ja als Bericht an sie. In einem Lauf von super-board führt er sie selbst in den Auftragszweig zusammen. Steht der Lauf nicht auf einem Auftragszweig, ginge sie nach main, und dann führt er nur zusammen, wenn der Schalter für den Hauptzweig an ist; sonst bleibt sie in Review, bis jemand zusammengeführt hat. Um das Warten kümmerst du dich. Bei Hauptzweig, Live stellen, Datenbank im Netz und Kaufen gilt allein der Schalter (`harness einstellung zeigen`): an ohne Rückfrage, aus nur mit Ja. Ist der Pull Request zusammengeführt, schließt du die Karte: `harness karte abschliessen <Nummer>`.
 
 Soll ein Rechner das Board ohne offene Sitzung abarbeiten, zum Beispiel ein Firmenrechner, ist das der Runner: `harness runner einrichten` legt ihn ausgeschaltet an, `harness runner stand` zeigt ihn. Einschalten kann ihn nur der Mensch (`harness runner einschalten`) oder der Installer.
 

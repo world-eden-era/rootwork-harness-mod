@@ -399,7 +399,7 @@ export async function zeichneEinstellungen($: EngineInterface, e: RenderInput<'P
           { value: 'an', label: W.board.an },
           { value: 'aus', label: W.board.aus },
         ],
-        (hier.karteLesen ?? null) === null ? ERBT : jaNein(hier.karteLesen),
+        hier.karteLesen == null ? ERBT : jaNein(hier.karteLesen),
         wert => einstellen($, ziel, 'karteLesen', wert === ERBT ? null : wert),
       ),
       <Text {...klein} wrap="wrap">

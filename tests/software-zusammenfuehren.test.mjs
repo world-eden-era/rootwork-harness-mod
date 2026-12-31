@@ -194,3 +194,14 @@ test("Der Lauf im Hintergrund folgt dem Schalter; geht das Projekt von main aus 
   assert.equal(boardForRun(dir, "shop", careful, "bot", true), "shop");
   assert.match(checkBoard(dir, "shop", { direkt: true }).hinweise.join(" "), /warten fertige Karten trotzdem.*vercel\.json/u);
 });
+
+test("Steht der Ordner auf einem Auftragszweig, bauen die Karten von ihm, und der Prüfer führt ohne Rückfrage dorthin zusammen, auch wenn der Schalter für main aus ist", async (t) => {
+  const s = await ready(t);
+  git(s.dir, "checkout", "-q", "-b", "auftrag/karte-9");
+  const run = await start(s, cards(1));
+  assert.equal(run.config.base_branch, "auftrag/karte-9");
+  assert.deepEqual(policy(t, run.config).human, []);
+  assert.match(run.hint, /Der Ordner steht auf auftrag\/karte-9: .*in diesen Auftragszweig zusammen/u);
+  assert.match(run.script, /geht in den Auftragszweig, nicht nach main/u);
+  assert.equal(read(path.join(s.dir, `${CONFIGS}/demo.json`)).base_branch, "main", "die Datei des Projekts bleibt");
+});

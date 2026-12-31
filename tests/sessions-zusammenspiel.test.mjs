@@ -153,3 +153,30 @@ test("„Live“ bekommt beim Orchestrator die Zeit des nächsten Weckrufs, sons
   assert.deepEqual(await uhr("o1"), { weckruf: null });
   assert.equal(await uhr("r1"), null, "bei einer Rollensitzung steht nichts");
 });
+
+test("Ein ausgefallener Weckruf: Der Orchestrator wird angestoßen, nicht doppelt, höchstens so oft wie „Anstöße“, und angehalten nie", async (t) => {
+  const s = await leading(t);
+  /** Der Mod ruft es mit der Kennung seiner eigenen Sitzung, auch in der des Orchestrators selbst. */
+  const wecken = async (sitzung = "o1") => (await s.run(["sitzung", "wecken"], { sitzung, mensch: false })).daten.faellig;
+  const uhr = async () => (await s.run(["fenster", "lokal"], { sitzung: "o1", mensch: false })).daten.uhr;
+  const spaeter = (change) => store.update(s.harness, "o1", change, { selbst: false });
+  const verpasst = () => spaeter((record) => { record.weckruf = Date.now() - 20 * 60_000; record.benutzt = record.weckruf; if (record.angestossen) record.angestossen = { ...record.angestossen, weckruf: record.weckruf, zeit: 0 }; });
+  s.why("o1", "ScheduleWakeup", { delaySeconds: 900, prompt: "Takt", reason: "Uhr" });
+  assert.deepEqual(await wecken(), [], "die Zeit ist noch nicht da");
+
+  await verpasst();
+  assert.ok((await uhr()).ausgefallen, "im Fenster steht es");
+  const [first, ...rest] = await wecken();
+  assert.deepEqual([first.sitzung, first.app, rest.length], ["o1", "local_o1", 0]);
+  assert.match(first.satz, /Weckruf ist ausgefallen/u);
+  assert.deepEqual(await wecken(), [], "nicht gleich noch einmal");
+
+  await s.set("projekt", "anstoesse", 1);
+  await spaeter((record) => { record.angestossen.zeit = 0; });
+  assert.deepEqual(await wecken(), [], "die Zahl der Anstöße ist erreicht");
+
+  await s.set("projekt", "anstoesse", 3);
+  s.say("o1", "Alles anhalten!");
+  await verpasst();
+  assert.deepEqual(await wecken(), []);
+});

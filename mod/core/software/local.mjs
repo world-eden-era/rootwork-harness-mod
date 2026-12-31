@@ -15,6 +15,9 @@ const BOARD = ".claude/super-board";
 const CACHE = ".claude/bin/__pycache__";
 const SHORTCUTS = { name: "ponytail-debt", kind: "cli", target: "node .claude/bin/rootwork-shortcuts.mjs" };
 
+/** Der Auftragszweig, auf dem der Ordner steht, oder null. */
+export const orderBranch = async (dir) => /^auftrag\/karte-\d+$/u.exec((await run("git", ["-C", dir, "symbolic-ref", "--short", "-q", "HEAD"])).stdout.trim())?.[0] ?? null;
+
 const activeSlug = (dir) => (readText(path.join(dir, BOARD, "active")) ?? "").trim().replace(/\.json$/u, "");
 
 /** Die geteilte Board-Datei von super-board: die, auf die „active“ zeigt, sonst die einzige. Nie raten. */
@@ -89,8 +92,12 @@ export async function runCopy(dir, { configPath, session, direkt, werte = {} }) 
   let config = null;
   try { config = isFile(source) ? readJson(source) : null; } catch { /* dann bricht super-board selbst ab */ }
   if (!config) return null;
+  // Steht der Ordner auf einem Auftragszweig, ist er für diesen Lauf base_branch: Die Karten bauen von ihm, und in ihn führt der Prüfer ohne Rückfrage zusammen.
+  const zweig = await orderBranch(dir);
+  const own = zweig ? { ...config, base_branch: zweig } : config;
+  const merge = zweig ? true : typeof direkt === "function" ? direkt(own) : direkt;
   const file = `${BOARD}/configs/${RUNS}${String(session ?? "").replace(/[^A-Za-z0-9-]/gu, "").slice(0, 8) || "ohne"}.json`;
-  writeJson(path.join(dir, file), { ...withMergeRule(config, typeof direkt === "function" ? direkt(config) : direkt), ...werte });
+  writeJson(path.join(dir, file), { ...withMergeRule(own, merge), ...werte });
   await exclude(dir, [`${BOARD}/configs/${RUNS}*.json`]);
   return file;
 }

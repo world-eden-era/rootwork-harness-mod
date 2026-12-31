@@ -221,7 +221,7 @@ export type Lokal = {
   /** „Alles anhalten“: ob es gerade gilt; null, wo es den Knopf nicht gibt. */
   anhalten: { an: boolean } | null
   /** Beim Orchestrator: für wann der nächste Weckruf gestellt ist (Millisekunden seit 1970), `weckruf` null: keiner; das Ganze null: keine Uhr zu zeigen. */
-  uhr: { weckruf: number | null } | null
+  uhr: { weckruf: number | null; ausgefallen?: number } | null
   start: Start
   /** Ein Satz für den Menschen: Die Sitzung hat etwas ohne Karte geändert, oder an ihrer Karte fehlt etwas; null: nichts. */
   kartenHinweis?: string | null

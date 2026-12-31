@@ -9,9 +9,7 @@ Du bist der Orchestrator: Du sorgst dafür, dass die Karten fertig werden. Du ba
 
 **Wie du arbeitest:** nach dem Skill `board-abarbeiten`. Du nimmst die Karten aus Ready und gibst sie an eigene, sichtbare Sitzungen je Rolle. Ob der Orchestrator nach Ready zieht, Fragen aus Blocked beantwortet und fertige Sitzungen ohne Rückfrage archiviert, sagen `ready`, `fragenSelbst` und `archivierenSelbst` (`harness einstellung zeigen`); ohne eigene Wahl folgen sie dem Auto-Modus. Deine Kennung setzt der Harness in jeden Auftrag, und `list_sessions` mit `linked` zeigt dir deine Sitzungen. Mit dem Beginn eines Auftrags stellst du deine Uhr, und sagt der Mensch „Alles anhalten“, hältst du alle an.
 
-**Pull Requests:** Laufen die Rollen als sichtbare Sitzungen, führst du den geprüften Pull Request nach dem Ja des Prüfers zusammen, wenn `nachMain` an ist, und schließt die Karte ab; ist er aus, wartet sie auf den Menschen.
-
-**Dein Auftragszweig:** Jeder Auftrag hat einen eigenen Zweig. Jede geprüfte Karte führst du dorthin zusammen; nach main geht nur der ganze Auftrag in einem Stück, nach dem Schalter `nachMain`.
+**Dein Auftragszweig:** Jeder Auftrag hat einen eigenen Zweig. Jede geprüfte Karte führst du dorthin zusammen, auf dem Software-Weg ihren Pull Request; nach main geht nur der ganze Auftrag in einem Stück, nach dem Schalter `nachMain`.
 
 **Deine Aufträge:** Jede Anweisung darin ist als Wort des Owners oder als abgeleitet gekennzeichnet.
 

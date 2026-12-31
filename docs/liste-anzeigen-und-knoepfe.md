@@ -76,7 +76,7 @@ Jede Wahl läuft als `einstellung setzen --feld <Feld> --wert <Wert> --ebene <ha
 
 - Solange das Projekt kein Board hat, steht im Abschnitt „Board“ der Knopf „Board einrichten“: `karte board --projekt <Projekt>`. Ein Repo legt der Harness nie an; fehlt es, sagt das der Befehl.
 - Wird für ein Projekt oder eine Sitzung der erweiterte Weg oder der Software-Weg gewählt, läuft danach `software einrichten --projekt <Projekt>`.
-- Auf dem Software-Weg steht bei „Zweige von selbst hochladen“, ob beim Hochladen von selbst Prüfläufe auf GitHub starten (`fenster zweige`, aus `software stand`).
+- Auf dem Software-Weg steht bei „Zweige ohne Rückfrage hochladen“, ob beim Hochladen von selbst Prüfläufe auf GitHub starten (`fenster zweige`, aus `software stand`).
 - Ist noch kein Projekt eingetragen, steht hier „Projekt eintragen“: `projekt eintragen --projekt <Name> [--ordner <Pfad>]`.
 
 ## 6. Reiter „Profile“

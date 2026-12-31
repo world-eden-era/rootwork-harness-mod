@@ -11,6 +11,7 @@ import { ladeBeimStart, taktPruefen, taktStopp } from './harness'
 import { zeichneLeiste } from './leiste'
 import { merkeLauf, merkeStartmodell, sitzungsEinsatz } from './modell'
 import { pulsPruefen, pulsStopp } from './puls'
+import { weckerPruefen, weckerStopp } from './wecker'
 import { W } from './woerter'
 
 /** Was statt einer Fläche dasteht, die sich nicht zeichnen ließ: der Grund und was zu tun ist. */
@@ -46,6 +47,7 @@ export const register: Register = (on, options) => {
       // Ohne Auskunft sagt die Leiste nach der ersten Antwort, womit die Sitzung läuft.
     }
     await pulsPruefen($)
+    weckerPruefen($)
     return next(e)
   })
 
@@ -69,6 +71,7 @@ export const register: Register = (on, options) => {
       ladeBeimStart($)
       await pulsPruefen($)
       await taktPruefen($)
+      weckerPruefen($)
     }
     return next(e)
   })
@@ -78,6 +81,7 @@ export const register: Register = (on, options) => {
     if (e.reason !== 'clear' && e.reason !== 'resume') {
       pulsStopp()
       taktStopp()
+      weckerStopp()
     }
     return next(e)
   })

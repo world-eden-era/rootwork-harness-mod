@@ -1,4 +1,5 @@
 // Bereich „sitzung“: wofür diese Sitzung da ist, welche Sitzungen laufen und an welcher Karte diese hier arbeitet. Eine Karte beginnt man mit „harness karte beginnen“.
+import { nudges } from "./clock.mjs";
 import { KINDS, ROLE_NAMES } from "../lib/defaults.mjs";
 import { done, HarnessError } from "../lib/result.mjs";
 import { projectOf } from "../lib/root.mjs";
@@ -41,6 +42,13 @@ async function halt(ctx, on) {
 export const commands = {
   anhalten: { hilfe: "  „Alles anhalten“: keine neuen Aufträge und Weckrufe, bis ein Mensch weiterlaufen lässt", run: (ctx) => halt(ctx, true) },
   weiter: { hilfe: "  nach „Alles anhalten“ weiterlaufen lassen (nur ein Mensch)", person: true, run: (ctx) => halt(ctx, false) },
+  wecken: {
+    hilfe: "  welche Orchestratoren einen Weckruf verpasst haben und jetzt anzustoßen sind (ruft der Mod)",
+    async run(ctx) {
+      const faellig = await nudges(ctx);
+      return done(faellig.length ? `Ausgefallene Weckrufe: ${faellig.length}.` : "Kein Weckruf ist ausgefallen.", { faellig });
+    },
+  },
   art: {
     hilfe: "<neu|bestehend|recherche|direkt> [--projekt <Name>] [--karte <Nummer>]  wofür diese Sitzung da ist; danach gelten hier die Einstellungen dieses Projekts. --karte beginnt bei „direkt“ gleich die Karte",
     async run(ctx, args) {

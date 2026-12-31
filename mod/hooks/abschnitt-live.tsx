@@ -107,9 +107,11 @@ export async function zeichneLive($: EngineInterface, e: RenderInput<'Pane'>, lo
   const zweistellig = (zahl: number): string => String(zahl).padStart(2, '0')
   const weckruf = lokal.uhr?.weckruf ?? null
   const um = weckruf === null || weckruf <= jetzt ? null : new Date(weckruf)
+  const verpasst = lokal.uhr?.ausgefallen
+  const stunde = (zeit: Date): string => `${zweistellig(zeit.getHours())}:${zweistellig(zeit.getMinutes())}`
   const uhr = lokal.uhr != null && (
     <Text key="live-uhr" size={SCHRIFT.klein} dimColor wrap="wrap">
-      {W.live.uhr(um === null ? null : `${zweistellig(um.getHours())}:${zweistellig(um.getMinutes())}`)}
+      {um === null && verpasst !== undefined ? W.live.uhrAusgefallen(stunde(new Date(verpasst))) : W.live.uhr(um === null ? null : stunde(um))}
     </Text>
   )
   const eigenes = eigenesProjekt(lokal)

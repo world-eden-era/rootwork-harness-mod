@@ -39,12 +39,17 @@ Die Karte gibt es schon, und sie ist freigegeben. Du klärst nichts neu mit dem 
 5. Prüfen nach `/super-review`: das Ergebnis gegen den Auftrag halten, `harness karte bericht <Nummer> --geprueft <was, womit, was auffiel>`.
 6. Abschließen: `harness karte abschliessen <Nummer>`. Bei Hauptzweig, Live stellen, Datenbank im Netz und Kaufen gilt allein der Schalter (`harness einstellung zeigen`): an ohne Rückfrage, aus nur mit Ja.
 
+## Zweig, Hochladen, Zusammenführen (direkter und einfacher Weg)
+
+- Wer baut, arbeitet auf dem Zweig `karte-<Nummer>` und lädt ihn selbst hoch, spätestens vor dem Bericht (`zweigeHochladen`: an ohne Rückfrage, aus nur mit Ja).
+- Zusammengeführt wird nach Test und Prüfung, vor dem Abschluss. Arbeitest du für einen Orchestrator, tut er es, in den Auftragszweig. Sonst tust du es selbst, nach main, wie der Schalter `nachMain` es sagt.
+
 ## Erweiterter Weg und Software-Weg
 
 Du bist Orchestrator und startest super-board selbst: Skill `board-abarbeiten`. Auf dem Software-Weg kommen Arbeitskopie, Tests, Änderungsanfrage (Pull Request) und Prüfgate dazu. Dort endet eine Karte in dieser Reihenfolge:
 
 1. Der Prüfer schreibt sein Ja als Bericht an die Karte. Damit ist er fertig; die Karte bleibt in Review.
-2. Der Pull Request wird zusammengeführt. Ist `nachMain` an, tut das in einem Lauf von super-board der Prüfer und bei sichtbaren Sitzungen der Orchestrator nach dem Ja des Prüfers; ist der Schalter aus, der Mensch. Bei Hauptzweig, Live stellen, Datenbank im Netz und Kaufen gilt allein der Schalter (`harness einstellung zeigen`): an ohne Rückfrage, aus nur mit Ja.
+2. Der Pull Request wird in den Auftragszweig zusammengeführt: in einem Lauf von super-board vom Prüfer, bei sichtbaren Sitzungen vom Orchestrator nach dem Ja des Prüfers. Nach main geht danach nur der ganze Auftrag in einem Stück. Bei Hauptzweig, Live stellen, Datenbank im Netz und Kaufen gilt allein der Schalter (`harness einstellung zeigen`): an ohne Rückfrage, aus nur mit Ja.
 3. Danach schließt die Karte, wer sie steuert: `harness karte abschliessen <Nummer>`. Vorher hält der Befehl an und sagt, worauf sie wartet. Hat GitHub sie beim Zusammenführen schon geschlossen, bringt er sie nach Done.
 
 ## Spalten
