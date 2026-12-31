@@ -4,7 +4,7 @@ import path from "node:path";
 import { ausnahmenEintragen } from "../accounts/git.mjs";
 import { isDirectory, isFile, readJson, writeJson } from "../lib/files.mjs";
 import { HarnessError } from "../lib/result.mjs";
-import { botIdentity, COPY } from "../software/local.mjs";
+import { botIdentity, COPY, withMergeRule } from "../software/local.mjs";
 import { VERSION_FILE } from "../software/super-board.mjs";
 
 export const RUN_SCRIPT = ".claude/bin/super-board-run.sh";
@@ -49,7 +49,7 @@ const isObject = (entry) => entry !== null && typeof entry === "object" && !Arra
 const shown = (entry) => (entry === undefined ? "es fehlt" : `es ist ${JSON.stringify(entry)}`);
 
 /** Die Board-Datei: { config, fehlt, probleme, hinweise }. Ein Problem heißt: Damit startet nichts. */
-export function checkBoard(dir, board) {
+export function checkBoard(dir, board, { direkt = false } = {}) {
   const file = configFile(dir, board);
   if (!isFile(file)) return { config: null, fehlt: true, probleme: [], hinweise: [] };
   let config = null;
@@ -64,11 +64,13 @@ export function checkBoard(dir, board) {
   if ((cycles ?? null) !== null && !Number.isFinite(cycles)) probleme.push(`no_progress_cycles muss eine Zahl sein (${shown(cycles)}).`);
   else if ((cycles ?? 6) < 24) hinweise.push("no_progress_cycles ist kleiner als 24; bei langsamen Karten endet ein Lauf zu früh.");
   // super-board liest diese Felder mit jq: null und false gelten als nicht angegeben.
-  if ((base || "main") === "main" && String(human || false) === "false") {
-    const live = goesLive(dir);
-    if (live) probleme.push(`human_approves_merge muss true sein: Was nach main zusammengeführt wird, ginge wegen ${live} von selbst live.`);
-    else hinweise.push("human_approves_merge ist nicht true; zusammenführen nach main darf der Agent trotzdem nicht, fertige Karten warten dort auf einen Menschen.");
-  }
+  const live = (base || "main") === "main" ? goesLive(dir) : null;
+  const open = (base || "main") === "main" && String(human || false) === "false";
+  if (live && open) probleme.push(`human_approves_merge muss true sein: Was nach main zusammengeführt wird, ginge wegen ${live} von selbst live.`);
+  else if (direkt) hinweise.push(live
+    ? `Der Schalter für den Hauptzweig steht an, hier warten fertige Karten trotzdem: Wegen ${live} ginge jede Zusammenführung von selbst live, und dann startet super-board-run.sh nur, wenn ein Mensch zusammenführt.`
+    : "Der Schalter für den Hauptzweig steht an: Geprüfte Karten werden ohne Rückfrage zusammengeführt.");
+  else if (open) hinweise.push("human_approves_merge ist nicht true; zusammenführen nach main darf der Agent trotzdem nicht, fertige Karten warten dort auf einen Menschen.");
   return { config, fehlt: false, probleme, hinweise };
 }
 
@@ -79,12 +81,14 @@ export const tickSeconds = (config) => (Number.isFinite(config?.tick_seconds) &&
  * Der Name, unter dem super-board dieses Board starten soll. Steht in der geteilten Datei ein anderer Agent, bekommt der Lauf eine eigene, nie eingecheckte Kopie mit dem Agentenkonto dieses
  * Harness, bei jedem Lauf frisch: So steht auf den Karten der Agent dieses Rechners, und eine Änderung am Board gilt sofort.
  */
-export function boardForRun(dir, board, config, agent) {
-  if (botIdentity(config).toLowerCase() === agent.toLowerCase()) return board;
+export function boardForRun(dir, board, config, agent, direkt = false) {
+  // Bei einem Projekt, das von main aus live geht, startet super-board-run.sh nur mit human_approves_merge; dort wartet die Zusammenführung auch bei „an“.
+  const own = withMergeRule(config, direkt && !((config.base_branch || "main") === "main" && goesLive(dir)));
+  if (botIdentity(config).toLowerCase() === agent.toLowerCase() && JSON.stringify(own) === JSON.stringify(config)) return board;
   const file = configFile(dir, RUN_COPY);
   const kept = ausnahmenEintragen(dir, [`/${CONFIGS}/${RUN_COPY}.json`]);
   if (!kept.ok) throw new HarnessError(`Die eigene Board-Datei dieses Rechners lässt sich nicht von Git ausnehmen: ${kept.grund}`, "AUSNAHME");
-  writeJson(file, { ...config, notifications: { ...config.notifications, bot_identity: agent } });
+  writeJson(file, { ...own, notifications: { ...config.notifications, bot_identity: agent } });
   return RUN_COPY;
 }
 

@@ -107,11 +107,15 @@ export async function handle(input, ctx, { check = null } = {}) {
   const off = ctx.settings.modellEinsetzen === "aus";
   if (!found) return off ? null : { hint: `Den Ablauf „${given.name ?? given.scriptPath}“ findet der Harness nicht im Projekt; seine Agenten laufen darum nicht mit den Modellen aus den Einstellungen.` };
   const board = /name:\s*(["'])super-board-wave\1/u.test(found.text.slice(0, 2000));
-  // Ein fortgesetzter Lauf behält, womit er begonnen hat; sonst fingen seine fertigen Agenten neu an.
-  if (given.resumeFromRunId && found.text.includes(MARK)) return null;
-
   const root = board && found.file ? /^(.*)[\\/]\.claude[\\/]workflows[\\/][^\\/]+$/u.exec(found.file)?.[1] ?? base : base;
   const projekt = projectOf(ctx.harness, root) ?? ctx.project;
+  // Welche Board-Datei die Agenten eines Laufs von super-board benutzen, richtet sich nach dem Schalter für den Hauptzweig.
+  const merging = async () => board ? (await import("../software/launch.mjs")).mergeRule({ ...ctx, project: projekt }, { projekt, dir: root, args: given.args }) : null;
+  // Ein fortgesetzter Lauf behält, womit er begonnen hat; sonst fingen seine fertigen Agenten neu an. Die Board-Datei behält ihren Namen, ihr Inhalt folgt dem Schalter von jetzt.
+  if (given.resumeFromRunId && found.text.includes(MARK)) {
+    const kept = await merging();
+    return kept ? { updatedInput: { ...given, args: kept.args } } : null;
+  }
   const launch = board ? await (check ?? (await import("../software/launch.mjs")).check)({ ...ctx, project: projekt }, { args: given.args, dir: root }) : null;
   if (launch?.block) return { block: launch.block };
   if (off && !board) return null;
@@ -121,7 +125,8 @@ export async function handle(input, ctx, { check = null } = {}) {
   const names = Object.fromEntries(TYPES.flatMap((type) => [[type, type], [AGENT_NAMES[type].toLowerCase(), type]]));
   const next = wrap(found.text, { plugin: PLUGIN_NAME, general: GENERAL, clues: CLUES, names, values, router: routed, board, folder: root.replaceAll("\\", "/"), extra: launch?.extra ?? {} });
   if (!next || next.length > LIMIT) return { hint: "Der Harness kann in diesem Ablauf keine Modelle einsetzen, weil das Skript anders aufgebaut oder zu lang ist; seine Agenten laufen mit den Werten dieser Sitzung." };
+  const merge = await merging();
   const { scriptPath, name, ...rest } = given;
-  const hints = [...(launch?.hints ?? []), ...(values ? [`In diesem Ablauf gelten die eingestellten Werte: ${told(values)}. Will der Mensch für diese Sitzung andere, stellst du sie vorher um, zum Beispiel: ${switchHint(ctx, "pruefer", "opus")}`] : [])];
-  return { updatedInput: { ...rest, ...(found.file ? {} : name ? { name } : {}), script: next }, ...(hints.length ? { hint: hints.join("\n") } : {}) };
+  const hints = [...(launch?.hints ?? []), ...(merge ? [merge.hint] : []), ...(values ? [`In diesem Ablauf gelten die eingestellten Werte: ${told(values)}. Will der Mensch für diese Sitzung andere, stellst du sie vorher um, zum Beispiel: ${switchHint(ctx, "pruefer", "opus")}`] : [])];
+  return { updatedInput: { ...rest, ...(merge ? { args: merge.args } : {}), ...(found.file ? {} : name ? { name } : {}), script: next }, ...(hints.length ? { hint: hints.join("\n") } : {}) };
 }

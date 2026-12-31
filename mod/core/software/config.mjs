@@ -1,6 +1,6 @@
 // Die Board-Datei von super-board und was dazugehört, geschrieben aus dem, was schon feststeht: Repo, gewähltes Board, Hauptzweig, Prüfbefehle, Agentenkonto. /super-board onboard erfragt
 // dasselbe in einem langen Gespräch, das ein Mensch tippen müsste, und setzt Code voraus; Felder und Schritte sind die aus config-schema.json und onboard.md (SAVE) der festen Fassung.
-// Jede Zusammenführung wartet auf den Menschen (merge_policy „human“), an eine Datenbank darf der Ablauf nicht heran, und AGENTS.md und CLAUDE.md bleiben, wie sie sind.
+// In der Datei wartet jede Zusammenführung auf den Menschen (merge_policy „human“); steht der Schalter „nachMain“ an, bekommt der Lauf eine eigene Kopie ohne das (local.mjs, runCopy). An eine Datenbank darf der Ablauf nicht heran, und AGENTS.md und CLAUDE.md bleiben, wie sie sind.
 import path from "node:path";
 import { boardOf, gh, githubRepo, KINDS, missingLabels, unclearBoard } from "../cards/github.mjs";
 import { BOARD_WAYS, COLUMNS } from "../lib/defaults.mjs";

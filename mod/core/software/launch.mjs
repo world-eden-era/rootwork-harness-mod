@@ -15,7 +15,7 @@ import { freeGb } from "../system/memory.mjs";
 import { refresh } from "./commands.mjs";
 import { gap } from "./config.mjs";
 import { agentAccount, localLogin, sharedAccount } from "./identity.mjs";
-import { boardFile } from "./local.mjs";
+import { boardFile, runCopy } from "./local.mjs";
 
 const de = (number) => number.toLocaleString("de-DE", { maximumFractionDigits: 1 });
 const names = (cards) => cards.map((card) => `#${card.number}`).join(", ");
@@ -84,6 +84,29 @@ async function freshen(ctx, { projekt, dir }) {
   } catch (error) { return [`Agentenkonto und Zahl gleichzeitiger Karten kamen nicht in die Datei von super-board: ${error.message} Dieser Lauf rechnet mit dem alten Stand.`]; }
 }
 
+/** Der Schalter „nachMain“, wie er für diese Sitzung und dieses Projekt gilt. */
+const mainSwitch = (ctx, projekt) => effective(ctx.settings, { projekt, sitzung: ctx.session }, "nachMain").wert === true;
+
+/** Gibt dem Lauf die Board-Datei mit der Regel zum Zusammenführen, die hier gerade gilt: { args, hint }, sonst null. */
+export async function mergeRule(ctx, { projekt, dir, args }) {
+  let input = args;
+  if (typeof args === "string") try { input = JSON.parse(args); } catch { return null; }
+  if (!projekt || typeof input?.configPath !== "string") return null;
+  const direkt = mainSwitch(ctx, projekt);
+  const configPath = await runCopy(dir, { configPath: input.configPath, session: ctx.session, direkt });
+  if (!configPath) return null;
+  const next = { ...input, configPath };
+  return { args: typeof args === "string" ? JSON.stringify(next) : next, hint: direkt
+    ? "Der Schalter für den Hauptzweig steht an: Was in diesem Lauf getestet und geprüft ist, führt der Prüfer ohne Rückfrage zusammen. Änderungen an einer Datenbank und Schritte von Hand warten weiter."
+    : "Der Schalter für den Hauptzweig steht aus: Jede Zusammenführung wartet auf den Menschen." };
+}
+
+/** Was der Prüfer einer Code-Karte nach seinem Ja tut, je nach Schalter; steht in zusatz/pruefer-code.md an der Stelle von {zusammenfuehren}. */
+const MERGE_WORDS = {
+  an: "Der Schalter für den Hauptzweig steht an: Ist deine Prüfung bestanden, führst du ohne Rückfrage zusammen, nach dem „Merge protocol“ von super-review und nur über super-board-merge-gate.sh; danach schließt du die Karte mit „harness karte abschliessen <Nummer>“. Ohne bestandene Prüfung führst du nichts zusammen. Hält das Gate an, gilt sein Ausgang.",
+  aus: "Du führst nicht zusammen: Deine Arbeit endet mit dem Bericht, und die Karte bleibt offen in Review; nach dem Zusammenführen schließt sie „harness karte abschliessen <Nummer>“.",
+};
+
 /** `{ block }`, wenn der Lauf nicht beginnen darf, sonst `{ hints, extra }`; `extra` nennt je Karte, was ihre Agenten zusätzlich gesagt bekommen. */
 export async function check(ctx, { args, dir }, { free = freeGb } = {}) {
   const projekt = ctx.project;
@@ -116,7 +139,7 @@ export async function check(ctx, { args, dir }, { free = freeGb } = {}) {
 
   const full = await claim(ctx, { ...run, repo: found[0].repo ?? run.repo, cards: cards.map((card, index) => ({ ...card, title: found[index].titel })) }, await free());
   if (full) return { block: `Angehalten: ${full}` };
-  const load = (types) => Object.fromEntries(Object.entries(types).map(([type, name]) => [type, addition(name)]).filter(([, text]) => text).map(([type, text]) => [type, filled(text, ctx)]));
+  const load = (types) => Object.fromEntries(Object.entries(types).map(([type, name]) => [type, addition(name)]).filter(([, text]) => text).map(([type, text]) => [type, filled(text, ctx).replace("{zusammenfuehren}", MERGE_WORDS[mainSwitch(ctx, projekt) ? "an" : "aus"])]));
   const [plain, code] = [load(Object.fromEntries(LANES.map((type) => [type, type]))), load({ pruefer: "pruefer-code" })];
   return { ...(fresh.length ? { hints: fresh } : {}), extra: Object.fromEntries(cards.map((card) => [card.number, withCode.includes(card) ? code : plain]).filter(([, texts]) => Object.keys(texts).length)) };
 }

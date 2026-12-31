@@ -6,7 +6,7 @@ import path from "node:path";
 import { isDirectory, readJson, writeJson } from "../lib/files.mjs";
 import { done, HarnessError } from "../lib/result.mjs";
 import { terminalCommand } from "../lib/root.mjs";
-import { value } from "../lib/settings.mjs";
+import { effective, value } from "../lib/settings.mjs";
 import { bashProgram } from "../software/super-board.mjs";
 import { boardForRun, requireBoard, RUN_SCRIPT, STOP_SCRIPT, tickSeconds } from "./board.mjs";
 import { accountEnvironment, claudeIdentity, githubIdentity, runEnvironment } from "./environment.mjs";
@@ -91,7 +91,7 @@ async function prepare({ ctx, out, board, host, dir, state, save }) {
     save();
     if (seen.halt) return notNow(`${seen.halt.grund}.${seen.halt.bis ? ` Weiter geht es ab ${inWords(seen.halt.bis)}.` : ""}`);
   }
-  return { account, config, env, bash, slug: boardForRun(dir, board, config, agent) };
+  return { account, config, env, bash, slug: boardForRun(dir, board, config, agent, effective(ctx.settings, { projekt: host.projekt }, "nachMain").wert === true) };
 }
 
 /** Startet super-board und bleibt, bis es fertig ist. In jedem Takt kommt die Frage nach dem Limit; ist Schluss, hält es an. */

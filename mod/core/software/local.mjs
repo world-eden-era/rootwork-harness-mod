@@ -6,6 +6,8 @@ import { run } from "../lib/exec.mjs";
 import { isFile, readJson, readText, writeJson, writeText } from "../lib/files.mjs";
 
 export const COPY = "rootwork-lokal";
+/** Die Kopien, die je Sitzung für ihren Lauf entstehen (runCopy). */
+const RUNS = `${COPY}-sitzung-`;
 const BOARD = ".claude/super-board";
 /** Hier legt Python ab, was es aus den Skripten von super-board übersetzt: nie Arbeit, die jemand sichern müsste. */
 const CACHE = ".claude/bin/__pycache__";
@@ -51,9 +53,39 @@ function width(copy, gleichzeitig) {
 }
 
 /** Nimmt weg, was nur dieser Rechner bekommen hat. */
-export const removeLocal = (dir) => [`${BOARD}/configs/${COPY}.json`, `${BOARD}/agentenkonten.json`, CACHE].forEach((name) => fs.rmSync(path.join(dir, name), { recursive: true, force: true }));
+export function removeLocal(dir) {
+  let runs = [];
+  try { runs = fs.readdirSync(path.join(dir, BOARD, "configs")).filter((name) => name.startsWith(RUNS)).map((name) => `${BOARD}/configs/${name}`); } catch { /* keine Board-Dateien */ }
+  [...runs, `${BOARD}/configs/${COPY}.json`, `${BOARD}/agentenkonten.json`, CACHE].forEach((name) => fs.rmSync(path.join(dir, name), { recursive: true, force: true }));
+}
 
 const copyFile = (dir) => path.join(dir, BOARD, "configs", `${COPY}.json`);
+
+/**
+ * Die Board-Werte, mit denen ein Lauf zusammenführt (Schalter „nachMain“). An: Was geprüft ist, führt der Prüfer selbst zusammen, auch wo super-board sonst auf den Menschen wartet (Geld, Anmeldung,
+ * Tabellen, Größe, live ab main). Aus: Jede Zusammenführung wartet; eine Datei, die das schon tut, bleibt wie sie ist. Prüfbefehle und Migrationen bleiben immer, wie sie sind; was an einer Datenbank zu tun ist, gehört zu einem anderen Schalter.
+ */
+export function withMergeRule(config, direkt) {
+  if (!direkt) return config.human_approves_merge === true || config.merge_policy?.default === "human" ? config : { ...config, merge_policy: { ...config.merge_policy, default: "human" } };
+  return { ...config, human_approves_merge: false, merge_policy: { ...config.merge_policy, default: "auto", auto_max_lines: 0, always_human: {}, allow_auto_on_production: true } };
+}
+
+/**
+ * Die Board-Datei eines Laufs: eine nie eingecheckte Kopie der genannten mit der Regel zum Zusammenführen, je Sitzung eine. So stören sich zwei Sitzungen mit verschiedenem Schalter nicht, und ein
+ * fortgesetzter Lauf findet denselben Namen wieder. Liefert ihren Pfad im Projekt, null, wenn die genannte nicht lesbar ist.
+ */
+export async function runCopy(dir, { configPath, session, direkt }) {
+  const named = path.resolve(dir, configPath);
+  // Nennt der Aufruf schon eine Kopie dieses Rechners, gilt wieder deren Vorlage: die frische Kopie, auf die „active“ zeigt.
+  const source = path.basename(named).startsWith(COPY) && isFile(copyFile(dir)) ? copyFile(dir) : named;
+  let config = null;
+  try { config = isFile(source) ? readJson(source) : null; } catch { /* dann bricht super-board selbst ab */ }
+  if (!config) return null;
+  const file = `${BOARD}/configs/${RUNS}${String(session ?? "").replace(/[^A-Za-z0-9-]/gu, "").slice(0, 8) || "ohne"}.json`;
+  writeJson(path.join(dir, file), withMergeRule(config, direkt));
+  await exclude(dir, [`${BOARD}/configs/${RUNS}*.json`]);
+  return file;
+}
 
 /** Womit super-board auf diesem Rechner wirklich rechnet: { agent, gleichzeitig, eingestellt }; null, solange es die Kopie nicht gibt. `eingestellt` ist die Zahl, aus der seine entstand. */
 export function localValues(dir) {
@@ -83,7 +115,7 @@ export async function applyLocal(dir, { agent, gleichzeitig }) {
     const text = `${JSON.stringify({ ...board.config, ...own }, null, 2)}\n`;
     if (readText(copy) !== text) writeText(copy, text);
     if (activeSlug(dir) !== COPY) writeText(path.join(dir, BOARD, "active"), COPY);
-    ignored.push(`${BOARD}/configs/${COPY}.json`, `${BOARD}/active`);
+    ignored.push(`${BOARD}/configs/${COPY}.json`, `${BOARD}/configs/${RUNS}*.json`, `${BOARD}/active`);
   }
   if (agent) {
     const list = path.join(dir, BOARD, "agentenkonten.json");

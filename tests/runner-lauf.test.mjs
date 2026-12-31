@@ -8,6 +8,7 @@ import { terminateProcessTree } from "../mod/core/lib/watch/process-tree.mjs";
 import { containsSecret, SECRETS } from "./accounts-helpers.mjs";
 import { git, read, write } from "./helpers.mjs";
 import { ACCOUNT, AGENT, boardConfig, EMAIL, limitEvent, limits, LIMITS_URL, makeRunner, READ_TOKEN, READY, SET_UP, until, windows } from "./runner-helpers.mjs";
+import { setField } from "../mod/core/lib/settings.mjs";
 
 const RUN = ["runner", "lauf", "--board", "shop"];
 const WEEK = (used, extra = {}) => ({ code: 0, stdout: limitEvent({ rateLimitType: "seven_day", utilization: used, resetsAt: Date.parse("2026-12-28T06:00:00Z") / 1000, ...extra }) });
@@ -396,4 +397,15 @@ test("Das Skript der geplanten Aufgabe ruft wirklich den Lauf auf und schreibt m
   assert.equal(r.state().letzterVersuch.ok, false);
   const { satz } = await r.harness(["runner", "stand", "--board", "shop"]);
   assert.match(satz, /Zuletzt nachgesehen/u);
+});
+
+test("Steht der Schalter für den Hauptzweig für das Projekt an, führt auch der Lauf im Hintergrund ohne Rückfrage zusammen", async (t) => {
+  const r = ready(t);
+  await setField(r.at(), { ebene: "projekt", id: "shop", feld: "nachMain", wert: true });
+  const { result, child } = await started(r);
+  assert.equal(child.slug, "rootwork-lokal-lauf");
+  const copy = read(path.join(r.project, ".claude", "super-board", "configs", "rootwork-lokal-lauf.json"));
+  assert.deepEqual([copy.merge_policy.default, copy.merge_policy.auto_max_lines, copy.human_approves_merge], ["auto", 0, false]);
+  child.finish();
+  await result;
 });

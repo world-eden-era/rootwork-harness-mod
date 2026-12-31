@@ -58,7 +58,7 @@ export async function inspect(ctx, out, { board, repo, slug }) {
   steps["projekt-programme"] = !there ? skipped() : missing.length ? step("offen", `Im Repo ${repo} ist super-board nicht vollständig eingecheckt; es fehlt ${missing.join(", ")}.`) : step("ok", "super-board liegt im Projekt.");
 
   const file = `.claude/super-board/configs/${board}.json`;
-  const found = there ? checkBoard(dir, board) : null;
+  const found = there ? checkBoard(dir, board, { direkt: effective(ctx.settings, { projekt: repo }, "nachMain").wert === true }) : null;
   steps["board-konfig"] = !there ? skipped() : found.fehlt ? step("offen", `Im Repo ${repo} fehlt die Board-Datei ${file}.`)
     : found.probleme.length ? step("fehler", `Die Board-Datei ${file} passt nicht. ${found.probleme.join(" ")}`) : step("ok", ["Die Board-Datei passt.", ...found.hinweise].join(" "));
 
