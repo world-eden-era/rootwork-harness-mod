@@ -5,8 +5,8 @@ export const RESUMED = "Der Mensch lässt weiterlaufen: Aufträge und Weckrufe g
 // Jede Form zählt nur, wenn sie allein als Satz steht.
 const STOP = /^(?:bitte[,\s]+)?(?:(?:sofort|jetzt)\s+)?(?:alles(?:\s+(?:sofort|jetzt))?\s+anhalten|halte?t?\s+alles(?:\s+(?:sofort|jetzt))?\s+an|stopp?(?:e|t)?(?:\s+(?:sofort|jetzt))?(?:\s+alles)?(?:\s+(?:sofort|jetzt))?)(?:\s+bitte)?[.!]*$/iu;
 // Weiterlaufen: die üblichen Sätze, auch mit „ja“, „ok“ oder „jetzt“ davor. „Mach nicht weiter“ und eine Frage passen nicht, weil nichts anderes dazwischen oder dahinter stehen darf.
-const LEAD = "(?:(?:ja|ok(?:ay)?|gut|passt|alles klar|bitte|jetzt|dann|nun|also|so)(?:\\s*[,.!:–-]+\\s*|\\s+))*";
-const FILL = "(?:\\s+(?:bitte|jetzt|wieder|nun|mal|einfach|gerne?|alle|alles|damit|ruhig))*";
+const LEAD = "(?:(?:ja|ok(?:ay)?|gut|passt|alles klar|super|prima|schön|top|perfekt|danke|los|bitte|jetzt|dann|nun|also|so)(?:\\s*[,.!:–-]+\\s*|\\s+))*";
+const FILL = "(?:\\s*,?\\s+(?:bitte|jetzt|wieder|nun|mal|einfach|gerne?|alle|alles|damit|ruhig))*";
 const ON = "weiter\\s?(?:machen|arbeiten|laufen)";
 const FORMS = [
   `(?:alles\\s+)?weiter(?:\\s+geht(?:['’]?s|\\s+es))?`,

@@ -3,6 +3,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { lineIsGuess, lineType } from "../models/pre-tool.mjs";
+import { typeLine } from "../models/types.mjs";
 import { namedLeader } from "../models/types.mjs";
 import { defaults, ROLE_NAMES, TYPES } from "../lib/defaults.mjs";
 import { readJson, writeJson } from "../lib/files.mjs";
@@ -180,13 +181,16 @@ export function rememberStart(record, prompt) {
   if (record.orchestrator === undefined) record.orchestrator = namedLeader(prompt);
   if (record.auftrag !== undefined || startPrompt(record.transcript)) return;
   const type = lineType(prompt);
-  record.auftrag = type ? `Agententyp: ${ROLE_NAMES[type]}${lineIsGuess(prompt) ? " (vom Harness gesetzt)" : ""}` : "";
+  const schwere = typeLine(prompt)?.schwere;
+  record.auftrag = type ? `Agententyp: ${ROLE_NAMES[type]}${lineIsGuess(prompt) ? " (vom Harness gesetzt)" : schwere ? ` (${schwere})` : ""}` : "";
 }
 /** Als was die Sitzung wirklich gestartet ist: als Agent des Harness oder mit der Zeile „Agententyp: …“ im Startauftrag; null: ein Mensch hat sie geöffnet, oder es steht nirgends. */
 export function startedAs(record) {
   const text = first(record);
   return pluginType(record?.agentType) ?? (lineIsGuess(text) ? null : lineType(text));
 }
+/** Die Stufe, mit der ein Bauer gestartet ist; ohne Zusatz im Startauftrag ist sie mittel. */
+export const startedLevel = (record) => typeLine(first(record))?.schwere ?? "mittel";
 /** Der Typ, den der Harness selbst in den Startauftrag geschrieben hat, weil dort keiner stand. */
 export const givenType = (record) => (lineIsGuess(first(record)) ? lineType(first(record)) : null);
 // Ohne Eintrag sagt der geltende Weg, ob eine Sitzung des Menschen Orchestrator ist (roleOf): „orchestrator“ an der Karte ist auf dem Board auch bloß die Vorgabe.

@@ -180,3 +180,27 @@ test("Ein ausgefallener Weckruf: Der Orchestrator wird angestoßen, nicht doppel
   await verpasst();
   assert.deepEqual(await wecken(), []);
 });
+
+test("Hält der Mensch den Orchestrator an, startet auch seine Rollensitzung nichts Neues", async (t) => {
+  const s = await leading(t);
+  s.say("o1", "Alles anhalten!");
+  assert.match(s.why("r1", "mcp__ccd_session__start_session", { title: "x", prompt: "y" }), /Angehalten/u);
+  s.say("o1", "Mach weiter, bitte.");
+  assert.doesNotMatch(s.why("r1", "mcp__ccd_session__start_session", { title: "x", prompt: "y" }), /Angehalten/u);
+});
+
+test("Mit Model Router geht eine weitere Karte nur an eine Bauer-Sitzung derselben Stufe; gibt es eine passende, nennt der Harness sie", async (t) => {
+  const s = await leading(t);
+  const send = (karte, stufe = "") => s.why("o1", "SendMessage", { to: "local_r1", message: `Agententyp: Bauer${stufe}\nKarte: #${karte}\nBau.` });
+  await s.set("sitzung", "modelRouter", true);
+  assert.equal(send(2), "", "gleiche Stufe geht an dieselbe Sitzung");
+  assert.match(send(2, " (schwer)"), /Stufe schwer, diese Sitzung läuft mit der Stufe mittel\. Starte für sie eine Bauer-Sitzung/u);
+  assert.equal(send(1, " (schwer)"), "", "ein Befund zur selben Karte geht immer");
+
+  const sent = s.call("o1", "mcp__ccd_session__start_session", { title: "Schwer", prompt: "Agententyp: Bauer (schwer)\nKarte: #3\nBau." }).updatedInput.prompt;
+  s.begin("r2");
+  s.say("r2", sent);
+  assert.match(send(2, " (schwer)"), /Schick sie an eine Bauer-Sitzung ihrer Stufe: local_r2\./u);
+  await s.set("sitzung", "modelRouter", false);
+  assert.equal(send(2, " (schwer)"), "");
+});

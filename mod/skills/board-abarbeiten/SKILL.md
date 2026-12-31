@@ -23,7 +23,7 @@ Wie die Karten laufen, sagt `harness einstellung zeigen --feld subagenten`.
 
 1. Starte gleich am Anfang, noch im Zug des Menschen, mit `start_session` je Rolle, die du brauchst, eine Sitzung: Weckt dich später eine Sitzungsmeldung, darfst du meist keine neue mehr starten.
 2. Jeder Auftrag nennt „Agententyp: Bauer“ (oder Tester, Prüfer), „Karte: #<Nummer>“, das Projekt und den Skill (`super-build`, `super-qa`, `super-review`) und sagt, dass die Sitzung die Karte selbst beginnt.
-3. Weitere Karten gibst du derselben Sitzung mit `SendMessage`. Sie laufen nacheinander oder höchstens so viele zugleich, wie `board.gleichzeitig` sagt; den Stand führt die Karte.
+3. Weitere Karten gibst du derselben Sitzung mit `SendMessage`. Sie laufen nacheinander oder höchstens so viele zugleich, wie `board.gleichzeitig` sagt; den Stand führt die Karte. Ist der Model Router an, geht eine weitere Karte nur an eine Bauer-Sitzung derselben Stufe, und die Nachricht nennt die Stufe wie ein Startauftrag; erst wenn es keine gibt, startest du eine. Modell und Aufwand werden nur beim Start eingesetzt.
 
 **An:** Starte `/super-board run`, wie unten beschrieben.
 

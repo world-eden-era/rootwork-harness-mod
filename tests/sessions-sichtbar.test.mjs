@@ -111,6 +111,6 @@ test("„stopp“ zählt wie „alles anhalten“, wenn es allein als Satz steht
 });
 
 test("Weiterlaufen lässt man mit den üblichen Sätzen, auch mit „ja“, „ok“ oder „jetzt“ davor; ein Nein und eine Frage zählen nicht", () => {
-  for (const text of ["weiter", "Mach weiter", "Ja, mach weiter.", "ok weiter", "Okay, macht weiter!", "jetzt weitermachen", "Ja. Mach bitte weiter.", "Du kannst jetzt weitermachen.", "Ihr könnt weiterarbeiten", "Lass alles weiterlaufen.", "Arbeite jetzt weiter.", "Weiter geht's!", "Mach wieder weiter", "Fahr fort."]) assert.equal(said(text), "weiter", text);
+  for (const text of ["weiter", "Mach weiter", "Ja, mach weiter.", "ok weiter", "Mach weiter, bitte.", "Super, mach weiter.", "Los, weiter.", "Okay, macht weiter!", "jetzt weitermachen", "Ja. Mach bitte weiter.", "Du kannst jetzt weitermachen.", "Ihr könnt weiterarbeiten", "Lass alles weiterlaufen.", "Arbeite jetzt weiter.", "Weiter geht's!", "Mach wieder weiter", "Fahr fort."]) assert.equal(said(text), "weiter", text);
   for (const text of ["Mach nicht weiter.", "Ja, mach weiter?", "Machst du weiter?", "Kannst du weitermachen?", "Nein, nicht weiter.", "Weiter unten steht der Fehler.", "Mach weiter mit dem Plan, aber starte nichts."]) assert.equal(said(text), null, text);
 });

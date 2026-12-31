@@ -1,5 +1,7 @@
 // Jede Arbeit ist sichtbar: Solange der Schalter „subagenten“ aus ist, startet kein Agent und kein Workflow, auch keiner, der nur liest (den Ablauf von super-board halten models/workflow.mjs und
 // software/pre-tool.mjs mit demselben Satz an). Dazu „Alles anhalten“: Wem das gesagt wurde, gibt keine Aufträge, stellt keine Weckrufe und archiviert nichts, bis ein Mensch weiterlaufen lässt.
+import { router } from "../models/router.mjs";
+import { typeLine } from "../models/types.mjs";
 import { effective } from "../lib/settings.mjs";
 import * as store from "../sessions/store.mjs";
 
@@ -13,11 +15,32 @@ export function invisible(ctx, projekt) {
   return effective(ctx.settings, { projekt, sitzung: ctx.session }, "subagenten").wert === true ? null : INVISIBLE;
 }
 
+/** Mit Model Router läuft jede Karte mit Modell und Aufwand ihrer Stufe, und die setzt der Harness nur beim Start ein: Eine weitere Karte geht darum nur an eine Bauer-Sitzung derselben Stufe. */
+function nextCard(ctx, tool, given) {
+  if (!/SendMessage$|send_message$/u.test(tool)) return null;
+  const to = given.to ?? given.session_id;
+  const message = String(given.message ?? "");
+  const card = /^\s*Karte:\s*#?(\d+)/mu.exec(message)?.[1];
+  const bauer = (entry) => (store.startedAs(entry) ?? store.givenType(entry)) === "bauer";
+  const records = to && card ? store.remembered(ctx.harness) : [];
+  const record = records.find((entry) => entry.app === to && entry.orchestrator);
+  if (!record || !bauer(record)) return null;
+  const cards = store.cardsOf(record);
+  const stufe = typeLine(message)?.schwere ?? "mittel";
+  if (!cards.length || cards.some((entry) => entry.nummer === Number(card)) || store.startedLevel(record) === stufe || !router(ctx, { projekt: cards[0].projekt }).an) return null;
+  const fitting = records.filter((entry) => entry.orchestrator === record.orchestrator && entry.app && !entry.ende && bauer(entry) && store.startedLevel(entry) === stufe).map((entry) => entry.app);
+  const line = stufe === "mittel" ? "„Agententyp: Bauer“" : `„Agententyp: Bauer (${stufe})“`;
+  return `Der Model Router ist an: Karte ${card} hat die Stufe ${stufe}, diese Sitzung läuft mit der Stufe ${store.startedLevel(record)}. ${fitting.length ? `Schick sie an eine Bauer-Sitzung ihrer Stufe: ${fitting.join(", ")}.` : `Starte für sie eine Bauer-Sitzung (start_session mit ${line} und „Karte: #${card}“).`} Die Stufe steht in der Nachricht als „Agententyp: Bauer (leicht)“ oder „(schwer)“, bei mittlerer Schwere ohne Zusatz.`;
+}
+
 export async function handle(input, ctx) {
   const given = input.tool_input ?? {};
   const tool = input.tool_name;
   const reader = AGENT.test(tool) && ctx.settings.regeln.leseagenten.includes(given.subagent_type);
-  if (ctx.session && !reader && !(tool === "ScheduleWakeup" && given.stop) && store.read(ctx.harness, ctx.session)?.angehalten) return { block: HALTED };
+  // Angehalten ist auch die Rollensitzung eines angehaltenen Orchestrators.
+  if (ctx.session && !reader && !(tool === "ScheduleWakeup" && given.stop) && store.halted(ctx.harness, store.read(ctx.harness, ctx.session))) return { block: HALTED };
+  const again = nextCard(ctx, tool, given);
+  if (again) return { block: again };
   if (tool === "ScheduleWakeup" && ctx.session && !ctx.agent) await store.setWake(ctx.harness, ctx.session, given);
   if (!AGENT.test(tool) && tool !== "Workflow") return null;
   const stop = invisible(ctx, ctx.project);
