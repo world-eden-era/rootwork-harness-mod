@@ -301,6 +301,30 @@ export const W = {
     zustaendigeLeer: 'wer die Karte anlegt',
     gleichzeitig: 'Karten gleichzeitig',
     runden: 'Runden bis zur Rückfrage',
+    rundenSatz: 'super-board bekommt dieselbe Zahl: So oft darf dort derselbe Fehler an einer Karte nacheinander auftreten.',
+    mitgeliefert: (wert: string): string => `mitgeliefert: ${wert}`,
+    wahl: {
+      laufart: {
+        name: 'Laufart von super-board',
+        satz: 'Ohne Sitzung startet super-board eigene Läufe von Claude (claude-p); dort gelten die Modelle je Rolle nicht.',
+        werte: { workflow: 'In der offenen Sitzung', 'claude-p': 'Ohne Sitzung' },
+      },
+      gegenpruefung: {
+        name: 'Gegenprüfung durch zwei weitere Prüfer',
+        satz: 'Größer heißt: ab 10 geänderten Zeilen oder bei Sicherheit, Datenbank, Geld und Anmeldung.',
+        werte: { off: 'Nie', 'non-trivial': 'Bei größeren Änderungen', always: 'Bei jeder Karte' },
+      },
+    },
+    zahl: {
+      volumenGrenze: {
+        name: 'Keine neue Welle ab so viel Prozent Volumen',
+        satz: 'Gemeint ist das Volumen von 5 Stunden oder der Woche. Wirkt nur in der offenen Sitzung und nur, wenn die Statuszeile den Verbrauch mitschreibt.',
+      },
+      pruefSchwelle: {
+        name: 'Mindest-Sicherheit der Gegenprüfung (0 bis 100)',
+        satz: 'Sind die Gegenprüfer unsicherer, geht die Karte nach Blocked.',
+      },
+    },
   },
 
   ebene: { profil: 'Profil', projekt: 'Projekt', sitzung: 'Sitzung' } satisfies Record<Ebene, string>,

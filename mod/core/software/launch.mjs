@@ -15,7 +15,7 @@ import { freeGb } from "../system/memory.mjs";
 import { refresh } from "./commands.mjs";
 import { gap } from "./config.mjs";
 import { agentAccount, localLogin, sharedAccount } from "./identity.mjs";
-import { boardFile, runCopy } from "./local.mjs";
+import { boardFile, boardValues, runCopy } from "./local.mjs";
 
 const de = (number) => number.toLocaleString("de-DE", { maximumFractionDigits: 1 });
 const names = (cards) => cards.map((card) => `#${card.number}`).join(", ");
@@ -87,13 +87,13 @@ async function freshen(ctx, { projekt, dir }) {
 /** Der Schalter „nachMain“, wie er für diese Sitzung und dieses Projekt gilt. */
 const mainSwitch = (ctx, projekt) => effective(ctx.settings, { projekt, sitzung: ctx.session }, "nachMain").wert === true;
 
-/** Gibt dem Lauf die Board-Datei mit der Regel zum Zusammenführen, die hier gerade gilt: { args, hint }, sonst null. */
+/** Gibt dem Lauf die Board-Datei mit der Regel zum Zusammenführen und den Werten, die hier gerade gelten: { args, hint }, sonst null. */
 export async function mergeRule(ctx, { projekt, dir, args }) {
   let input = args;
   if (typeof args === "string") try { input = JSON.parse(args); } catch { return null; }
   if (!projekt || typeof input?.configPath !== "string") return null;
   const direkt = mainSwitch(ctx, projekt);
-  const configPath = await runCopy(dir, { configPath: input.configPath, session: ctx.session, direkt });
+  const configPath = await runCopy(dir, { configPath: input.configPath, session: ctx.session, direkt, werte: boardValues(ctx.settings, { projekt, sitzung: ctx.session }) });
   if (!configPath) return null;
   const next = { ...input, configPath };
   return { args: typeof args === "string" ? JSON.stringify(next) : next, hint: direkt
@@ -115,6 +115,9 @@ export async function check(ctx, { args, dir }, { free = freeGb } = {}) {
   const stop = gap(dir, projekt) ?? sharedAccount(ctx, localLogin(ctx, projekt), agentAccount(ctx, board));
   if (stop) return { block: `Angehalten: ${stop}` };
   const fresh = await freshen(ctx, { projekt, dir });
+  if (effective(ctx.settings, { projekt, sitzung: ctx.session }, "laufart").wert === "claude-p") {
+    return { block: "Angehalten: Die Laufart steht hier auf claude-p (Einstellung „laufart“), super-board läuft also ohne diese Sitzung. Gib beanspruchte Karten wieder frei, nimm .claude/super-board/inflight/workflow-wave.lock weg und starte mit: bash .claude/bin/super-board-run.sh" };
+  }
   let input = args;
   if (typeof args === "string") try { input = JSON.parse(args); } catch { return null; }
   // Ohne Karten bricht das Skript von super-board selbst mit einer Erklärung ab.

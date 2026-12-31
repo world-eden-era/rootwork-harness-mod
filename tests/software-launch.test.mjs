@@ -250,7 +250,10 @@ test("Wer Agentenkonto oder „Karten gleichzeitig“ ändert, ändert es gleich
   assert.match(set("board.agentenkonto", "roboter").satz, /ab sofort in: demo, probe\.$/u);
   for (const dir of [s.dir, other.dir]) assert.deepEqual([local(dir).notifications.bot_identity, local(dir).max_workers], ["roboter", 5]);
   assert.ok(!fs.existsSync(path.join(plain, ".claude")), "wo super-board fehlt, entsteht nichts");
-  assert.doesNotMatch(set("board.runden", "4").satz, /super-board/u);
+  // Auch die Runden bis zur Rückfrage liest super-board; eine Einstellung nur für den Harness geht es nichts an.
+  assert.match(set("board.runden", "4").satz, /ab sofort in: demo, probe\.$/u);
+  assert.equal(local(s.dir).rebuild_cap, 4);
+  assert.doesNotMatch(set("board.notizen", "4").satz, /super-board/u);
 
   const stand = async () => (await commands.stand.run({ ...s.ctx, settings: readSettings(s.h.harness) }, { projekt: "demo" })).satz;
   assert.match(await stand(), /Auf diesem Rechner nimmt super-board seine Karten als roboter, höchstens 5 gleichzeitig\./u);

@@ -48,15 +48,19 @@ function goesLive(dir) {
 const isObject = (entry) => entry !== null && typeof entry === "object" && !Array.isArray(entry);
 const shown = (entry) => (entry === undefined ? "es fehlt" : `es ist ${JSON.stringify(entry)}`);
 
+/** Ob super-board-run.sh mit dieser Board-Datei starten darf, ohne dass ein Mensch zusammenführt. */
+export const mayMergeAlone = (dir, config) => !((config.base_branch || "main") === "main" && goesLive(dir));
+
 /** Die Board-Datei: { config, fehlt, probleme, hinweise }. Ein Problem heißt: Damit startet nichts. */
-export function checkBoard(dir, board, { direkt = false } = {}) {
+export function checkBoard(dir, board, { direkt = false, werte = {} } = {}) {
   const file = configFile(dir, board);
   if (!isFile(file)) return { config: null, fehlt: true, probleme: [], hinweise: [] };
   let config = null;
   try { config = readJson(file); } catch { /* unten */ }
   if (!isObject(config)) return { config: null, fehlt: false, probleme: ["Die Datei ist nicht lesbar."], hinweise: [] };
   const probleme = []; const hinweise = [];
-  const { worker_backend: backend, max_dispatches: dispatches, max_workers: workers, no_progress_cycles: cycles, base_branch: base, human_approves_merge: human } = config;
+  // Geprüft wird, womit der Lauf rechnet: die Datei mit den eingestellten Werten.
+  const { worker_backend: backend, max_dispatches: dispatches, max_workers: workers, no_progress_cycles: cycles, base_branch: base, human_approves_merge: human } = { ...config, ...werte };
   if (backend !== "claude-p") probleme.push(`worker_backend muss "claude-p" sein (${shown(backend)}): Der andere Weg braucht eine offene Sitzung.`);
   if (!Number.isInteger(dispatches) || dispatches <= 0) probleme.push(`max_dispatches muss eine ganze Zahl über 0 sein (${shown(dispatches)}): Ohne Obergrenze startet kein Lauf.`);
   else if (dispatches < 4) hinweise.push(`max_dispatches ist ${dispatches}; eine Karte braucht mindestens vier Aufträge.`);
@@ -79,11 +83,11 @@ export const tickSeconds = (config) => (Number.isFinite(config?.tick_seconds) &&
 
 /**
  * Der Name, unter dem super-board dieses Board starten soll. Steht in der geteilten Datei ein anderer Agent, bekommt der Lauf eine eigene, nie eingecheckte Kopie mit dem Agentenkonto dieses
- * Harness, bei jedem Lauf frisch: So steht auf den Karten der Agent dieses Rechners, und eine Änderung am Board gilt sofort.
+ * Harness und die eingestellten Werte, bei jedem Lauf frisch: So steht auf den Karten der Agent dieses Rechners, und eine Änderung am Board gilt sofort.
  */
-export function boardForRun(dir, board, config, agent, direkt = false) {
+export function boardForRun(dir, board, config, agent, direkt = false, werte = {}) {
   // Bei einem Projekt, das von main aus live geht, startet super-board-run.sh nur mit human_approves_merge; dort wartet die Zusammenführung auch bei „an“.
-  const own = withMergeRule(config, direkt && !((config.base_branch || "main") === "main" && goesLive(dir)));
+  const own = { ...withMergeRule(config, direkt && mayMergeAlone(dir, config)), ...werte };
   if (botIdentity(config).toLowerCase() === agent.toLowerCase() && JSON.stringify(own) === JSON.stringify(config)) return board;
   const file = configFile(dir, RUN_COPY);
   const kept = ausnahmenEintragen(dir, [`/${CONFIGS}/${RUN_COPY}.json`]);
@@ -92,8 +96,8 @@ export function boardForRun(dir, board, config, agent, direkt = false) {
   return RUN_COPY;
 }
 
-export function requireBoard(dir, board) {
-  const found = checkBoard(dir, board);
+export function requireBoard(dir, board, werte = {}) {
+  const found = checkBoard(dir, board, { werte });
   const missing = missingPrograms(dir);
   if (missing.length) throw new HarnessError(`Im Projekt fehlt super-board (${missing.join(", ")}).`, "SUPER_BOARD_FEHLT");
   if (found.fehlt) throw new HarnessError(`Im Projekt fehlt die Board-Datei ${CONFIGS}/${board}.json.`, "BOARD_DATEI_FEHLT");

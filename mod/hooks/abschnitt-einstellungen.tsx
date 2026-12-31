@@ -13,7 +13,7 @@ import type { Agententyp, Aufwand, Ebene, FreigabeName, Lokal, ModellEinsetzen, 
 import { zeichneFelder } from './abschnitt-felder'
 import { zeichneEintragen } from './abschnitt-projekt'
 import { fensterBreite, imAbschnitt, imFeld } from './breite'
-import { type Geltend, type Ziel, boardProjekt, eigene, geltend, geltendAgent, profilAm, projektDerSitzung, routerMitgeliefert, softwareWeg, vonOben, zielDerWahl } from './erbe'
+import { type Geltend, type Ziel, boardProjekt, eigene, geltend, geltendAgent, profilAm, projektDerSitzung, routerMitgeliefert, SUPER_BOARD, SUPER_BOARD_BEREICH, softwareWeg, vonOben, zielDerWahl } from './erbe'
 import { aendern, anmelden, einstellen, einstellenHarness, neuLaden, pruefeBoard } from './harness'
 import { andereSitzung, modellTyp } from './modell'
 import { langeListen } from './lange-listen'
@@ -66,6 +66,14 @@ async function setzeZahl($: EngineInterface, feld: string, name: string, eingabe
   const text = eingabe.trim()
   if (grenze !== undefined && (!/^\d+$/.test(text) || Number(text) < grenze.von || Number(text) > grenze.bis)) await setzeMeldung($, W.einstellungen.keineGanzeZahl(text, name, grenze.von, grenze.bis))
   else await einstellenHarness($, feld, text)
+}
+
+/** Speichert eine Zahl für super-board auf der Ebene des Ziels; ein leeres Feld nimmt die eigene Wahl zurück. */
+async function setzeSuperBoardZahl($: EngineInterface, ziel: Ziel, feld: keyof typeof SUPER_BOARD_BEREICH, name: string, eingabe: string): Promise<void> {
+  const text = eingabe.trim()
+  const { von, bis } = SUPER_BOARD_BEREICH[feld]
+  if (text !== '' && (!/^\d+$/.test(text) || Number(text) < von || Number(text) > bis)) await setzeMeldung($, W.einstellungen.keineGanzeZahl(text, name, von, bis))
+  else await einstellen($, ziel, feld, text === '' ? null : text)
 }
 
 /** Wählt eine Sperre aus; das Abschwächen einer der drei Sperren nach außen wartet auf den zweiten Druck. */
@@ -177,11 +185,16 @@ export async function zeichneEinstellungen($: EngineInterface, e: RenderInput<'P
   /** Was hier oder im Reiter „Harness“ von Hand steht; es kommt unter „Weitere Einstellungen“ nicht noch einmal. */
   const vonHand = new Set(['aktualisierung', 'board.zustaendige', 'modellEinsetzen', ...SPERREN.map(s => `sperren.${s}`)])
   /** Ein Feld für eine Zahl; darunter steht, was hineindarf. */
-  const zahlFeld = (key: string, label: string, feldName: string, wert: number) => {
+  const zahlFeld = (key: string, label: string, feldName: string, wert: number, satz?: string) => {
     vonHand.add(feldName)
     const grenze = lokal.grenzen[feldName]
     return feld(key, () => [
       <Input key={`${key}-zahl`} label={label} value={String(wert)} submitLabel={W.profile.speichern} onSubmit={neu => setzeZahl($, feldName, label, neu, grenze)} />,
+      satz !== undefined && (
+        <Text key={`${key}-satz`} {...klein} wrap="wrap">
+          {satz}
+        </Text>
+      ),
       grenze !== undefined && (
         <Text key={`${key}-bereich`} {...klein} wrap="wrap">
           {W.einstellungen.bereich(grenze.von, grenze.bis)}
@@ -326,6 +339,61 @@ export async function zeichneEinstellungen($: EngineInterface, e: RenderInput<'P
   const projektImBoard = boardProjekt(lokal, ziel)
   const ohneBoard = projektImBoard !== null && (await leseBoards($))[projektImBoard] === false
   const zweigeSatz = projektImBoard !== null && softwareWeg(lokal, ziel) ? (await leseZweigeSaetze($))[projektImBoard] : undefined
+  /** Eine Auswahl für super-board: ohne eigene Wahl gilt seine Board-Datei, sonst der mitgelieferte Wert. */
+  const superBoardWahl = (name: 'laufart' | 'gegenpruefung'): RasterEintrag => {
+    const worte = W.board.wahl[name]
+    const werte: Record<string, string> = worte.werte
+    const gilt = geltend<string>(lokal, ziel, x => x[name])
+    const oben = vonOben<string>(lokal, ziel, x => x[name])
+    const mitgeliefert = W.board.mitgeliefert(werte[SUPER_BOARD[name]]!)
+    return feld(`board-${name}`, () => [
+      auswahl(
+        `board-${name}-wahl`,
+        worte.name,
+        [{ value: ERBT, label: oben.wert === null ? mitgeliefert : W.einstellungen.erbtVon(werte[oben.wert]!) }, ...Object.entries(werte).map(([value, label]) => ({ value, label }))],
+        hier[name] ?? ERBT,
+        wert => einstellen($, ziel, name, wert === ERBT ? null : wert),
+      ),
+      <Text {...klein} wrap="wrap">
+        {worte.satz}
+      </Text>,
+      gilt.wert === null ? (
+        <Text key={`board-${name}-gilt`} {...klein} wrap="wrap">
+          {mitgeliefert}
+        </Text>
+      ) : (
+        zeileGilt(werte[gilt.wert]!, gilt)
+      ),
+    ])
+  }
+  /** Eine Zahl für super-board: leer heißt von oben, sonst wie bei der Auswahl. */
+  const superBoardZahl = (name: 'volumenGrenze' | 'pruefSchwelle'): RasterEintrag => {
+    const worte = W.board.zahl[name]
+    const gilt = geltend<number>(lokal, ziel, x => x[name])
+    const oben = vonOben<number>(lokal, ziel, x => x[name])
+    const mitgeliefert = W.board.mitgeliefert(String(SUPER_BOARD[name]))
+    const eigene = hier[name] ?? null
+    return feld(`board-${name}`, () => [
+      <Input
+        key={`board-${name}-zahl`}
+        label={worte.name}
+        placeholder={oben.wert === null ? mitgeliefert : W.einstellungen.erbtVon(String(oben.wert))}
+        value={eigene === null ? '' : String(eigene)}
+        submitLabel={W.profile.speichern}
+        onSubmit={neu => setzeSuperBoardZahl($, ziel, name, worte.name, neu)}
+      />,
+      <Text {...klein} wrap="wrap">
+        {worte.satz}
+      </Text>,
+      gilt.wert === null ? (
+        <Text key={`board-${name}-gilt`} {...klein} wrap="wrap">
+          {mitgeliefert}
+        </Text>
+      ) : (
+        zeileGilt(String(gilt.wert), gilt)
+      ),
+    ])
+  }
   const board: RasterEintrag[] = [
     ...(ohneBoard
       ? [
@@ -407,6 +475,10 @@ export async function zeichneEinstellungen($: EngineInterface, e: RenderInput<'P
       </Text>,
       zeileGilt(rootworkGilt.wert === true ? W.board.an : W.board.aus, rootworkGilt),
     ]),
+    superBoardWahl('laufart'),
+    superBoardZahl('volumenGrenze'),
+    superBoardWahl('gegenpruefung'),
+    superBoardZahl('pruefSchwelle'),
     ...(hoch
       ? []
       : [
@@ -421,7 +493,7 @@ export async function zeichneEinstellungen($: EngineInterface, e: RenderInput<'P
             />
           )),
           zahlFeld('board-gleichzeitig', W.board.gleichzeitig, 'board.gleichzeitig', werte.board.gleichzeitig),
-          zahlFeld('board-runden', W.board.runden, 'board.runden', werte.board.runden),
+          zahlFeld('board-runden', W.board.runden, 'board.runden', werte.board.runden, W.board.rundenSatz),
         ]),
   ]
 

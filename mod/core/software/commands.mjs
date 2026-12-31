@@ -12,7 +12,7 @@ import { addPonytail, addShortcuts, correct } from "./apply.mjs";
 import { CONFLICTS, connect, gap, installedVersion, verifyCommands } from "./config.mjs";
 import { addHelpers, helpersMissing } from "./helpers.mjs";
 import { agentAccount, localLogin, sharedAccount } from "./identity.mjs";
-import { addSource, applyLocal, boardFile, exclude, localValues, removeLocal, unexclude } from "./local.mjs";
+import { addSource, applyLocal, boardFile, boardValues, exclude, localValues, removeLocal, unexclude } from "./local.mjs";
 import { original } from "./originals.mjs";
 import { emptyRecord, note, snapshot, undo, unsaved, unsavedSentence } from "./record.mjs";
 import { install, missingTools, pinOf } from "./super-board.mjs";
@@ -114,7 +114,7 @@ async function setUp(ctx, args) {
   }
   notes.push(...await connect(ctx, { id, dir, agent }));
   addSource(dir);
-  record.excluded = [...new Set([...record.excluded, ...await applyLocal(dir, { agent, gleichzeitig: value(ctx.settings, "board.gleichzeitig") })])];
+  record.excluded = [...new Set([...record.excluded, ...await applyLocal(dir, { agent, gleichzeitig: value(ctx.settings, "board.gleichzeitig"), werte: boardValues(ctx.settings, { projekt: id }) })])];
   const changed = note(record, before, dir);
   if (record.installed || changed || record.excluded.length) writeJson(recordFile(ctx, id), record);
 
@@ -123,10 +123,10 @@ async function setUp(ctx, args) {
   return { ...done(sentences.join(" "), { projekt: id, fassung: version, neu: fresh, geaendert: changed, agentenkonto: agent || null }), text: sentences.join("\n") };
 }
 
-/** Schreibt Agentenkonto und Zahl gleichzeitiger Karten, wie sie jetzt eingestellt sind, in die Dateien dieses Rechners; liefert, womit super-board vorher und jetzt rechnet. */
+/** Schreibt Agentenkonto, Zahl gleichzeitiger Karten und die Werte für super-board, wie sie jetzt eingestellt sind, in die Dateien dieses Rechners; liefert, womit super-board vorher und jetzt rechnet. */
 export async function refresh(ctx, { id, dir }) {
   const vorher = localValues(dir);
-  const added = await applyLocal(dir, { agent: agentAccount(ctx, boardFile(dir)), gleichzeitig: value(ctx.settings, "board.gleichzeitig") });
+  const added = await applyLocal(dir, { agent: agentAccount(ctx, boardFile(dir)), gleichzeitig: value(ctx.settings, "board.gleichzeitig"), werte: boardValues(ctx.settings, { projekt: id }) });
   // Was dabei neu entstand, nimmt „software entfernen“ wieder weg.
   if (added.length) {
     const record = readJson(recordFile(ctx, id)) ?? emptyRecord();
@@ -137,8 +137,8 @@ export async function refresh(ctx, { id, dir }) {
 }
 
 /**
- * Nach einer Änderung an Agentenkonto oder Zahl bekommt sie gleich jedes Projekt, in dem dieser Rechner super-board schon benutzt: super-board beansprucht seine Karten, bevor der Harness den
- * Start des Laufs sieht. Liefert den Satz dazu.
+ * Nach einer Änderung an Agentenkonto, Zahl oder einem Wert für super-board bekommt sie gleich jedes Projekt, in dem dieser Rechner super-board schon benutzt: super-board beansprucht seine Karten
+ * und liest seine Board-Datei, bevor der Harness den Start des Laufs sieht. Liefert den Satz dazu.
  */
 export async function refreshAll(ctx) {
   let known = [];

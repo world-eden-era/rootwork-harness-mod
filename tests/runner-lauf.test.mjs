@@ -49,7 +49,8 @@ test("Ein Lauf holt die Grenzen, prüft Konto und Limit, startet super-board mit
   // Auf den Karten steht das Agentenkonto dieses Harness, nicht der Name aus der geteilten Datei; das Repo bleibt sauber.
   assert.deepEqual([child.script, child.slug], [".claude/bin/super-board-run.sh", "rootwork-lokal-lauf"]);
   const copy = read(path.join(r.project, ".claude", "super-board", "configs", "rootwork-lokal-lauf.json"));
-  assert.deepEqual(copy, { ...boardConfig(), notifications: { bot_identity: AGENT } });
+  // Dazu die Runden bis zur Rückfrage, die super-board als rebuild_cap liest.
+  assert.deepEqual(copy, { ...boardConfig(), rebuild_cap: 3, notifications: { bot_identity: AGENT } });
   assert.equal(git(r.project, "status", "--porcelain"), "");
 
   const { env, cwd } = child.options;
@@ -75,8 +76,8 @@ test("Ein Lauf holt die Grenzen, prüft Konto und Limit, startet super-board mit
   assert.equal(r.written().includes(READ_TOKEN), false);
 });
 
-test("Heißt der Agent in der Board-Datei schon richtig, startet das Board selbst; ein Lauf ohne Arbeit hinterlässt kein Protokoll", async (t) => {
-  const r = ready(t, { board: boardConfig({ notifications: { bot_identity: AGENT.toUpperCase() } }) });
+test("Steht in der Board-Datei schon alles, was gilt, startet das Board selbst; ein Lauf ohne Arbeit hinterlässt kein Protokoll", async (t) => {
+  const r = ready(t, { board: boardConfig({ rebuild_cap: 3, notifications: { bot_identity: AGENT.toUpperCase() } }) });
   const { result, child } = await started(r);
   assert.equal(child.slug, "shop");
   child.finish();

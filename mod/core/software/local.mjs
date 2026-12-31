@@ -2,8 +2,10 @@
 // eine nicht versionierte Kopie, auf die „active“ zeigt (wie lokale-konfig.mjs und ram-floor.mjs des alten Harness). Die Versionsgeschichte bleibt sauber.
 import fs from "node:fs";
 import path from "node:path";
+import { SUPER_BOARD } from "../lib/defaults.mjs";
 import { run } from "../lib/exec.mjs";
 import { isFile, readJson, readText, writeJson, writeText } from "../lib/files.mjs";
+import { effective, value } from "../lib/settings.mjs";
 
 export const COPY = "rootwork-lokal";
 /** Die Kopien, die je Sitzung für ihren Lauf entstehen (runCopy). */
@@ -70,11 +72,17 @@ export function withMergeRule(config, direkt) {
   return { ...config, human_approves_merge: false, merge_policy: { ...config.merge_policy, default: "auto", auto_max_lines: 0, always_human: {}, allow_auto_on_production: true } };
 }
 
+/** Was aus den Einstellungen in die Board-Datei geht, unter deren Namen: die eigene Wahl je Feld von SUPER_BOARD und die Runden bis zur Rückfrage als rebuild_cap. Ohne eigene Wahl steht ein Feld nicht da. */
+export function boardValues(settings, target) {
+  const chosen = Object.entries(SUPER_BOARD).map(([feld, { schluessel }]) => [schluessel, effective(settings, target, feld).wert]).filter(([, wert]) => wert !== null);
+  return { ...Object.fromEntries(chosen), rebuild_cap: value(settings, "board.runden") };
+}
+
 /**
- * Die Board-Datei eines Laufs: eine nie eingecheckte Kopie der genannten mit der Regel zum Zusammenführen, je Sitzung eine. So stören sich zwei Sitzungen mit verschiedenem Schalter nicht, und ein
+ * Die Board-Datei eines Laufs: eine nie eingecheckte Kopie der genannten mit der Regel zum Zusammenführen und den eingestellten Werten, je Sitzung eine. So stören sich zwei Sitzungen mit verschiedenen Einstellungen nicht, und ein
  * fortgesetzter Lauf findet denselben Namen wieder. Liefert ihren Pfad im Projekt, null, wenn die genannte nicht lesbar ist.
  */
-export async function runCopy(dir, { configPath, session, direkt }) {
+export async function runCopy(dir, { configPath, session, direkt, werte = {} }) {
   const named = path.resolve(dir, configPath);
   // Nennt der Aufruf schon eine Kopie dieses Rechners, gilt wieder deren Vorlage: die frische Kopie, auf die „active“ zeigt.
   const source = path.basename(named).startsWith(COPY) && isFile(copyFile(dir)) ? copyFile(dir) : named;
@@ -82,7 +90,7 @@ export async function runCopy(dir, { configPath, session, direkt }) {
   try { config = isFile(source) ? readJson(source) : null; } catch { /* dann bricht super-board selbst ab */ }
   if (!config) return null;
   const file = `${BOARD}/configs/${RUNS}${String(session ?? "").replace(/[^A-Za-z0-9-]/gu, "").slice(0, 8) || "ohne"}.json`;
-  writeJson(path.join(dir, file), withMergeRule(config, direkt));
+  writeJson(path.join(dir, file), { ...withMergeRule(config, typeof direkt === "function" ? direkt(config) : direkt), ...werte });
   await exclude(dir, [`${BOARD}/configs/${RUNS}*.json`]);
   return file;
 }
@@ -104,15 +112,15 @@ export function addSource(dir) {
   writeJson(board.file, board.config);
 }
 
-/** Das Agentenkonto und die Zahl gleichzeitiger Karten in die Kopie dieses Rechners; das Konto auch in die Liste für das Freigabe-Skript. Die geteilte Board-Datei bleibt, wie sie ist. */
-export async function applyLocal(dir, { agent, gleichzeitig }) {
+/** Das Agentenkonto, die Zahl gleichzeitiger Karten und die eingestellten Werte des Projekts in die Kopie dieses Rechners; das Konto auch in die Liste für das Freigabe-Skript. Die geteilte Board-Datei bleibt, wie sie ist. */
+export async function applyLocal(dir, { agent, gleichzeitig, werte = {} }) {
   const board = boardFile(dir);
   // Den Halt nach einem Lesefehler schreibt super-board selbst (super-board-github-read.py). Er gilt nur hier, und unversioniert machte er den Ordner für den nächsten Lauf unsauber.
   const ignored = [`${BOARD}/github-halt*.json`, `${CACHE}/`];
   if (board) {
     const copy = copyFile(dir);
     const own = { max_workers: width(copy, gleichzeitig), rootwork: { gleichzeitig }, notifications: { ...board.config.notifications, bot_identity: agent || botIdentity(board.config) || null } };
-    const text = `${JSON.stringify({ ...board.config, ...own }, null, 2)}\n`;
+    const text = `${JSON.stringify({ ...board.config, ...werte, ...own }, null, 2)}\n`;
     if (readText(copy) !== text) writeText(copy, text);
     if (activeSlug(dir) !== COPY) writeText(path.join(dir, BOARD, "active"), COPY);
     ignored.push(`${BOARD}/configs/${COPY}.json`, `${BOARD}/configs/${RUNS}*.json`, `${BOARD}/active`);

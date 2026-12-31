@@ -20,6 +20,17 @@ export const RELEASE_SWITCHES = ["nachMain", "liveStellen", "datenbankNetz", "ge
 export const READY = ["weg", "herkunft", "jeder", "person"];
 export const COLUMNS = ["Backlog", "Ready", "Building", "QA", "Review", "Blocked", "Done"];
 
+/**
+ * Die Werte von super-board, die man je Ebene umstellen kann: Feld, Name in seiner Board-Datei und der Wert, mit dem super-board ohne Angabe rechnet. Leer (null) heißt: Die Board-Datei bleibt,
+ * wie sie ist (software/local.mjs, boardValues).
+ */
+export const SUPER_BOARD = {
+  laufart: { schluessel: "worker_backend", standard: "workflow" },
+  volumenGrenze: { schluessel: "usage_pause_pct", standard: 95 },
+  gegenpruefung: { schluessel: "truth_gate", standard: "non-trivial" },
+  pruefSchwelle: { schluessel: "truth_threshold", standard: 70 },
+};
+
 /** Die Fassung der Einstellungsdatei. 2: Der frühere Weg „direkt“ heißt „einfach“, „allgemein“ heißt „erweitert“. 3: Die oberste Ebene ist das Zugangs-Profil (settings.mjs zieht ältere Dateien nach). */
 export const SETTINGS_VERSION = 3;
 
@@ -33,6 +44,7 @@ export const emptyLevel = () => ({
   kartenInRootwork: null,
   ...Object.fromEntries(RELEASE_SWITCHES.map((name) => [name, null])),
   modelRouter: null,
+  ...Object.fromEntries(Object.keys(SUPER_BOARD).map((name) => [name, null])),
   agenten: Object.fromEntries(TYPES.map((type) => [type, { modell: null, aufwand: null, ...(type === "bauer" ? { leicht: null, schwer: null } : {}) }])),
 });
 
@@ -49,6 +61,8 @@ export const defaults = () => ({
     ...Object.fromEntries(RELEASE_SWITCHES.map((name) => [name, false])),
     // Ohne Wahl gilt der Wert des Arbeitswegs (lib/settings.mjs, routerOn).
     modelRouter: null,
+    // Ohne Wahl gilt die Board-Datei des Projekts, sonst der Wert von super-board.
+    ...Object.fromEntries(Object.keys(SUPER_BOARD).map((name) => [name, null])),
     agenten: {
       orchestrator: { modell: "claude-opus", aufwand: "medium" },
       planer: { modell: "claude-opus", aufwand: "medium" },
@@ -120,6 +134,10 @@ export const LEVEL_FIELDS = {
   datenbankNetz: { art: "jaNein", person: true, text: "Datenbank im Netz ändern. An heißt ohne Rückfrage, aus heißt nur mit deinem Ja." },
   geldZugaenge: { art: "jaNein", person: true, text: "Kaufen. An heißt ohne Rückfrage, aus heißt nur mit deinem Ja." },
   modelRouter: { art: "jaNein", person: true, text: "Model Router: An bestimmt die Schwere der Karte das Modell des Bauers, aus gilt sein eingestelltes Modell; der Aufwand kommt immer aus der Einstellung. Ohne eigene Wahl ist er auf dem erweiterten und dem Software-Weg an, sonst aus." },
+  laufart: { werte: ["workflow", "claude-p"], person: true, text: "Laufart von super-board: workflow arbeitet in der offenen Sitzung, claude-p startet stattdessen eigene Läufe von Claude ohne sie, und dort gelten die Modelle je Rolle nicht. Ohne eigene Wahl gilt die Board-Datei, sonst workflow." },
+  volumenGrenze: { art: "zahl", min: 1, max: 100, person: true, text: "Ab wie viel Prozent des Volumens (5 Stunden oder Woche) super-board keine neue Welle startet. Wirkt nur bei der Laufart workflow und nur, wenn die Statuszeile den Verbrauch mitschreibt. Ohne eigene Wahl gilt die Board-Datei, sonst 95." },
+  gegenpruefung: { werte: ["off", "non-trivial", "always"], person: true, text: "Wann der Prüfer von super-board zwei Gegenprüfer dazuholt: off nie, non-trivial ab 10 geänderten Zeilen oder bei Sicherheit, Datenbank, Geld und Anmeldung, always bei jeder Karte. Ohne eigene Wahl gilt die Board-Datei, sonst non-trivial." },
+  pruefSchwelle: { art: "zahl", min: 0, max: 100, person: true, text: "Wie sicher die Gegenprüfer mindestens sein müssen (0 bis 100), darunter geht die Karte nach Blocked. Ohne eigene Wahl gilt die Board-Datei, sonst 70." },
   "agenten.<typ>.modell": { art: "modell", text: "Das Modell dieses Agententyps." },
   "agenten.<typ>.aufwand": { werte: EFFORTS, text: "Der Aufwand dieses Agententyps." },
   "agenten.bauer.leicht": { art: "modell", text: "Das Modell des Bauers für leichte Karten." },
@@ -149,7 +167,7 @@ export const HARNESS_FIELDS = {
   "board.agentenkonto": { art: "text", text: "Das GitHub-Konto, das super-board auf diesem Rechner an seine Karten einträgt; es darf nicht dein eigenes sein. Auf einem Firmenrechner, auf dem nur der Agent arbeitet, ist es das Konto, mit dem der Agent dort angemeldet ist. Leer heißt: das Konto aus der Board-Datei des Projekts." },
   "board.zustaendige": { art: "texte", text: "Wer an neue Karten als Zuständiger kommt; leer heißt: wer die Karte anlegt." },
   "board.gleichzeitig": { art: "zahl", min: 1, max: 20, text: "Wie viele Karten auf dem erweiterten Weg und dem Software-Weg höchstens gleichzeitig laufen." },
-  "board.runden": { art: "zahl", min: 1, max: 20, text: "Nach wie vielen Runden mit Befund du gefragt wirst." },
+  "board.runden": { art: "zahl", min: 1, max: 20, text: "Nach wie vielen Runden mit Befund du gefragt wirst. super-board bekommt dieselbe Zahl: So oft darf dort derselbe Fehler an einer Karte nacheinander auftreten." },
   "board.titelMax": { art: "zahl", min: 20, max: 200, text: "Die Länge eines Kartentitels." },
   "board.listeMax": { art: "zahl", min: 10, max: 2000, text: "Wie viele Karten einer Spalte höchstens gelesen werden; bleibt etwas ungelesen, sagt der Harness es." },
   "board.notizen": { art: "zahl", min: 1, max: 20, text: "Wie viele der neuesten Notizen einer Karte eine Sitzung in der Antwort bekommt, wenn sie die Karte beginnt." },

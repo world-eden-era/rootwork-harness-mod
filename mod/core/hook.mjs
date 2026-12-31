@@ -44,6 +44,7 @@ export const HANDLERS = {
     { file: "models/workflow.mjs", tools: /^Workflow$/u, beside: true, raw: true },
     { file: "profiles/pre-tool.mjs", tools: /^PowerShell$/u, beside: true, raw: true },
     { file: "sessions/pre-tool.mjs", tools: /^(Bash|PowerShell)$/u, beside: true, raw: true },
+    { file: "software/pre-tool.mjs", tools: /^(Bash|PowerShell)$/u, beside: true, raw: true },
     { file: "rules/pre-tool.mjs", tools: /^(Agent|Task)$/u, raw: true },
     { file: "rules/agent-role.mjs" },
   ],

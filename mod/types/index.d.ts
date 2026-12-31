@@ -118,6 +118,11 @@ export type Ebenenwerte = {
   geldZugaenge: boolean | null
   /** Model Router; null: je Arbeitsweg mitgeliefert. */
   modelRouter: boolean | null
+  /** Die Werte für super-board; null: es gilt seine Board-Datei, sonst sein eigener Wert. */
+  laufart: 'workflow' | 'claude-p' | null
+  volumenGrenze: number | null
+  gegenpruefung: 'off' | 'non-trivial' | 'always' | null
+  pruefSchwelle: number | null
   agenten: Record<Agententyp, AgentenWahl>
 }
 

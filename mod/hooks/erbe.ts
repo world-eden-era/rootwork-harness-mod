@@ -25,6 +25,10 @@ export const leereEbene = (): Ebenenwerte => ({
   datenbankNetz: null,
   geldZugaenge: null,
   modelRouter: null,
+  laufart: null,
+  volumenGrenze: null,
+  gegenpruefung: null,
+  pruefSchwelle: null,
   agenten: Object.fromEntries(['orchestrator', 'planer', 'bauer', 'pruefer', 'tester'].map(t => [t, { modell: null, aufwand: null } as AgentenWahl])) as Ebenenwerte['agenten'],
 })
 
@@ -110,6 +114,12 @@ export function vonOben<T>(lokal: Lokal, ziel: Ziel, lies: (e: Ebenenwerte) => T
 
 /** Der mitgelieferte Wert des Model Routers für einen Arbeitsweg: an auf den Wegen von super-board (core/lib/settings.mjs, `routerOn`). */
 export const routerMitgeliefert = (weg: Weg | null): boolean => weg === 'erweitert' || weg === 'software'
+
+/** Womit super-board ohne eigene Wahl rechnet (core/lib/defaults.mjs, `SUPER_BOARD`). */
+export const SUPER_BOARD = { laufart: 'workflow', volumenGrenze: 95, gegenpruefung: 'non-trivial', pruefSchwelle: 70 } as const
+
+/** Die Werte, die die Zahlen für super-board annehmen (core/lib/defaults.mjs, `LEVEL_FIELDS`). */
+export const SUPER_BOARD_BEREICH = { volumenGrenze: { von: 1, bis: 100 }, pruefSchwelle: { von: 0, bis: 100 } } as const
 
 /** Modell und Aufwand eines Agententyps, je Feld einzeln geerbt. Eine Schwere gibt es nur beim Bauer: Sein Modell dafür geht vor, sonst gilt sein gewöhnliches. */
 export function geltendAgent(lokal: Lokal, ziel: Ziel, typ: Agententyp, schwere: Schwere | null = null): { modell: Geltend<string>; aufwand: Geltend<Aufwand> } {

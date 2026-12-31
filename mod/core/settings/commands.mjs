@@ -1,5 +1,5 @@
 // Bereich „einstellung“: zeigen, setzen, erklären. Dieselben Befehle benutzen das Fenster, eine Sitzung und ein Mensch im Terminal.
-import { AGENT_NAMES, BOARD_WAYS, HARNESS_FIELDS, LEVEL_FIELDS, WAY_NAMES } from "../lib/defaults.mjs";
+import { AGENT_NAMES, BOARD_WAYS, HARNESS_FIELDS, LEVEL_FIELDS, SUPER_BOARD, WAY_NAMES } from "../lib/defaults.mjs";
 import { done, HarnessError } from "../lib/result.mjs";
 import { terminalCommand } from "../lib/root.mjs";
 import { effective, fieldOf, placeWords, setField, value } from "../lib/settings.mjs";
@@ -26,7 +26,8 @@ export function targetOf(ctx, args) {
  * es länger dauert als seine Frist fürs Speichern. Gilt der Weg für ein Profil, steht da, in welchen Projekten es noch fehlt: Alle auf einmal einzurichten dauerte zu lange.
  */
 async function prepare(ctx, settings, { feld, ebene, id }, weg) {
-  if (["board.agentenkonto", "board.gleichzeitig"].includes(feld)) return (await import("../software/commands.mjs")).refreshAll({ ...ctx, settings });
+  // Was super-board liest, bevor der Harness den Start eines Laufs sieht, steht gleich nach der Wahl in der Kopie dieses Rechners; was nur für eine Sitzung gilt, kommt erst beim Start dazu.
+  if (["board.agentenkonto", "board.gleichzeitig", "board.runden"].includes(feld) || (SUPER_BOARD[feld] && ebene !== "sitzung")) return (await import("../software/commands.mjs")).refreshAll({ ...ctx, settings });
   if (feld !== "arbeitsweg" || !BOARD_WAYS.includes(weg)) return "";
   if (ebene === "profil") {
     const lack = (await import("../software/config.mjs")).lacking(ctx.harness, settings);
@@ -37,8 +38,12 @@ async function prepare(ctx, settings, { feld, ebene, id }, weg) {
 }
 export const inWords = (wert) => (wert === null || wert === undefined ? "leer" : Array.isArray(wert) ? wert.map((entry) => (typeof entry === "string" ? entry : entry.name ?? JSON.stringify(entry))).join(", ") || "leer" : typeof wert === "boolean" ? (wert ? "an" : "aus") : typeof wert === "object" ? JSON.stringify(wert) : String(wert));
 
-/** Der Wert eines Feldes in Worten; beim Model Router heißt „leer“, dass der Arbeitsweg entscheidet. */
-const wordsFor = (feld, wert) => (feld === "modelRouter" && wert === null ? "nicht gewählt, also an auf dem erweiterten und dem Software-Weg und sonst aus" : inWords(wert));
+/** Der Wert eines Feldes in Worten; beim Model Router heißt „leer“, dass der Arbeitsweg entscheidet, bei einem Wert für super-board, dass seine Board-Datei gilt. */
+const wordsFor = (feld, wert) => {
+  if (wert !== null) return inWords(wert);
+  if (feld === "modelRouter") return "nicht gewählt, also an auf dem erweiterten und dem Software-Weg und sonst aus";
+  return SUPER_BOARD[feld] ? `nicht gewählt, also wie in der Board-Datei, sonst ${SUPER_BOARD[feld].standard}` : inWords(wert);
+};
 
 /** Alle Einstellungen, die es je Ebene gibt, mit dem Wert, der für dieses Ziel gilt, und der Ebene, von der er kommt. */
 export function levelRows(settings, target) {
