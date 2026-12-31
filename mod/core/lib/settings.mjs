@@ -45,12 +45,20 @@ function splitRelease(own) {
   return { ...own, sperren, harness: filled(own.harness), ...(Array.isArray(own.profile) ? { profile: own.profile.map((profile) => ({ ...profile, werte: filled(profile.werte) })) } : {}) };
 }
 
+// „live.stillMinuten“ heißt „stillMinuten“ und steht auf jeder Ebene. Der gespeicherte Wert galt für alle: Er kommt ohne Profil und an jedem vorhandenen Profil an.
+function moveQuiet(own) {
+  const { stillMinuten, ...live } = own.live ?? {};
+  if (stillMinuten === undefined) return own;
+  const filled = (values) => ({ stillMinuten, ...values });
+  return { ...own, live, harness: filled(own.harness), ...(Array.isArray(own.profile) ? { profile: own.profile.map((profile) => ({ ...profile, werte: filled(profile.werte) })) } : {}) };
+}
+
 /** Zieht eine ältere Datei auf den heutigen Stand nach; eine heutige bleibt, wie sie ist. */
 export function migrate(input) {
   const from = input.version ?? 1;
   const own = from >= SETTINGS_VERSION ? input : { ...inherit(from < 2 ? renameWays(input) : input), version: SETTINGS_VERSION };
   // Erst nach dem Nachziehen: Stünden die Schalter schon vorher an einem Profil, hätte es eigene Werte und übernähme die übrigen nicht mehr.
-  return splitRelease(own);
+  return moveQuiet(splitRelease(own));
 }
 
 /** Was in der Datei steht (ohne Vorgaben), auf die heutige Fassung nachgezogen; {} wenn es sie nicht gibt. */

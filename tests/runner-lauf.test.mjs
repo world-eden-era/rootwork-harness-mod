@@ -253,7 +253,7 @@ test("Mit einem falschen oder fehlenden Konto startet nichts", async (t) => {
 test("Stimmt am Projekt oder am Harness etwas nicht, startet nichts und der Grund steht da", async (t) => {
   // Die Board-Datei sagt claude-p; es gilt aber allein die Einstellung.
   await t.test("Laufart mit Sitzung", async (t2) => { await refused(ready(t2, { settings: { ...READY, projekte: { shop: { zweigeHochladen: true } } } }), "LAUFART", /--feld laufart --wert claude-p --projekt shop/u); });
-  await t.test("Zweige hochladen nicht erlaubt", async (t2) => { await refused(ready(t2, { settings: { ...READY, projekte: { shop: { laufart: "claude-p" } } } }), "HOCHLADEN", /zweigeHochladen/u); });
+  await t.test("Zweige hochladen nicht erlaubt", async (t2) => { await refused(ready(t2, { settings: { ...READY, projekte: { shop: { laufart: "claude-p", zweigeHochladen: false } } } }), "HOCHLADEN", /zweigeHochladen/u); });
   await t.test("kein Agentenkonto", async (t2) => { await refused(ready(t2, { settings: { ...READY, board: {} } }), "NICHT_BEREIT", /board\.agentenkonto/u); });
   await t.test("das Profil eines Menschen gilt", async (t2) => {
     await refused(ready(t2, { settings: { ...READY, profile: [{ id: "person", name: "Person", dienste: { github: { konto: "person" } } }], harness: { profil: "person" } } }), "NICHT_BEREIT", /„Person“/u);

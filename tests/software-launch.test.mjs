@@ -194,7 +194,7 @@ test("Eine nach Ready zurückgegebene Karte belegt keinen Platz mehr, auch wenn 
   assert.equal((await s.go(cards(2))).block, undefined);
 });
 
-test("Ein Agent, der seit „live.stillMinuten“ nichts mehr geschrieben hat, belegt keinen Platz", async (t) => {
+test("Ein Agent, der seit „stillMinuten“ nichts mehr geschrieben hat, belegt keinen Platz", async (t) => {
   const s = await ready(t, limit(1));
   const transcript = path.join(s.h.base, "protokoll", "s-9.jsonl");
   const log = path.join(transcript.replace(/\.jsonl$/u, ""), "subagents", "agent-a-1.jsonl");
@@ -434,7 +434,7 @@ test("Karten ohne Code: keine Code-Kopie und kein Pull Request; Karten mit Code 
 });
 
 test("Eine Karte auf dem Software-Weg startet nicht, solange ihr Zweig nicht hochgeladen werden darf; sonst läge sie danach in Blocked", async (t) => {
-  const s = await ready(t);
+  const s = await ready(t, { settings: { projekte: { demo: { zweigeHochladen: false } } } });
   s.github.issues.get(2).labels = ["weg:software"];
   const { block } = await s.go(cards(1, 2));
   assert.match(block, /^Angehalten: Karte 2 läuft auf dem Software-Weg, und dort lädt jede Karte ihren eigenen Zweig hoch \(nie main\)/u);

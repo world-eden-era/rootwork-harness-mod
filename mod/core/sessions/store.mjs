@@ -8,7 +8,7 @@ import { defaults, ROLE_NAMES, TYPES } from "../lib/defaults.mjs";
 import { readJson, writeJson } from "../lib/files.mjs";
 import { withLock } from "../lib/lock.mjs";
 import { PLUGIN_NAME, runtimeDir } from "../lib/root.mjs";
-import { readSettings } from "../lib/settings.mjs";
+import { effective, readSettings } from "../lib/settings.mjs";
 import { processGone, replaced, stillThere } from "./process.mjs";
 
 const folder = (harness) => path.join(runtimeDir(harness), "sessions");
@@ -31,7 +31,16 @@ export function update(harness, id, change, { selbst = true } = {}) {
 
 /** So lange nach der letzten Meldung wird nachgesehen, ob ihre Prozessnummer inzwischen ein anderes Programm hat; öfter nicht, die Abfrage dauert unter Windows eine halbe Sekunde. */
 const LOOK_AGAIN_MS = 3 * 60000;
-const quietAfter = (harness) => { let minutes = defaults().live.stillMinuten; try { minutes = readSettings(harness).live.stillMinuten; } catch { /* kaputte Einstellungen melden sich dort, wo sie gebraucht werden */ } return minutes * 60000; };
+/** Merkt sich für den Reiter „Live“, für wann die App die Uhr gestellt hat: Sie hält den Abstand zwischen 60 und 3600 Sekunden; `stop` beendet den Loop. */
+export function setWake(harness, id, { delaySeconds, stop }) {
+  return update(harness, id, (record) => {
+    if (stop) delete record.weckruf;
+    else record.weckruf = Date.now() + Math.min(3600, Math.max(60, Number(delaySeconds) || 0)) * 1000;
+  });
+}
+
+/** Nach wie vielen Millisekunden ohne Meldung die Sitzung als still gilt: „stillMinuten“, wie es für sie und ihr Projekt gilt. */
+export const quietLimit = (settings, record) => effective(settings, { sitzung: record.id, projekt: record.projekt }, "stillMinuten").wert * 60000;
 
 /** Alles, was sich der Harness über Sitzungen gemerkt hat, ohne nachzusehen, ob sie noch laufen. */
 export function remembered(harness) {
@@ -45,14 +54,15 @@ export const halted = (harness, record) => Boolean(record?.angehalten || (record
 
 /**
  * Alle Sitzungen dieses Harness, oder nur die, die `wanted` nennt. Eine abgestürzte meldet ihr Ende nie selbst: Gibt es ihren Prozess nicht mehr, steht hier als ihr Ende die letzte Meldung. Hat sie sich
- * länger als `live.stillMinuten` nicht gemeldet, zählt sie nur noch als laufend, wenn ihr Prozess nachweislich noch da ist. Meldet sie sich doch wieder, läuft sie weiter.
+ * länger als `stillMinuten` nicht gemeldet, zählt sie nur noch als laufend, wenn ihr Prozess nachweislich noch da ist. Meldet sie sich doch wieder, läuft sie weiter.
  */
 export function all(harness, wanted = () => true) {
   const everyone = remembered(harness);
   const records = everyone.filter(wanted);
-  const since = Date.now() - quietAfter(harness);
+  let settings;
+  try { settings = readSettings(harness); } catch { settings = defaults(); /* kaputte Einstellungen melden sich dort, wo sie gebraucht werden */ }
   const open = records.filter((record) => !record.ende && !processGone(record.prozess));
-  const quiet = open.filter((record) => (record.benutzt ?? 0) < since);
+  const quiet = open.filter((record) => (record.benutzt ?? 0) < Date.now() - quietLimit(settings, record));
   const there = stillThere(quiet, everyone);
   const others = replaced(open.filter((record) => !quiet.includes(record) && (record.benutzt ?? 0) < Date.now() - LOOK_AGAIN_MS));
   return records.map((record) => (record.ende || (open.includes(record) && !others.includes(record) && (!quiet.includes(record) || there.includes(record))) ? record : { ...record, ende: record.benutzt || 1 }));

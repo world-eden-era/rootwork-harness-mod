@@ -80,6 +80,7 @@ test("sind alle vier an, hängt der Zweig einer Karte weiter nur an „Zweige ho
   const s = setup(t);
   const dir = project(s, "projekt");
   for (const name of RELEASE_SWITCHES) await setField(s.harness, { ebene: "profil", feld: name, wert: "an" });
+  await setField(s.harness, { ebene: "profil", feld: "zweigeHochladen", wert: "aus" });
   git(dir, "checkout", "-q", "-b", "loop/issue-3");
   assert.equal(await held(s, dir, "git push -u origin loop/issue-3"), true);
   assert.equal(await held(s, dir, "git push origin HEAD:main"), false);

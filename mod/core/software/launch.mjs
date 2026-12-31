@@ -35,7 +35,7 @@ function room(ctx, { repo, cards }, free) {
   const why = byMemory < byNumber
     ? `Frei sind ${de(free)} GB Arbeitsspeicher, je Karte rechnet der Harness mit ${de(perCard)} GB, und ${de(floor)} GB sollen frei bleiben.`
     : `Mehr als ${gleichzeitig} Karten gleichzeitig sind nicht erlaubt (Einstellung „board.gleichzeitig“)${others.length ? `, und ${others.length === 1 ? "eine läuft" : `${others.length} laufen`} schon (${others.sort().join(", ")})` : ""}.`;
-  return `Dieser Lauf hat ${cards.length === 1 ? "eine Karte" : `${cards.length} Karten`}. ${why} ${fits ? `Starte jetzt nur ${names(cards.slice(0, fits))}, den Rest danach.` : `Warte, bis eine Karte fertig ist, und versuch es dann noch einmal.${others.length ? ` Ein abgebrochener Lauf zählt höchstens ${ctx.settings.live.stillMinuten} Minuten mit.` : ""}`}`;
+  return `Dieser Lauf hat ${cards.length === 1 ? "eine Karte" : `${cards.length} Karten`}. ${why} ${fits ? `Starte jetzt nur ${names(cards.slice(0, fits))}, den Rest danach.` : `Warte, bis eine Karte fertig ist, und versuch es dann noch einmal.${others.length ? ` Ein abgebrochener Lauf zählt höchstens ${effective(ctx.settings, { sitzung: ctx.session }, "stillMinuten").wert} Minuten mit.` : ""}`}`;
 }
 
 /** Was gegen eine einzelne Karte spricht, oder null. */

@@ -57,7 +57,7 @@ Lässt sich der Stand nicht lesen, steht unten der Grund und oben der Knopf „N
 | „Weitere Projekte“ mit ihrer Zahl und der ihrer Karten: eine Karte für alle anderen, nach Namen, zugeklappt; auch darin beginnt jedes Projekt zugeklappt. Hat die Sitzung kein Projekt, heißt sie „Projekte“ und beginnt aufgeklappt | `fenster karten` | klappt sie auf oder zu; gilt, bis die Sitzung endet |
 | Karten in Arbeit eines aufgeklappten Projekts, nach Spalte: Nummer, Titel, wer arbeitet, Weg, Plan als Kästchen, Zahl der Kommentare | `fenster karten` | nichts |
 | Lässt sich eine Karte oder ein ganzes Projekt nicht lesen: oben der Grund, und stehen bleibt, was vorher da war; ist vom Projekt der Sitzung keine Karte da, steht „nicht gelesen“ an seinem Kopf | `meldungen` und `unlesbar` aus `fenster karten` | nichts |
-| „keine Meldung seit …“ | `zuletzt` der Karte älter als `live.stillMinuten` | nichts |
+| „keine Meldung seit …“ | `zuletzt` der Karte älter als `stillMinuten` | nichts |
 | „weitere zeigen“, je Projekt ab mehr als `live.hoechstens` Karten, ebenso bei mehr Projekten | `fenster karten` | zeigt mehr |
 | Suche, ab insgesamt mehr als `live.hoechstens` Karten; klappt jedes Projekt mit Treffern auf | `fenster karten` | sucht über alle Projekte |
 | „In Rootwork öffnen“ oder „In Roadmap öffnen“ (nie beide) | nach Rootwork, wenn das geltende Profil des Projekts den Zugang Rootwork mit Adresse hat und sein Board dort angebunden ist (`kartenInRootwork`) | Abschnitt 9 |
@@ -76,7 +76,7 @@ Jede Wahl läuft als `einstellung setzen --feld <Feld> --wert <Wert> --ebene <ha
 
 - Solange das Projekt kein Board hat, steht im Abschnitt „Board“ der Knopf „Board einrichten“: `karte board --projekt <Projekt>`. Ein Repo legt der Harness nie an; fehlt es, sagt das der Befehl.
 - Wird für ein Projekt oder eine Sitzung der erweiterte Weg oder der Software-Weg gewählt, läuft danach `software einrichten --projekt <Projekt>`.
-- Auf dem Software-Weg steht bei „Zweig je Karte hochladen“, ob beim Hochladen von selbst Prüfläufe auf GitHub starten (`fenster zweige`, aus `software stand`).
+- Auf dem Software-Weg steht bei „Zweige von selbst hochladen“, ob beim Hochladen von selbst Prüfläufe auf GitHub starten (`fenster zweige`, aus `software stand`).
 - Ist noch kein Projekt eingetragen, steht hier „Projekt eintragen“: `projekt eintragen --projekt <Name> [--ordner <Pfad>]`.
 
 ## 6. Reiter „Profile“

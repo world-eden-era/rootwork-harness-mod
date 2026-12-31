@@ -41,6 +41,8 @@ export const emptyLevel = () => ({
   rueckmeldung: null,
   subagenten: null,
   uhrMinuten: null,
+  stillMinuten: null,
+  anstoesse: null,
   autoModus: null,
   fragenSelbst: null,
   archivierenSelbst: null,
@@ -57,7 +59,7 @@ export const defaults = () => ({
     // Ohne Wahl folgt es dem Auto-Modus (lib/settings.mjs, FOLGT_AUTO).
     ready: null,
     readyAus: ["Backlog", "Ready", "Blocked"],
-    zweigeHochladen: false,
+    zweigeHochladen: true,
     kartenInRootwork: false,
     ...Object.fromEntries(RELEASE_SWITCHES.map((name) => [name, false])),
     // Ohne Wahl gilt der Wert des Arbeitswegs (lib/settings.mjs, routerOn).
@@ -70,6 +72,8 @@ export const defaults = () => ({
     fragenSelbst: null,
     archivierenSelbst: null,
     uhrMinuten: 15,
+    stillMinuten: 30,
+    anstoesse: 3,
     // Die Werte, mit denen super-board rechnet (SUPER_BOARD).
     laufart: "workflow",
     volumenGrenze: 95,
@@ -96,7 +100,7 @@ export const defaults = () => ({
   anmeldungWarnTage: 30,
   zugaengeUebersicht: true,
   board: { zustaendige: [], agentenkonto: "", gleichzeitig: 3, runden: 3, titelMax: 70, listeMax: 200, notizen: 5, statuskommentar: true, gewaehlt: {}, spalten: {}, felder: {} },
-  live: { taktSekunden: 60, spalten: ["Building", "QA", "Review"], stillMinuten: 30, hoechstens: 12 },
+  live: { taktSekunden: 60, spalten: ["Building", "QA", "Review"], hoechstens: 12 },
   speicher: {
     sitzungGb: 1,
     befehle: [
@@ -139,7 +143,7 @@ export const LEVEL_FIELDS = {
   profil: { art: "profil", text: "Das Zugangs-Profil: welches Konto je Dienst gilt." },
   ready: { werte: READY, person: true, text: "Wer Karten nach Ready zieht: weg (auf dem einfachen Weg gibt dein Auftrag im Chat frei, auf dem erweiterten und dem Software-Weg ziehst nur du), herkunft (Agenten nur Karten mit deinem Wortlaut), jeder (jeder Agent) oder person (nur du). Ohne eigene Wahl gilt weg, mit Auto-Modus jeder." },
   readyAus: { art: "liste", werte: COLUMNS, person: true, text: "Aus welchen Spalten eine Karte nach Ready darf." },
-  zweigeHochladen: { art: "jaNein", person: true, text: "Ob super-board im Software-Weg je Karte ihren eigenen Zweig auf GitHub hochladen darf (nie main). Ohne dieses Ja beginnt /super-board run dort keine Karte, auch keine einzelne; bis fünf Karten baut /implement-spec auf einem gemeinsamen Zweig." },
+  zweigeHochladen: { art: "jaNein", person: true, text: "Ob die Zweige einer Karte und eines Auftrags von selbst auf GitHub gehen (nie main); mitgeliefert an. Aus braucht jedes Hochladen dein Ja, und auf dem Software-Weg beginnt /super-board run keine Karte, auch keine einzelne; bis fünf Karten baut /implement-spec auf einem gemeinsamen Zweig." },
   kartenInRootwork: { art: "jaNein", text: "Ob das Board dieses Projekts in Rootwork angebunden ist. Nur dann öffnen Karten dort; sonst öffnen sie in der Roadmap auf diesem Rechner, denn Rootwork sagt zu einer Karte ohne angebundenes Board nur, dass es sie nicht gibt." },
   nachMain: { art: "jaNein", person: true, text: "Hauptzweig: auf main hochladen oder dort zusammenführen. An heißt ohne Rückfrage, aus heißt nur mit deinem Ja." },
   liveStellen: { art: "jaNein", person: true, text: "Live stellen: eine Seite live stellen, ein Paket oder ein Release veröffentlichen. An heißt ohne Rückfrage, aus heißt nur mit deinem Ja." },
@@ -154,6 +158,8 @@ export const LEVEL_FIELDS = {
   fragenSelbst: { art: "jaNein", person: true, text: "Fragen selbst beantworten: An beantwortet der Orchestrator Fragen aus Blocked und schreibt jede Antwort an die Karte. Aus legt er sie dir vor. Ohne eigene Wahl folgt es dem Auto-Modus." },
   archivierenSelbst: { art: "jaNein", person: true, text: "Fertige Sitzungen ohne Rückfrage archivieren. Ohne eigene Wahl folgt es dem Auto-Modus." },
   uhrMinuten: { art: "zahl", min: 1, max: 60, person: true, text: "Uhr des Orchestrators: alle wie viele Minuten er nach seinen Sitzungen und den Karten sieht." },
+  stillMinuten: { art: "zahl", min: 1, max: 1440, person: true, text: "Minuten ohne Fortschritt: Nach so vielen stößt der Orchestrator eine Sitzung an. Ab da steht in der Live-Anzeige, dass sie sich nicht gemeldet hat, und so lange zählen die Karten eines Laufs von super-board höchstens mit." },
+  anstoesse: { art: "zahl", min: 1, max: 20, person: true, text: "Anstöße: So oft stößt der Orchestrator eine Sitzung ohne Fortschritt an, dann hält er sie an und legt sie dir vor." },
   laufart: { werte: ["workflow", "claude-p"], person: true, text: "Laufart von super-board: workflow arbeitet in der offenen Sitzung, claude-p startet stattdessen eigene Läufe von Claude ohne sie, und dort gelten die Modelle je Rolle nicht." },
   volumenGrenze: { art: "zahl", min: 1, max: 100, person: true, text: "Ab wie viel Prozent des Volumens (5 Stunden oder Woche) super-board keine neue Welle startet. Wirkt nur bei der Laufart workflow und nur, wenn die Statuszeile den Verbrauch mitschreibt." },
   gegenpruefung: { werte: ["off", "non-trivial", "always"], person: true, text: "Wann der Prüfer von super-board zwei Gegenprüfer dazuholt: off nie, non-trivial ab 10 geänderten Zeilen oder bei Sicherheit, Datenbank, Geld und Anmeldung, always bei jeder Karte." },
@@ -197,7 +203,6 @@ export const HARNESS_FIELDS = {
   "board.felder": { art: "zuordnung", text: "Eigene Namen der Felder auf dem Board; leer heißt wie auf dem Board." },
   "live.taktSekunden": { art: "zahl", min: 15, max: 3600, text: "Wie oft die Live-Anzeige die Karten neu liest, solange das Fenster offen ist." },
   "live.spalten": { art: "liste", werte: COLUMNS, text: "Welche Spalten in der Live-Anzeige als in Arbeit gelten." },
-  "live.stillMinuten": { art: "zahl", min: 1, max: 1440, text: "Ab wann statt „läuft“ steht, dass eine Sitzung sich nicht mehr gemeldet hat. So lange zählen auch die Karten eines gestarteten Laufs von super-board höchstens mit." },
   "live.hoechstens": { art: "zahl", min: 1, max: 200, text: "Wie viele Karten die Live-Anzeige je Projekt auf einmal zeigt; die übrigen kommen auf Knopfdruck." },
   "speicher.befehle": { art: "daten", person: true, text: "Große Prozesse, vor deren Start der freie Arbeitsspeicher geprüft wird, mit ihrem Bedarf in GB („modell“ heißt: die Größe des Modells); eine leere Liste schaltet die Prüfung ab." },
   "speicher.sitzungGb": { art: "zahl", min: 0, max: 16, text: "So viel Arbeitsspeicher rechnet der Harness für jede Sitzung, die er selbst im Hintergrund startet." },

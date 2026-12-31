@@ -61,10 +61,12 @@ export const PARTS = {
     const store = await load("sessions", "store.mjs");
     const kind = await load("sessions", "kind.mjs");
     const { describe } = await load("window", "names.mjs");
+    const { clockOf } = await load("sessions", "clock.mjs");
     const record = ctx.session ? store.read(ctx.harness, ctx.session) ?? { id: ctx.session } : null;
     return {
       alle: (await sessions.list(ctx)).map((row) => ({ ...row, ...describe(store.read(ctx.harness, row.id)) })), eigene: await ownCard(ctx, sessions), karten: await workedCards(ctx, record), hinweis: record?.kartenSatz ?? null,
       anhalten: record && !record.orchestrator ? { an: Boolean(record.angehalten) } : null,
+      uhr: record ? clockOf(ctx, record) : null,
       rolle: record ? sessions.roleOf(ctx, record) : null, start: { fragen: Boolean(record) && kind.asks(ctx, record), ...kind.kindOf(ctx), projekte: kind.recentProjects(ctx) },
     };
   }],
@@ -123,6 +125,8 @@ export async function local(ctx, parts = PARTS) {
     karte: own?.karte ? { nummer: own.karte.nummer, titel: own.karte.titel, projekt: own.projekt ?? ctx.project, weg: own.weg ?? null, adresse: own.adresse ?? null } : null,
     // „Alles anhalten“ steht beim Orchestrator, nicht in einer Sitzung, die selbst beauftragt wurde.
     anhalten: got.sitzungen?.anhalten ?? null,
+    // Beim Orchestrator: für wann der nächste Weckruf gestellt ist; null in weckruf: keiner.
+    uhr: got.sitzungen?.uhr ?? null,
     start: got.sitzungen?.start ?? { fragen: false, art: null, projekt: null, projekte: [] },
     kartenDerSitzung: got.sitzungen?.karten ?? [],
     // Hat die Sitzung etwas ohne Karte geändert oder fehlt an ihrer Karte etwas, steht hier der Satz dazu für den Menschen.

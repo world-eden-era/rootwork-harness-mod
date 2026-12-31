@@ -41,6 +41,23 @@ test('Live: die Karten in Arbeit kurz plus öffnen, je Projekt ein Block, darin 
   await ui.unmount()
 })
 
+// Ein Zeitpunkt weit in der Zukunft, in der Ortszeit des Rechners geschrieben wie im Fenster.
+const WECKRUF = new Date(Date.UTC(2099, 0, 1, 12, 5))
+const UHREN = [
+  ['gestellt', { weckruf: WECKRUF.getTime() }, W.live.uhr(`${String(WECKRUF.getHours()).padStart(2, '0')}:${String(WECKRUF.getMinutes()).padStart(2, '0')}`)],
+  ['nicht gestellt', { weckruf: null }, W.live.uhr(null)],
+  ['keine Uhr', null, null],
+] as const
+for (const [lage, uhr, satz] of UHREN) {
+  test(`Live: beim Orchestrator steht, für wann der nächste Weckruf gestellt ist (${lage})`, async ($, on) => {
+    const w = await starte($, on, { lokal: { ...kopie(LOKAL), uhr } })
+    const ui = await oeffne($, w)
+    if (satz === null) expect(await text(ui)).not.toContain('Uhr: ')
+    else expect(await text(ui)).toContain(satz)
+    await ui.unmount()
+  })
+}
+
 test('Live: jedes Projekt lässt sich auf- und zuklappen; das der Sitzung beginnt offen, die anderen zu, und die Wahl übersteht das Nachladen', async ($, on) => {
   const w = await starte($, on)
   for (const surface of ['desktop', 'terminal'] as const) {

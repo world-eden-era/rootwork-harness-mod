@@ -281,7 +281,7 @@ test("Die geteilte Roadmap ersetzt nur, wer dazu ein Ja hat; andere Seiten auf c
 });
 
 test("„Zweige hochladen“ wirkt: ohne die Erlaubnis geht der Zweig einer Karte nur mit einem Ja hoch", async (t) => {
-  const s = setup(t);
+  const s = setup(t, { settings: { harness: { zweigeHochladen: false } } });
   const dir = withRepo(s, "projekt", URL, "loop/issue-3");
   const push = s.call("git push -u origin loop/issue-3");
   assert.match((await handle(push, { ...s.ctx, cwd: dir })).block, /weil „Zweige hochladen“ aus ist/u);

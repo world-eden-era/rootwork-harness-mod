@@ -11,7 +11,7 @@ const GUARDS = { PreToolUse: [{ file: "guards/github-delete.mjs", outward: true 
 
 /** Ein Projekt auf main mit einer Adresse bei GitHub und die Frage an den Hook: Darf dieser Aufruf nach diesen Nachrichten laufen? */
 function project(t) {
-  const s = setup(t);
+  const s = setup(t, { settings: { harness: { zweigeHochladen: false } } });
   const dir = makeRepo(path.join(s.harness, "user-projects", "produkt"));
   git(dir, "remote", "add", "origin", "https://github.com/example/produkt.git");
   const ask = async (entries, call) => {

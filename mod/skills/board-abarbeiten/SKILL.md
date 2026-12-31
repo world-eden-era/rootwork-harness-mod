@@ -27,10 +27,20 @@ Wie die Karten laufen, sagt `harness einstellung zeigen --feld subagenten`.
 
 **An:** Starte `/super-board run`, wie unten beschrieben.
 
+## Auftragszweig
+
+- Jeder Auftrag hat einen eigenen Zweig: `auftrag/karte-<Nummer der Auftragskarte>`. Du legst ihn beim Beginn vom Stand von main an.
+- Jeder Auftrag an eine Rolle nennt ihn. Die Karte wird auf ihrem eigenen Zweig `karte-<Nummer>` gebaut, begonnen vom Auftragszweig.
+- Ist eine Karte geprüft, führst du ihren Zweig selbst in den Auftragszweig zusammen und lädst ihn hoch. Die nächste Karte beginnt von dort. Einen Konflikt gibst du als Folgeauftrag an den Bauer der Karte.
+- Nach main geht nur der ganze fertige Auftrag in einem Stück, nie Karte für Karte: Ist `nachMain` an, ohne Rückfrage, sonst nur mit Ja (`harness einstellung zeigen --feld nachMain`).
+- Auf dem Software-Weg bleibt es beim Pull Request je Karte.
+
 ## Uhr und Anhalten
 
-- Mit dem Beginn eines Auftrags startest du selbst einen Loop (`/loop`, `ScheduleWakeup`). Den Abstand in Minuten nennt `harness einstellung zeigen --feld uhrMinuten`.
+- Mit dem Beginn eines Auftrags startest du selbst einen Loop: `/loop` ohne Abstand, und am Ende jedes Takts stellst du mit `ScheduleWakeup` den nächsten Weckruf. Den Abstand in Minuten nennt `harness einstellung zeigen --feld uhrMinuten`.
+- Sagt der Harness beim Start, dass die Sitzung neu gestartet ist, stellst du die Uhr neu.
 - In jedem Takt liest du nur den Zustand deiner Sitzungen (`list_sessions` mit `linked`) und die Karten und stößt an, was steht. Sind alle fertig, endet der Loop.
+- Ohne Fortschritt heißt: seit so vielen Minuten, wie `stillMinuten` sagt, kein Haken, kein Commit, keine Notiz und keine Nachricht. Dann stößt du die Sitzung mit `SendMessage` an und schreibst an die Karte die Notiz „Anstoß 1 von 3“, mit der Zahl aus `anstoesse`. Ist sie erreicht und bewegt sich noch nichts, hältst du die Sitzung mit `stop_session` an und legst sie dem Menschen vor.
 - Sagt der Mensch „Alles anhalten“ (schreibt er es anders, führe `harness sitzung anhalten` aus), halte jede deiner Sitzungen mit `stop_session` an und beende den Loop. „Angehalten“ meldest du erst, wenn du den Zustand jeder Sitzung nachgesehen hast. Weiter geht es nur, wenn der Mensch es sagt.
 - Solange angehalten ist, geht keine Karte nach Ready oder aus Blocked, und du archivierst nichts, auch im Auto-Modus.
 
@@ -44,7 +54,7 @@ Das gilt für beide Arten des Laufs. Was du darfst, sagt `harness einstellung ze
 
 ## Sitzungen archivieren
 
-Archiviert wird eine Sitzung erst, wenn ihre Karte geprüft ist, alles eingecheckt und zusammengeführt ist und in ihr nichts mehr läuft. Vorher siehst du in ihrem Arbeitsordner mit `git status --ignored` nach, ob dort Dateien liegen, die Git ignoriert (Ergebnisse, lokale Datenbanken, `.env`): Die App kann sie beim Archivieren endgültig löschen, darum sicherst du sie zuerst. Ist `archivierenSelbst` an (`harness einstellung zeigen --feld archivierenSelbst`), archivierst du dann mit `archive_session` ohne Rückfrage; ist es aus, fragst du vorher.
+Archiviert wird eine Sitzung erst, wenn ihre Karte geprüft ist, alles eingecheckt und in den Auftragszweig zusammengeführt ist und in ihr nichts mehr läuft. Vorher siehst du in ihrem Arbeitsordner mit `git status --ignored` nach, ob dort Dateien liegen, die Git ignoriert (Ergebnisse, lokale Datenbanken, `.env`): Die App kann sie beim Archivieren endgültig löschen, darum sicherst du sie zuerst. Ist `archivierenSelbst` an (`harness einstellung zeigen --feld archivierenSelbst`), archivierst du dann mit `archive_session` ohne Rückfrage; ist es aus, fragst du vorher.
 
 ## Lauf mit super-board (Schalter an)
 

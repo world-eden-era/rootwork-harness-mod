@@ -2,7 +2,7 @@
 // Je Karte nur kurz plus „öffnen“ (Owner 21.12.2026 auf den Vorschlag, statt aufzuklappen: „Ja, umbauen“): Nummer und Titel, darunter klein grau wer arbeitet und der Weg, dann die Kästchen mit
 // „3 von 6“, unten der Knopf, der die Karte öffnet (in der App, oeffnen.ts), und die Zahl der Kommentare. Die Planschritte im Wortlaut und die Kommentare stehen nur in Rootwork oder in der
 // Roadmap; der Mod baut die Karte nicht nach.
-// Ist der Statuskommentar der Sitzung älter als eingestellt (`live.stillMinuten`), blinkt nichts mehr, und darunter steht „keine Meldung seit …“.
+// Ist der Statuskommentar der Sitzung älter als eingestellt (`stillMinuten`), blinkt nichts mehr, und darunter steht „keine Meldung seit …“.
 // Je Projekt ein Block, den der Mensch auf- und zuklappt (Owner 25.12.2026: „projekte in live ansicht nicht auf und zu klappbar, projekt der session muss immer oben angeheftet sein“). Das
 // Projekt der Sitzung steht immer als erstes, auch wenn dort gerade niemand arbeitet, und ist aufgeklappt. Darunter stehen die Karten, an denen die Sitzung und ihre Agenten sonst noch
 // gearbeitet haben, je mit dem Knopf, der sie öffnet: Eine Sitzung, die nur steuert, hat selbst keine Karte (Owner 25.12.2026: „das macht gar keinen sinn das ich dort die karten der sitzung
@@ -16,7 +16,7 @@ import type { EngineInterface, RenderInput } from 'claude-code'
 
 import type { Karte, Lokal, Schritt, SitzungsKarte, Spalte } from '../types'
 import { fensterBreite, imAbschnitt, imFeld } from './breite'
-import { eigenesProjekt, verbindungFuer } from './erbe'
+import { eigenesProjekt, geltend, verbindungFuer, zielDerSitzung } from './erbe'
 import { halteAn } from './harness'
 import { kaestchenText } from './kaestchen'
 import { NUR_SUCHE, langeListen, passtZu } from './lange-listen'
@@ -55,7 +55,8 @@ export async function zeichneLive($: EngineInterface, e: RenderInput<'Pane'>, lo
     const z = planZahlen(k.plan)
     const wer = k.agententyp === null ? W.live.sitzungArbeitet : W.live.arbeitet(W.agent[k.agententyp])
     const stilleMinuten = k.zuletzt === undefined || !k.plan.some(s => s.stand === 'laeuft') ? 0 : Math.floor((jetzt - k.zuletzt) / 60_000)
-    const still = stilleMinuten > lokal.werte.live.stillMinuten
+    const ziel = k.projekt === lokal.projekt ? zielDerSitzung(lokal) : { ebene: 'projekt' as const, projekt: k.projekt, sitzung: '' }
+    const still = stilleMinuten > (geltend<number>(lokal, ziel, x => x.stillMinuten).wert ?? Number.POSITIVE_INFINITY)
     const plan: readonly Schritt[] = still ? k.plan.map(s => (s.stand === 'laeuft' ? { ...s, stand: 'offen' as const } : s)) : k.plan
     const schluessel = `karte-${k.projekt}-${k.nummer}`
     const oeffnen = `${schluessel}-oeffnen`
@@ -102,6 +103,14 @@ export async function zeichneLive($: EngineInterface, e: RenderInput<'Pane'>, lo
       )}
       {knopf($, e, 'live-anhalten-knopf', anhalten.an ? 'play' : 'circle-x', anhalten.an ? W.live.weiterlaufen : W.live.anhalten, () => halteAn($, anhalten.an), { platz: breite })}
     </Box>
+  )
+  const zweistellig = (zahl: number): string => String(zahl).padStart(2, '0')
+  const weckruf = lokal.uhr?.weckruf ?? null
+  const um = weckruf === null || weckruf <= jetzt ? null : new Date(weckruf)
+  const uhr = lokal.uhr != null && (
+    <Text key="live-uhr" size={SCHRIFT.klein} dimColor wrap="wrap">
+      {W.live.uhr(um === null ? null : `${zweistellig(um.getHours())}:${zweistellig(um.getMinutes())}`)}
+    </Text>
   )
   const eigenes = eigenesProjekt(lokal)
   const eigene = kartenHinweis != null && kartenHinweis !== '' && (
@@ -169,6 +178,7 @@ export async function zeichneLive($: EngineInterface, e: RenderInput<'Pane'>, lo
     return (
       <Box key="live" flexDirection="column" gap={ABSTAND.block}>
         {halt}
+        {uhr}
         {eigene}
         <Text dimColor>{W.liest}</Text>
         {sitzungsKarten([], '')}
@@ -245,6 +255,7 @@ export async function zeichneLive($: EngineInterface, e: RenderInput<'Pane'>, lo
   return (
     <Box key="live" flexDirection="column" gap={ABSTAND.block}>
       {halt}
+      {uhr}
       {eigene}
       {saetze.gezeigte.length > 0 && (
         <Text key="live-saetze" size={SCHRIFT.klein} dimColor wrap="wrap">

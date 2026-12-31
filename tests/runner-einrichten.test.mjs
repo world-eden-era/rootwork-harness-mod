@@ -68,10 +68,11 @@ test("Ein leerer Firmenrechner wird Schritt für Schritt fertig, und eingeschalt
 
   const on = await r.harness(["runner", "einschalten", "--board", "shop"]);
   assert.match(on.satz, /eingeschaltet/u);
-  assert.match(on.satz, /Zweig hochladen, nie main/u);
+  // „Zweige hochladen“ ist mitgeliefert an: Beim Einschalten gibt es daran nichts zu erlauben und nichts einzutragen.
+  assert.doesNotMatch(on.satz, /Zweig hochladen/u);
   assert.equal(r.task().Settings.Enabled, true);
   const project = read(r.at(".rootwork-harness", "settings.json")).projekte.shop;
-  assert.deepEqual([project.zweigeHochladen, project.arbeitsweg ?? null, project.laufart], [true, null, "claude-p"], "der erweiterte Weg des Harness passt schon und bleibt");
+  assert.deepEqual([project.zweigeHochladen ?? null, project.arbeitsweg ?? null, project.laufart], [null, null, "claude-p"], "der erweiterte Weg des Harness passt schon und bleibt");
 
   const last = await r.harness(SET_UP);
   assert.deepEqual([last.daten.ergebnis, last.daten.offen, last.daten.aufgabe], ["fertig", [], "eingeschaltet"]);

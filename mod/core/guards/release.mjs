@@ -1,6 +1,6 @@
 // Freigabe-Sperre: Was nach außen geht, geht nur mit dem Ja der Person (approval.mjs): auf einen geschützten Zweig (freigabe.zweige) hochladen oder zusammenführen, ein Release oder ein
-// Versionsstand, eine Seite live stellen, ein Paket veröffentlichen, eine Datenbank im Netz ändern und etwas kaufen. Dieselbe Prüfung nutzt für Pushes der Git-Hook pre-push. Den Zweig einer einzelnen
-// Karte lädt nur hoch, wer es für das Projekt erlaubt hat (zweigeHochladen). Befehlserkennung nach harness-core/freigabe/sperre.mjs des alten Harness.
+// Versionsstand, eine Seite live stellen, ein Paket veröffentlichen, eine Datenbank im Netz ändern und etwas kaufen. Dieselbe Prüfung nutzt für Pushes der Git-Hook pre-push. Der Zweig einer einzelnen
+// Karte geht ohne Rückfrage hoch, solange „zweigeHochladen“ an ist (mitgeliefert); aus braucht es das Ja. Befehlserkennung nach harness-core/freigabe/sperre.mjs des alten Harness.
 // Hauptzweig, live stellen, Datenbank im Netz und Kaufen haben je einen Schalter auf allen drei Ebenen (SWITCH unten): an heißt ohne Rückfrage, aus heißt nur mit dem Ja.
 // Ein Ziel, das nur ein Ordner auf diesem Rechner ist, geht nicht nach außen. Grenze: Was ein eigenes Skript hinausträgt, sieht sie nur an dessen Namen.
 import fs from "node:fs";

@@ -13,7 +13,7 @@ export const AUFTRAG = 'Sichere jetzt deine Arbeit: committe nur die Dateien die
 
 const wahl = (modell: string | null, aufwand: AgentenWahl['aufwand']): AgentenWahl => ({ modell, aufwand })
 export const leer = (): Record<Agententyp, AgentenWahl> => ({ orchestrator: wahl(null, null), planer: wahl(null, null), bauer: wahl(null, null), pruefer: wahl(null, null), tester: wahl(null, null) })
-export const leereEbene = (teil: Partial<Ebenenwerte> = {}): Ebenenwerte => ({ arbeitsweg: null, profil: null, ready: null, readyAus: null, zweigeHochladen: null, kartenInRootwork: null, nachMain: null, liveStellen: null, datenbankNetz: null, geldZugaenge: null, modelRouter: null, antwortform: null, rueckmeldung: null, subagenten: null, uhrMinuten: null, autoModus: null, fragenSelbst: null, archivierenSelbst: null, laufart: null, volumenGrenze: null, gegenpruefung: null, pruefSchwelle: null, agenten: leer(), ...teil })
+export const leereEbene = (teil: Partial<Ebenenwerte> = {}): Ebenenwerte => ({ arbeitsweg: null, profil: null, ready: null, readyAus: null, zweigeHochladen: null, kartenInRootwork: null, nachMain: null, liveStellen: null, datenbankNetz: null, geldZugaenge: null, modelRouter: null, antwortform: null, rueckmeldung: null, subagenten: null, uhrMinuten: null, stillMinuten: null, anstoesse: null, autoModus: null, fragenSelbst: null, archivierenSelbst: null, laufart: null, volumenGrenze: null, gegenpruefung: null, pruefSchwelle: null, agenten: leer(), ...teil })
 
 const CLAUDE = ['opus', 'sonnet', 'haiku'].map(f => ({
   wert: `claude-${f}`,
@@ -40,6 +40,8 @@ const oben = (): Ebenenwerte => ({
   rueckmeldung: true,
   subagenten: false,
   uhrMinuten: 15,
+  stillMinuten: 30,
+  anstoesse: 3,
   laufart: 'workflow',
   volumenGrenze: 95,
   gegenpruefung: 'non-trivial',
@@ -75,7 +77,7 @@ export const LOKAL: Lokal = {
     hinweise: { dateien: 8, minuten: 120, namen: 3 },
     anmeldungWarnTage: 30,
     board: { zustaendige: [], gleichzeitig: 3, runden: 3 },
-    live: { taktSekunden: 60, stillMinuten: 30, hoechstens: 12 },
+    live: { taktSekunden: 60, hoechstens: 12 },
     modellEinsetzen: 'gestartete',
     startfrage: true,
     fristen: { befehlSek: 60, langSek: 600, softwareSek: 600 },
@@ -147,6 +149,7 @@ export const LOKAL: Lokal = {
   ],
   karte: { nummer: 12, titel: 'Frontend-Prototyp des Plugins', projekt: 'rootwork-harness-mod', weg: 'einfach', adresse: { rootwork: `${ROOTWORK}#/projects?karte=karte-12`, roadmap: ROADMAP } },
   anhalten: { an: false },
+  uhr: null,
   start: { fragen: false, art: 'bestehend', projekt: 'rootwork-harness-mod', projekte: ['rootwork-harness-mod', 'rootwork'] },
   kartenHinweis: null,
   fassung: { installiert: '0.2.0', neuester: '0.2.1', neuer: true, fehler: null, geprueft: '2026-12-18T11:00:00.000Z' },

@@ -1,5 +1,6 @@
 // SessionStart: die Sitzung merken, ihre Einstellungen als benutzt markieren und Merker und Einstellungen wegräumen, die länger als `sitzungenTage` unbenutzt sind.
 import { readOwn, updateOwn } from "../lib/settings.mjs";
+import { restartNote } from "./clock.mjs";
 import { inherit, settle } from "./kind.mjs";
 import * as store from "./store.mjs";
 
@@ -26,12 +27,16 @@ export async function handle(input, ctx) {
   if (!id) return null;
   // Vor dem Merker und vor dem Aufräumen: Er soll das übernommene Projekt nennen, und die Vorlage soll noch stehen.
   await inherit(ctx, input.transcript_path);
+  // Ein neuer Prozess: Ein Weckruf aus dem alten kommt nicht mehr. Nach einer Zusammenfassung läuft derselbe weiter.
+  const restarted = ["startup", "resume"].includes(input.source);
   const record = await store.update(ctx.harness, id, (entry) => {
+    if (restarted) delete entry.weckruf;
     store.describe(entry, input, ctx);
     entry.agentType = input.agent_type ?? entry.agentType;
   });
   await cleanUp(ctx, id);
   await settle(ctx, record);
   const card = store.cardOf(record);
-  return card ? { context: `Diese Sitzung arbeitet an Karte ${card.nummer}: ${card.titel}${card.projekt ? ` (${card.projekt})` : ""}.` } : null;
+  const context = [card ? `Diese Sitzung arbeitet an Karte ${card.nummer}: ${card.titel}${card.projekt ? ` (${card.projekt})` : ""}.` : null, restarted ? restartNote(ctx, record) : null].filter(Boolean).join(" ");
+  return context ? { context } : null;
 }

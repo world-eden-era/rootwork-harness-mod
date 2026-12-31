@@ -40,12 +40,12 @@ test("Eine Sitzung, deren Prozess es nicht mehr gibt, läuft nicht mehr: nicht i
   await s.run(["karte", "beginnen", "2"], { agent: "a-1", typ: "bauer" });
 });
 
-test("Auch wer sich länger als „live.stillMinuten“ nicht gemeldet hat, läuft nicht mehr; die Zahl ist einstellbar", async (t) => {
+test("Auch wer sich länger als „stillMinuten“ nicht gemeldet hat, läuft nicht mehr; die Zahl ist einstellbar", async (t) => {
   const s = await working(t);
   silent(s, "s-weg", 31);
   assert.deepEqual(list(s.ctx()), []);
   assert.equal(await plan(s), "offen");
-  await s.run(["einstellung", "setzen", "--feld", "live.stillMinuten", "--wert", "60"]);
+  await s.run(["einstellung", "setzen", "--feld", "stillMinuten", "--wert", "60", "--ebene", "profil"], { mensch: true });
   assert.equal(list(s.ctx()).length, 1);
   assert.equal(await plan(s), "laeuft");
 });

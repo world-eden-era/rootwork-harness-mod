@@ -275,6 +275,25 @@ export async function zeichneEinstellungen($: EngineInterface, e: RenderInput<'P
   const uhrGilt = geltend<number>(lokal, ziel, x => x.uhrMinuten)
   const uhrOben = vonOben<number>(lokal, ziel, x => x.uhrMinuten)
   const uhrWort = (wert: number | null): string => (wert === null ? W.einstellungen.keinWert : String(wert))
+  /** Eine Zahl je Ebene: Feld, Erklärsatz und was hier gilt. */
+  const ebenenZahlFeld = (name: 'stillMinuten' | 'anstoesse', wort: string, satz: string) => {
+    const gilt = geltend<number>(lokal, ziel, x => x[name])
+    const oben = vonOben<number>(lokal, ziel, x => x[name])
+    return feld(`einst-${name}`, () => [
+      <Input
+        key={`einst-${name}-zahl`}
+        label={wort}
+        placeholder={hoch ? W.einstellungen.erbtVon(uhrWort(oben.wert)) : ''}
+        value={hier[name] == null ? '' : String(hier[name])}
+        submitLabel={W.profile.speichern}
+        onSubmit={neu => setzeEbenenZahl($, ziel, name, wort, neu)}
+      />,
+      <Text {...klein} wrap="wrap">
+        {satz}
+      </Text>,
+      zeileGilt(uhrWort(gilt.wert), gilt),
+    ])
+  }
   const autoGilt = geltend<boolean>(lokal, ziel, x => x.autoModus)
   const autoOben = vonOben<boolean>(lokal, ziel, x => x.autoModus)
   const schalterWort = (wert: boolean): string => (wert ? W.board.an : W.board.aus)
@@ -419,6 +438,8 @@ export async function zeichneEinstellungen($: EngineInterface, e: RenderInput<'P
       </Text>,
       zeileGilt(uhrWort(uhrGilt.wert), uhrGilt),
     ]),
+    ebenenZahlFeld('stillMinuten', W.einstellungen.still, W.einstellungen.stillSatz),
+    ebenenZahlFeld('anstoesse', W.einstellungen.anstoesse, W.einstellungen.anstoesseSatz),
     feld('einst-rueckmeldung', () => [
       auswahl(
         'einst-rueckmeldung-wahl',

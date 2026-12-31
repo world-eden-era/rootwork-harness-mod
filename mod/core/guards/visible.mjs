@@ -15,11 +15,12 @@ export function invisible(ctx, projekt) {
   return effective(ctx.settings, { projekt, sitzung: ctx.session }, "subagenten").wert === true ? null : INVISIBLE;
 }
 
-export function handle(input, ctx) {
+export async function handle(input, ctx) {
   const given = input.tool_input ?? {};
   const tool = input.tool_name;
   const reader = AGENT.test(tool) && ctx.settings.regeln.leseagenten.includes(given.subagent_type);
   if (ctx.session && !reader && !(tool === "ScheduleWakeup" && given.stop) && store.read(ctx.harness, ctx.session)?.angehalten) return { block: HALTED };
+  if (tool === "ScheduleWakeup" && ctx.session && !ctx.agent) await store.setWake(ctx.harness, ctx.session, given);
   if (!AGENT.test(tool) || reader) return null;
   const role = pluginType(given.subagent_type) ?? (lineIsGuess(given.prompt) ? null : lineType(given.prompt));
   const stop = TYPES.includes(role) ? invisible(ctx, ctx.project) : null;

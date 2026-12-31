@@ -12,7 +12,7 @@ const CONFIG = ".claude/super-board/configs/demo.json";
 const LOCAL = ".claude/super-board/configs/rootwork-lokal.json";
 
 test("Einrichten setzt Korrekturen, Zusatz-Skills, Lesebefehl und ponytail; ein zweiter Lauf ändert nichts", async (t) => {
-  const { dir, run, loads } = setUp(t, { settings: { board: { agentenkonto: "my-agent" }, harness: { agenten: { bauer: { modell: "claude-opus" } } } } });
+  const { dir, run, loads } = setUp(t, { settings: { board: { agentenkonto: "my-agent" }, harness: { agenten: { bauer: { modell: "claude-opus" } }, zweigeHochladen: false } } });
 
   const first = await run("einrichten");
   assert.match(first.satz, /^super-board 3\.3\.0 ist im Projekt demo eingerichtet\./u);

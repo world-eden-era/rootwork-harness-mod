@@ -189,11 +189,11 @@ function demandPlan(ctx, projekt, card) {
 
 /**
  * Die Karten, die auf diesem Rechner nach dem erweiterten Weg oder dem Software-Weg gerade in Arbeit sind, als „repo#nummer“, gleich wer sie begonnen hat. Die Karten eines Laufs von
- * super-board zählen ab seinem Start (software/launch.mjs), nicht erst, wenn sich ihre Agenten melden. Sein Ende meldet niemand; darum zählt danach nur, woran noch ein Agent arbeitet: nach `live.stillMinuten` hat jede Karte ihren gehabt.
+ * super-board zählen ab seinem Start (software/launch.mjs), nicht erst, wenn sich ihre Agenten melden. Sein Ende meldet niemand; darum zählt danach nur, woran noch ein Agent arbeitet: nach `stillMinuten` hat jede Karte ihren gehabt.
  * Was an einer früheren Runde schon vorbei war, als die nächste begann, steht in `vorbei`.
  */
 export function busyCards(ctx) {
-  const since = Date.now() - ctx.settings.live.stillMinuten * 60000;
+  const since = (record) => Date.now() - store.quietLimit(ctx.settings, record);
   const same = (a, b) => a?.toLowerCase() === b?.toLowerCase();
   const ofRun = (record, { repo, karten, zeit, vorbei = [] }) => karten.filter((nummer) => !vorbei.includes(nummer) && !(record.fertig ?? []).some((card) => card.nummer === nummer && same(card.repo, repo) && card.zeit >= zeit)).map((nummer) => ({ repo, nummer }));
   const records = store.all(ctx.harness);
@@ -201,8 +201,8 @@ export function busyCards(ctx) {
   // Abgeschlossen hat sie vielleicht eine andere Sitzung. Was super-board in einem Lauf begonnen hat, trägt kein `zaehlt` (sessions/alive.mjs).
   const busy = (entry) => (entry.zaehlt ?? ["bauer", "tester", "pruefer"].includes(entry.typ)) && !finished.some((card) => card.nummer === entry.nummer && same(card.repo, entry.repo) && card.zeit >= (entry.seit ?? 0));
   const running = records.filter((record) => !record.ende).flatMap((record) => [
-    ...store.cardsOf(record).filter((entry) => busy(entry) && !(entry.agent && quiet(record, entry.agent, since))),
-    ...store.runsOf(record).filter((lauf) => lauf?.zeit >= since).flatMap((lauf) => ofRun(record, lauf)),
+    ...store.cardsOf(record).filter((entry) => busy(entry) && !(entry.agent && quiet(record, entry.agent, since(record)))),
+    ...store.runsOf(record).filter((lauf) => lauf?.zeit >= since(record)).flatMap((lauf) => ofRun(record, lauf)),
   ]);
   return new Set(running.map(({ repo, nummer }) => `${repo}#${nummer}`.toLowerCase()));
 }
@@ -221,8 +221,8 @@ const BEGINNING_MS = 60000;
  * Laufs meldet niemand. Lässt sie sich nicht lesen, läuft sie noch. `projekt`: Von den Läufen dieser Sitzung in diesem Projekt auch die, die schon lange her sind.
  */
 export async function clearDone(ctx, projekt = null) {
-  const since = Date.now() - ctx.settings.live.stillMinuten * 60000;
-  const runs = (record) => store.runsOf(record).filter((lauf) => lauf.zeit >= since || (record.id === ctx.session && lauf.projekt === projekt));
+  const since = (record) => Date.now() - store.quietLimit(ctx.settings, record);
+  const runs = (record) => store.runsOf(record).filter((lauf) => lauf.zeit >= since(record) || (record.id === ctx.session && lauf.projekt === projekt));
   const key = (place) => `${place.projekt}#${place.nummer}`;
   const records = store.all(ctx.harness, (record) => !record.ende).filter((record) => !record.ende);
   const places = new Map(records.flatMap((record) => [...store.cardsOf(record), ...runs(record).flatMap((lauf) => lauf.karten.filter((nummer) => !lauf.vorbei?.includes(nummer)).map((nummer) => ({ projekt: lauf.projekt, nummer })))])

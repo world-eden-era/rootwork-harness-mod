@@ -125,6 +125,8 @@ export type Ebenenwerte = {
   rueckmeldung: boolean | null
   subagenten: boolean | null
   uhrMinuten: number | null
+  stillMinuten: number | null
+  anstoesse: number | null
   autoModus: boolean | null
   /** null: folgt dem Auto-Modus, wie auch `ready`. */
   fragenSelbst: boolean | null
@@ -160,7 +162,7 @@ export type Werte = {
   hinweise: { dateien: number; minuten: number; namen: number }
   anmeldungWarnTage: number
   board: { zustaendige: string[]; gleichzeitig: number; runden: number }
-  live: { taktSekunden: number; stillMinuten: number; hoechstens: number }
+  live: { taktSekunden: number; hoechstens: number }
   modellEinsetzen: ModellEinsetzen
   startfrage: boolean
   fristen: { befehlSek: number; langSek: number; softwareSek: number }
@@ -218,6 +220,8 @@ export type Lokal = {
   kartenDerSitzung?: SitzungsKarte[]
   /** „Alles anhalten“: ob es gerade gilt; null, wo es den Knopf nicht gibt. */
   anhalten: { an: boolean } | null
+  /** Beim Orchestrator: für wann der nächste Weckruf gestellt ist (Millisekunden seit 1970), `weckruf` null: keiner; das Ganze null: keine Uhr zu zeigen. */
+  uhr: { weckruf: number | null } | null
   start: Start
   /** Ein Satz für den Menschen: Die Sitzung hat etwas ohne Karte geändert, oder an ihrer Karte fehlt etwas; null: nichts. */
   kartenHinweis?: string | null

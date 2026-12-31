@@ -201,6 +201,29 @@ test('Einstellungen: Sperren nur auf der Ebene Profil; wer eine der drei nach au
   await ui.unmount()
 })
 
+test('Einstellungen: „Minuten ohne Fortschritt“ und „Anstöße“ lassen sich auf Profil, Projekt und Sitzung stellen', async ($, on) => {
+  const w = await starte($, on)
+  const ui = await oeffne($, w)
+  await zuReiter(ui, 'einstellungen')
+  expect(await text(ui)).toContain(W.einstellungen.stillSatz)
+  const stellen = async (minuten: string, male: string, ziel: string): Promise<void> => {
+    await ui.input({ key: 'einst-stillMinuten-zahl', text: minuten })
+    await ui.input({ key: 'einst-anstoesse-zahl', text: male })
+    expect(befehle(w.log)).toEqual([`einstellung setzen --feld stillMinuten --wert ${minuten} --ebene ${ziel}`, `einstellung setzen --feld anstoesse --wert ${male} --ebene ${ziel}`].map(mit))
+  }
+  await stellen('45', '2', 'profil --profil privat')
+  await ui.press({ key: 'ebene-projekt' })
+  befehle(w.log)
+  expect(await text(ui)).toContain('gilt: 30 · ')
+  await stellen('20', '5', 'projekt --projekt rootwork-harness-mod')
+  await ui.press({ key: 'ebene-sitzung' })
+  befehle(w.log)
+  await stellen('10', '1', `sitzung --sitzung ${SITZUNG}`)
+  await ui.input({ key: 'einst-anstoesse-zahl', text: '21' })
+  expect(befehle(w.log)).toEqual([])
+  await ui.unmount()
+})
+
 test('Einstellungen: der Abschnitt „Board“ mit Ready, Spalten, Zweigen und den Zahlen des Boards', async ($, on) => {
   const w = await starte($, on)
   const ui = await oeffne($, w)

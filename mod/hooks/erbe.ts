@@ -33,6 +33,8 @@ export const leereEbene = (): Ebenenwerte => ({
   fragenSelbst: null,
   archivierenSelbst: null,
   uhrMinuten: null,
+  stillMinuten: null,
+  anstoesse: null,
   laufart: null,
   volumenGrenze: null,
   gegenpruefung: null,
@@ -135,7 +137,7 @@ export function mitAuto<T>(lokal: Lokal, ziel: Ziel, lies: (e: Ebenenwerte) => T
 export const routerMitgeliefert = (weg: Weg | null): boolean => weg === 'erweitert' || weg === 'software'
 
 /** Die Werte, die die Zahlen je Ebene annehmen (core/lib/defaults.mjs, `LEVEL_FIELDS`). */
-export const ZAHL_BEREICH = { volumenGrenze: { von: 1, bis: 100 }, pruefSchwelle: { von: 0, bis: 100 }, uhrMinuten: { von: 1, bis: 60 } } as const
+export const ZAHL_BEREICH = { volumenGrenze: { von: 1, bis: 100 }, pruefSchwelle: { von: 0, bis: 100 }, uhrMinuten: { von: 1, bis: 60 }, stillMinuten: { von: 1, bis: 1440 }, anstoesse: { von: 1, bis: 20 } } as const
 
 /** Modell und Aufwand eines Agententyps, je Feld einzeln geerbt. Eine Schwere gibt es nur beim Bauer: Sein Modell dafür geht vor, sonst gilt sein gewöhnliches. */
 export function geltendAgent(lokal: Lokal, ziel: Ziel, typ: Agententyp, schwere: Schwere | null = null): { modell: Geltend<string>; aufwand: Geltend<Aufwand> } {
