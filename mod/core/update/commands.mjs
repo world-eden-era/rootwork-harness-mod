@@ -1,5 +1,6 @@
 // Bereich „aktualisierung“: welche Fassung hier liegt und die neueste holen. Ob beim Start einer Sitzung von selbst aktualisiert wird, ist die Einstellung „aktualisierung“.
-import { done } from "../lib/result.mjs";
+import { done, HarnessError } from "../lib/result.mjs";
+import { openInstaller, WAYS } from "./installer.mjs";
 import { status, update } from "./latest.mjs";
 
 const when = (iso) => { const time = new Date(iso); return `${time.toLocaleDateString("de-DE")} um ${time.toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" })} Uhr`; };
@@ -25,6 +26,17 @@ export const commands = {
         ? `Der Harness ist jetzt auf Version ${result.fassung}${result.vorher && result.vorher !== result.fassung ? ` (vorher ${result.vorher})` : ""}. Neue Sitzungen laden sie.`
         : result.aelter ? `Hier liegt Version ${result.vorher}, sie ist neuer als die in der Quelle (${result.fassung}). Geändert wurde nichts.` : `Du hast die neueste Version (${result.vorher}).`;
       return done(sentence, result);
+    },
+  },
+  installer: {
+    hilfe: `<${Object.keys(WAYS).join("|")}>: öffnet dafür den mitgelieferten Installer für Windows`,
+    async run(ctx, args) {
+      const weg = args._[0];
+      if (!Object.hasOwn(WAYS, weg ?? "")) throw new HarnessError(`Sag, was der Installer tun soll: ${Object.keys(WAYS).join(", ")}.`, "WEG_FEHLT");
+      if (await openInstaller(ctx, weg)) return done(`Der Installer geht ${WAYS[weg]} auf.`, { weg });
+      // Ohne Installer-Fenster (kein Windows oder noch nicht beiliegend) aktualisiert der Harness wie bisher selbst.
+      if (weg === "aktualisieren") return commands.jetzt.run(ctx, args);
+      throw new HarnessError(`Hier geht kein Installer ${WAYS[weg]} auf: Er liegt nur für Windows bei, und in diesem Harness fehlt er.`, "INSTALLER_FEHLT");
     },
   },
 };

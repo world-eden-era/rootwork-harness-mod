@@ -499,6 +499,8 @@ export const W = {
     schritt: (tun: string): string => `Nächster Schritt: ${tun}`,
     aktualisierungTitel: 'Aktualisierung',
     aktualisierung: 'Automatisch aktualisieren',
+    installerSatz: 'Diese Wege öffnen den Installer für Windows. Dort bestätigst du, was geschieht.',
+    installerWege: { reparieren: 'Reparieren', neu: 'Neu installieren', deinstallieren: 'Deinstallieren' },
     automatisch: 'An',
     handarbeit: 'Aus',
     /** Die Roadmap des ganzen Harness: entweder in Rootwork (verbunden) oder die Seite des Harness, nie beides (Entscheidung 8, Owner 19.12.2026). */

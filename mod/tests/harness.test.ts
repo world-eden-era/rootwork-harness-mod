@@ -275,3 +275,12 @@ test('Harness: die Vorschau nennt, was der Import aus dieser Quelle nicht übern
   expect(await text(ui)).toContain(satz)
   await ui.unmount()
 })
+
+test('Harness: Reparieren, Neu installieren und Deinstallieren öffnen den Installer', async ($, on) => {
+  const w = await starte($, on)
+  const ui = await oeffne($, w)
+  await zuReiter(ui, 'harness')
+  await w.warte()
+  for (const weg of ['reparieren', 'neu', 'deinstallieren']) await ui.press({ key: `harness-installer-${weg}` })
+  expect(befehle(w.log)).toEqual(['reparieren', 'neu', 'deinstallieren'].map(weg => mit(`aktualisierung installer ${weg}`)))
+})

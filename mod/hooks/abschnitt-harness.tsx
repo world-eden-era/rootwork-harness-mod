@@ -24,6 +24,8 @@ import { W } from './woerter'
 import { leseOeffnung, setzeMeldung } from './zustand'
 
 const ARTEN: readonly Aktualisierung[] = ['automatisch', 'handarbeit']
+/** Die Wege, für die der Installer aufgeht, mit ihrem Symbol; „Aktualisieren“ steht im Kopf des Fensters. */
+const INSTALLER_WEGE = [['reparieren', 'refresh-cw'], ['neu', 'download'], ['deinstallieren', 'trash-2']] as const
 
 const PLATZHALTER = /^<[^<>]+>$/
 
@@ -169,6 +171,12 @@ export async function zeichneHarness($: EngineInterface, e: RenderInput<'Pane'>,
           value={lokal.werte.aktualisierung}
           onSelect={wert => einstellenHarness($, 'aktualisierung', wert)}
         />
+        <Text key="harness-installer-satz" size={SCHRIFT.klein} dimColor wrap="wrap">
+          {W.harness.installerSatz}
+        </Text>
+        <Box key="harness-installer-reihe" columnGap={ABSTAND.knoepfe} flexWrap="wrap">
+          {INSTALLER_WEGE.map(([weg, symbol]) => knopf($, e, `harness-installer-${weg}`, symbol, W.harness.installerWege[weg], () => aendern($, ['aktualisierung', 'installer', weg], 'langSek'), { platz }))}
+        </Box>
       </Box>
       <Box key="harness-roadmap" {...ABSCHNITT_BOX} flexDirection="column" gap={ABSTAND.zeile}>
         {titel($, e, symbolFuer('roadmap'), W.harness.roadmapTitel, { schluessel: 'harness-roadmap-titel', weight: SCHRIFT.abschnitt })}

@@ -177,7 +177,7 @@ export const HARNESS_FIELDS = {
   "sperren.zugangsdaten": { werte: LEVELS, person: true, text: "Zugangsdateien lesen und echte Schlüssel schreiben." },
   "sperren.datenschutz": { werte: LEVELS, person: true, text: "Geschützte Quellen liest nur die Anmeldung der Firma." },
   "sperren.arbeitsweg": { werte: LEVELS, person: true, text: "Was die Arbeitsweg-Sperre tut, wenn eine Sitzung ohne Karte Dateien ändert, löscht oder festhält, eine Karte an der Prüfung vorbei schließt oder verschiebt, selbst baut, wo ein Bauer bauen soll, oder beim Abschließen und Ausliefern etwas an der Karte fehlt." },
-  aktualisierung: { werte: ["automatisch", "handarbeit"], person: true, text: "Ob der Harness sich beim Start einer Sitzung selbst aktualisiert." },
+  aktualisierung: { werte: ["automatisch", "handarbeit"], person: true, text: "Ob der Harness sich beim Start einer Sitzung selbst aktualisiert; unter Windows geht dafür der Installer auf, sobald es eine neuere Fassung gibt." },
   "quelle.repo": { art: "text", person: true, text: "Aus welchem Git-Repo neue Fassungen des Harness kommen; leer heißt: aus dem, aus dem er eingerichtet wurde." },
   "quelle.zweig": { art: "text", person: true, text: "Aus welchem Zweig neue Fassungen des Harness kommen; leer heißt: aus dem, aus dem er eingerichtet wurde." },
   "umstellung.alteHooks": { art: "texte", person: true, text: "Weitere Hooks des alten Harness (Dateiname ohne .js), die beim Umstellen abgeschaltet werden. Die mitgelieferte Liste gilt immer." },

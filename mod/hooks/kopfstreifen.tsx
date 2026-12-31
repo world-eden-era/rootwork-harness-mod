@@ -73,7 +73,7 @@ export function zeichneKopfstreifen($: EngineInterface, e: RenderInput<'Pane'>, 
           {` · ${stand.satz}`}
         </Text>
       </Text>,
-      knopf($, e, 'kopf-aktualisieren', 'refresh-cw', W.harness.aktualisieren, () => aendern($, ['aktualisierung', 'jetzt'], 'langSek'), { platz, variant: neuer ? 'primary' : 'secondary' }),
+      knopf($, e, 'kopf-aktualisieren', 'refresh-cw', W.harness.aktualisieren, () => aendern($, ['aktualisierung', 'installer', 'aktualisieren'], 'langSek'), { platz, variant: neuer ? 'primary' : 'secondary' }),
     ),
   )
   if (repo !== null) {
