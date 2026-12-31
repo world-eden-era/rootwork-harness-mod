@@ -1,0 +1,75 @@
+{
+  "schema": 1,
+  "erzeugt": "2026-11-14",
+  "claudeBasis": "https://downloads.claude.ai/claude-code-releases",
+  "eintraege": [
+    {
+      "arch": "x64",
+      "id": "node",
+      "titel": "Node.js",
+      "version": "26.13.1",
+      "url": "https://nodejs.org/dist/v26.13.1/node-v26.13.1-win-x64.zip",
+      "sha256": "e2edda75bfb089654705cf65a13b58933bfd5f57148e8ebda916f58a2474f1f7",
+      "art": "zip",
+      "ziel": "node",
+      "groesse": 41166246
+    },
+    {
+      "arch": "arm64",
+      "id": "node",
+      "titel": "Node.js",
+      "version": "26.13.1",
+      "url": "https://nodejs.org/dist/v26.13.1/node-v26.13.1-win-arm64.zip",
+      "sha256": "181ebe431b90787113a9e4fc80d38ce86d37888a353a0386de44d2872e48cb97",
+      "art": "zip",
+      "ziel": "node",
+      "groesse": 37036542
+    },
+    {
+      "arch": "x64",
+      "id": "git",
+      "titel": "Git",
+      "version": "2.56.1",
+      "tag": "v2.56.1.windows.1",
+      "url": "https://github.com/git-for-windows/git/releases/download/v2.56.1.windows.1/PortableGit-2.56.1-64-bit.7z.exe",
+      "sha256": "9dd04a608ceb5f6ab32a73709e0ecb159d211da71b697c45ff81f6dd0c6b49c7",
+      "art": "selbstentpacker",
+      "ziel": "git",
+      "groesse": 60125512
+    },
+    {
+      "arch": "arm64",
+      "id": "git",
+      "titel": "Git",
+      "version": "2.56.1",
+      "tag": "v2.56.1.windows.1",
+      "url": "https://github.com/git-for-windows/git/releases/download/v2.56.1.windows.1/PortableGit-2.56.1-arm64.7z.exe",
+      "sha256": "0dca0d9f760924a7e6752235d7dd6eb1a9b508ee714b6ed15d89252e5a58c5c9",
+      "art": "selbstentpacker",
+      "ziel": "git",
+      "groesse": 59677240
+    },
+    {
+      "arch": "x64",
+      "id": "gh",
+      "titel": "GitHub CLI",
+      "version": "2.104.0",
+      "url": "https://github.com/cli/cli/releases/download/v2.104.0/gh_2.104.0_windows_amd64.zip",
+      "sha256": "08c06d10482f12c478018cd259f64acbd5f625712cadf331aad19ba973c879e5",
+      "art": "zip",
+      "ziel": "gh",
+      "groesse": 15169772
+    },
+    {
+      "arch": "arm64",
+      "id": "gh",
+      "titel": "GitHub CLI",
+      "version": "2.104.0",
+      "url": "https://github.com/cli/cli/releases/download/v2.104.0/gh_2.104.0_windows_arm64.zip",
+      "sha256": "d56fbf5b9ad32e5985e3e7e1d8f4d28ae2994618986cd2cba9b50ac710dffe01",
+      "art": "zip",
+      "ziel": "gh",
+      "groesse": 13617206
+    }
+  ]
+}
