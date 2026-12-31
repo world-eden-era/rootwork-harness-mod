@@ -3,6 +3,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { lineIsGuess, lineType } from "../models/pre-tool.mjs";
+import { cardLine, namedLeader } from "../models/types.mjs";
 import { defaults, ROLE_NAMES, TYPES } from "../lib/defaults.mjs";
 import { readJson, writeJson } from "../lib/files.mjs";
 import { withLock } from "../lib/lock.mjs";
@@ -60,12 +61,16 @@ export function seeProcess(record, env) {
   record.prozessGesehen = record.prozess ? Date.now() : null;
 }
 
+/** Die Kennung, unter der die App diese Sitzung führt (local_…); mit ihr erreicht SendMessage sie. null im Terminal und im Lauf ohne Bedienung, der sie nur geerbt hätte. */
+export const appOf = (env) => (env?.CLAUDE_CODE_SESSION_ATTENDED !== "0" && /^local_[\w-]+$/u.test(env?.CLAUDE_CODE_HOST_SESSION_ID ?? "") ? env.CLAUDE_CODE_HOST_SESSION_ID : null);
+
 /** Was jeder Hook über seine Sitzung weiß; damit gilt sie als gemeldet. */
 export function describe(record, input, ctx) {
   record.projekt = ctx.project;
   record.cwd = ctx.cwd;
   record.transcript = input.transcript_path ?? record.transcript;
   record.bedient = ctx.env.CLAUDE_CODE_SESSION_ATTENDED !== "0";
+  record.app = appOf(ctx.env) ?? record.app;
   seeProcess(record, ctx.env);
   record.ende = null;
 }
@@ -158,6 +163,12 @@ export const pluginType = (name) => TYPES.find((type) => name === `${PLUGIN_NAME
 const first = (record) => record?.auftrag ?? startPrompt(record?.transcript);
 /** Merkt aus der ersten Nachricht, als was die Sitzung gestartet ist: Dann steht sie noch in keinem Protokoll. Gemerkt wird nur die Zeile mit dem Typ, nie der Auftrag. */
 export function rememberStart(record, prompt) {
+  // Orchestrator und Karte nennt nur die erste Nachricht, die dieser Merker sieht; bei einem Seitenchat stehen im Protokoll davor schon die seiner Vorlage.
+  if (record.orchestrator === undefined) {
+    const leader = namedLeader(prompt);
+    record.orchestrator = leader === record.app ? null : leader;
+    record.auftragKarte = cardLine(prompt);
+  }
   if (record.auftrag !== undefined || startPrompt(record.transcript)) return;
   const type = lineType(prompt);
   record.auftrag = type ? `Agententyp: ${ROLE_NAMES[type]}${lineIsGuess(prompt) ? " (vom Harness gesetzt)" : ""}` : "";

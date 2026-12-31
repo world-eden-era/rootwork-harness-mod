@@ -19,6 +19,16 @@ export function lineProject(text, settings) {
   return Object.keys(settings.projekte ?? {}).find((id) => id.toLowerCase() === named) ?? null;
 }
 export const lineType = (text) => typeLine(text)?.typ ?? null;
+/** Der Orchestrator, den der Harness in einem Auftrag genannt hat (sessions/team.mjs), oder null. Eine selbst geschriebene Zeile zählt nicht: Sie könnte geraten sein. */
+export const namedLeader = (text) => /^Orchestrator: (local_[\w-]+) \(vom Harness gesetzt\)/mu.exec(String(text ?? ""))?.[1] ?? null;
+export const withoutLeader = (text) => String(text ?? "").replace(/^[ \t>*-]*Orchestrator:.*local_.*(?:\r?\n|$)/gimu, "");
+/** Die Karte aus der Zeile „Karte: #12“ eines Auftrags, oder null. */
+export const cardLine = (text) => Number(/^[ \t>*-]*Karte:[ \t*]*#?(\d{1,6})\b/imu.exec(String(text ?? ""))?.[1]) || null;
+/** Die Karte eines Auftrags: aus dieser Zeile, sonst die eine, die er „Karte“ oder „Issue“ nennt; bei keiner oder mehreren null. */
+export function orderCard(text) {
+  const named = [...new Set([...String(text ?? "").matchAll(/\b(?:issue|karte)\s*#?(\d{1,6})\b/giu)].map((match) => Number(match[1])))];
+  return cardLine(text) ?? (named.length === 1 ? named[0] : null);
+}
 /** Ob die Zeile vom Harness kommt, weil im Auftrag keine stand: dann ist sie nur eine Vorgabe. */
 export const lineIsGuess = (text) => typeLine(text)?.geraten === true;
 export const pluginType = (name) => TYPES.find((type) => name === `${PLUGIN_NAME}:${type}`) ?? null;

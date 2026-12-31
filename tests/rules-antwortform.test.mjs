@@ -73,7 +73,7 @@ test("Ein Agent, der arbeitet, bekommt die ganze Form beim Start und nach dem Zu
 
 test("Der Auftrag an eine eigene Sitzung trägt die ganze Form, und zwar einmal", (t) => {
   const s = setup(t);
-  const task = "Teste die Anmeldung.\nAgententyp: Tester";
+  const task = "Teste die Anmeldung.\nAgententyp: Tester\nKarte: #3";
   for (const extra of [{}, { context: "fork" }, { target: "cloud" }]) assert.equal(s.order({ prompt: task, ...extra }), `${task}\n\n${FORM}`);
   // Ohne Typzeile setzt der Harness sie ein; die Form steht danach.
   assert.match(s.order({ prompt: "Baue die Anmeldung." }), /^Baue die Anmeldung\.\n\nAgententyp: Bauer \(vom Harness gesetzt\)\n\n# Antwortform/u);
@@ -87,7 +87,7 @@ test("Schalter „Antwortform“ auf Profil, Projekt und Sitzung: Der unterste g
   const s = setup(t);
   s.start();
   s.say();
-  const task = "Teste.\nAgententyp: Tester";
+  const task = "Teste.\nAgententyp: Tester\nKarte: #3";
   const check = (on, where) => {
     assert.equal(s.start("compact").includes(FORM), on, `${where}: Anfang und Zusammenfassung`);
     assert.equal(s.say().includes(POINTS), on, `${where}: jede Nachricht`);
