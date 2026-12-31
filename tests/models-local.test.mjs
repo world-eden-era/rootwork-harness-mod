@@ -24,7 +24,7 @@ async function setup(t, { bytes = 5, models = ["qwen:4b"] } = {}) {
   const server = http.createServer((request, response) => response.end(JSON.stringify({ models: models.map((name) => ({ name, size: bytes })) })));
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
   t.after(() => server.close());
-  const h = makeHarness(t, { settings: { untergrenzeGb: 1, speicher: { sitzungGb: 0 }, harness: { agenten: { bauer: { modell: "ollama:qwen:4b" } } } } });
+  const h = makeHarness(t, { settings: { untergrenzeGb: 1, speicher: { sitzungGb: 0 }, harness: { subagenten: true, agenten: { bauer: { modell: "ollama:qwen:4b" } } } } });
   write(path.join(h.plugin, "agents", "bauer.md"), "---\nname: bauer\n---\n\nDu bist der Bauer.\n");
   Object.assign(h.env, {
     OLLAMA_HOST: `127.0.0.1:${server.address().port}`, ROOTWORK_CLAUDE: write(path.join(h.base, "claude.mjs"), FAKE_CLAUDE),

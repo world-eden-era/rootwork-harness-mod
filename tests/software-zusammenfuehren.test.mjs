@@ -35,7 +35,7 @@ const AsyncFunction = Object.getPrototypeOf(async () => {}).constructor;
 
 /** Ein Projekt, das von main aus live geht (es hat einen Workflow beim Hochladen auf main), mit super-board und Karten mit Code in Ready. */
 async function ready(t) {
-  const s = setupSoftware(t, { settings: { board: { agentenkonto: "my-agent", gleichzeitig: 10 } }, github: { board: true }, session: "s-1" });
+  const s = setupSoftware(t, { settings: { harness: { subagenten: true }, board: { agentenkonto: "my-agent", gleichzeitig: 10 } }, github: { board: true }, session: "s-1" });
   await s.run("einrichten");
   for (const number of [1, 2, 3]) s.github.add({ titel: `Karte ${number}`, body: BODY, spalte: "Ready", labels: ["weg:software"] });
   await setField(s.h.harness, { ebene: "projekt", id: "demo", feld: "zweigeHochladen", wert: true });

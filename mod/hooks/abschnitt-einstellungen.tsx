@@ -13,7 +13,7 @@ import type { Agententyp, Aufwand, Ebene, FreigabeName, Lokal, ModellEinsetzen, 
 import { zeichneFelder } from './abschnitt-felder'
 import { zeichneEintragen } from './abschnitt-projekt'
 import { fensterBreite, imAbschnitt, imFeld } from './breite'
-import { type Geltend, type Ziel, boardProjekt, eigene, geltend, geltendAgent, profilAm, projektDerSitzung, routerMitgeliefert, SUPER_BOARD_BEREICH, softwareWeg, vonOben, zielDerWahl } from './erbe'
+import { type Geltend, type Ziel, boardProjekt, eigene, geltend, geltendAgent, profilAm, projektDerSitzung, routerMitgeliefert, ZAHL_BEREICH, softwareWeg, vonOben, zielDerWahl } from './erbe'
 import { aendern, anmelden, einstellen, einstellenHarness, neuLaden, pruefeBoard } from './harness'
 import { andereSitzung, modellTyp } from './modell'
 import { langeListen } from './lange-listen'
@@ -69,9 +69,9 @@ async function setzeZahl($: EngineInterface, feld: string, name: string, eingabe
 }
 
 /** Speichert eine Zahl für super-board auf der Ebene des Ziels; ein leeres Feld nimmt die eigene Wahl zurück. */
-async function setzeSuperBoardZahl($: EngineInterface, ziel: Ziel, feld: keyof typeof SUPER_BOARD_BEREICH, name: string, eingabe: string): Promise<void> {
+async function setzeEbenenZahl($: EngineInterface, ziel: Ziel, feld: keyof typeof ZAHL_BEREICH, name: string, eingabe: string): Promise<void> {
   const text = eingabe.trim()
-  const { von, bis } = SUPER_BOARD_BEREICH[feld]
+  const { von, bis } = ZAHL_BEREICH[feld]
   if (text !== '' && (!/^\d+$/.test(text) || Number(text) < von || Number(text) > bis)) await setzeMeldung($, W.einstellungen.keineGanzeZahl(text, name, von, bis))
   else await einstellen($, ziel, feld, text === '' ? null : text)
 }
@@ -260,6 +260,11 @@ export async function zeichneEinstellungen($: EngineInterface, e: RenderInput<'P
   const formOben = vonOben<boolean>(lokal, ziel, x => x.antwortform)
   const meldungGilt = geltend<boolean>(lokal, ziel, x => x.rueckmeldung)
   const meldungOben = vonOben<boolean>(lokal, ziel, x => x.rueckmeldung)
+  const agentenGilt = geltend<boolean>(lokal, ziel, x => x.subagenten)
+  const agentenOben = vonOben<boolean>(lokal, ziel, x => x.subagenten)
+  const uhrGilt = geltend<number>(lokal, ziel, x => x.uhrMinuten)
+  const uhrOben = vonOben<number>(lokal, ziel, x => x.uhrMinuten)
+  const uhrWort = (wert: number | null): string => (wert === null ? W.einstellungen.keinWert : String(wert))
   const allgemein: RasterEintrag[] = [
     feld('einst-arbeitsweg', () => [
       auswahl(
@@ -306,6 +311,37 @@ export async function zeichneEinstellungen($: EngineInterface, e: RenderInput<'P
         {W.einstellungen.antwortformSatz}
       </Text>,
       zeileGilt(formGilt.wert === true ? W.board.an : W.board.aus, formGilt),
+    ]),
+    feld('einst-subagenten', () => [
+      auswahl(
+        'einst-subagenten-wahl',
+        W.einstellungen.subagenten,
+        [
+          ...(hoch ? [{ value: ERBT, label: W.einstellungen.erbtVon(agentenOben.wert === true ? W.board.an : W.board.aus) }] : []),
+          { value: 'an', label: W.board.an },
+          { value: 'aus', label: W.board.aus },
+        ],
+        hier.subagenten === null ? ERBT : jaNein(hier.subagenten),
+        wert => einstellen($, ziel, 'subagenten', wert === ERBT ? null : wert),
+      ),
+      <Text {...klein} wrap="wrap">
+        {W.einstellungen.subagentenSatz}
+      </Text>,
+      zeileGilt(agentenGilt.wert === true ? W.board.an : W.board.aus, agentenGilt),
+    ]),
+    feld('einst-uhr', () => [
+      <Input
+        key="einst-uhr-zahl"
+        label={W.einstellungen.uhr}
+        placeholder={hoch ? W.einstellungen.erbtVon(uhrWort(uhrOben.wert)) : ''}
+        value={hier.uhrMinuten == null ? '' : String(hier.uhrMinuten)}
+        submitLabel={W.profile.speichern}
+        onSubmit={neu => setzeEbenenZahl($, ziel, 'uhrMinuten', W.einstellungen.uhr, neu)}
+      />,
+      <Text {...klein} wrap="wrap">
+        {W.einstellungen.uhrSatz}
+      </Text>,
+      zeileGilt(uhrWort(uhrGilt.wert), uhrGilt),
     ]),
     feld('einst-rueckmeldung', () => [
       auswahl(
@@ -412,7 +448,7 @@ export async function zeichneEinstellungen($: EngineInterface, e: RenderInput<'P
         placeholder={hoch ? W.einstellungen.erbtVon(wort(oben.wert)) : ''}
         value={eigene === null ? '' : String(eigene)}
         submitLabel={W.profile.speichern}
-        onSubmit={neu => setzeSuperBoardZahl($, ziel, name, worte.name, neu)}
+        onSubmit={neu => setzeEbenenZahl($, ziel, name, worte.name, neu)}
       />,
       <Text {...klein} wrap="wrap">
         {worte.satz}

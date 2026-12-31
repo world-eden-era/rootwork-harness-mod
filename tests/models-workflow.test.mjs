@@ -47,7 +47,7 @@ return 'zu Ende'
 });
 
 test("super-board: Bauer nach Schwere der Karte, Tester und Prüfer mit ihren Werten; die Datei des Projekts bleibt, wie sie ist", async (t) => {
-  const h = makeHarness(t);
+  const h = makeHarness(t, { settings: { harness: { subagenten: true } } });
   const dir = makeRepo(path.join(h.harness, "user-projects", "alpha"));
   const original = fs.readFileSync(path.join(repo, "tests", "fixtures", "super-board-3.3.0", "super-board-wave.js"), "utf8");
   const file = write(path.join(dir, ".claude", "workflows", "super-board-wave.js"), original);
@@ -84,7 +84,7 @@ test("super-board: Bauer nach Schwere der Karte, Tester und Prüfer mit ihren We
 });
 
 test("Model Router aus: super-board stuft keine Schwere ein, und jeder Bauer läuft mit dem eingestellten Modell", async (t) => {
-  const h = makeHarness(t);
+  const h = makeHarness(t, { settings: { harness: { subagenten: true } } });
   const dir = makeRepo(path.join(h.harness, "user-projects", "alpha"));
   write(path.join(dir, ".claude", "workflows", "super-board-wave.js"), fs.readFileSync(path.join(repo, "tests", "fixtures", "super-board-3.3.0", "super-board-wave.js"), "utf8"));
   const { readSettings, setField } = await import("../mod/core/lib/settings.mjs");
@@ -108,7 +108,7 @@ test("Model Router aus: super-board stuft keine Schwere ein, und jeder Bauer lä
 });
 
 test("Ein eigener Ablauf: „Bauer (schwer)“ zählt nur mit Model Router; ein Lauf von super-board hat ihn auch auf dem einfachen Weg", async (t) => {
-  const h = makeHarness(t, { settings: { version: 3, harness: { arbeitsweg: "einfach" } } });
+  const h = makeHarness(t, { settings: { version: 3, harness: { arbeitsweg: "einfach", subagenten: true } } });
   h.hook({ hook_event_name: "SessionStart" });
   const script = `${META}return agent('Agententyp: Bauer (schwer)\\nBaue X.')\n`;
   const model = async () => (await play(wrapped(h, { script }).script)).agenten[0].model;

@@ -38,6 +38,8 @@ export const emptyLevel = () => ({
   modelRouter: null,
   antwortform: null,
   rueckmeldung: null,
+  subagenten: null,
+  uhrMinuten: null,
   ...Object.fromEntries(Object.keys(SUPER_BOARD).map((name) => [name, null])),
   agenten: Object.fromEntries(TYPES.map((type) => [type, { modell: null, aufwand: null, ...(type === "bauer" ? { leicht: null, schwer: null } : {}) }])),
 });
@@ -57,6 +59,8 @@ export const defaults = () => ({
     modelRouter: null,
     antwortform: true,
     rueckmeldung: true,
+    subagenten: false,
+    uhrMinuten: 15,
     // Die Werte, mit denen super-board rechnet (SUPER_BOARD).
     laufart: "workflow",
     volumenGrenze: 95,
@@ -135,6 +139,8 @@ export const LEVEL_FIELDS = {
   modelRouter: { art: "jaNein", person: true, text: "Model Router: An bestimmt die Schwere der Karte das Modell des Bauers, aus gilt sein eingestelltes Modell; der Aufwand kommt immer aus der Einstellung. Ohne eigene Wahl ist er auf dem erweiterten und dem Software-Weg an, sonst aus." },
   antwortform: { art: "jaNein", person: true, text: "Antwortform: An bekommt jede Sitzung am Anfang und nach jeder Zusammenfassung die ganze Form für ihre Antworten und bei jeder Nachricht die Stichpunkte dazu, und jeder Auftrag an eine eigene Sitzung trägt sie. Aus kommt nichts davon." },
   rueckmeldung: { art: "jaNein", person: true, text: "Rollen melden sich beim Orchestrator zurück: An schickt jede Rollensitzung ihrem Orchestrator am Ende denselben vollen Bericht, den sie an die Karte schreibt. Aus bleibt nur der Bericht an der Karte. Gilt für Sitzungen, die danach starten." },
+  subagenten: { art: "jaNein", person: true, text: "Subagenten und Hintergrund-Abläufe erlauben: Aus laufen Planer, Bauer, Tester und Prüfer als eigene, sichtbare Sitzungen; eine Rolle als Agent und den Ablauf von super-board hält der Harness an. An läuft „/super-board run“ mit seinen Agenten. Läufe ohne Bedienung betrifft es nicht." },
+  uhrMinuten: { art: "zahl", min: 1, max: 60, person: true, text: "Uhr des Orchestrators: alle wie viele Minuten er nach seinen Sitzungen und den Karten sieht." },
   laufart: { werte: ["workflow", "claude-p"], person: true, text: "Laufart von super-board: workflow arbeitet in der offenen Sitzung, claude-p startet stattdessen eigene Läufe von Claude ohne sie, und dort gelten die Modelle je Rolle nicht." },
   volumenGrenze: { art: "zahl", min: 1, max: 100, person: true, text: "Ab wie viel Prozent des Volumens (5 Stunden oder Woche) super-board keine neue Welle startet. Wirkt nur bei der Laufart workflow und nur, wenn die Statuszeile den Verbrauch mitschreibt." },
   gegenpruefung: { werte: ["off", "non-trivial", "always"], person: true, text: "Wann der Prüfer von super-board zwei Gegenprüfer dazuholt: off nie, non-trivial ab 10 geänderten Zeilen oder bei Sicherheit, Datenbank, Geld und Anmeldung, always bei jeder Karte." },

@@ -521,3 +521,18 @@ test('Live: das Blinken wechselt zwischen Blau und Grau, solange ein Schritt lä
   expect(await grau()).toBeGreaterThan(vorher)
   await ui.unmount()
 })
+
+for (const [an, befehl] of [[false, 'sitzung anhalten'], [true, 'sitzung weiter']] as const) {
+  test(`Live: „Alles anhalten“ merkt sich der Harness und sagt es der Sitzung (${befehl})`, async ($, on) => {
+    const antworten = (args: string[]): Antwort | undefined => (args[0] === 'sitzung' ? { ok: true, satz: 'gemerkt', daten: { auftrag: befehl } } : undefined)
+    const w = await starte($, on, { lokal: { ...LOKAL, anhalten: { an } }, antworten })
+    const ui = await oeffne($, w)
+    expect((await text(ui)).includes(W.live.angehalten)).toBe(an)
+    befehle(w.log)
+    await ui.press({ key: 'live-anhalten-knopf' })
+    await w.warte()
+    expect(befehle(w.log)).toContain(mit(befehl))
+    expect(w.log.auftraege).toEqual([befehl])
+    await ui.unmount()
+  })
+}

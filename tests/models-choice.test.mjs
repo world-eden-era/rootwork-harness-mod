@@ -109,7 +109,7 @@ test("Einstellungen: „aus“ setzt nichts ein, die Zeile wird trotzdem ergänz
 });
 
 test("Der Hook gibt die geänderte Eingabe an Claude zurück", (t) => {
-  const h = makeHarness(t);
+  const h = makeHarness(t, { settings: { harness: { subagenten: true } } });
   const answer = h.hook({ hook_event_name: "PreToolUse", tool_name: "Agent", tool_input: { subagent_type: "rootwork-harness:tester", prompt: "teste" } });
   assert.deepEqual(answer.hookSpecificOutput.updatedInput, { subagent_type: "rootwork-harness:tester", prompt: "teste", model: "haiku", effort: "medium" });
   assert.equal(answer.hookSpecificOutput.permissionDecision, undefined, "der Harness genehmigt den Aufruf nicht mit");

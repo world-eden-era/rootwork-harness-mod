@@ -3,9 +3,10 @@ import { KINDS, ROLE_NAMES } from "../lib/defaults.mjs";
 import { done, HarnessError } from "../lib/result.mjs";
 import { projectOf } from "../lib/root.mjs";
 import { news } from "../rules/news.mjs";
+import { RESUMED, STOPPED } from "./halt.mjs";
 import { current, list, sessionName, startCard } from "./index.mjs";
 import { NEXT, setKind } from "./kind.mjs";
-import { read } from "./store.mjs";
+import { read, update } from "./store.mjs";
 
 /** Beginnt die genannte Karte. Die Art gilt dann schon: Erst mit ihr steht fest, nach welchem Weg die Karte begonnen wird. */
 async function beginCard(ctx, projekt, nummer) {
@@ -29,7 +30,17 @@ function line(ctx, row) {
   return row.name ? `${row.name} ${about}, ${which}` : `${which} ${about}`;
 }
 
+/** „Alles anhalten“ und zurück, je an der Sitzung gemerkt; `auftrag` reicht das Fenster an sie weiter. */
+async function halt(ctx, on) {
+  if (!ctx.session) throw new HarnessError("Diesen Befehl gibt es nur in einer Sitzung.", "KEINE_SITZUNG");
+  await update(ctx.harness, ctx.session, (record) => { record.angehalten = on ? Date.now() : null; }, { selbst: !ctx.person });
+  const auftrag = on ? STOPPED : RESUMED;
+  return { ...done(on ? "Angehalten: Es gehen keine neuen Aufträge mehr hinaus." : "Es läuft weiter.", { auftrag }), text: auftrag };
+}
+
 export const commands = {
+  anhalten: { hilfe: "  „Alles anhalten“: keine neuen Aufträge und Weckrufe, bis ein Mensch weiterlaufen lässt", run: (ctx) => halt(ctx, true) },
+  weiter: { hilfe: "  nach „Alles anhalten“ weiterlaufen lassen (nur ein Mensch)", person: true, run: (ctx) => halt(ctx, false) },
   art: {
     hilfe: "<neu|bestehend|recherche|direkt> [--projekt <Name>] [--karte <Nummer>]  wofür diese Sitzung da ist; danach gelten hier die Einstellungen dieses Projekts. --karte beginnt bei „direkt“ gleich die Karte",
     async run(ctx, args) {

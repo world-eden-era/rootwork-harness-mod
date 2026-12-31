@@ -3,6 +3,7 @@
 // Gemessen am 24.12.2026 mit claude -p: Claude nimmt das geänderte Skript an, und die Agenten laufen mit den Werten der Hülle.
 import path from "node:path";
 import { AGENT_NAMES, TYPES } from "../lib/defaults.mjs";
+import { invisible } from "../guards/visible.mjs";
 import { isFile, readText } from "../lib/files.mjs";
 import { PLUGIN_NAME, projectDir, projectOf } from "../lib/root.mjs";
 import { choiceFor } from "./catalog.mjs";
@@ -109,6 +110,8 @@ export async function handle(input, ctx, { check = null } = {}) {
   const board = /name:\s*(["'])super-board-wave\1/u.test(found.text.slice(0, 2000));
   const root = board && found.file ? /^(.*)[\\/]\.claude[\\/]workflows[\\/][^\\/]+$/u.exec(found.file)?.[1] ?? base : base;
   const projekt = projectOf(ctx.harness, root) ?? ctx.project;
+  const stop = board ? invisible(ctx, projekt) : null;
+  if (stop) return { block: stop };
   // Welche Board-Datei die Agenten eines Laufs von super-board benutzen, richtet sich nach dem Schalter für den Hauptzweig.
   const merging = async () => board ? (await import("../software/launch.mjs")).mergeRule({ ...ctx, project: projekt }, { projekt, dir: root, args: given.args }) : null;
   // Ein fortgesetzter Lauf behält, womit er begonnen hat; sonst fingen seine fertigen Agenten neu an. Die Board-Datei behält ihren Namen, ihr Inhalt folgt dem Schalter von jetzt.

@@ -139,6 +139,15 @@ export async function sichern($: EngineInterface): Promise<void> {
   if (antwort.ok) gibAuftrag($, (antwort.daten as { auftrag: string }).auftrag)
 }
 
+/** „Alles anhalten“ und „Weiterlaufen“: erst merkt es sich der Harness, dann hört die Sitzung, was zu tun ist. */
+export async function halteAn($: EngineInterface, weiter: boolean): Promise<void> {
+  const antwort = await befehl($, ['sitzung', weiter ? 'weiter' : 'anhalten'])
+  await setzeMeldung($, antwort.satz)
+  if (!antwort.ok) return
+  await ladeLokal($)
+  gibAuftrag($, (antwort.daten as { auftrag: string }).auftrag)
+}
+
 /** Gibt der Sitzung einen Auftrag, ohne zu warten: läuft gerade eine Antwort, kommt er danach. */
 export function gibAuftrag($: EngineInterface, text: string): void {
   $.clock.after(0, () => reicheEin($, text))

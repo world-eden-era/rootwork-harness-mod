@@ -43,7 +43,7 @@ const USAGE_SH = `bash .claude/bin/super-board-usage.sh check --config ${STANDIN
 
 /** Ein Projekt mit super-board und drei Karten mit Code in Ready. */
 async function ready(t, { board = {} } = {}) {
-  const s = setupSoftware(t, { settings: { board: { agentenkonto: "my-agent", gleichzeitig: 10, ...board } }, github: { board: true }, session: "s-1" });
+  const s = setupSoftware(t, { settings: { harness: { subagenten: true }, board: { agentenkonto: "my-agent", gleichzeitig: 10, ...board } }, github: { board: true }, session: "s-1" });
   await s.run("einrichten");
   for (const number of [1, 2, 3]) s.github.add({ titel: `Karte ${number}`, body: BODY, spalte: "Ready", labels: ["weg:software"] });
   await setField(s.h.harness, { ebene: "projekt", id: "demo", feld: "zweigeHochladen", wert: true });

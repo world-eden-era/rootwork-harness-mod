@@ -42,6 +42,8 @@ export async function handle(input, ctx) {
   const ref = store.cardOf(record, null);
   if (level === "aus" || !record) return null;
   if (!ref) return after(ctx, (await import("./way.mjs")).isFree);
+  // Wer angehalten ist, wird nicht zum Weitermachen gemahnt.
+  if (store.halted(ctx.harness, record)) return null;
   if (input.stop_hook_active || !claimsDone(lastAnswer(input))) return null;
   const { current } = await import("../sessions/index.mjs");
   const card = await current(ctx, ctx.session, null).catch(() => null);

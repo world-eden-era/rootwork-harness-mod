@@ -116,6 +116,9 @@ export const W = {
     keinen: 'Keinen',
   },
   live: {
+    angehalten: 'Alles angehalten: Es gehen keine neuen Aufträge hinaus.',
+    anhalten: 'Alles anhalten',
+    weiterlaufen: 'Weiterlaufen',
     keine: 'Gerade arbeitet niemand an einer Karte.',
     still: (seit: string): string => `keine Meldung seit ${seit}`,
     minuten: (n: number): string => (n < 90 ? `${n} Minuten` : `${Math.round(n / 60)} Stunden`),
@@ -252,6 +255,10 @@ export const W = {
     antwortformSatz: 'Die feste Form für Antworten: ganz am Anfang jeder Sitzung, nach jeder Zusammenfassung und in jedem Auftrag an eine eigene Sitzung, dazu ihre Stichpunkte bei jeder Nachricht.',
     rueckmeldung: 'Rollen melden sich beim Orchestrator zurück',
     rueckmeldungSatz: 'An: Planer, Bauer, Tester und Prüfer in eigener Sitzung schicken ihrem Orchestrator am Ende denselben Bericht, den sie an die Karte schreiben. Aus: nur der Bericht an der Karte. Gilt für Sitzungen, die danach starten.',
+    subagenten: 'Subagenten und Hintergrund-Abläufe erlauben',
+    subagentenSatz: 'Aus: Planer, Bauer, Tester und Prüfer laufen als eigene, sichtbare Sitzungen; eine Rolle als Agent und den Ablauf von super-board hält der Harness an. An: super-board arbeitet mit seinen Agenten.',
+    uhr: 'Uhr des Orchestrators (Minuten)',
+    uhrSatz: 'Alle wie viele Minuten der Orchestrator nach seinen Sitzungen und den Karten sieht (1 bis 60).',
     routerSatz:
       'An: Die Schwere der Karte bestimmt das Modell des Bauers – für leichte und schwere Karten die beiden Felder darunter, für mittlere sein Modell. Aus: Nichts wird eingestuft, es gilt sein Modell. Der Aufwand kommt immer aus der Einstellung. Ohne eigene Wahl an auf dem erweiterten und dem Software-Weg, aus auf dem einfachen und dem direkten.',
     routerMitgeliefert: (wert: string, weg: string): string => `mitgeliefert: ${wert} (${weg})`,

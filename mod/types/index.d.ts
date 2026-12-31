@@ -120,6 +120,8 @@ export type Ebenenwerte = {
   modelRouter: boolean | null
   antwortform: boolean | null
   rueckmeldung: boolean | null
+  subagenten: boolean | null
+  uhrMinuten: number | null
   /** Die Werte für super-board; null: es gilt seine Board-Datei, sonst sein eigener Wert. */
   laufart: 'workflow' | 'claude-p' | null
   volumenGrenze: number | null
@@ -207,6 +209,8 @@ export type Lokal = {
   karte: EigeneKarte | null
   /** Alle Karten, an denen diese Sitzung und ihre Agenten gearbeitet haben, die laufenden zuerst. Fehlt: der Harness ist älter als dieser Mod. */
   kartenDerSitzung?: SitzungsKarte[]
+  /** „Alles anhalten“: ob es gerade gilt; null, wo es den Knopf nicht gibt. */
+  anhalten: { an: boolean } | null
   start: Start
   /** Ein Satz für den Menschen: Die Sitzung hat etwas ohne Karte geändert, oder an ihrer Karte fehlt etwas; null: nichts. */
   kartenHinweis?: string | null

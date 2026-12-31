@@ -47,8 +47,8 @@ test("Jeder genannte harness-Befehl mit seinen Schaltern gibt es", async () => {
 
 test("Genannte Einstellungen und Skills gibt es", () => {
   const fields = new Set([...Object.keys(HARNESS_FIELDS), ...Object.keys(LEVEL_FIELDS)]);
-  // Die Skills aus dem Archiv von super-board und seinen Zusatzpaketen, die ein Text nennen darf; `plan` und `run` bringt Claude Code oder super-board als Befehl mit.
-  const outside = new Set(["super-board", "super-build", "super-qa", "super-review", "grill-me", "grilling", "to-spec", "to-tickets", "implement-spec", "wayfinder", "plan"]);
+  // Die Skills aus dem Archiv von super-board und seinen Zusatzpaketen, die ein Text nennen darf; `plan`, `loop` und `run` bringt Claude Code oder super-board als Befehl mit.
+  const outside = new Set(["super-board", "super-build", "super-qa", "super-review", "grill-me", "grilling", "to-spec", "to-tickets", "implement-spec", "wayfinder", "plan", "loop"]);
   for (const file of [...agents, ...skills]) {
     for (const [, field] of read(file).matchAll(/--feld ([a-zA-Z.]+)/gu)) assert.ok(fields.has(field), `${file}: ${field}`);
     for (const [, name] of read(file).matchAll(/(?:(?:Skills?|von) `|`\/)([a-z-]+)/gu)) assert.ok(skillNames.includes(name) || outside.has(name), `${file}: ${name}`);

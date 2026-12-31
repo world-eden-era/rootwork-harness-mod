@@ -64,6 +64,7 @@ export const PARTS = {
     const record = ctx.session ? store.read(ctx.harness, ctx.session) ?? { id: ctx.session } : null;
     return {
       alle: (await sessions.list(ctx)).map((row) => ({ ...row, ...describe(store.read(ctx.harness, row.id)) })), eigene: await ownCard(ctx, sessions), karten: await workedCards(ctx, record), hinweis: record?.kartenSatz ?? null,
+      anhalten: record && !record.orchestrator ? { an: Boolean(record.angehalten) } : null,
       rolle: record ? sessions.roleOf(ctx, record) : null, start: { fragen: Boolean(record) && kind.asks(ctx, record), ...kind.kindOf(ctx), projekte: kind.recentProjects(ctx) },
     };
   }],
@@ -120,6 +121,8 @@ export async function local(ctx, parts = PARTS) {
     nichtEingetragen: (got.ordner?.weitere ?? []).map(({ id, ordner }) => ({ id, ordner })),
     sitzungen: [...mine, ...others],
     karte: own?.karte ? { nummer: own.karte.nummer, titel: own.karte.titel, projekt: own.projekt ?? ctx.project, weg: own.weg ?? null, adresse: own.adresse ?? null } : null,
+    // „Alles anhalten“ steht beim Orchestrator, nicht in einer Sitzung, die selbst beauftragt wurde.
+    anhalten: got.sitzungen?.anhalten ?? null,
     start: got.sitzungen?.start ?? { fragen: false, art: null, projekt: null, projekte: [] },
     kartenDerSitzung: got.sitzungen?.karten ?? [],
     // Hat die Sitzung etwas ohne Karte geändert oder fehlt an ihrer Karte etwas, steht hier der Satz dazu für den Menschen.

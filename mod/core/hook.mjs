@@ -38,6 +38,7 @@ export const HANDLERS = {
     { file: "guards/privacy.mjs", tools: /^(Bash|PowerShell|Monitor|Read|Grep|Edit|MultiEdit|Write|NotebookEdit|WebFetch|mcp__.*)$/u, outward: true, beside: true, raw: true },
     { file: "guards/settings.mjs", tools: /^(Bash|PowerShell|Monitor|Edit|MultiEdit|Write)$/u, beside: true },
     { file: "guards/way.mjs", tools: /^(Bash|PowerShell|Monitor|Edit|MultiEdit|Write|NotebookEdit|mcp__.*)$/u, name: "Die Arbeitsweg-Sperre", instead: OLD_CARD_LOCK },
+    { file: "guards/visible.mjs", tools: /^(Agent|Task|Workflow|SendMessage|ScheduleWakeup|CronCreate|mcp__ccd_session__(start_session|hand_off_to_session)|mcp__ccd_session_mgmt__send_message)$/u, beside: true, raw: true },
     { file: "guards/memory.mjs", tools: /^(Bash|PowerShell|Monitor|mcp__ccd_session__start_session|mcp__Claude_Browser__preview_start)$/u, beside: true },
     // Was die Eingabe ändert, bekommt den Aufruf, wie er ist.
     { file: "models/pre-tool.mjs", tools: START, beside: true, raw: true },

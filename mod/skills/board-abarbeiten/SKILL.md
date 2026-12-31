@@ -5,17 +5,35 @@ description: Als Orchestrator mit super-board die Karten eines Boards abarbeiten
 
 # Board abarbeiten
 
-super-board macht die Arbeit: Es nimmt die Karten aus Ready und startet je Spalte seine Agenten. Du startest es, hältst den Stand und fragst den Menschen, was nur er entscheidet. Er muss keinen Befehl tippen: Lässt sich ein Skill nicht aufrufen, nennt `harness software anleitung <Skill>` seine Datei; lies sie ganz und richte dich danach.
+Die Karten aus Ready bearbeiten Planer, Bauer, Tester und Prüfer. Du verteilst sie, hältst den Stand und fragst den Menschen, was nur er entscheidet. Er muss keinen Befehl tippen: Lässt sich ein Skill nicht aufrufen, nennt `harness software anleitung <Skill>` seine Datei; lies sie ganz und richte dich danach.
 
 ## Vorher
 
 1. **Steht super-board?** `harness software stand --projekt <Name>` nennt, was fehlt; `harness software einrichten --projekt <Name>` richtet es ein. Ein Board legt nur ein Mensch an (im Fenster, „Board einrichten“).
-2. **Gibt es die Karten?** Sonst starte den Planer (Zeile „Agententyp: planer“ im Auftrag, dazu Projekt, Kartennummer und der Wortlaut des Menschen). Er legt eine Auftragskarte an und je Teilschritt eine Unterkarte mit eigenem Weg. Was er vom Menschen wissen muss, fragst du ihn.
+2. **Gibt es die Karten?** Sonst starte den Planer mit `start_session` (Zeile „Agententyp: planer“ im Auftrag, dazu Projekt, Kartennummer und der Wortlaut des Menschen). Er legt eine Auftragskarte an und je Teilschritt eine Unterkarte mit eigenem Weg. Was er vom Menschen wissen muss, fragst du ihn.
 3. **Sind die Karten gut genug?** Das klärst du, solange sie in Backlog liegen, denn `/super-board lint` sieht dort nicht hin. `harness karte liste --spalte Backlog --projekt <Name>` nennt je Karte die Güte. Halte jede außerdem gegen die Tabelle „Lint criteria“ in `references/lint.md`; die Datei liegt neben der, die `harness software anleitung super-board` nennt. Was fehlt, trägt der Planer nach, bevor der Mensch die Karte sieht.
 4. **Sind sie freigegeben?** Bearbeitet werden nur Karten in Ready, und dorthin zieht sie der Mensch. Nenn ihm die Karten, die bereit sind.
 5. **Ist vor dem Lauf noch etwas offen?** Die freigegebenen Karten prüft jetzt `/super-board lint`; es schreibt auch auf, was der Mensch vor dem Lauf noch tun muss (`docs/super-board/pre-flight.md`).
 
 ## Lauf
+
+Wie die Karten laufen, sagt `harness einstellung zeigen --feld subagenten`.
+
+**Aus (mitgeliefert): sichtbare Sitzungen.** super-boards Anleitungen für Bauen, Testen und Prüfen bleiben, verteilt wird von dir.
+
+1. Starte gleich am Anfang, noch im Zug des Menschen, mit `start_session` je Rolle, die du brauchst, eine Sitzung: Weckt dich später eine Sitzungsmeldung, darfst du meist keine neue mehr starten.
+2. Jeder Auftrag nennt „Agententyp: Bauer“ (oder Tester, Prüfer), „Karte: #<Nummer>“, das Projekt und den Skill (`super-build`, `super-qa`, `super-review`) und sagt, dass die Sitzung die Karte selbst beginnt.
+3. Weitere Karten gibst du derselben Sitzung mit `SendMessage`. Sie laufen nacheinander oder höchstens so viele zugleich, wie `board.gleichzeitig` sagt; den Stand führt die Karte.
+
+**An:** Starte `/super-board run`, wie unten beschrieben.
+
+## Uhr und Anhalten
+
+- Mit dem Beginn eines Auftrags startest du selbst einen Loop (`/loop`, `ScheduleWakeup`). Den Abstand in Minuten nennt `harness einstellung zeigen --feld uhrMinuten`.
+- In jedem Takt liest du nur den Zustand deiner Sitzungen (`list_sessions` mit `linked`) und die Karten und stößt an, was steht. Sind alle fertig, endet der Loop.
+- Sagt der Mensch „Alles anhalten“ (schreibt er es anders, führe `harness sitzung anhalten` aus), halte jede deiner Sitzungen mit `stop_session` an und beende den Loop. „Angehalten“ meldest du erst, wenn du den Zustand jeder Sitzung nachgesehen hast. Weiter geht es nur, wenn der Mensch es sagt.
+
+## Lauf mit super-board (Schalter an)
 
 1. Wechsle in den Ordner des Projekts und starte `/super-board run`. Die Auftragskarte selbst läuft nicht mit, nur ihre Unterkarten.
 2. Modell und Aufwand je Agententyp setzt der Harness ein. Er prüft jeden Start: Steht dort „Angehalten: …“, tu, was der Satz sagt, und starte dann neu. Er sagt auch, wie viele Karten gerade gleichzeitig laufen dürfen. Laufart, Volumengrenze, Gegenprüfung und die Zahl gleicher Fehler bekommt super-board aus den Einstellungen (`harness einstellung zeigen`); in seine Board-Datei schreibst du dafür nichts.

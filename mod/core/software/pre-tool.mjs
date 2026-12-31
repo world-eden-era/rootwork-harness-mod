@@ -1,6 +1,7 @@
 // super-board liest seine Board-Datei nicht nur in den Agenten eines Ablaufs (software/launch.mjs): Die Wache für das Volumen liest sie vor jeder Welle, und der Läufer ohne Sitzung (Laufart
 // claude-p) liest sie selbst. Beide Aufrufe bekommen hier dieselbe Kopie je Sitzung, sonst gälte dort nicht, was für diese Sitzung eingestellt ist.
 import path from "node:path";
+import { invisible } from "../guards/visible.mjs";
 import { isDirectory, readText } from "../lib/files.mjs";
 import { effective } from "../lib/settings.mjs";
 import { projectDir } from "../lib/root.mjs";
@@ -18,6 +19,9 @@ export async function handle(input, ctx) {
   const run = RUN.exec(command);
   const usage = run ? null : USAGE.exec(command);
   if (!run && !usage) return null;
+  // Der Läufer ohne Sitzung (Laufart claude-p) ist derselbe Ablauf von super-board, nur außerhalb des Werkzeugs „Workflow“.
+  const stop = run ? invisible(ctx, ctx.project) : null;
+  if (stop) return { block: stop };
   const target = { projekt: ctx.project, sitzung: ctx.session };
   const dir = [ctx.cwd, projectDir(ctx.harness, ctx.settings, ctx.project)].find((place) => isDirectory(path.join(place, BOARD, "configs")));
   if (!dir) return null;

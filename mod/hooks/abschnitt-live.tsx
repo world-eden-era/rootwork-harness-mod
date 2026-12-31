@@ -17,12 +17,13 @@ import type { EngineInterface, RenderInput } from 'claude-code'
 import type { Karte, Lokal, Schritt, SitzungsKarte, Spalte } from '../types'
 import { fensterBreite, imAbschnitt, imFeld } from './breite'
 import { eigenesProjekt, verbindungFuer } from './erbe'
+import { halteAn } from './harness'
 import { kaestchenText } from './kaestchen'
 import { NUR_SUCHE, langeListen, passtZu } from './lange-listen'
 import { oeffne } from './oeffnen'
 import { zeichneOeffnung } from './oeffnung'
 import { type RasterEintrag, zeichneRaster } from './raster'
-import { ABSCHNITT_BOX, ABSTAND, FELD_BOX, HINWEIS_STIL, LISTE, MIN_BREITE, SCHRIFT, WARN_BOX } from './stil'
+import { ABSCHNITT_BOX, ABSTAND, FEHLER_STIL, FELD_BOX, HINWEIS_STIL, LISTE, MIN_BREITE, SCHRIFT, WARN_BOX } from './stil'
 import { knopf, symbolFuer, titel, zustandsZeichen, zustandsZeile } from './symbole'
 import { W, planZahlen } from './woerter'
 import { leseKarten, leseOeffnung, lesePuls } from './zustand'
@@ -91,7 +92,17 @@ export async function zeichneLive($: EngineInterface, e: RenderInput<'Pane'>, lo
     }
   }
 
-  const { karte, kartenHinweis } = lokal
+  const { karte, kartenHinweis, anhalten } = lokal
+  const halt = anhalten !== null && (
+    <Box key="live-anhalten" columnGap={ABSTAND.angaben} flexWrap="wrap" alignItems="center">
+      {anhalten.an && (
+        <Text key="live-anhalten-satz" color={FEHLER_STIL.farbe} wrap="wrap">
+          {W.live.angehalten}
+        </Text>
+      )}
+      {knopf($, e, 'live-anhalten-knopf', anhalten.an ? 'play' : 'circle-x', anhalten.an ? W.live.weiterlaufen : W.live.anhalten, () => halteAn($, anhalten.an), { platz: breite })}
+    </Box>
+  )
   const eigenes = eigenesProjekt(lokal)
   const eigene = kartenHinweis != null && kartenHinweis !== '' && (
     <Box key="live-eigene" {...WARN_BOX} flexDirection="column" gap={ABSTAND.zeile}>
@@ -157,6 +168,7 @@ export async function zeichneLive($: EngineInterface, e: RenderInput<'Pane'>, lo
   if (stand === null) {
     return (
       <Box key="live" flexDirection="column" gap={ABSTAND.block}>
+        {halt}
         {eigene}
         <Text dimColor>{W.liest}</Text>
         {sitzungsKarten([], '')}
@@ -232,6 +244,7 @@ export async function zeichneLive($: EngineInterface, e: RenderInput<'Pane'>, lo
 
   return (
     <Box key="live" flexDirection="column" gap={ABSTAND.block}>
+      {halt}
       {eigene}
       {saetze.gezeigte.length > 0 && (
         <Text key="live-saetze" size={SCHRIFT.klein} dimColor wrap="wrap">

@@ -40,6 +40,9 @@ export function remembered(harness) {
   return names.filter((name) => name.endsWith(".json")).map((name) => read(harness, name.slice(0, -5))).filter((record) => record?.id);
 }
 
+/** „Alles anhalten“ gilt für die Sitzung, der es gesagt wurde, und für ihre Rollensitzungen. */
+export const halted = (harness, record) => Boolean(record?.angehalten || (record?.orchestrator && remembered(harness).some((other) => other.app === record.orchestrator && other.angehalten)));
+
 /**
  * Alle Sitzungen dieses Harness, oder nur die, die `wanted` nennt. Eine abgestürzte meldet ihr Ende nie selbst: Gibt es ihren Prozess nicht mehr, steht hier als ihr Ende die letzte Meldung. Hat sie sich
  * länger als `live.stillMinuten` nicht gemeldet, zählt sie nur noch als laufend, wenn ihr Prozess nachweislich noch da ist. Meldet sie sich doch wieder, läuft sie weiter.

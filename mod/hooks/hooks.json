@@ -59,7 +59,7 @@
     ],
     "PreToolUse": [
       {
-        "matcher": "Bash|PowerShell|Monitor|Read|Grep|Edit|MultiEdit|Write|NotebookEdit|WebFetch|Agent|Task|Workflow|Artifact|mcp__.*",
+        "matcher": "Bash|PowerShell|Monitor|Read|Grep|Edit|MultiEdit|Write|NotebookEdit|WebFetch|Agent|Task|Workflow|Artifact|SendMessage|ScheduleWakeup|CronCreate|mcp__.*",
         "hooks": [
           {
             "type": "command",

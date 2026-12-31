@@ -229,7 +229,7 @@ test("Auf „Direkt“ hört eine Sitzung nur einen Weg: Sie erledigt auch eine 
 });
 
 test("Agenten erfahren Weg, Projekt und Karte; ein allgemeiner Agent wird zum Agenten seiner Rolle, einer, der nur liest, bekommt nur die Regeln dafür", async (t) => {
-  const s = setup(t, { settings: { projekte: { alpha: { arbeitsweg: "software" } } } });
+  const s = setup(t, { settings: { harness: { subagenten: true }, projekte: { alpha: { arbeitsweg: "software" } } } });
   superBoard(s.dir);
   await s.run(s.karte());
   await s.frei();
