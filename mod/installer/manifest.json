@@ -3,7 +3,7 @@
   "name": "rootwork-installer",
   "file": "Rootwork-Installer.exe",
   "fassung": "1.0.0-alpha.10",
-  "sha256": "0df7f2f614a1fdf9e22fd5d34b00806f98bc95e1b9aac7280ca927505302fb35",
-  "size": 510976,
-  "sourceSha256": "c40ebb1a20319fad32d99255097ce1b1034352f8aa4aac286feeeadc0ec86e21"
+  "sha256": "59c3ea54a3dd5dd9b4748778f3291f826a383dce74fde9ca4624604124ee330e",
+  "size": 511488,
+  "sourceSha256": "b2b215cfc103f1fa6da2ce475413778262c30614b82750fd835f2aa123b9f54f"
 }

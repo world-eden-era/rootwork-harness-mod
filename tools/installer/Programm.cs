@@ -43,20 +43,21 @@ namespace RootworkInstaller
             // ein unerwarteter Fehler in irgendeinem Thread (Prüfung 24.11.2026, „was, wenn ein Schritt abstürzt?“): der Installer schreibt eine Zeile ins Protokoll, beendet alle seine Prozesse samt Kindern und sagt in einem Satz, was zu tun ist;
             // sonst bliebe ein laufender `git clone` verwaist liegen, und Windows zeigte nur „funktioniert nicht mehr“
             AppDomain.CurrentDomain.UnhandledException += delegate (object quelle, UnhandledExceptionEventArgs e) { Absturz(e.ExceptionObject as Exception); };
-            string nutzlastDatei = null, harnessOrdner = null;
+            string nutzlastDatei = null, harnessOrdner = null, weg = "";
             // eine Angabe, die es nicht gibt, übergeht der Installer nie still (Fehlerliste 102: die Anleitung im Firmen-Repo nannte --firm)
             for (int i = 0; i < args.Length; i++)
             {
                 if (args[i] == "--selbsttest" || args[i] == "--auto") continue;
                 if (args[i] == "--nutzlast" && i + 1 < args.Length) { nutzlastDatei = args[++i]; continue; }
                 if (args[i] == "--harness" && i + 1 < args.Length) { harnessOrdner = args[++i]; continue; }
+                if (args[i] == "--weg" && i + 1 < args.Length && Array.IndexOf(Startwahl.Wegnamen, args[i + 1]) >= 0) { weg = args[++i]; continue; }
                 return Fehler(konsole, AngabeUnbekannt(args[i]));
             }
 
             // Liegt diese Datei in einem Harness, läuft eine Kopie aus dem Temp-Ordner weiter: Aktualisieren und Deinstallieren tauschen und löschen den Ordner, und eine laufende Datei ließe das nicht zu.
             string eigene = Assembly.GetExecutingAssembly().Location;
             string umschliessend = HarnessUm(eigene);
-            if (umschliessend != null && harnessOrdner == null && !selbsttest) return StarteAusTemp(eigene, umschliessend, args);
+            if (umschliessend != null && !selbsttest) return StarteAusTemp(eigene, harnessOrdner ?? umschliessend, args);
             if (harnessOrdner == null) harnessOrdner = umschliessend;
 
             // ohne Voraussetzungen: zuerst TLS 1.2 für alle Downloads und die Prüfung von Windows-Version und Bauart (ein Satz, Exitcode 3, es wird nichts geladen)
@@ -87,6 +88,7 @@ namespace RootworkInstaller
             {
                 return Fehler(konsole, e.Message);
             }
+            nutzlast.Wunschweg = weg;
 
             if (selbsttest)
             {
@@ -190,7 +192,11 @@ namespace RootworkInstaller
                 string kopie = Path.Combine(ziel, Path.GetFileName(eigene));
                 File.Copy(eigene, kopie);
                 StringBuilder a = new StringBuilder();
-                foreach (string x in args) a.Append("\"" + x.TrimEnd('\\') + "\" ");
+                for (int i = 0; i < args.Length; i++)
+                {
+                    if (args[i] == "--harness") { i++; continue; }
+                    a.Append("\"" + args[i].TrimEnd('\\') + "\" ");
+                }
                 a.Append("--harness \"" + harness.TrimEnd('\\') + "\"");
                 System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(kopie, a.ToString()) { UseShellExecute = false, WorkingDirectory = ziel });
                 return 0;

@@ -78,6 +78,19 @@ namespace RootworkInstaller
         }
 
         /// <summary>Ein Harness im Ordner (auch der alte, den der Installer dabei ablöst): „Aktualisieren“ vorgewählt; nur der Rest eines halb entfernten: „Deinstallieren“; sonst „Installieren“.</summary>
+        /// <summary>Die Namen, mit denen ein Aufruf eine Aktion vorwählt (--weg).</summary>
+        public static readonly string[] Wegnamen = new string[] { "aktualisieren", "reparieren", "neu", "installieren", "deinstallieren" };
+
+        /// <summary>Die genannte Aktion, wenn sie hier geht, sonst die übliche Vorwahl.</summary>
+        public static Startweg Vorwahl(string gefunden, string wunsch)
+        {
+            if (wunsch == "neu" || wunsch == "installieren") return Startweg.Installieren;
+            if (wunsch == "aktualisieren" && gefunden.Length > 0) return Startweg.Aktualisieren;
+            if (wunsch == "reparieren" && Reparierbar(gefunden)) return Startweg.Reparieren;
+            if (wunsch == "deinstallieren" && gefunden.Length > 0) return Startweg.Deinstallieren;
+            return Vorwahl(gefunden);
+        }
+
         public static Startweg Vorwahl(string gefunden)
         {
             if (gefunden.Length == 0) return Startweg.Installieren;
@@ -95,7 +108,7 @@ namespace RootworkInstaller
         public static string Zeile(Nutzlast p)
         {
             string g = HarnessFinden(p);
-            return "Start: Vorwahl " + Vorwahl(g).ToString().ToLowerInvariant() + ", Harness gefunden " + (g.Length > 0 ? "ja (" + g + ")" : "nein") + ", Reparieren " + (Reparierbar(g) ? "möglich" : "nicht möglich") + ", Deinstallieren " + (g.Length > 0 ? "möglich" : "nicht möglich");
+            return "Start: Vorwahl " + Vorwahl(g, p.Wunschweg).ToString().ToLowerInvariant() + ", Harness gefunden " + (g.Length > 0 ? "ja (" + g + ")" : "nein") + ", Reparieren " + (Reparierbar(g) ? "möglich" : "nicht möglich") + ", Deinstallieren " + (g.Length > 0 ? "möglich" : "nicht möglich");
         }
     }
 

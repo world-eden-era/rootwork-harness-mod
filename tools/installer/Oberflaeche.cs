@@ -320,7 +320,7 @@ namespace RootworkInstaller
             if (frueherOrdner.Length > 0) ordner = frueherOrdner;
             // die Startfrage (issue-166, Plan I1): findet der Installer einen Harness, ist „Aktualisieren“ vorgewählt, sonst „Installieren“
             startGefunden = Startwahl.HarnessFinden(nutzlast);
-            startWahl = Startwahl.Vorwahl(startGefunden);
+            startWahl = Startwahl.Vorwahl(startGefunden, plan.Wunschweg);
             // der Ordner des Firmen-Harness, falls die Person auf der Startseite von „Privater Harness“ zurückwechselt
             firmaOrdnerPlan = plan.Ordner; firmaOrdner = ordner;
             Text = "Rootwork-Installer";

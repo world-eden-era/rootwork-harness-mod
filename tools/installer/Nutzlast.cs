@@ -75,6 +75,8 @@ namespace RootworkInstaller
         public bool Privat;
         /// <summary>Der Installer liegt im Harness und startet ohne Angaben von Rootwork: kein Kopplungscode, keine Verbindung. Der Ordner heißt, wie er heißt.</summary>
         public bool OhneRootwork;
+        /// <summary>Die Aktion, die beim Aufruf genannt war (--weg): aktualisieren, reparieren, neu oder deinstallieren; leer ohne Angabe. Kommt nie aus der Datei.</summary>
+        public string Wunschweg = "";
         /// <summary>Arbeitet dieser Lauf ohne Rootwork (ohne Angaben oder als privater Harness)?</summary>
         public bool OhneVerbindung { get { return OhneRootwork || (Privat && !IstFirma); } }
         /// <summary>Die Angaben eines Laufs ohne Rootwork für den Harness in diesem Ordner.</summary>
