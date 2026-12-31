@@ -119,6 +119,7 @@ export type Ebenenwerte = {
   /** Model Router; null: je Arbeitsweg mitgeliefert. */
   modelRouter: boolean | null
   antwortform: boolean | null
+  karteLesen: boolean | null
   rueckmeldung: boolean | null
   subagenten: boolean | null
   uhrMinuten: number | null

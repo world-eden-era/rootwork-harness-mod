@@ -36,6 +36,7 @@ const oben = (): Ebenenwerte => ({
   geldZugaenge: false,
   modelRouter: null,
   antwortform: true,
+  karteLesen: true,
   rueckmeldung: true,
   subagenten: false,
   uhrMinuten: 15,

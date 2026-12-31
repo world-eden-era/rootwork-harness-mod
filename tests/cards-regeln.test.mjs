@@ -366,7 +366,7 @@ test("Keine Sackgasse: Findet der Harness den Wortlaut nicht, ergänzt der richt
 test("Ein Text aus --datei mit einem Wortlaut in derselben Zeile wird genauso nachgesehen", async (t) => {
   const s = setup(t, WEG("einfach"));
   await s.say("Sortier bitte die Liste.");
-  const file = (wort) => write(path.join(s.dir, "karte.md"), `## Auftrag\n**Problem:** x\n**Wortlaut:** ${wort}\n\n## Acceptance Criteria\n- [ ] a\n`);
+  const file = (wort) => write(path.join(s.dir, "karte.md"), `## Auftrag\n**Problem:** x y\n**Intent:** x y\n**Goal:** x y\n**Scope:** x y\n**Wortlaut:** ${wort}\n\n## Acceptance Criteria\n- [ ] a\n`);
   file("Bau alles neu");
   await s.run(["karte", "anlegen", "--titel", "Eins", "--datei", "karte.md"]);
   await fails(s.run(["karte", "beginnen", "1"]), "HERKUNFT");

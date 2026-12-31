@@ -11,9 +11,9 @@ const ARTEN = ["jaNein", "werte", "zahl", "text", "texte", "liste", "farbe", "zu
 const felder = (harness) => harnessFelder(readSettings(harness), readOwn(harness));
 const feld = (harness, name) => felder(harness).find((eintrag) => eintrag.feld === name);
 
-test("die Liste für das Fenster nennt jedes Feld aus HARNESS_FIELDS außer regeln.konzept, mit Art, Erklärsatz und mitgeliefertem Wert", () => {
+test("die Liste für das Fenster nennt jedes Feld aus HARNESS_FIELDS, mit Art, Erklärsatz und mitgeliefertem Wert", () => {
   const liste = harnessFelder(defaults());
-  assert.deepEqual(liste.map((eintrag) => eintrag.feld), Object.keys(HARNESS_FIELDS).filter((name) => name !== "regeln.konzept"));
+  assert.deepEqual(liste.map((eintrag) => eintrag.feld), Object.keys(HARNESS_FIELDS));
   for (const eintrag of liste) {
     assert.ok(ARTEN.includes(eintrag.art), `${eintrag.feld}: ${eintrag.art}`);
     assert.ok(eintrag.text.length > 0, eintrag.feld);

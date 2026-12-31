@@ -1,4 +1,4 @@
-// Was eine Sitzung und ihre Agenten vom Harness erfahren: die Startfrage, ihre Rolle, den geltenden Weg, Änderungen in laufenden Sitzungen, neue Notizen und das Konzept.
+// Was eine Sitzung und ihre Agenten vom Harness erfahren: die Startfrage, ihre Rolle, den geltenden Weg, Änderungen in laufenden Sitzungen und neue Notizen.
 // Gemessen über den echten Hook (hook.mjs); wo GitHub dazugehört, mit dem Ersatz aus cards-helpers.mjs.
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -340,7 +340,7 @@ test("Hängt GitHub, wartet eine Nachricht höchstens „fristen.karteSek“, un
   assert.ok(Date.now() - begin < 10000, `${Date.now() - begin} ms`);
 });
 
-// ---------- Notizen und Konzept ----------
+// ---------- Notizen ----------
 
 test("Beim Start steht da, dass andere etwas an die eigene Karte geschrieben haben: wie viel und von wem, nie der Inhalt, und nur einmal", async (t) => {
   const s = setup(t, { settings: { startfrage: false } });
@@ -424,14 +424,15 @@ test("Ein Projekt in anderer Großschreibung ist dasselbe: Die Antwort nennt sei
   assert.equal(kindOf(s.ctx({ cwd: s.harness, sitzung: "s-2" })).projekt, "alpha");
 });
 
-test("Das Konzept des Projekts wird genannt, wenn es eins gibt, auch nach der Wahl des Projekts; wo es liegen kann, ist einstellbar", async (t) => {
-  const s = setup(t, { settings: { startfrage: false } });
-  assert.doesNotMatch(s.start({}, s.dir), /Das Konzept/u);
-  write(path.join(s.dir, "docs", "konzept", "KONZEPT.md"), "# Konzept\n");
-  assert.match(s.start({}, s.dir), /Das Konzept des Projekts alpha steht in user-projects\/alpha\/docs\/konzept\/KONZEPT\.md; lies es, bevor du planst\./u);
-  s.start();
+test("Eine Konzeptdatei im Projekt nennt der Harness nirgends, auch wenn die alte Einstellung dazu noch in der Datei steht", async (t) => {
+  const s = setup(t, { settings: { startfrage: false, regeln: { konzept: ["PLAN.md"] } } });
+  for (const file of [["PLAN.md"], ["KONZEPT.md"], ["docs", "konzept", "KONZEPT.md"]]) {
+    write(path.join(s.dir, ...file), "# Konzept\n");
+    write(path.join(s.harness, ...file), "# Konzept\n");
+  }
+  const said = [s.start({}, s.dir), s.say({ prompt: "Weiter" }, s.dir), s.start({ source: "compact" }, s.dir), s.start()];
   await s.choose("bestehend", "alpha");
-  assert.match(s.say({ prompt: "Weiter" }), /Das Konzept des Projekts alpha steht in/u);
-  await setField(s.harness, { ebene: "profil", feld: "regeln.konzept", wert: "PLAN.md" });
-  assert.doesNotMatch(s.start({}, s.dir), /Das Konzept/u);
+  said.push(s.say({ prompt: "Weiter" }));
+  for (const text of said) assert.doesNotMatch(text, /konzept|PLAN\.md/iu);
+  assert.match(said.at(-1), /das Projekt ist alpha|alpha/u);
 });

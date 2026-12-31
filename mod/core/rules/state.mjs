@@ -1,10 +1,7 @@
 // Was in einer Sitzung gerade gilt: ihre Rolle, ihr Weg mit seiner Herkunft, ihr Projekt und ihre Art. Beim Start sagt der Harness es ganz (session-start.mjs), danach nur, was sich
 // geändert hat (news.mjs). Was zuletzt gesagt wurde, steht im Merker der Sitzung (`angesagt`).
-import path from "node:path";
 import { onBoard } from "../cards/way.mjs";
 import { KINDS, ROLE_NAMES } from "../lib/defaults.mjs";
-import { isFile } from "../lib/files.mjs";
-import { projectDir } from "../lib/root.mjs";
 import { placeWords } from "../lib/settings.mjs";
 import { inWords, levelRows } from "../settings/commands.mjs";
 import { chosenDirect, sessionWay } from "../sessions/index.mjs";
@@ -50,13 +47,6 @@ const roleName = (state) => (state.helfer ? "Helfer für diesen Auftrag" : ROLE_
 /** Der Text der Rolle; hat der Harness sie nur geraten, steht davor, dass der Auftrag zählt. */
 export const roleOfState = (ctx, state) => (state.helfer ? HELPER : state.rolle ? [state.vorgabe ? guess(ROLE_NAMES[state.rolle]) : null, roleText(state.rolle, ctx)].filter(Boolean).join("\n\n") : null);
 
-/** Wo das Konzept des Projekts steht (ohne Projekt: das des Harness), oder null. */
-export function conceptLine(ctx, projekt = ctx.project) {
-  const folder = projekt ? projectDir(ctx.harness, ctx.settings, projekt) : ctx.harness;
-  const file = ctx.settings.regeln.konzept.find((name) => isFile(path.join(folder, name)));
-  return file ? `Das Konzept ${projekt ? `des Projekts ${projekt}` : "dieses Harness"} steht in ${path.relative(ctx.harness, path.join(folder, file)).replaceAll("\\", "/")}; lies es, bevor du planst.` : null;
-}
-
 /** Was für das Projekt sonst noch eigens eingestellt ist, oder null; den Weg nennt schon der Satz davor. Die Konten setzt Claude nur beim Start (profiles/session-start.mjs). */
 function ownSettings(ctx, started) {
   const rows = ctx.project ? levelRows(ctx.settings, { sitzung: ctx.session, projekt: ctx.project }).filter((row) => row.ebene === "projekt" && row.feld !== "arbeitsweg") : [];
@@ -100,5 +90,5 @@ export function changes(ctx, told, state) {
   const card = store.ownCard(store.read(ctx.harness, ctx.session));
   // „Erledige Karte …“ gilt einem Orchestrator auch auf „Direkt“ nicht.
   const next = kind && state.art && !(state.art === "direkt" && state.rolle === "orchestrator" && card) ? NEXT[state.art](state.projekt, card) : null;
-  return [`Ab jetzt in dieser Sitzung: ${parts.join("; ")}.${labels ? ` ${labelWords(state.weg)}.` : ""}`, next, project ? ownSettings(ctx, true) : null, project ? conceptLine(ctx) : null, role ? roleOfState(ctx, state) : null];
+  return [`Ab jetzt in dieser Sitzung: ${parts.join("; ")}.${labels ? ` ${labelWords(state.weg)}.` : ""}`, next, project ? ownSettings(ctx, true) : null, role ? roleOfState(ctx, state) : null];
 }

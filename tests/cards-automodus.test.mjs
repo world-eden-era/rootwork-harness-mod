@@ -71,13 +71,13 @@ test("Fragen selbst beantworten: Aus Blocked geht die Karte nur mit der Antwort 
 
   assert.equal((await s.run(["karte", "ready", "1", ...ANSWER])).ok, true);
   assert.equal(s.issue().spalte, "Ready");
-  assert.match(s.comments(), /<!-- harness-notiz sitzung=s-1[^>]* entscheidung=agent -->\n## Entscheidung des Agenten\n\n- Frage: Welche Farbe bekommt der Knopf\?\n- Möglichkeiten: blau oder grün\n- Antwort: blau\n- Grund: Alle anderen Knöpfe sind blau\.\n- Stützt sich auf: selbst entschieden\n- Geantwortet: Sitzung s-1, \d\d\.\d\d\.\d{4}/u);
+  assert.match(s.comments(), /<!-- harness-notiz sitzung=s-1[^>]* entscheidung=agent -->\n## Entscheidung des Agenten\n\n- Frage: Welche Farbe bekommt der Knopf\?\n- Möglichkeiten: blau oder grün\n- Antwort: blau\n- Abgeleitet: Sitzung s-1 am \d\d\.\d\d\.\d{4}, \d\d:\d\d, ohne Wort des Owners selbst entschieden; Grund: Alle anderen Knöpfe sind blau\./u);
 
   // Stützt sich die Antwort auf Worte des Owners, müssen sie in einem Gespräch stehen.
   await s.say(said("Mach alle Knöpfe blau."));
   s.to("Blocked");
   assert.equal((await s.run(["karte", "ready", "1", ...ANSWER, "--wort", "Mach alle Knöpfe blau.", "--datum", "30.12.2026"])).ok, true);
-  assert.match(s.comments(), /Stützt sich auf: Wort des Owners vom 30\.12\.2026: „Mach alle Knöpfe blau\.“/u);
+  assert.match(s.comments(), /- Wort des Owners: „Mach alle Knöpfe blau\.“ \(30\.12\.2026\)\n- Abgeleitet: Sitzung s-1 am .+, aus diesen Worten; Grund: /u);
 });
 
 test("Fragen selbst beantworten aus: Die Frage bleibt beim Menschen, auch wenn der Auto-Modus sonst an ist", async (t) => {

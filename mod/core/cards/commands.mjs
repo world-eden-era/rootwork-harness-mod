@@ -3,6 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { done, HarnessError } from "../lib/result.mjs";
 import { cardWay, noNewCard, startCard } from "../sessions/index.mjs";
+import * as sessions from "../sessions/store.mjs";
 import { connectBoard } from "./board.mjs";
 import { WAY_NAMES, WAYS } from "../lib/defaults.mjs";
 import { addSubSteps, columnName, comment, completeCard, createCard, demandColumn, demandSelf, findStep, finish, listColumn, listInWork, move, readCard, report, sendBack, setStatus, setWay, tickStep } from "./index.mjs";
@@ -43,11 +44,19 @@ const shown = (k, notizen) => [
   k.url,
 ].join("\n");
 
+/** Die Sitzung hat ihre Karte gelesen: Die Sperre „Karte lesen“ (guards/card-read.mjs) hat dann nichts mehr anzuhalten. */
+async function wasRead(ctx, nummer) {
+  const open = ctx.session ? sessions.read(ctx.harness, ctx.session)?.karteFehlt : null;
+  if (open?.nummer === nummer && (open.projekt ?? null) === (ctx.project ?? null)) await sessions.update(ctx.harness, ctx.session, (record) => { delete record.karteFehlt; });
+}
+
 /** Die Angaben für eine neue Karte: aus --datei oder aus den Schaltern, die Schritte nach „--“. */
 function newText(ctx, args) {
   if (args.datei) {
     const body = fs.readFileSync(path.resolve(ctx.cwd, String(args.datei)), "utf8");
-    if (!checklist(body).length || !("problem" in points(body))) throw new HarnessError("Der Text braucht den Abschnitt „## Auftrag“ und einen Plan als Checkliste.", "TEXT_FEHLT");
+    const found = points(body);
+    const lacking = [...["problem", "intent", "goal", "scope"].filter((name) => !found[name]).map(upper), ...(checklist(body).length ? [] : ["der Plan als Checkliste"])];
+    if (lacking.length) throw new HarnessError(`Dem Text fehlt: ${lacking.join(", ")}. Problem, Intent, Goal und Scope stehen als Zeilen oder Unterabschnitte unter „## Auftrag“.`, "TEXT_FEHLT");
     // Ein Wortlaut gibt eine Karte frei; darum zählt er auch aus einer Datei nur, wenn der Mensch ihn wirklich geschrieben hat.
     return ctx.person || !fromOwner(body) || ownerWords(body).every((part) => saidByOwner(ctx, part)) ? body : unproven(body);
   }
@@ -140,6 +149,7 @@ export const commands = {
     hilfe: `<Nummer> ${PROJECT}`,
     async run(ctx, args) {
       const found = await readCard(ctx, card(ctx, args));
+      await wasRead(ctx, found.nummer);
       // In einer Sitzung auf „Direkt“ gilt für jede Karte der direkte Weg; das Etikett sagt nur, wie getestet und geprüft wird.
       const { weg } = cardWay(ctx, { labels: found.labels, eltern: found.eltern?.labels, projekt: ctx.project });
       return { ...done(`Karte ${found.nummer}: ${found.titel}`, { karte: found }), text: shown({ ...found, weg }, ctx.settings.board.notizen) };

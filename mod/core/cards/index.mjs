@@ -576,9 +576,10 @@ function decision(ctx, given) {
   const wort = line(given.wort);
   if (wort && !line(given.datum)) throw new HarnessError("Zu den Worten des Owners gehört der Tag, an dem er sie geschrieben hat (--datum).", "ANTWORT_UNVOLLSTAENDIG");
   if (wort && !saidByOwner(ctx, wort)) throw new HarnessError("Diese Worte stehen in keinem Gespräch mit dem Owner. Gib sie wörtlich an oder lass --wort weg; dann steht „selbst entschieden“ an der Karte.", "WORT_UNBELEGT");
-  const basis = wort ? `Wort des Owners vom ${line(given.datum)}: „${wort}“` : "selbst entschieden";
+  const owner = wort ? [`- Wort des Owners: „${wort}“ (${line(given.datum)})`] : [];
   const when = new Date().toLocaleString("de-DE", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
-  return ["## Entscheidung des Agenten", "", ...Object.entries(PARTS).map(([name, title]) => `- ${title}: ${line(given[name])}`), `- Stützt sich auf: ${basis}`, `- Geantwortet: Sitzung ${sessionId(ctx).slice(0, 8)}, ${when}`].join("\n");
+  const derived = `- Abgeleitet: Sitzung ${sessionId(ctx).slice(0, 8)} am ${when}, ${wort ? "aus diesen Worten" : "ohne Wort des Owners selbst entschieden"}; Grund: ${line(given.grund)}`;
+  return ["## Entscheidung des Agenten", "", ...Object.entries(PARTS).filter(([name]) => name !== "grund").map(([name, title]) => `- ${title}: ${line(given[name])}`), ...owner, derived].join("\n");
 }
 
 /** Setzt eine Karte in eine Spalte. `antwort`: die selbst gegebene Antwort, mit der sie Blocked verlässt. `intern`: schon geprüft (Rückgabe, Abschluss, Beginnen). Done geht immer über `finish`. */

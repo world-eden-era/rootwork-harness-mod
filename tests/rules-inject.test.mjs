@@ -15,7 +15,7 @@ const session = (h, extra = {}) => ({ harness: h.harness, cwd: h.harness, env: h
 
 test("Regelblock für die Arbeit: höchstens 15 Regeln, je eine Zeile, ohne Zitate und ohne Fundnummern", () => {
   const block = rules("block.md");
-  assert.equal(ruleCount(block), 8);
+  assert.equal(ruleCount(block), 10);
   const lines = block.split(/\r?\n/u).filter(Boolean);
   assert.ok(lines.every((line) => line.startsWith("- ") || line.startsWith("# ")), "jede Regel steht in einer Zeile");
   assert.doesNotMatch(block, /\[Owner|Anlass|Stichpunkt|\bF\d{2,}\b/u);
@@ -80,7 +80,7 @@ test("Start: ein zu langer Block wird einmal beim Start gemeldet und nicht gekü
   const h = makeHarness(t, { settings: { startfrage: false } });
   assert.doesNotMatch((await sessionStart({ source: "startup" }, session(h))).context, /Regelblock hat/u);
   await setField(h.harness, { ebene: "profil", feld: "regeln.hoechstens", wert: "5" });
-  assert.match((await sessionStart({ source: "startup" }, session(h))).context, /Der Regelblock hat 8 Regeln, eingestellt sind höchstens 5/u);
+  assert.match((await sessionStart({ source: "startup" }, session(h))).context, /Der Regelblock hat 10 Regeln, eingestellt sind höchstens 5/u);
   assert.doesNotMatch((await sessionStart({ source: "compact" }, session(h))).context, /Regelblock hat/u);
   assert.ok(context(h.hook({ hook_event_name: "UserPromptSubmit" })).startsWith(BLOCK));
 });

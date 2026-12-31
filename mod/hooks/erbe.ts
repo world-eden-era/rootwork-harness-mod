@@ -26,6 +26,7 @@ export const leereEbene = (): Ebenenwerte => ({
   geldZugaenge: null,
   modelRouter: null,
   antwortform: null,
+  karteLesen: null,
   rueckmeldung: null,
   subagenten: null,
   autoModus: null,

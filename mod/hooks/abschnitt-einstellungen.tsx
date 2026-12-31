@@ -268,6 +268,8 @@ export async function zeichneEinstellungen($: EngineInterface, e: RenderInput<'P
   const formOben = vonOben<boolean>(lokal, ziel, x => x.antwortform)
   const meldungGilt = geltend<boolean>(lokal, ziel, x => x.rueckmeldung)
   const meldungOben = vonOben<boolean>(lokal, ziel, x => x.rueckmeldung)
+  const karteGilt = geltend<boolean>(lokal, ziel, x => x.karteLesen)
+  const karteOben = vonOben<boolean>(lokal, ziel, x => x.karteLesen)
   const agentenGilt = geltend<boolean>(lokal, ziel, x => x.subagenten)
   const agentenOben = vonOben<boolean>(lokal, ziel, x => x.subagenten)
   const uhrGilt = geltend<number>(lokal, ziel, x => x.uhrMinuten)
@@ -368,6 +370,23 @@ export async function zeichneEinstellungen($: EngineInterface, e: RenderInput<'P
         {W.einstellungen.antwortformSatz}
       </Text>,
       zeileGilt(formGilt.wert === true ? W.board.an : W.board.aus, formGilt),
+    ]),
+    feld('einst-karteLesen', () => [
+      auswahl(
+        'einst-karteLesen-wahl',
+        W.einstellungen.karteLesen,
+        [
+          ...(hoch ? [{ value: ERBT, label: W.einstellungen.erbtVon(karteOben.wert === true ? W.board.an : W.board.aus) }] : []),
+          { value: 'an', label: W.board.an },
+          { value: 'aus', label: W.board.aus },
+        ],
+        (hier.karteLesen ?? null) === null ? ERBT : jaNein(hier.karteLesen),
+        wert => einstellen($, ziel, 'karteLesen', wert === ERBT ? null : wert),
+      ),
+      <Text {...klein} wrap="wrap">
+        {W.einstellungen.karteLesenSatz}
+      </Text>,
+      zeileGilt(karteGilt.wert === true ? W.board.an : W.board.aus, karteGilt),
     ]),
     feld('einst-subagenten', () => [
       auswahl(

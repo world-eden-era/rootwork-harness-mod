@@ -10,8 +10,6 @@ import { type Fenster, befehle, oeffne, starte, zuReiter } from './welt'
 // Die Zeile mit der Zahl ist zum Nachmessen da; die Typen der Testumgebung kennen `console` nicht.
 declare const console: { log(text: string): void }
 
-/** Fällt mit einem späteren Auftrag ganz weg; die einzige erlaubte Ausnahme. */
-const AUSNAHMEN = ['regeln.konzept']
 /** Diese Knöpfe schalten nur das Fenster um oder stellen zurück; sie zählen nicht. */
 const NICHT_BETAETIGT = /^(ebene-|reiter-)|-klappe$|-zurueck$/
 
@@ -48,7 +46,7 @@ test('jede Einstellung aus LEVEL_FIELDS und HARNESS_FIELDS lässt sich im Fenste
   const abgeschickt = await betaetige($, ui, w)
   const alle = namen()
   console.log(`Im Fenster umzustellen: ${alle.filter(n => abgeschickt.includes(n)).length} von ${alle.length} Einstellungen`)
-  expect(alle.filter(n => !AUSNAHMEN.includes(n) && !abgeschickt.includes(n))).toEqual([])
+  expect(alle.filter(n => !abgeschickt.includes(n))).toEqual([])
   expect(Object.keys(HARNESS_FIELDS).filter(n => abgeschickt.filter(a => a === n).length > 1)).toEqual([])
   await ui.unmount()
 })

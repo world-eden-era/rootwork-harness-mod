@@ -2,9 +2,6 @@
 // ohne weiteres Zutun in der Seitenleiste.
 import { HARNESS_FIELDS, defaults } from "./defaults.mjs";
 
-/** Fällt mit einem späteren Auftrag ganz weg und kommt darum nicht mehr ins Fenster. */
-const OHNE_FENSTER = ["regeln.konzept"];
-
 const at = (object, dotted) => dotted.split(".").reduce((value, key) => value?.[key], object);
 
 /** Ein Wert in der Schreibweise, die `einstellung setzen --wert` wieder liest: ja oder nein als an/aus, Listen mit Komma, Zuordnungen und Daten als JSON. */
@@ -19,7 +16,6 @@ function alsText(art, value) {
 export function harnessFelder(settings, own = {}) {
   const standard = defaults();
   return Object.entries(HARNESS_FIELDS)
-    .filter(([feld]) => !OHNE_FENSTER.includes(feld))
     .map(([feld, field]) => {
       const { werte, min, max, text } = field;
       // Ein Feld mit fester Auswahl trägt in der Liste nur seine Werte, keine Art.

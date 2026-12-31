@@ -1,5 +1,5 @@
-// Beim Start einer Sitzung und wenn Claude ihren Verlauf zusammengefasst hat: der geltende Arbeitsweg, ihre Rolle, die Startfrage, solange sie offen ist, neue Notizen an ihrer Karte, das
-// Konzept des Projekts, die Rollentabelle des Harness, ein Hinweis, wenn der Regelblock zu lang geworden ist, und im Lauf ohne Bedienung die Regeln für Tester und Prüfer. Die Tabelle wird
+// Beim Start einer Sitzung und wenn Claude ihren Verlauf zusammengefasst hat: der geltende Arbeitsweg, ihre Rolle, die Startfrage, solange sie offen ist, neue Notizen an ihrer Karte, die
+// Rollentabelle des Harness, ein Hinweis, wenn der Regelblock zu lang geworden ist, und im Lauf ohne Bedienung die Regeln für Tester und Prüfer. Die Tabelle wird
 // gelesen wie in .claude/session-roles.js des alten Harness.
 import path from "node:path";
 import { readIssue } from "../cards/github.mjs";
@@ -10,7 +10,7 @@ import { value } from "../lib/settings.mjs";
 import { when } from "../sessions/index.mjs";
 import * as store from "../sessions/store.mjs";
 import { question } from "./question.mjs";
-import { brief, conceptLine, introduction, soon, stateOf } from "./state.mjs";
+import { brief, introduction, soon, stateOf } from "./state.mjs";
 import { checkerRules, ruleCount, rules } from "./text.mjs";
 
 const ROLES = "docs/08-sessions-rollen.md";
@@ -76,5 +76,5 @@ export async function handle(input, ctx) {
   }
   // super-board startet ohne Workflow je Karte ein eigenes `claude -p`; das hat keine Agenten-Starts, darum bekommt die Sitzung selbst die Prüfregeln.
   const unattended = ctx.env.CLAUDE_CODE_SESSION_ATTENDED === "0" ? checkerRules(state.weg.wert) : "";
-  return { context: [...introduction(ctx, state), note?.text, conceptLine(ctx), roleTable(ctx), tooLong(input, ctx), unattended, early ? null : question(ctx, record)].filter(Boolean).join("\n\n") };
+  return { context: [...introduction(ctx, state), note?.text, roleTable(ctx), tooLong(input, ctx), unattended, early ? null : question(ctx, record)].filter(Boolean).join("\n\n") };
 }

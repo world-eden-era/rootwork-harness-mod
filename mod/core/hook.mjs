@@ -37,6 +37,8 @@ export const HANDLERS = {
     { file: "guards/credentials.mjs", tools: new RegExp(`${SHELL.source}|${FILES.source}`, "u"), outward: true, beside: true },
     { file: "guards/privacy.mjs", tools: /^(Bash|PowerShell|Monitor|Read|Grep|Edit|MultiEdit|Write|NotebookEdit|WebFetch|mcp__.*)$/u, outward: true, beside: true, raw: true },
     { file: "guards/settings.mjs", tools: /^(Bash|PowerShell|Monitor|Edit|MultiEdit|Write)$/u, beside: true },
+    // Vor der Arbeitsweg-Sperre: Wem der Inhalt seiner Karte nicht ankam, liest ihn, bevor alles Weitere geprüft wird.
+    { file: "guards/card-read.mjs", tools: /^(Bash|PowerShell|Monitor|Edit|MultiEdit|Write|NotebookEdit|mcp__.*)$/u, name: "Die Sperre „Karte lesen“" },
     { file: "guards/way.mjs", tools: /^(Bash|PowerShell|Monitor|Edit|MultiEdit|Write|NotebookEdit|mcp__.*)$/u, name: "Die Arbeitsweg-Sperre", instead: OLD_CARD_LOCK },
     { file: "guards/visible.mjs", tools: /^(Agent|Task|Workflow|SendMessage|ScheduleWakeup|CronCreate|mcp__ccd_session__(start_session|hand_off_to_session)|mcp__ccd_session_mgmt__(send_message|archive_session))$/u, beside: true, raw: true },
     { file: "guards/memory.mjs", tools: /^(Bash|PowerShell|Monitor|mcp__ccd_session__start_session|mcp__Claude_Browser__preview_start)$/u, beside: true },
@@ -56,6 +58,8 @@ export const HANDLERS = {
 
 /** Die Antwortform kommt mit einem eigenen Aufruf („hook.mjs antwortform“), damit sie nicht mit den übrigen Texten zusammen über die Grenze von Claude gerät (rules/form.mjs). */
 export const FORM_HANDLERS = { SessionStart: [{ file: "rules/form.mjs" }], SubagentStart: [{ file: "rules/form.mjs" }] };
+/** Aus demselben Grund hat der Inhalt der Karte seinen eigenen Aufruf („hook.mjs karte“, rules/card.mjs). */
+export const CARD_HANDLERS = { SessionStart: [{ file: "rules/card.mjs" }] };
 
 export function logError(harness, where, error) {
   try {
@@ -127,7 +131,7 @@ function deny(event, reason) {
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   try {
-    const answer = await handle(JSON.parse(fs.readFileSync(0, "utf8")), process.argv[2] === "antwortform" ? { handlers: FORM_HANDLERS } : {});
+    const answer = await handle(JSON.parse(fs.readFileSync(0, "utf8")), { handlers: { antwortform: FORM_HANDLERS, karte: CARD_HANDLERS }[process.argv[2]] ?? HANDLERS });
     // Ein Gang zu GitHub, auf den ein Modul nicht länger gewartet hat, hielte sonst den ganzen Hook auf.
     process.stdout.write(answer ? JSON.stringify(answer) : "", () => process.exit(0));
   } catch { /* Eine unlesbare Eingabe stört die Sitzung nie. */ }
