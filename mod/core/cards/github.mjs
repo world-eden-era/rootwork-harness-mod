@@ -83,7 +83,7 @@ export const statusField = (ctx) => value(ctx.settings, "board.felder")?.status 
 const split = (repo) => { const [o, n] = repo.split("/"); return { o, n }; };
 
 const STATUS = "fieldValueByName(name:$status){... on ProjectV2ItemFieldSingleSelectValue{name}}";
-const COMMENT = "id body createdAt updatedAt author{login}";
+const COMMENT = "id url body createdAt updatedAt author{login}";
 // Die Auftragskarte darüber, die Unterkarten darunter und wann der Text zuletzt geändert wurde (jeder Haken ändert ihn).
 const FAMILY = "lastEditedAt parent{number title body repository{nameWithOwner} labels(first:20){nodes{name}}} subIssuesSummary{total completed}";
 const ISSUE = `id number title url state body repository{nameWithOwner} assignees(first:10){nodes{login}} labels(first:20){nodes{name}} ${FAMILY} comments(last:20){totalCount nodes{${COMMENT}}}`;

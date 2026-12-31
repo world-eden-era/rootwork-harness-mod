@@ -31,7 +31,7 @@ test('Kopf: Arbeitsspeicher, Version, Repo und Art der Sitzung, jede mit ihrem K
   for (const { satz } of LOKAL.hinweise) expect(zeilen.filter(z => z.includes(satz)), satz).toHaveLength(1)
   expect(zeilen.filter(z => z === W.hinweise.speicher)).toHaveLength(1)
   await ui.press({ key: 'kopf-aktualisieren' })
-  expect(befehle(w.log)).toEqual([mit('aktualisierung jetzt')])
+  expect(befehle(w.log)).toEqual([mit('aktualisierung installer aktualisieren')])
   await ui.press({ key: 'hinweis-ordner' })
   expect(befehle(w.log)).toEqual([mit('fenster ordner')])
   await ui.press({ key: 'hinweis-so-lassen' })

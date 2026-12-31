@@ -52,7 +52,7 @@ export function testEnv(home, extra = {}) {
   const at = (...parts) => { const dir = path.join(home, ...parts); fs.mkdirSync(dir, { recursive: true }); return dir; };
   return {
     ...env, USERPROFILE: home, HOME: home, APPDATA: at("AppData", "Roaming"), LOCALAPPDATA: at("AppData", "Local"), TEMP: at("tmp"), TMP: at("tmp"),
-    CLAUDE_CONFIG_DIR: at(".claude"), GH_CONFIG_DIR: at("gh"), GIT_CONFIG_GLOBAL: path.join(home, ".gitconfig"), GIT_CONFIG_NOSYSTEM: "1", ...extra,
+    CLAUDE_CONFIG_DIR: at(".claude"), GH_CONFIG_DIR: at("gh"), GIT_CONFIG_GLOBAL: path.join(home, ".gitconfig"), GIT_CONFIG_NOSYSTEM: "1", ROOTWORK_INSTALLER: path.join(home, "kein-installer.exe"), ...extra,
   };
 }
 

@@ -280,7 +280,9 @@ export async function createCard(ctx, { projekt = ctx.project, titel, text = "",
   if (!url) throw new HarnessError("GitHub hat keine Adresse der neuen Karte genannt. Sieh im Repo nach, bevor du es noch einmal versuchst.", "GH_FEHLER");
   const nummer = Number(url.slice(url.lastIndexOf("/") + 1));
   if (board || parent) {
-    const made = await gitHub.readIssue(ctx, repo, nummer, { projekt });
+    let made;
+    try { made = await gitHub.readIssue(ctx, repo, nummer, { projekt }); }
+    catch (error) { throw new HarnessError(`Die Karte ${nummer} ist angelegt, ließ sich aber nicht nachlesen: ${error.message}`, "NACHLESEN_FEHLER", { nummer, url }); }
     if (parent) {
       try { await gitHub.addSubIssue(ctx, parent.id, made.id, { projekt }); }
       catch (error) { throw new HarnessError(`Die Karte ${nummer} ist angelegt, hängt aber noch nicht unter Karte ${parent.nummer}: ${error.message}`, "UNTERKARTE_FEHLER", { nummer, url }); }
@@ -726,9 +728,31 @@ export async function finish(ctx, { projekt = ctx.project, nummer }) {
   return { nummer: raw.nummer, spalte: "Done", ...(rest ? { auftragskarte: raw.eltern.nummer, unterkartenOffen: rest.gesamt - rest.fertig } : {}) };
 }
 
+/** Verteilt Einträge auf Kommentare, die GitHub annimmt; nichts wird abgeschnitten. Jeder Teil trägt die Überschrift. */
+function parts(title, entries, gap = "\n\n", max = 59000) {
+  const found = [];
+  for (const entry of entries) {
+    for (let at = 0; at < entry.length; at += max) {
+      const piece = entry.slice(at, at + max);
+      if (found.length && found.at(-1).length + gap.length + piece.length <= max) found[found.length - 1] += `${gap}${piece}`;
+      else found.push(piece);
+    }
+  }
+  return found.map((body, index) => `## ${title}${found.length > 1 ? ` (Teil ${index + 1} von ${found.length})` : ""}\n\n${body}`);
+}
+
+/** Was die neue Karte von den Kommentaren der alten bekommt: Entscheidungen und alles, was den Owner nennt, ganz; dazu jeden Kommentar einzeln verlinkt. */
+function carried(comments, card) {
+  const shown = comments.filter((entry) => markOf(entry.body)?.art !== "status");
+  const day = (entry) => entry.createdAt.slice(0, 10);
+  const words = shown.filter((entry) => isDecision(entry) || /\bOwners?\b/u.test(entry.body)).map((entry) => `— ${day(entry)}: ${withoutMarks(entry.body)}`);
+  const links = shown.map((entry) => `- ${day(entry)} · ${(withoutMarks(entry.body).split("\n").find((line) => line.trim()) ?? "").slice(0, 120)}${entry.url ? ` · ${entry.url}` : ""}`);
+  return [...parts(`Entscheidungen aus Karte #${card}`, words), ...parts(`Alle Kommentare an Karte #${card}`, links, "\n")];
+}
+
 /**
- * Zieht offene Schritte einer Karte auf eine neue um, damit das Fertige hochgehen kann: samt offenen Unterpunkten, Auftrag und den Worten des Owners; beide Karten nennen einander. Abgehaktes bleibt.
- * Geht dabei etwas schief, wird die neue Karte als „nicht geplant“ geschlossen und die alte bleibt, damit kein Schritt doppelt offen steht.
+ * Zieht offene Schritte einer Karte auf eine neue um, damit das Fertige hochgehen kann: samt offenen Unterpunkten, Auftrag, Entscheidungen und Verweisen auf alle Kommentare; beide Karten nennen einander. Abgehaktes bleibt.
+ * Geht dabei etwas schief und hat die alte Karte noch alle Schritte, wird die neue als „nicht geplant“ geschlossen; sonst bleibt sie offen, damit kein Schritt verloren geht.
  */
 export async function moveSteps(ctx, { projekt = ctx.project, nummer, titel, schritte }) {
   demandSelf(ctx);
@@ -744,29 +768,48 @@ export async function moveSteps(ctx, { projekt = ctx.project, nummer, titel, sch
     if (done) throw new HarnessError(`Der Schritt „${done.text}“ ist abgehakt; Abgehaktes bleibt an Karte ${card}.`, "ERLEDIGT");
     const split = splitSteps(raw.text, chosen.map((step) => step.zeile));
     if (!checklist(split.rest).some((step) => step.done)) throw new HarnessError(`Dann bliebe an Karte ${card} nichts Abgehaktes stehen. Hake zuerst das Fertige mit Beleg ab („harness karte haken ${card} …“).`, "NICHTS_FERTIG");
-    const origin = `Ausgelagert aus #${card} („${raw.titel}“): Diese Schritte waren dort noch offen; Notizen und Berichte dazu stehen an #${card}.`;
+    const origin = `Ausgelagert aus #${card} („${raw.titel}“): Diese Schritte waren dort noch offen. Der übrige Text stammt von dort; was er „an dieser Karte“ nennt, steht an #${card}.`;
     const text = addLine(["Ausgelagert", "Herkunft dieser Karte"].reduce(withoutSection, withPlan(raw.text, split.moved)), "Herkunft dieser Karte", origin);
     const parent = raw.eltern ? await gitHub.readIssue(ctx, repo, raw.eltern.nummer, { projekt }).catch(() => null) : null;
+    // Wie oft ein Schritttext an der alten Karte offen bleibt; gleichlautende Schritte, die niemand genannt hat, bleiben so stehen.
+    const stays = (wanted) => checklist(split.rest).filter((step) => !step.done && step.text === wanted).length;
+    const left = (body) => {
+      const seen = new Map();
+      return checklist(body).filter((step) => {
+        if (step.done || !split.texte.includes(step.text)) return false;
+        seen.set(step.text, (seen.get(step.text) ?? 0) + 1);
+        return seen.get(step.text) > stays(step.text);
+      });
+    };
+    const moved = (now) => ({ neu: made.nummer, url: made.url, umgezogen: split.texte.length, offen: checklist(now.text).filter((step) => !step.done).length });
     let made = null;
+    let written = false;
     try {
       made = await createCard(ctx, { projekt, titel, text, unter: parent?.offen ? parent.nummer : null, art: raw.labels.find((label) => gitHub.KINDS[label]) ?? null, weg: wayFor(ctx, projekt, raw).danach, geerbt: true, zustaendige: raw.zustaendige.length ? raw.zustaendige : null });
       const comments = raw.mehrKommentare ? await gitHub.allComments(ctx, repo, card, { projekt }) : raw.kommentare;
-      const words = comments.filter((entry) => isDecision(entry) && entry.body.includes("Wort des Owners")).map((entry) => `— ${entry.createdAt.slice(0, 10)}: ${withoutMarks(entry.body)}`);
-      if (words.length) {
+      const bodies = carried(comments, card);
+      if (bodies.length) {
         const fresh = await gitHub.readIssue(ctx, repo, made.nummer, { projekt });
-        await writeComment(ctx, { raw: fresh, projekt, art: "notiz", text: `## Entscheidungen aus Karte #${card}\n\n${words.join("\n\n")}`.slice(0, 60000) });
+        for (const body of bodies) await writeComment(ctx, { raw: fresh, projekt, art: "notiz", text: body });
       }
       for (let attempt = 1; attempt <= 3; attempt += 1) {
         const now = await gitHub.readIssue(ctx, repo, card, { projekt });
-        const rows = checklist(now.text).filter((step) => !step.done && split.texte.includes(step.text));
-        if (!rows.length) return { neu: made.nummer, url: made.url, umgezogen: split.texte.length, offen: checklist(now.text).filter((step) => !step.done).length };
+        const rows = left(now.text);
+        if (!rows.length) return moved(now);
         const rest = splitSteps(now.text, rows.map((step) => step.zeile)).rest;
+        written = true;
         await gitHub.setBody(ctx, repo, card, addLine(rest, "Ausgelagert", `- #${made.nummer} („${String(titel).trim()}“): ${split.texte.length === 1 ? "1 offener Schritt" : `${split.texte.length} offene Schritte`}`), { projekt });
       }
       throw new HarnessError("Die Änderung ist dreimal wieder verschwunden: Jemand anderes schreibt gerade an der Karte.", "TEXT_WEG");
     } catch (error) {
       const open = made?.nummer ?? error.daten?.nummer;
       if (!open) throw error;
+      // Wurde an der alten Karte schon geschrieben, erst nachsehen, was dort noch steht: Sonst stünden Schritte nach dem Schließen auf keiner offenen Karte.
+      if (written) {
+        const now = await gitHub.readIssue(ctx, repo, card, { projekt }).catch(() => null);
+        if (now && !left(now.text).length) return moved(now);
+        if (!now || left(now.text).length !== split.texte.length) throw new HarnessError(`Beim Umziehen ging etwas nicht: ${error.message} Die neue Karte ${open} bleibt offen, damit kein Schritt verloren geht, denn an Karte ${card} ließ sich nicht bestätigen, dass dort noch alle stehen. Sieh an beiden Karten nach, bevor du den Befehl wiederholst.`, "UMZUG_PRUEFEN", { nummer: open });
+      }
       const closed = await gitHub.gh(ctx, ["issue", "close", String(open), "-R", repo, "--reason", "not planned"], { projekt }).then(() => true, () => false);
       throw new HarnessError(`Die Schritte sind nicht umgezogen: ${error.message} ${closed ? `Die schon angelegte Karte ${open} ist als „nicht geplant“ geschlossen, es steht nichts doppelt. Führ den Befehl danach noch einmal aus.` : `Die angelegte Karte ${open} ist noch offen: Schließ sie, bevor du es noch einmal versuchst.`}`, "UMZUG_FEHLER");
     }
